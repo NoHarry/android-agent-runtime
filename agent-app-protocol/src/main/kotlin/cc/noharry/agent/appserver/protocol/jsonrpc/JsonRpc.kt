@@ -42,6 +42,12 @@ object JsonRpcErrorCodes {
 
     /** The connection closed before the answer came. */
     const val CONNECTION_CLOSED = -32003
+
+    /**
+     * The device's storage would not take what the request had to write (full, most often): what the request asked
+     * for did not happen, or not all of it. The same request may succeed once space is freed; the server goes on.
+     */
+    const val STORAGE_FAILED = -32004
 }
 
 /** Thrown for an error response, and by handlers to answer with one. */

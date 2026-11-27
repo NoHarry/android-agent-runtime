@@ -27,30 +27,38 @@ import cc.noharry.agent.appserver.usage.contextUsage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
  * Everything the server publishes, gathered on the main thread: the runtime's state ([RuntimeSession]), with the
  * server's own sections and the running plugins' beside it, taken by section without naming them. The server lives as
- * long as the process, so none of these is ever let go.
+ * long as the process; tests explicitly release these registrations when simulating a fresh process.
  */
 internal class StateSources(
     private val app: Context,
     private val hub: ServerHub,
     private val plugins: PluginHost?,
 ) : PublishedState {
-    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + ServerFaults.handler("The state"))
     private var runtime: ServerState? = null
     private var extras = ServerState()
+    private var detachRuntime: (() -> Unit)? = null
+    private var detachTurnEnded: (() -> Unit)? = null
+    private var windowPreferences: SharedPreferences? = null
+    private var closed = false
 
     // The subagent board is the runtime's experimental API; the lanes sent are the protocol's own.
     @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
     fun start() {
-        RuntimeSession.attach(app) { state -> runtime = state; publish() }
+        check(!closed && detachRuntime == null)
+        detachRuntime = RuntimeSession.attach(app) { state -> runtime = state; publish() }
+        // A turn that ended before it ran (its runtime not built) still starts and ends for the clients waiting on it.
+        detachTurnEnded = RuntimeSession.onTurnEndedUnstarted { thread, requestId, result -> unstartedTurn(thread, requestId, result).forEach(hub::broadcast) }
         follow(SessionSettings.policy) { withPreferences(app) }
         follow(AppSubagents.settings) { withPreferences(app) }
-        follow(UsageStore.usage) { copy(usageRevision = usageRevision + 1) }
+        follow(UsageStore.usage) { copy(usageRevision = usageRevision + 1, tokenUsage = UsageStore.sessionUsage(activeSessionId)) }
         follow(UsageStore.prices) { copy(usageRevision = usageRevision + 1) }
         main.launch { PreferencesSource.changes.collect { extras = extras.withPreferences(app); publish() } }
         follow(AppSubagents.board) { copy(subagents = it.lanes()) }
@@ -59,20 +67,37 @@ internal class StateSources(
         plugins?.publishInto(this)
     }
 
+    internal fun closeForTests() {
+        if (closed) return
+        closed = true
+        detachRuntime?.invoke()
+        detachTurnEnded?.invoke()
+        detachRuntime = null
+        detachTurnEnded = null
+        windowPreferences?.unregisterOnSharedPreferenceChangeListener(windowListener)
+        windowPreferences = null
+        main.cancel()
+        runtime = null
+    }
+
     override val current: ServerState get() = extras
 
     override fun update(change: ServerState.() -> ServerState) {
+        if (closed) return
         extras = extras.change()
         publish()
     }
 
-    override fun broadcast(notification: JsonRpcNotification) = hub.broadcast(notification)
+    override fun broadcast(notification: JsonRpcNotification) {
+        if (!closed) hub.broadcast(notification)
+    }
 
 
     /** A context window set in the provider settings changes the ring at once. */
     private fun watchContextWindows() {
         val prefs = app.getSharedPreferences(CONTEXT_WINDOW_PREFS, Context.MODE_PRIVATE)
         prefs.registerOnSharedPreferenceChangeListener(windowListener)
+        windowPreferences = prefs
     }
 
     private val windowListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
@@ -93,6 +118,7 @@ internal class StateSources(
     }
 
     private fun publish() {
+        if (closed) return
         val base = runtime ?: return
         // The runtime's own sections from its state; every other one (the server's own extras, the plugins') as
         // published, whatever it is, and the sections of an app's own from both.

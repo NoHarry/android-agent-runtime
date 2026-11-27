@@ -3,6 +3,7 @@
 package cc.noharry.agent.runtime.probe
 
 
+import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.AgentRequest
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.kernel.core.context.*
@@ -115,6 +116,7 @@ class ProbeE2eGoldenTest {
             activationStore = activationStore,
             nowEpochMillis = { GOLDEN_EPOCH_MILLIS },
             probeSink = ProbeSessionLoopProbeSink(probeAttachment.session),
+            turnLog = spanFor(goldenRequest()),
         )
         return loop to probeAttachment
     }

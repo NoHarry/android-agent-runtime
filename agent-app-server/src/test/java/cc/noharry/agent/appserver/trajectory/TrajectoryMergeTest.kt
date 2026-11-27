@@ -4,8 +4,7 @@ package cc.noharry.agent.appserver.trajectory
 import cc.noharry.agent.appserver.protocol.EventLogHealthStatus
 import cc.noharry.agent.appserver.protocol.TrajectoryRichAvailability
 import cc.noharry.agent.appserver.protocol.TrajectorySource
-import cc.noharry.agent.spi.SessionEventLogHealth
-import cc.noharry.agent.spi.SessionEventLogHealthStatus
+import cc.noharry.agent.spi.ThreadLogStatus
 import cc.noharry.agent.spi.SessionEventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,12 +43,12 @@ class TrajectoryMergeTest {
             ),
         )
 
-        assertEquals(listOf("evt:mine"), projection.records.map { "evt:${it.eventId}" })
+        assertEquals(listOf("evt:s1:1"), projection.records.map { "evt:${it.eventId}" })
         assertTrue(projection.hasSequenceConflict)
     }
 
     @Test
-    fun sequenceGapIsReportedWithoutInventingTheMissingRows() {
+    fun threadSequenceGapsMayBelongToOtherSpans() {
         val projection = projectCanonicalRecords(
             sessionId = "s1",
             runId = "run-1",
@@ -59,7 +58,7 @@ class TrajectoryMergeTest {
             ),
         )
 
-        assertTrue(projection.hasSequenceGap)
+        assertFalse(projection.hasSequenceGap)
         assertEquals(2, projection.records.size)
     }
 
@@ -76,7 +75,7 @@ class TrajectoryMergeTest {
         )
 
         assertTrue(projection.hasSequenceConflict)
-        assertEquals(listOf("a", "b"), projection.records.mapNotNull { it.eventId })
+        assertEquals(listOf("s1:1", "s1:2"), projection.records.mapNotNull { it.eventId })
     }
 
     @Test
@@ -86,7 +85,7 @@ class TrajectoryMergeTest {
         val replayed = projectCanonicalRecords("s1", "run-1", listOf(event)).records.single()
 
         assertEquals(accepted.id, replayed.id)
-        assertEquals("event:tool-start", replayed.id.value)
+        assertEquals("event:s1:2", replayed.id.value)
         assertEquals(setOf(TrajectorySource.EVENT_LOG), replayed.sources)
         assertFalse(replayed.isLive)
     }
@@ -100,7 +99,7 @@ class TrajectoryMergeTest {
                 sessionEvent(
                     eventId = "model-tool",
                     sequence = 2,
-                    type = SessionEventType.MODEL_TOOL_CALL,
+                    type = SessionEventType.TOOL_CALL,
                     safeMetadata = mapOf("callId" to "call-a", "toolName" to "read_file"),
                 ),
                 sessionEvent(
@@ -113,7 +112,7 @@ class TrajectoryMergeTest {
         )
 
         assertEquals(2, projection.records.size)
-        assertEquals(listOf("model-tool", "tool-start"), projection.records.map { it.eventId })
+        assertEquals(listOf("s1:2", "s1:3"), projection.records.map { it.eventId })
     }
 
     @Test
@@ -125,7 +124,7 @@ class TrajectoryMergeTest {
         )
 
         val health = composeTrajectoryHealth(
-            runtimeHealth = SessionEventLogHealth(status = SessionEventLogHealthStatus.COMPLETE),
+            runtimeHealth = ThreadLogStatus("s1", true, true, true),
             projection = projection,
             richAvailability = TrajectoryRichAvailability.AVAILABLE,
         )

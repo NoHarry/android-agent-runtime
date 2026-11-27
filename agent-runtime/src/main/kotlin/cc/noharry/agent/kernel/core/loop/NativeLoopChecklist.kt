@@ -2,6 +2,7 @@ package cc.noharry.agent.kernel.core.loop
 import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeResult
+import cc.noharry.agent.kernel.core.context.TodoItem
 import cc.noharry.agent.kernel.core.context.TodoStatus
 import cc.noharry.agent.kernel.core.context.TodoStorePort
 import kotlinx.coroutines.CancellationException
@@ -16,6 +17,8 @@ internal suspend fun TodoStorePort?.closeChecklistOnSuccess(
     sessionId: String,
     result: RuntimeResult,
     history: List<ModelMessage>,
+    /** Hears the list as closed once the store kept it (the run's log records it, `todo.set`). */
+    onClosed: (List<TodoItem>) -> Unit = {},
     nowEpochMillis: () -> Long,
 ) {
     val store = this ?: return
@@ -24,10 +27,8 @@ internal suspend fun TodoStorePort?.closeChecklistOnSuccess(
     try {
         val state = store.load(sessionId) ?: return
         if (state.items.all { it.status == TodoStatus.completed }) return
-        store.save(
-            sessionId,
-            state.copy(items = state.items.map { it.copy(status = TodoStatus.completed) }, updatedAtEpochMillis = nowEpochMillis()),
-        )
+        val closed = state.items.map { it.copy(status = TodoStatus.completed) }
+        if (store.save(sessionId, state.copy(items = closed, updatedAtEpochMillis = nowEpochMillis()))) onClosed(closed)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

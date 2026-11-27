@@ -1,0 +1,73 @@
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Started Reasoning(#3 turn=t1 '' IN_PROGRESS)
+  E Delta(#3 'Set it.')
+  E Completed Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+  E Started Agent(#4 turn=t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#4 'Setting.')
+  E Completed Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+      User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+      Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+      Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+      Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)
+  -- after t1 status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+  -- item Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)
+  -- list
+    th IDLE created<=updated=true upd=new
+== turn t2
+  E TurnStarted(t2)
+  E Started User(#5 turn=t2 [Text(again)] steer=false COMPLETED req=null)
+  E Completed User(#5 turn=t2 [Text(again)] steer=false COMPLETED req=null)
+  E Started Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#7 turn=t2 '' COMMENTARY IN_PROGRESS)
+  E Delta(#7 'Done 2.')
+  E Completed Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  E TurnCompleted Result(t2 COMPLETED 'Done 2.' usage=null pending=null error=null)
+      User(#5 turn=t2 [Text(again)] steer=false COMPLETED req=null)
+      Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- after t2 status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+  -- item Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)
+  -- item User(#5 turn=t2 [Text(again)] steer=false COMPLETED req=null)
+  -- item Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=later
+== restart
+  -- restarted th status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+  -- item Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)
+  -- item User(#5 turn=t2 [Text(again)] steer=false COMPLETED req=null)
+  -- item Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=same
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Started Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+  E Completed Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+  E Started Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)
+  E Completed Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+      User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+      Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+      Reasoning(#3 turn=t1 'Set it.' COMPLETED)
+      Agent(#4 turn=t1 'Setting.' COMMENTARY FAILED)

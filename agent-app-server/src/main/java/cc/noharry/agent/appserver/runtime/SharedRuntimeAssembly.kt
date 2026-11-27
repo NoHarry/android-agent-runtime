@@ -17,6 +17,6 @@ internal fun runtimeAssembly(
     .instructions(prompt)
     .virtualWorkspace(workspace)
     .storage(eventLogRoot)
-    .sessionEventLogRoot(eventLogRoot)
+    .projection(cc.noharry.agent.appserver.session.TranscriptProjection)
     .traceRedactor(appTraceRedactor)
     .sessionActivationInheritance()

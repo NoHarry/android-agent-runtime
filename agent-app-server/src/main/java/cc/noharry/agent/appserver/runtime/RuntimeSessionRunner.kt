@@ -1,8 +1,11 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.appserver.runtime
+import cc.noharry.agent.appserver.trajectory.healthName
 import android.content.Context
 import android.content.res.Resources
+import android.util.Log
+import cc.noharry.agent.appserver.skills.AppSubagents
 import cc.noharry.agent.appserver.R
 import cc.noharry.agent.appserver.console.*
 import cc.noharry.agent.appserver.console.ui.UiObserverDispatcher
@@ -38,6 +41,11 @@ internal class RuntimeSessionRunner(
     private val notifyChanged: () -> Unit,
     private val trajectoryRepository: () -> TrajectoryRepository? = { null },
     maxActiveSessions: Int = DEBUG_MAX_ACTIVE_SESSION_RUNS,
+    /**
+     * A turn whose runtime could not be built ended before it ran: its thread, request id and how it ended. A run that
+     * runs announces its end through the state ([isRunning] going false); this one never ran, so it is told here.
+     */
+    private val endedUnstarted: (threadId: String, requestId: String, result: RunResult?) -> Unit = { _, _, _ -> },
 ) {
     private val uiObserver = UiObserverDispatcher(scope, notifyChanged)
     private var announcer: RunAnnouncer? = null
@@ -46,7 +54,6 @@ internal class RuntimeSessionRunner(
     /** The base URL each run's profile is at, by request id, for pricing its usage by the service's region. */
     private val runBaseUrls = ConcurrentHashMap<String, String>()
     private val registry = ActiveRunRegistry(maxActiveSessions)
-    private val sessionUsage by lazy { SessionUsage(sessionCoordinator, scope) }
     private val admissionMutex = Mutex()
     @Volatile private var draining = false
     private val finishedBySession = ConcurrentHashMap<String, ActiveRunSnapshot>()
@@ -116,8 +123,9 @@ internal class RuntimeSessionRunner(
      * Drains every run and keeps admission closed while [afterDrain] runs, so Clear runtime
      * data can delete EventLog roots without a newly admitted run writing back into them.
      */
-    internal fun stopAllRunsThen(afterDrain: suspend (Boolean) -> Unit): Job =
-        scope.launch { withAdmission { drainAllRunsUnlocked(afterDrain) } }
+    /** Awaiting it throws what [afterDrain] threw, so the clear that waits for it answers with that (M2). */
+    internal fun stopAllRunsThen(afterDrain: suspend (Boolean) -> Unit): Deferred<Unit> =
+        scope.async { withAdmission { drainAllRunsUnlocked(afterDrain) } }
 
     internal fun discardSession(sessionId: String) {
         sessionCoordinator.markSessionDeleted(sessionId)
@@ -144,6 +152,9 @@ internal class RuntimeSessionRunner(
         finishedBySession.remove(sessionId)
         stopped
     }
+
+    /** The atomic draft deletion already waited for runtime admission to be idle. */
+    internal fun forgetFinishedDraft(sessionId: String) { finishedBySession.remove(sessionId) }
 
     fun activeRunSnapshots(): List<ActiveRunSnapshot> {
         val live = registry.snapshots()
@@ -185,7 +196,7 @@ internal class RuntimeSessionRunner(
         val requestId = RequestIds.next("steer")
         transcript.expectSteering(requestId, shown.trim().takeIf { fromPerson })
         scope.launch {
-            val result = postRuntimeSteering(record.thread, text, title, shown.trim(), requestId)
+            val result = postRuntimeSteering(record.thread, text, title, shown.trim(), requestId, showInput = fromPerson)
             val accepted = result.transcript is SteeringTranscript.Runtime
             if (!accepted) transcript.forgetSteering(requestId)
             if (result.runEnded && notLanded != null) return@launch notLanded(text)
@@ -195,9 +206,38 @@ internal class RuntimeSessionRunner(
         }
     }
 
+    /** Protocol steering names its target; the selected session is used only when it is omitted. */
+    internal fun postSteeringIn(target: String?, text: String) {
+        if (target == null || target == sessionCoordinator.activeSessionId) return postSteeringText(text)
+        if (text.isBlank()) return
+        val record = registry.get(target) ?: return
+        if (!record.isJobActive) return
+        val requestId = RequestIds.next("steer")
+        scope.launch {
+            val result = postRuntimeSteering(record.thread, text.trim(), requestId = requestId)
+            if (registry.getExact(target, record.runId) !== record) return@launch
+            if (result.transcript !is SteeringTranscript.Runtime) sessionCoordinator.transcriptOf(target)?.append(result.transcript)
+            notifyChanged()
+        }
+    }
+
     /** Shared control input for UI and transports; never starts or replaces an execution. */
     internal suspend fun postInput(sessionId: String, runId: String, requestId: String, text: String, questionId: String?): SteerResult =
         postRunInput(registry, sessionId, runId, requestId, text, questionId)
+
+    /** A durable delivery addresses the exact target; selection changes cannot reroute it. */
+    internal suspend fun steerDelivery(sessionId: String, requestId: String, text: String, shown: String): SteerResult = withAdmission {
+        if (sessionCoordinator.isSessionDeleted(sessionId)) return@withAdmission SteerResult.NOT_RUNNING
+        val record = registry.get(sessionId)?.takeIf { it.isJobActive } ?: return@withAdmission SteerResult.NOT_RUNNING
+        record.thread.steer(text, cc.noharry.agent.SteerOptions(requestId = requestId, shown = shown))
+    }
+
+    /** Recording shares deletion/run admission, so a concurrent delete cannot be recreated by a late said line. */
+    internal suspend fun recordIdleDelivery(sessionId: String, record: suspend () -> Unit): Boolean = withAdmission {
+        if (sessionCoordinator.isSessionDeleted(sessionId) || registry.get(sessionId)?.isJobActive == true) return@withAdmission false
+        record()
+        true
+    }
 
     /** Answers into the exact run; a reply to an ended run becomes a new selected-session turn via [lateAnswer]. */
     internal fun answerQuestion(question: UserQuestion, text: String, resources: Resources, lateAnswer: (String) -> Unit = {}) {
@@ -289,54 +329,67 @@ internal class RuntimeSessionRunner(
         resolveEventTodoBoard(registry.get(sessionId), finishedBySession[sessionId])
 
     /** [modelText] replaces [text] in the model request only; the transcript, overlay and stored turn keep [text]. */
-    fun start(context: Context, text: String, intake: RunIntake? = null, modelText: String? = null): Job = scope.launch {
-        val sessionId = intake?.sessionId ?: sessionCoordinator.activeSessionId
-        withAdmission {
-            sessionCoordinator.forgetDeletedSession(sessionId)
-            val admission = admitOrBusy(sessionId) ?: run {
-                intake?.let { failExternalIntake(it.requestId, "Execution service is busy") }
-                return@withAdmission
+    fun start(context: Context, text: String, intake: RunIntake? = null, modelText: String? = null,
+        onBusy: () -> Unit = {}, targetSessionId: String? = null,
+    ): Job {
+        val sessionId = intake?.sessionId ?: targetSessionId ?: sessionCoordinator.activeSessionId
+        sessionCoordinator.beginSubmitting(sessionId)
+        return scope.launch {
+            try {
+                withAdmission {
+                    if (intake?.replaceActive == false && sessionCoordinator.isSessionDeleted(sessionId)) return@withAdmission
+                    if (intake?.replaceActive == false && registry.get(sessionId)?.isJobActive == true) {
+                        onBusy()
+                        return@withAdmission
+                    }
+                    sessionCoordinator.forgetDeletedSession(sessionId)
+                    val admission = admitOrBusy(sessionId) ?: run {
+                        onBusy()
+                        intake?.let { failExternalIntake(it.requestId, "Execution service is busy") }
+                        return@withAdmission
+                    }
+                    stopSessionRunUnlocked(sessionId, publishStopped = false)
+                    val activeConfig = currentConfig() ?: loadConfig(context)
+                    val profile = activeConfig.activeProfile
+                    if (!prepareRunConfiguration(context, activeConfig, profile, sessionId, intake)) return@withAdmission
+                    val workspaceRoot = appWorkspaceRoot(context)
+                    val store = sessionCoordinator.ensureReady(context, sessionId)
+                    val (modelInput, previousExchange) = withContext(Dispatchers.IO) { store.prepareRunInput(sessionId, modelText ?: text) }
+                    val request = agentRequest(
+                        intake?.requestId ?: RequestIds.next("debug"), sessionId, modelInput, activeConfig, profile,
+                    ).let { it.copy(shown = text, tag = intake?.tag ?: if (SpokenRuns.contains(it.requestId)) "spoken" else null) }
+                    val runScope = RuntimeRunScope(request.requestId, request.sessionId).also { runBaseUrls[it.requestId] = profile.baseUrl }
+                    if (intake?.external == true) externalRuns.add(request.requestId)
+                    if (isSelected(sessionId)) prepareRunUiState(runScope, request, text) else sessionCoordinator.loadTranscript(sessionId)
+                    val diagnostics = diagnosticsForRun(context, runScope)
+                    diagnostics.recordSessionStart(profile.provider, streamLabel(), activeConfig.summary(profile))
+                    if (isSelected(sessionId)) transcript.appendRuntime("Runtime intake", runtimeIntakeSummary(request, profile.provider, streamLabel(), workspaceRoot))
+                    val recorders = withContext(Dispatchers.IO) {
+                        createRunRecorders(context, request, text, profile, useSimulatedModel() && intake?.external != true, streamLabel(), backendLabel())
+                    }
+                    val runtime = constructRuntime(
+                        runScope, recorders, sessionCoordinator, runStartedAtEpochMillis,
+                        onFailure = { failure -> failedToStart(sessionId, request.requestId, intake, failure) },
+                        onCancelled = { if (isSelected(sessionId)) runStartedAtEpochMillis = null },
+                        context = context,
+                        failureTurnId = intake?.takeIf { it.reliableDelivery }?.let { "startup-${it.requestId}" },
+                    ) {
+                        buildRunRuntime(context, activeConfig, profile, workspaceRoot, store, diagnostics, runScope, recorders, modelInput, previousExchange)
+                    } ?: return@withAdmission
+                    installPreparedRun(
+                        sessionId = sessionId,
+                        request = request,
+                        runtime = runtime,
+                        resources = ActiveRunResources(closeRuntime = runtime::close, closeMemorySession = {}, joinRuntime = runtime::closeAndJoin),
+                        recorders = recorders,
+                        context = context.applicationContext,
+                        text = text,
+                        admission = admission,
+                    )
+                }
+            } finally {
+                sessionCoordinator.endSubmitting(sessionId)
             }
-            stopSessionRunUnlocked(sessionId, publishStopped = false)
-            val activeConfig = currentConfig() ?: loadConfig(context)
-            val profile = activeConfig.activeProfile
-            if (!prepareRunConfiguration(context, activeConfig, profile, sessionId, intake)) return@withAdmission
-            val workspaceRoot = appWorkspaceRoot(context)
-            val store = sessionCoordinator.ensure(context)
-            val (modelInput, previousExchange) = withContext(Dispatchers.IO) { store.prepareRunInput(sessionId, modelText ?: text) }
-            val request = agentRequest(
-                intake?.requestId ?: RequestIds.next("debug"), sessionId, modelInput, activeConfig, profile,
-            )
-            val runScope = RuntimeRunScope(request.requestId, request.sessionId).also { runBaseUrls[it.requestId] = profile.baseUrl }
-            if (intake?.external == true) externalRuns.add(request.requestId)
-            if (isSelected(sessionId)) prepareRunUiState(runScope, request, text) else sessionCoordinator.loadTranscript(sessionId).openTurn(text)
-            val diagnostics = diagnosticsForRun(context, runScope)
-            diagnostics.recordSessionStart(profile.provider, streamLabel(), activeConfig.summary(profile))
-            if (isSelected(sessionId)) transcript.appendRuntime("Runtime intake", runtimeIntakeSummary(request, profile.provider, streamLabel(), workspaceRoot))
-            val recorders = withContext(Dispatchers.IO) {
-                createRunRecorders(context, request, text, profile, useSimulatedModel() && intake?.external != true, streamLabel(), backendLabel())
-            }
-            val runtime = constructRuntime(
-                runScope, recorders, sessionCoordinator, runStartedAtEpochMillis,
-                onFailure = { failure ->
-                    intake?.let { failExternalIntake(it.requestId, "Runtime initialization failed") }
-                    externalRuns.remove(request.requestId)
-                    publishStartupFailure(failure)
-                },
-                onCancelled = { if (isSelected(sessionId)) runStartedAtEpochMillis = null },
-            ) {
-                buildRunRuntime(context, activeConfig, profile, workspaceRoot, store, diagnostics, runScope, recorders, modelInput, previousExchange)
-            } ?: return@withAdmission
-            installPreparedRun(
-                sessionId = sessionId,
-                request = request,
-                runtime = runtime,
-                resources = ActiveRunResources(closeRuntime = runtime::close, closeMemorySession = {}),
-                recorders = recorders,
-                context = context.applicationContext,
-                text = text,
-                admission = admission,
-            )
         }
     }
 
@@ -361,6 +414,15 @@ internal class RuntimeSessionRunner(
             setStatus("Running ${profile.displayLabel} ${streamLabel()}")
         }
         return true
+    }
+
+    /** The run's runtime could not be built: the run fails visibly, and its turn ends though it never ran. */
+    private fun failedToStart(sessionId: String, requestId: String, intake: RunIntake?, failure: RuntimeStartupFailure) {
+        intake?.let { failExternalIntake(it.requestId, "Runtime initialization failed") }
+        externalRuns.remove(requestId)
+        publishStartupFailure(failure)
+        // A client that started this turn waits for its end, which no running state will show.
+        endedUnstarted(sessionId, requestId, parseRunSummary(failure.snapshot.lastRunSummary))
     }
 
     private fun publishStartupFailure(failure: RuntimeStartupFailure) {
@@ -395,7 +457,7 @@ internal class RuntimeSessionRunner(
         }
         stopSessionRunUnlocked(sessionId, publishStopped = false)
         val runScope = RuntimeRunScope(request.requestId, sessionId)
-        if (isSelected(sessionId)) prepareRunUiState(runScope, request, text) else sessionCoordinator.loadTranscript(sessionId).openTurn(text)
+        if (isSelected(sessionId)) prepareRunUiState(runScope, request, text) else sessionCoordinator.loadTranscript(sessionId)
         installPreparedRun(
             sessionId = sessionId,
             request = request,
@@ -464,14 +526,14 @@ internal class RuntimeSessionRunner(
         activeConfig: ProviderConfig,
         profile: ProviderProfile,
         workspaceRoot: java.io.File,
-        store: SessionStore,
+        store: ConversationInputsCache,
         diagnostics: AppDiagnostics,
         runScope: RuntimeRunScope,
         recorders: RuntimeRunRecorders,
         modelInput: String, previousExchange: PreviousExchange?,
     ) = buildScopedRuntime(
         context, activeConfig, profile, streamEnabled(), useSimulatedModel() && runScope.requestId !in externalRuns, workspaceRoot,
-        store.modelContext(runScope.sessionId), diagnostics, runScope, recorders, mcpProviders(),
+        "", diagnostics, runScope, recorders, mcpProviders(),
         confirmationMode = { if (runScope.requestId in externalRuns) ConfirmationMode.ASK_EVERY_TIME else confirmationMode() },
         userInput = modelInput,
         // The bench prompt's probes are diagnostics: only for a host that keeps them.
@@ -535,21 +597,29 @@ internal class RuntimeSessionRunner(
         runScope: RuntimeRunScope,
     ): Job {
         val context = record.context
-        val handleRuntimeEvent = if (context != null) runtimeEventHandler(runScope) else null
+        val handleRuntimeEvent = if (context != null) runtimeEventHandler(runScope) else scopedEventHandler(
+            runScope, ::ownsActiveUi, ::transcriptOf, setStatus, uiObserver::requestNotify, confirmationMode)
         return scope.launchRuntime(
             record.runtime, record.request, record.recorders.evidenceRecorder,
-            record.recorders.runEvidenceRecorder, record.recorders.turnRecorder,
             onEvent = { event ->
+                val failedTurn = (event as? ThreadEvent.TurnFailed)?.let {
+                    record.runtime.readFailedTurnRow(runScope.sessionId, it)
+                }
                 if (event is ThreadEvent.UsageUpdated) {
-                    applyTokenUsage(runScope, event.usage.toUsageDelta())
+                    refreshUsageView(runScope, event.usage.toUsageDelta())
                 }
                 event.todoBoardUpdate { registry.getExact(runScope.sessionId, runScope.requestId)?.todoBoard }?.let { applyTodoBoard(runScope, it) }
                 if (context != null && runScope.requestId !in externalRuns) {
-                    RuntimeVoice.port.speak(event, runScope.requestId, { ownsActiveUi(runScope) }) {
-                        announcer(context)?.observe(runScope, event, ::ownsActiveUi)
+                    val port = RuntimeVoice.port
+                    if (port !== VoicePort.NONE) {
+                        invokeVoiceHookBounded {
+                            port.speak(event, runScope.requestId, { ownsActiveUi(runScope) }) {
+                                announcer(context)?.observe(runScope, event, ::ownsActiveUi)
+                            }
+                        }
                     }
                 }
-                uiObserver.dispatch {
+                val applyEvent = {
                     val current = registry.getExact(runScope.sessionId, runScope.requestId)
                     if (current != null && ownsActiveUi(runScope)) {
                         runtimeDemo = runtimeDemo.reduce(event)
@@ -557,8 +627,11 @@ internal class RuntimeSessionRunner(
                     } else {
                         current?.let { it.runtimeDemo = it.runtimeDemo.reduce(event) }
                     }
-                    handleRuntimeEvent?.invoke(event)
+                    handleRuntimeEvent(event, failedTurn)
                 }
+                // The completion notification must not outrun the failed turn's row.
+                if (event is ThreadEvent.TurnFailed) uiObserver.dispatchAndAwait(applyEvent)
+                else uiObserver.dispatch(applyEvent)
             },
             onStopped = {
                 uiObserver.dispatchNotifying {
@@ -573,13 +646,10 @@ internal class RuntimeSessionRunner(
             onFailure = { message ->
                 uiObserver.dispatchNotifying { handleRunFailure(runScope, message) }
             },
-            onFinally = { runRecorder, recorder ->
-                val nextRecorders = record.recorders.copy(runEvidenceRecorder = runRecorder, turnRecorder = recorder)
-                val current = registry.getExact(runScope.sessionId, runScope.requestId)
-                if (current != null) current.recorders = nextRecorders
+            onFinally = { _ ->
                 finalizeRun(
                     runtime = record.runtime,
-                    recorders = nextRecorders,
+                    recorders = record.recorders,
                     runScope = runScope,
                             resources = record.resources,
                     context = record.context,
@@ -603,15 +673,40 @@ internal class RuntimeSessionRunner(
     internal fun announceReply(context: Context, text: String): Boolean = announcer(context)?.announce(text) ?: false
 
     private fun announcer(context: Context): RunAnnouncer? = announcer
-        ?: RuntimeVoice.port.deviceAnnouncer(context, scope) { message -> uiObserver.dispatchNotifying { transcript.appendStatus(message) } }
-            ?.also { announcer = it }
+        ?: try {
+            RuntimeVoice.port.deviceAnnouncer(context, scope) { message -> uiObserver.dispatchNotifying { transcript.appendStatus(message) } }
+                ?.also { announcer = it }
+        } catch (failure: Exception) {
+            Log.w("AppServer", "voice deviceAnnouncer failed", failure)
+            null
+        }
 
-    private fun runtimeEventHandler(runScope: RuntimeRunScope): (ThreadEvent) -> Unit =
-        scopedEventHandler(
+    private fun runtimeEventHandler(runScope: RuntimeRunScope): (ThreadEvent, ConversationItem.MessageItem?) -> Unit {
+        val handle = scopedEventHandler(
             runScope, ::ownsActiveUi, ::transcriptOf,
             setStatus, uiObserver::requestNotify,
             confirmationMode = confirmationMode,
         )
+        return { event, failedTurn ->
+            when (event) {
+                is ThreadEvent.TurnFailed -> LiveStorageFailures.record(runScope.sessionId, event.turnId, event.error.code, event.error.message)
+                is ThreadEvent.TurnCompleted -> event.result.error?.let { LiveStorageFailures.record(runScope.sessionId, event.result.turnId, it.code, it.message) }
+                else -> Unit
+            }
+            if (event is ThreadEvent.TurnCompleted || event is ThreadEvent.TurnFailed) {
+                scope.launch(Dispatchers.IO) {
+                    try {
+                        AppSubagents.reportTurnStarted(runScope.requestId)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        Log.w("AppSubagents", "The subagent report remains pending.", failure)
+                    }
+                }
+            }
+            handle(event, failedTurn)
+        }
+    }
 
 
     private fun handleRunFailure(runScope: RuntimeRunScope, message: String?) {
@@ -645,19 +740,23 @@ internal class RuntimeSessionRunner(
         if (record != null && !record.tryClaimFinalization()) return
         val persist = record?.isPersistSuppressed() != true &&
             !sessionCoordinator.isSessionDeleted(runScope.sessionId)
-        if (persist) {
-            val result = withContext(Dispatchers.IO) { runCatching { runtime.diagnostics.getRuntimeResult(runScope.sessionId, runScope.requestId) }.getOrNull() }
-            val trace = withContext(Dispatchers.IO) { runCatching { runtime.diagnostics.getRuntimeTraceEvents(runScope.sessionId, runScope.requestId) }.getOrDefault(emptyList()) }
-            recorders.runEvidenceRecorder.recordLoopProbes(trace)
-            result?.let {
-                recorders.turnRecorder.recordDiagnostics(it)
-                recorders.runEvidenceRecorder.recordTerminalResult(it)
-            }
+        val runtimeResult = withContext(Dispatchers.IO) {
+            runCatching { runtime.diagnostics.getRuntimeResult(runScope.sessionId, runScope.requestId) }.getOrNull()
         }
+        val loggedTurn = if (persist) withContext(Dispatchers.IO) {
+            runCatching { runtime.resumeThread(runScope.sessionId).read(cc.noharry.agent.appserver.session.TranscriptProjection).turn(runScope.requestId) }.getOrNull()
+        } else null
         // Capture before registry removal — ownsActiveUi becomes false once the exact run is gone.
         val ownsUi = persist && ownsActiveUi(runScope)
         if (persist && !ownsUi) transcriptOf(runScope)?.markPendingToolCallsUnknown()
-        val result = if (!persist) {
+        val result = try {
+            // D8 / D11: Turn finalization never waits for peripheral plugin usage buffers; explicit usage reads
+            // (UsageRoutes.READ) perform the flush fence instead.
+            if (persist && context != null) withContext(Dispatchers.IO) {
+                // This run's conversation alone: the turn's cost does not grow with the number of conversations.
+                UsageStore.refreshThread(runScope.sessionId)
+            }
+            if (!persist) {
             RuntimeFinalization(
                 replay = RunReplayResult(
                     passed = true,
@@ -674,17 +773,10 @@ internal class RuntimeSessionRunner(
                 transcript = transcript,
                 sessionCoordinator = sessionCoordinator,
                 evidenceRecorder = recorders.evidenceRecorder,
-                runEvidenceRecorder = recorders.runEvidenceRecorder,
-                turnRecorder = recorders.turnRecorder,
+                request = recorders.request,
                 ownsUi = ownsUi,
             )
         } else {
-            recorders.turnRecorder.snapshot().let { turn ->
-                val logHealth = withContext(Dispatchers.IO) {
-                    runCatching { runtime.diagnostics.getSessionEventLogHealth(turn.sessionId, turn.runId).status.name }.getOrNull()
-                }
-                persistSessionTurn(turn, logHealth)
-            }
             RuntimeFinalization(
                 replay = RunReplayResult(
                     passed = true,
@@ -695,17 +787,21 @@ internal class RuntimeSessionRunner(
                 contextPanel = null,
             )
         }
+        } catch (error: Exception) {
+            // A turn the log never got (its storage refused it) has nothing to check; its own error says why (N6).
+            if (ownsActiveUi(runScope) && loggedTurn != null) transcript.appendError("Runtime event checks", redactToolPayload(error.message.orEmpty()))
+            RuntimeFinalization(RunReplayResult(false, "Logged run reconstruction failed", listOf("log read failed"), emptyList()), null)
+        }
         val logHealth = withContext(Dispatchers.IO) {
-            runCatching { runtime.diagnostics.getSessionEventLogHealth(runScope.sessionId, runScope.requestId).status.name }
-                .getOrDefault(SessionEventLogHealthStatus.UNKNOWN.name)
+            runCatching { runtime.diagnostics.logStatus(runScope.sessionId).healthName() }
+                .getOrDefault("UNKNOWN")
         }
         if (record != null) {
-            val runtimeResult = runCatching { runtime.diagnostics.getRuntimeResult(runScope.sessionId, runScope.requestId) }.getOrNull()
-            record.lifecycleStatus = recorders.turnRecorder.snapshot().finalStatus
+            record.lifecycleStatus = loggedTurn?.finalStatus ?: runtimeResult?.status?.name ?: RuntimeRunStatus.FAILED.name
             record.completionOutcome = runtimeResult?.completion?.outcome?.name
-                ?: recorders.turnRecorder.snapshot().completionOutcome
+                ?: loggedTurn?.completionOutcome ?: "UNKNOWN"
             record.logHealth = logHealth
-            val askedUser = recorders.turnRecorder.snapshot().finalStatus == RuntimeRunStatus.WAITING_USER_INPUT.name
+            val askedUser = loggedTurn?.finalStatus == RuntimeRunStatus.WAITING_USER_INPUT.name
             if (ownsUi) {
                 val outcome = sessionRunnerOutcome(
                     runtimeResult = runtimeResult,
@@ -737,8 +833,10 @@ internal class RuntimeSessionRunner(
         if (isSelected(runScope.sessionId)) {
             result.contextPanel?.let { panel -> publishContextPanel(runScope.sessionId, panel) }
         } else {
-            sessionCoordinator.transcripts.release(runScope.sessionId)
+            sessionCoordinator.releaseTranscript(runScope.sessionId)
         }
+        // The list as the store has it after the run: this conversation's row alone.
+        context?.let { sessionCoordinator.refreshListLater(it, runScope.sessionId) }
         notifyChanged()
     }
 
@@ -754,24 +852,21 @@ internal class RuntimeSessionRunner(
     /** Whether [sessionId] has a run going on, which keeps its transcript loaded when it is not on screen. */
     internal fun isRunningIn(sessionId: String): Boolean = registry.get(sessionId)?.isJobActive == true
 
-    private fun applyTokenUsage(runScope: RuntimeRunScope, delta: TokenDelta) {
+    private fun refreshUsageView(runScope: RuntimeRunScope, delta: TokenDelta) {
         val record = registry.getExact(runScope.sessionId, runScope.requestId) ?: return
-        val previous = record.tokenUsage
-        val increment = delta.copy(inputTokens = delta.inputTokens - previous.inputTokens, outputTokens = delta.outputTokens - previous.outputTokens,
-            totalTokens = delta.totalTokens - previous.totalTokens, reasoningTokens = delta.reasoningTokens - previous.reasoningTokens,
-            cachedInputTokens = delta.cachedInputTokens - previous.cachedInputTokens, cacheHitTokens = delta.cacheHitTokens - previous.cacheHitTokens,
-            cacheMissTokens = delta.cacheMissTokens - previous.cacheMissTokens, cacheWriteTokens = delta.cacheWriteTokens - previous.cacheWriteTokens)
-        record.tokenUsage = TokenUsageState().plus(delta).copy(requestCount = previous.requestCount + 1)
-        UsageStore.record(record.request.modelRef?.modelId.orEmpty(), increment.toModelUsage(), runBaseUrls[runScope.requestId])
-        if (isSelected(runScope.sessionId)) {
-            tokenUsage = boardUsage(runScope.sessionId)
-            uiObserver.requestNotify()
+        record.tokenUsage = TokenUsageState().plus(delta).copy(requestCount = record.tokenUsage.requestCount + 1)
+        if (record.context == null) {
+            if (isSelected(runScope.sessionId)) { tokenUsage = record.tokenUsage; uiObserver.requestNotify() }
+        } else scope.launch(Dispatchers.IO) {
+            UsageStore.refreshThread(runScope.sessionId)
+            uiObserver.dispatchNotifying {
+                if (isSelected(runScope.sessionId)) tokenUsage = boardUsage(runScope.sessionId)
+            }
         }
     }
 
-    private fun boardUsage(sessionId: String): TokenUsageState = sessionUsage.of(sessionId, registry.get(sessionId)) {
-        if (isSelected(sessionId)) { tokenUsage = boardUsage(sessionId); uiObserver.requestNotify() }
-    }
+    private fun boardUsage(sessionId: String): TokenUsageState =
+        if (UsageStore.hasSource) UsageStore.sessionUsage(sessionId) else registry.get(sessionId)?.tokenUsage ?: TokenUsageState()
 
     private fun applyTodoBoard(runScope: RuntimeRunScope, todos: List<TodoEntry>) {
         val record = registry.getExact(runScope.sessionId, runScope.requestId) ?: return
@@ -808,7 +903,8 @@ internal class RuntimeSessionRunner(
         val record = registry.get(sessionId) ?: return true
         val runId = record.runId
         val joined = cancelAndJoinBounded(record.job)
-        withContext(Dispatchers.IO) { record.resources.close() }
+        // Joined: a session deleted next deletes its root, which the run's log store must have let go of (5.6).
+        withContext(Dispatchers.IO + NonCancellable) { record.resources.closeAndJoin() }
         val removed = registry.removeExact(sessionId, runId) ?: record
         if (!sessionCoordinator.isSessionDeleted(sessionId)) {
             rememberFinished(removed, active = false, lifecycle = RuntimeRunStatus.CANCELLED.name)
@@ -835,7 +931,8 @@ internal class RuntimeSessionRunner(
                 records.forEach { it.job?.join() }
                 true
             } ?: false
-            withContext(Dispatchers.IO) { records.forEach { it.resources.close() } }
+            // Joined: clearing the runtime data deletes the roots, which the runs' log stores must have let go of (5.6).
+            withContext(Dispatchers.IO + NonCancellable) { records.forEach { it.resources.closeAndJoin() } }
             records.forEach { record ->
                 if (sessionCoordinator.isSessionDeleted(record.sessionId)) {
                     finishedBySession.remove(record.sessionId)
@@ -878,11 +975,7 @@ internal class RuntimeSessionRunner(
         return admission.takeUnless { it == StartRunAdmission.BUSY_MAX_ACTIVE_SESSIONS }
     }
 
-    private suspend fun persistSessionTurn(turn: SessionTurn, logHealth: String?) {
-        withContext(Dispatchers.IO) {
-            sessionCoordinator.appendTurn(turn)
-        }
-    }
+
 
     private fun recordMatching(runScope: RuntimeRunScope): ActiveRunRecord? =
         registry.records().firstOrNull { it.matches(runScope.sessionId, runScope.requestId) }

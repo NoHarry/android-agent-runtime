@@ -26,24 +26,19 @@ import org.junit.Test
 
 class SessionStoreTest {
     @Test
-    fun boardReusesSnapshotUntilItsSessionSummaryChanges() {
-        val root = tempRoot()
-        try {
-            val store = SessionStore(root)
-            store.ensureSession(SESSION_ID)
-            val coordinator = SessionCoordinator(TranscriptStore())
-            coordinator.attachStoreForTest(store)
-            coordinator.adoptActiveSessionId(SESSION_ID)
-            val first = coordinator.board()
-            repeat(20) { org.junit.Assert.assertSame(first, coordinator.board()) }
-            coordinator.appendTurn(turn("board-turn", "hello", "read_file", "{}"))
-            val updated = coordinator.board()
-            assertEquals(1, updated.recentTurns.size)
-            org.junit.Assert.assertNotSame(first, updated)
-            assertTrue(first.recentTurns.isEmpty())
-        } finally {
-            root.deleteRecursively()
-        }
+    fun boardRetainsImmutableSnapshotUntilItsSessionSummaryChanges() {
+        val store = ConversationInputsCache.forTest(summaries = listOf(SessionSummary(SESSION_ID, "fixture", 0, 0, "")))
+        val coordinator = SessionCoordinator(TranscriptStore())
+        coordinator.attachStoreForTest(store)
+        coordinator.adoptActiveSessionId(SESSION_ID)
+        val first = coordinator.board()
+        repeat(20) { assertEquals(first, coordinator.board()) }
+        store.appendForTest(turn("board-turn", "hello", "read_file", "{}"))
+        coordinator.attachStoreForTest(store)
+        val updated = coordinator.board()
+        assertEquals(1, updated.recentTurns.size)
+        org.junit.Assert.assertNotSame(first, updated)
+        assertTrue(first.recentTurns.isEmpty())
     }
 
     @Test

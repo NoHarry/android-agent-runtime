@@ -425,7 +425,9 @@ public final class cc/noharry/agent/appserver/model/ScriptedModel : cc/noharry/a
 	public fun <init> (Lkotlin/jvm/functions/Function1;)V
 	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
 	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
 	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/appserver/model/ScriptedModel$Script {
@@ -761,8 +763,8 @@ public abstract interface class cc/noharry/agent/appserver/runtime/RunAnnouncer 
 }
 
 public final class cc/noharry/agent/appserver/runtime/RunFacts {
-	public fun <init> (Landroid/content/Context;Ljava/lang/String;ZZLjava/util/Set;Ljava/lang/String;ZLjava/lang/Boolean;ZZ)V
-	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;ZZLjava/util/Set;Ljava/lang/String;ZLjava/lang/Boolean;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/Context;Ljava/lang/String;ZZLjava/util/Set;Ljava/lang/String;ZLjava/lang/Boolean;ZZLjava/lang/String;)V
+	public synthetic fun <init> (Landroid/content/Context;Ljava/lang/String;ZZLjava/util/Set;Ljava/lang/String;ZLjava/lang/Boolean;ZZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAppInFront ()Ljava/lang/Boolean;
 	public final fun getChild ()Z
 	public final fun getContext ()Landroid/content/Context;
@@ -771,6 +773,7 @@ public final class cc/noharry/agent/appserver/runtime/RunFacts {
 	public final fun getImageInput ()Z
 	public final fun getPreviousQuestion ()Ljava/lang/String;
 	public final fun getSubagentTypes ()Ljava/util/Set;
+	public final fun getThreadId ()Ljava/lang/String;
 	public final fun getUserInput ()Ljava/lang/String;
 	public final fun getWebSearch ()Z
 }
@@ -794,6 +797,7 @@ public final class cc/noharry/agent/appserver/runtime/RuntimeRunScope {
 }
 
 public final class cc/noharry/agent/appserver/runtime/ScreenFilesKt {
+	public static final fun generatedImageBytes (Landroid/content/Context;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static final fun generatedImageFile (Landroid/content/Context;Ljava/lang/String;)Ljava/io/File;
 	public static final fun imageExtension ([B)Ljava/lang/String;
 	public static final fun screenFileName (Ljava/lang/String;JLkotlin/random/Random;)Ljava/lang/String;
@@ -907,13 +911,19 @@ public abstract interface class cc/noharry/agent/appserver/server/AppServerPlugi
 	public fun clearWhileOff (Landroid/app/Application;Lcc/noharry/agent/appserver/server/DataClearing;)Z
 	public abstract fun getId ()Ljava/lang/String;
 	public fun getNeeds ()Ljava/util/Set;
+	public fun getPreserveHostDataOnClear ()Z
 	public fun getRequired ()Z
 }
 
 public final class cc/noharry/agent/appserver/server/AppServerPlugin$DefaultImpls {
 	public static fun clearWhileOff (Lcc/noharry/agent/appserver/server/AppServerPlugin;Landroid/app/Application;Lcc/noharry/agent/appserver/server/DataClearing;)Z
 	public static fun getNeeds (Lcc/noharry/agent/appserver/server/AppServerPlugin;)Ljava/util/Set;
+	public static fun getPreserveHostDataOnClear (Lcc/noharry/agent/appserver/server/AppServerPlugin;)Z
 	public static fun getRequired (Lcc/noharry/agent/appserver/server/AppServerPlugin;)Z
+}
+
+public final class cc/noharry/agent/appserver/server/AppServerPluginKt {
+	public static final fun isStorageFailure (Ljava/lang/Throwable;)Z
 }
 
 public final class cc/noharry/agent/appserver/server/AppServerTesting {
@@ -967,14 +977,52 @@ public final class cc/noharry/agent/appserver/server/DataClearing {
 }
 
 public final class cc/noharry/agent/appserver/server/Delivery {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function0;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getDelivered ()Lkotlin/jvm/functions/Function0;
 	public final fun getForModel ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
 	public final fun getSaid ()Ljava/lang/String;
 	public final fun getShowCard ()Z
 	public final fun getShown ()Ljava/lang/String;
+	public final fun getThreadId ()Ljava/lang/String;
 	public final fun getTitle ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/server/Fact {
+	public fun <init> (Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/server/Fact;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/server/Fact;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/server/Fact;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAt ()J
+	public final fun getBody ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getSeq ()J
+	public final fun getThreadId ()Ljava/lang/String;
+	public final fun getTurnId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/appserver/server/FactView {
+	public abstract fun follow (Lkotlin/jvm/functions/Function2;)Ljava/lang/AutoCloseable;
+	public fun followHost (Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
+	public abstract fun host (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun thread (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/appserver/server/FactView$DefaultImpls {
+	public static fun followHost (Lcc/noharry/agent/appserver/server/FactView;Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
 }
 
 public final class cc/noharry/agent/appserver/server/ForegroundApp {
@@ -1011,8 +1059,8 @@ public final class cc/noharry/agent/appserver/server/OwnToolServer {
 public final class cc/noharry/agent/appserver/server/PluginAdditions {
 	public static final field Companion Lcc/noharry/agent/appserver/server/PluginAdditions$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/util/Set;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;)V
-	public synthetic fun <init> (Ljava/util/Set;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/Set;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Set;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Set;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun acts (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Boolean;
 	public final fun clearData (Lcc/noharry/agent/appserver/server/DataClearing;)Z
 	public final fun getClockChanged ()Ljava/util/List;
@@ -1024,6 +1072,7 @@ public final class cc/noharry/agent/appserver/server/PluginAdditions {
 	public final fun getMcpServers ()Ljava/util/List;
 	public final fun getOffers ()Ljava/util/Set;
 	public final fun getOwnToolServers ()Ljava/util/Map;
+	public final fun getPreservedHostNamespaces ()Ljava/util/Set;
 	public final fun getProviderAdapters ()Ljava/util/List;
 	public final fun getRoutes ()Ljava/util/Map;
 	public final fun getRules ()Ljava/util/List;
@@ -1052,15 +1101,18 @@ public final class cc/noharry/agent/appserver/server/PluginAdditions$Companion {
 public abstract interface class cc/noharry/agent/appserver/server/PluginContext {
 	public abstract fun contextLines (Lkotlin/jvm/functions/Function1;)V
 	public abstract fun contextProviders (Lkotlin/jvm/functions/Function1;)V
-	public abstract fun deliver (Lcc/noharry/agent/appserver/server/Delivery;)V
+	public abstract fun currentThread ()Ljava/lang/String;
+	public abstract fun deliver (Lcc/noharry/agent/appserver/server/Delivery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun describeTool (Lcc/noharry/agent/spi/ToolDescriptor;)Lcc/noharry/agent/spi/ToolDescriptor;
 	public abstract fun getApp ()Landroid/app/Application;
 	public abstract fun getApprovalMode ()Lcc/noharry/agent/appserver/protocol/ConfirmationMode;
 	public abstract fun getAssistant ()Lcc/noharry/agent/appserver/server/Assistant;
+	public abstract fun getFacts ()Lcc/noharry/agent/appserver/server/PluginFacts;
 	public abstract fun getOutsideTurns ()Lcc/noharry/agent/appserver/server/OutsideTurns;
 	public abstract fun getScope ()Lkotlinx/coroutines/CoroutineScope;
 	public abstract fun getSpeech ()Lcc/noharry/agent/appserver/server/Speech;
 	public abstract fun getTurns ()Lcc/noharry/agent/appserver/server/Turns;
+	public abstract fun getUsage ()Lcc/noharry/agent/appserver/server/PluginUsage;
 	public abstract fun getVoice ()Lcc/noharry/agent/appserver/runtime/VoicePort;
 	public abstract fun mcpServers (Ljava/util/List;)V
 	public abstract fun offer (Ljava/lang/String;)V
@@ -1072,10 +1124,12 @@ public abstract interface class cc/noharry/agent/appserver/server/PluginContext 
 	public abstract fun onStop (Lkotlin/jvm/functions/Function0;)V
 	public abstract fun ownToolServer (Ljava/lang/String;ZZZLkotlin/jvm/functions/Function2;)V
 	public static synthetic fun ownToolServer$default (Lcc/noharry/agent/appserver/server/PluginContext;Ljava/lang/String;ZZZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
-	public abstract fun prepareInput (Lkotlin/jvm/functions/Function3;)V
+	public abstract fun prepareInput (Lkotlin/jvm/functions/Function4;)V
 	public abstract fun provide (Ljava/lang/Class;Ljava/lang/Object;)V
 	public abstract fun providerAdapter (Lcc/noharry/agent/appserver/model/ProviderAdapter;)V
 	public abstract fun publish (Lkotlin/jvm/functions/Function1;)V
+	public abstract fun redact (Lkotlin/jvm/functions/Function0;)V
+	public fun reportFailure (Ljava/lang/String;Ljava/lang/Throwable;)V
 	public abstract fun request (Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun routes (Lcc/noharry/agent/appserver/server/RouteModule;)V
 	public abstract fun rules (Ljava/util/List;)V
@@ -1095,6 +1149,7 @@ public abstract interface class cc/noharry/agent/appserver/server/PluginContext 
 
 public final class cc/noharry/agent/appserver/server/PluginContext$DefaultImpls {
 	public static synthetic fun ownToolServer$default (Lcc/noharry/agent/appserver/server/PluginContext;Ljava/lang/String;ZZZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
+	public static fun reportFailure (Lcc/noharry/agent/appserver/server/PluginContext;Ljava/lang/String;Ljava/lang/Throwable;)V
 	public static synthetic fun startOnBoot$default (Lcc/noharry/agent/appserver/server/PluginContext;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
 	public static synthetic fun tools$default (Lcc/noharry/agent/appserver/server/PluginContext;ZLkotlin/jvm/functions/Function2;ILjava/lang/Object;)V
 }
@@ -1105,9 +1160,26 @@ public final class cc/noharry/agent/appserver/server/PluginDiscovery {
 	public final fun find (Landroid/content/Context;Lcc/noharry/agent/appserver/server/AppServerConfig;)Ljava/util/List;
 }
 
+public abstract interface class cc/noharry/agent/appserver/server/PluginFacts {
+	public abstract fun append (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun append$default (Lcc/noharry/agent/appserver/server/PluginFacts;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun event (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getNamespace ()Ljava/lang/String;
+	public abstract fun post (Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public abstract fun projection (Lcc/noharry/agent/spi/LogProjection;)Lcc/noharry/agent/appserver/server/FactView;
+	public abstract fun putBlob (Ljava/lang/String;[BLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readBlob (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun renders (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class cc/noharry/agent/appserver/server/PluginFacts$DefaultImpls {
+	public static synthetic fun append$default (Lcc/noharry/agent/appserver/server/PluginFacts;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun event (Lcc/noharry/agent/appserver/server/PluginFacts;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
 public final class cc/noharry/agent/appserver/server/PluginHost {
-	public fun <init> (Landroid/app/Application;Ljava/util/List;Lcc/noharry/agent/appserver/server/PluginSwitches;Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;Ljava/util/List;)V
-	public synthetic fun <init> (Landroid/app/Application;Ljava/util/List;Lcc/noharry/agent/appserver/server/PluginSwitches;Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function2;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/app/Application;Ljava/util/List;Lcc/noharry/agent/appserver/server/PluginSwitches;Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function3;Ljava/util/List;)V
+	public synthetic fun <init> (Landroid/app/Application;Ljava/util/List;Lcc/noharry/agent/appserver/server/PluginSwitches;Lkotlin/coroutines/CoroutineContext;Lkotlin/jvm/functions/Function3;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getAdditions ()Lcc/noharry/agent/appserver/server/PluginAdditions;
 	public final fun publishInto (Lcc/noharry/agent/appserver/server/PublishedState;)V
 	public final fun setEnabled (Ljava/lang/String;Z)Ljava/util/List;
@@ -1163,6 +1235,10 @@ public final class cc/noharry/agent/appserver/server/PluginTools {
 	public final fun getProvide ()Lkotlin/jvm/functions/Function2;
 }
 
+public abstract interface class cc/noharry/agent/appserver/server/PluginUsage {
+	public abstract fun record (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelUsage;)V
+}
+
 public final class cc/noharry/agent/appserver/server/PreferencesSource {
 	public static final field INSTANCE Lcc/noharry/agent/appserver/server/PreferencesSource;
 	public final fun changed ()V
@@ -1198,6 +1274,22 @@ public final class cc/noharry/agent/appserver/server/Speech$DefaultImpls {
 	public static synthetic fun heard$default (Lcc/noharry/agent/appserver/server/Speech;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)V
 }
 
+public final class cc/noharry/agent/appserver/server/TranscriptRow {
+	public fun <init> (Lcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/appserver/protocol/TranscriptRole;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Lcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/server/TranscriptRow;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/server/TranscriptRow;Lcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/server/TranscriptRow;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRole ()Lcc/noharry/agent/appserver/protocol/TranscriptRole;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class cc/noharry/agent/appserver/server/Turns {
 	public abstract fun checkHostedSearch (Ljava/lang/String;Z)V
 	public static synthetic fun checkHostedSearch$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;ZILjava/lang/Object;)V
@@ -1207,8 +1299,9 @@ public abstract interface class cc/noharry/agent/appserver/server/Turns {
 	public abstract fun note (Ljava/lang/String;)V
 	public abstract fun recentExchanges (ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun recentExchanges$default (Lcc/noharry/agent/appserver/server/Turns;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public abstract fun record (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
-	public static synthetic fun record$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)V
+	public abstract fun record (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/util/List;)V
+	public static synthetic fun record$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/util/List;ILjava/lang/Object;)V
+	public abstract fun recordIn (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public abstract fun replace (Ljava/lang/String;ZLjava/lang/Boolean;)V
 	public static synthetic fun replace$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;ZLjava/lang/Boolean;ILjava/lang/Object;)V
 	public abstract fun start (Ljava/lang/String;ZLjava/lang/String;ZLjava/lang/Boolean;)V
@@ -1220,12 +1313,12 @@ public abstract interface class cc/noharry/agent/appserver/server/Turns {
 public final class cc/noharry/agent/appserver/server/Turns$DefaultImpls {
 	public static synthetic fun checkHostedSearch$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;ZILjava/lang/Object;)V
 	public static synthetic fun recentExchanges$default (Lcc/noharry/agent/appserver/server/Turns;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static synthetic fun record$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)V
+	public static synthetic fun record$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/util/List;ILjava/lang/Object;)V
 	public static synthetic fun replace$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;ZLjava/lang/Boolean;ILjava/lang/Object;)V
 	public static synthetic fun start$default (Lcc/noharry/agent/appserver/server/Turns;Ljava/lang/String;ZLjava/lang/String;ZLjava/lang/Boolean;ILjava/lang/Object;)V
 }
 
-public final class cc/noharry/agent/appserver/session/SessionQueryFilesKt {
+public final class cc/noharry/agent/appserver/session/SessionQueryViewsKt {
 	public static final field SESSION_QUERY_INDEX_PATH Ljava/lang/String;
 }
 
@@ -1474,7 +1567,5 @@ public final class cc/noharry/agent/appserver/usage/UsageStore {
 	public final fun getUsage ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun init (Landroid/content/Context;)V
 	public final fun read (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public final fun record (Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelUsage;Ljava/lang/String;)V
-	public static synthetic fun record$default (Lcc/noharry/agent/appserver/usage/UsageStore;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelUsage;Ljava/lang/String;ILjava/lang/Object;)V
 }
 

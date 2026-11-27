@@ -2,10 +2,8 @@
 
 package cc.noharry.agent.appserver.runtime
 import cc.noharry.agent.*
-import cc.noharry.agent.appserver.evidence.RunEvidence
-import cc.noharry.agent.appserver.evidence.RunEvidenceRecorder
+import cc.noharry.agent.appserver.evidence.RuntimeEventDispatchEvidence
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
-import cc.noharry.agent.appserver.session.SessionTurnRecorder
 import cc.noharry.agent.AgentRuntime
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
@@ -57,8 +55,8 @@ class RuntimeRunCollectionTest {
             collectRuntime(
                 // Held before the turn ends, so the progress must go out before the run completes.
                 FlowAgentRuntime(events, { index -> if (index == events.lastIndex) check(release.await(10, TimeUnit.SECONDS)) }, diagnosticResult = firstPartyResult(RuntimeRunStatus.COMPLETED, "地点信息已查到。")),
-                REQUEST, null, evidenceRecorder(), SessionTurnRecorder(REQUEST, REQUEST.input),
-                {}, {}, { error("unexpected failure: $it") }, { _, _ -> },
+                REQUEST, null,
+                {}, {}, { error("unexpected failure: $it") }, { _ -> },
             )
         }
         try {
@@ -96,10 +94,9 @@ class RuntimeRunCollectionTest {
                         entered.countDown()
                         check(release.await(10, TimeUnit.SECONDS))
                     }),
-                    request = REQUEST, evidenceRecorder = null, runEvidenceRecorder = evidenceRecorder(),
-                    turnRecorder = SessionTurnRecorder(REQUEST, REQUEST.input),
+                    request = REQUEST, evidenceRecorder = null,
                     onEvent = { handledThreads += Thread.currentThread().name.substringBefore(" @") },
-                    onStopped = {}, onFailure = { error("unexpected failure: $it") }, onFinally = { _, _ -> },
+                    onStopped = {}, onFailure = { error("unexpected failure: $it") }, onFinally = { _ -> },
                 )
             }
             try {
@@ -134,9 +131,8 @@ class RuntimeRunCollectionTest {
                 check(releaseFlush.await(10, TimeUnit.SECONDS))
             })
             val job = launch(ui) {
-                collectRuntime(runtime, REQUEST, null, evidenceRecorder(),
-                    SessionTurnRecorder(REQUEST, REQUEST.input), {}, {},
-                    { error("unexpected failure: $it") }, { _, _ -> finalized += Thread.currentThread().name.substringBefore(" @") })
+                collectRuntime(runtime, REQUEST, null, {}, {},
+                    { error("unexpected failure: $it") }, { _ -> finalized += Thread.currentThread().name.substringBefore(" @") })
             }
             try {
                 assertTrue(entered.await(5, TimeUnit.SECONDS))
@@ -162,19 +158,17 @@ class RuntimeRunCollectionTest {
         val releaseUi = CountDownLatch(1)
         val secondEventReached = CountDownLatch(1)
         val handled = CopyOnWriteArrayList<String>()
-        val finalEvidence = AtomicReference<RunEvidence>()
+        val finalEvidence = AtomicReference<RuntimeEventDispatchEvidence>()
 
         val job = launch(Dispatchers.Default) {
             collectRuntime(
                 runtime = runtime(secondEventReached),
                 request = REQUEST,
                 evidenceRecorder = null,
-                runEvidenceRecorder = evidenceRecorder(),
-                turnRecorder = SessionTurnRecorder(REQUEST, REQUEST.input),
                 onEvent = slowOrderedHandler(uiStarted, releaseUi, handled),
                 onStopped = {},
                 onFailure = { error("unexpected failure: $it") },
-                onFinally = { runRecorder, _ -> finalEvidence.set(runRecorder.snapshot()) },
+                onFinally = { metrics -> finalEvidence.set(metrics) },
             )
         }
 
@@ -184,8 +178,8 @@ class RuntimeRunCollectionTest {
         job.join()
 
         assertEquals(listOf("TurnStarted", "ItemCompleted", "TurnCompleted"), handled)
-        assertEquals(3, finalEvidence.get().eventDispatch.eventCount)
-        assertTrue(finalEvidence.get().eventDispatch.maxQueueDepth >= 1)
+        assertEquals(3, finalEvidence.get().eventCount)
+        assertTrue(finalEvidence.get().maxQueueDepth >= 1)
     }
 
     @Test
@@ -199,8 +193,6 @@ class RuntimeRunCollectionTest {
                 runtime = runtime(secondEventReached),
                 request = REQUEST,
                 evidenceRecorder = null,
-                runEvidenceRecorder = evidenceRecorder(),
-                turnRecorder = SessionTurnRecorder(REQUEST, REQUEST.input),
                 onEvent = { event ->
                     handled += event::class.java.simpleName
                     // Still handling the first event, the collector must reach the next one: run inline on the
@@ -210,7 +202,7 @@ class RuntimeRunCollectionTest {
                 },
                 onStopped = {},
                 onFailure = { error("unexpected failure: $it") },
-                onFinally = { _, _ -> },
+                onFinally = { _ -> },
             )
         }
         job.join()
@@ -314,14 +306,6 @@ class RuntimeRunCollectionTest {
         }
     }
 
-    private fun evidenceRecorder(): RunEvidenceRecorder =
-        RunEvidenceRecorder(
-            evidenceDir = Files.createTempDirectory("debug-runtime-run-collection-").toFile(),
-            request = REQUEST,
-            providerLabel = "OpenAI",
-            streamLabel = "non-stream",
-            backendLabel = "live",
-        )
 
     private class FlowAgentRuntime(
         private val events: List<ThreadEvent>,

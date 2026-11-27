@@ -22,4 +22,6 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation(project(":agent-runtime"))
+    // The runtime keeps a storage root's conversations in SQLite; on the JVM through this driver.
+    testRuntimeOnly("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
 }

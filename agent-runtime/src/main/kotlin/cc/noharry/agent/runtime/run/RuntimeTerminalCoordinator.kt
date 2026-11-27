@@ -45,7 +45,12 @@ internal class RuntimeTerminalCoordinator(
     private val nativeWebFetchEnabled: Boolean,
     private val nativeExecEnabled: Boolean = false,
     private val disabledNativeTools: Set<String> = emptySet(),
+    private val retentionPolicy: cc.noharry.agent.kernel.core.state.ReliabilityRetentionPolicy =
+        cc.noharry.agent.kernel.core.state.ReliabilityRetentionPolicy(),
 ) {
+    /** Keeps the probes' files bounded where they are written. */
+    val probeRetention: cc.noharry.agent.runtime.reliability.ProbeRunRetention? =
+        (evidenceConfig?.storageRoot ?: reliabilityStorageRoot)?.let { cc.noharry.agent.runtime.reliability.ProbeRunRetention(it, retentionPolicy) }
     private val turnFinishedComplete = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val turnFinishedDelivery =
         java.util.concurrent.ConcurrentHashMap<String, TurnFinishedDelivery>()
@@ -109,6 +114,7 @@ internal class RuntimeTerminalCoordinator(
             requestId = request.requestId,
             packs = packs,
             casePackId = casePackId,
+            retention = probeRetention,
             runMetaBuilder = {
                 buildOpenProbeRunMeta(request, runId, startedAt, packs, casePackId, promptSha, root)
             },

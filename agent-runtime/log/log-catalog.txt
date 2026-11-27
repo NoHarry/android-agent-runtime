@@ -1,0 +1,513 @@
+# The session log's record catalogue (docs/design/log-as-source-detail.md 1.12, 10.2), written from the record
+# codecs by `./gradlew logCatalogDump`; `logCatalogCheck` (in ciCheck) fails when they differ from this file.
+# Within a format the catalogue only grows: a new type, or a new optional field. Anything else (a field removed,
+# renamed, retyped, moved or made required, an enum's values changed) needs the next format and its migration.
+#
+# <type> [ign]       a record type; ign: its records carry "ign":1, so a reader that does not know it skips it
+#   <path> <type>    a payload field, in the order written; a.b is field b of object a, a[].b of a's elements
+# Field types: string (one over 32 KiB in UTF-8 is stored as {"$blob","n"}), string|ref (or {"$ref":<seq>}),
+# int, long, boolean, enum(A|B) (a string, one of these), node ("<seq>" or "<seq>.<i>"), object (its fields
+# follow), map(T) (an object of free keys, each value a T), json and json-object (any JSON value or object, not
+# declared further); T[] is an array of T, and a trailing ? marks a field that may be absent.
+# Last, schema: the database as the store creates it (1.3, 1.10): user_version, application_id and the settings
+# set before the first table, then each table and index by name with its DDL. Any change of it is a user_version
+# step with its migration.
+format 3
+
+thread.created
+  id string
+  createdAt long
+  origin enum(USER|SUBAGENT|EXTERNAL)
+  options object
+  options.model object?
+  options.model.provider string
+  options.model.model string
+  options.model.variant string?
+  options.workspace string?
+  options.scene string?
+  options.instructions string?
+  options.approvalPolicy enum(ASK|REMEMBER|APPROVE_ALL|DENY_ALL)
+  parent object?
+  parent.thread string
+  parent.seq long
+  parent.callId string
+  parent.depth int
+
+thread.options
+  set object
+  set.model object?
+  set.model.provider string
+  set.model.model string
+  set.model.variant string?
+  set.workspace string?
+  set.scene string?
+  set.instructions string?
+  set.approvalPolicy enum(ASK|REMEMBER|APPROVE_ALL|DENY_ALL)?
+  reset enum(MODEL|WORKSPACE|SCENE|INSTRUCTIONS)[]
+
+thread.title
+  title string
+  source enum(AUTO|USER|HOST)
+
+thread.visibility
+  hidden boolean
+
+run.started
+  kind enum(MODEL|RECORDED)
+  attempt int
+  tag string?
+  continues string?
+  model object?
+  model.provider string
+  model.model string
+  model.variant string?
+  scene string?
+  workspace string?
+  approvalPolicy enum(ASK|REMEMBER|APPROVE_ALL|DENY_ALL)
+  ledgerSalt string?
+  zoneOffsetMin int?
+
+run.status
+  status enum(QUEUED|RUNNING|WAITING_FOR_APPROVAL|WAITING_FOR_ANSWER|RESUMED)
+
+run.finished
+  status enum(COMPLETED|WAITING_FOR_ANSWER|INTERRUPTED|FAILED)
+  finalResponse string
+  error object?
+  error.code string
+  error.message string
+  error.recoverable boolean
+  completion object?
+  completion.outcome enum(SUCCEEDED|PARTIAL|BLOCKED|FAILED|UNKNOWN)
+  completion.requiredTotal int
+  completion.requiredSucceeded int
+  completion.requiredUnresolved int
+  completion.unresolvedCodes string[]
+  completion.digest string
+  result json-object?
+  rounds int
+  toolCalls int
+  usage object
+  usage.in long
+  usage.out long
+  usage.reasoning long
+  usage.cacheRead long
+  usage.cacheWrite long
+  recovered boolean?
+
+user.message
+  text string
+  shown string?
+  parts object[]
+  parts[].att object?
+  parts[].att.sha256 string
+  parts[].att.mediaType string
+  parts[].att.byteSize long
+  parts[].att.logicalName string
+  parts[].img object?
+  parts[].img.sha256 string
+  parts[].img.mediaType string
+  parts[].img.bytes long
+  parts[].img.sourcePath string
+  parts[].img.detail string
+  parts[].text string?
+  origin enum(TURN|ANSWER)
+  answering string?
+  report object?
+  report.key string
+  report.children string[]
+
+input.received
+  requestId string
+  text string
+  shown string?
+  answering string?
+
+input.consumed
+  requestId string
+  request long
+
+input.dropped
+  requestId string
+  reason string
+
+request.header
+  reason enum(INITIAL|CHANGE|FALLBACK)
+  system object[]
+  system[].text string?
+  system[].same int?
+  tools object[]
+  tools[].name string
+  tools[].schema string
+  tools[].description string?
+  tools[].deferred boolean?
+  model object?
+  model.provider string
+  model.model string
+  model.variant string?
+  cacheKey string?
+  toolChoice string?
+  imageView object
+  imageView.enabled boolean
+  imageView.keepNewest int
+  wire string
+
+request.tools
+  added object[]
+  added[].name string
+  added[].schema string
+  added[].description string?
+  added[].deferred boolean?
+  removed string[]
+  order string[]?
+
+model.request
+  purpose enum(TURN|COMPACTION)
+  round int
+  attempt int
+  digest string
+  messages int
+  bytes long
+  compaction object?
+  compaction.from node
+  compaction.to node
+  compaction.except node[]?
+  compaction.template int
+  wire string?
+
+model.block
+  request long
+  index int
+  kind enum(REASONING|TEXT|SEARCH)
+  text string?
+  signature string?
+  search object?
+  search.provider string
+  search.query string
+  search.results int?
+  startedAfter long?
+
+tool.call
+  request long
+  index int
+  callId string
+  writtenId string?
+  name string
+  arguments string
+
+model.response
+  request long
+  status enum(COMPLETED|FAILED|CANCELLED)
+  blocks int
+  finish string?
+  usage object
+  usage.in long
+  usage.out long
+  usage.reasoning long
+  usage.cacheRead long
+  usage.cacheWrite long
+  model string?
+  fingerprint string?
+  flushMs long?
+  firstEventMs long?
+  durationMs long
+  error object?
+  error.code string
+  error.message string
+  error.recoverable boolean
+  replay json?
+
+model.retry
+  request long
+  attempt int
+  delayMs long
+  model object?
+  model.provider string
+  model.model string
+  model.variant string?
+  fallback object?
+  fallback.provider string
+  fallback.model string
+  fallback.variant string?
+  noticeAttempt int?
+
+round.outcome
+  request long
+  outcome enum(TOOL_RESULTS|FINISHED|NEEDS_INPUT|PAUSED|FAILED)
+  dropped string[]?
+  corrections enum(FINISH_RETRY|EMPTY_CONTINUE|OBLIGATION_CORRECTION)[]?
+
+message
+  origin enum(INPUT|RUN_CONTEXT|STEER|ANSWER|NOTICE|CORRECTION|TOOL_ANNOUNCE|ROUND|FINAL|FAILURE_NOTICE|CANCEL_NOTICE|PLACEHOLDER|CLOSER|EXTERNAL|SUMMARY)
+  m object
+  m.role string
+  m.content string|ref
+  m.images object[]?
+  m.images[].sha256 string
+  m.images[].mediaType string
+  m.images[].bytes long
+  m.images[].sourcePath string
+  m.images[].detail string
+  m.toolCallId string?
+  m.toolName string?
+  m.args string|ref?
+  m.signature string?
+  m.reasoning string|ref?
+  m.said string?
+  m.additions string[]?
+
+history.edit
+  op enum(REPLACE|INSERT_AFTER|STRIP_IMAGES)
+  from node
+  to node?
+  except node[]?
+  messages object[]?
+  messages[].origin enum(INPUT|RUN_CONTEXT|STEER|ANSWER|NOTICE|CORRECTION|TOOL_ANNOUNCE|ROUND|FINAL|FAILURE_NOTICE|CANCEL_NOTICE|PLACEHOLDER|CLOSER|EXTERNAL|SUMMARY)
+  messages[].m object
+  messages[].m.role string
+  messages[].m.content string|ref
+  messages[].m.images object[]?
+  messages[].m.images[].sha256 string
+  messages[].m.images[].mediaType string
+  messages[].m.images[].bytes long
+  messages[].m.images[].sourcePath string
+  messages[].m.images[].detail string
+  messages[].m.toolCallId string?
+  messages[].m.toolName string?
+  messages[].m.args string|ref?
+  messages[].m.signature string?
+  messages[].m.reasoning string|ref?
+  messages[].m.said string?
+  messages[].m.additions string[]?
+  reason enum(COMPACTION|TRIM|CLOSER|APPROVAL)
+
+tool.started
+  callId string
+  name string
+  arguments string?
+  source enum(INTERACTION|NATIVE_READ|NATIVE_WRITE|NETWORK|EXEC|NATIVE_TODO|BACKEND|TERMINAL)
+  server string?
+  readOnly boolean
+  approvedBy enum(USER|REMEMBERED|AUTOMATIC)?
+
+tool.result
+  callId string
+  name string
+  content string
+  images object[]?
+  images[].sha256 string
+  images[].mediaType string
+  images[].bytes long
+  images[].sourcePath string
+  images[].detail string
+  ok boolean
+  code string?
+  status string?
+  retryable boolean?
+  durationMs long
+  network object?
+  network.domain string
+  network.decision string
+  network.status int?
+  network.truncated boolean
+  file object?
+  file.path string
+  file.added int
+  file.removed int
+  file.bytes long
+  output string?
+
+tools.activation
+  activated object[]
+  activated[].name string
+  activated[].server string?
+  activated[].source string
+  activated[].schema string
+  unavailable string[]
+  inheritable boolean?
+
+question.asked
+  callId string?
+  text string
+  choices string[]
+  async boolean
+  expiresAt long?
+  item string?
+
+question.closed
+  question long
+  by enum(ANSWER|EXPIRED|CANCELLED|PROCESS_ENDED)
+  answer long?
+
+approval.asked
+  callId string
+  tool string
+  arguments string
+  domain string?
+  reason string
+  alwaysAsk boolean
+  policy enum(ASK|REMEMBER|APPROVE_ALL|DENY_ALL)
+  expiresAt long
+
+approval.decided
+  asked long?
+  callId string?
+  state enum(APPROVED|DENIED|EXPIRED|CANCELLED)
+  by enum(USER|REMEMBERED|AUTOMATIC|POLICY|EXPIRY|PROCESS_ENDED)
+  scope enum(ONCE|THREAD)?
+  remember string?
+  reason string?
+  policy enum(ASK|REMEMBER|APPROVE_ALL|DENY_ALL)?
+
+loop.notice ign
+  kind enum(BUDGET_LOW|COMPACTION|WORKSPACE_CHANGED|EMPTY_COMPLETION|BLOCKED|REPEAT_CALL)
+  details json-object
+
+obligation
+  id string
+  action string
+  status enum(DECLARED|STARTED|SUCCEEDED|FAILED|DENIED|BLOCKED|CANCELLED|UNKNOWN)
+  commit enum(COMMITTED|NO_CHANGE_REQUIRED|NOT_COMMITTED|UNKNOWN)
+  code string?
+  retryable boolean?
+
+todo.set
+  items object[]
+  items[].content string
+  items[].status enum(pending|in_progress|completed)
+  reason enum(TOOL|CLOSED_ON_SUCCESS)
+
+usage.recorded
+  purpose string
+  model string
+  usage object
+  usage.in long
+  usage.out long
+  usage.reasoning long
+  usage.cacheRead long
+  usage.cacheWrite long
+  requests int
+  about object?
+  about.turn string?
+  about.span string?
+  zoneOffsetMin int?
+
+subagent.spawned
+  child string
+  agent string?
+  label string
+  task string
+  callId string
+
+subagent.settled
+  child string
+  state enum(COMPLETED|FAILED|CANCELLED|TIMED_OUT|INTERRUPTED)
+  result string?
+  error string?
+  childSeq long?
+  usage object
+  usage.in long
+  usage.out long
+  usage.reasoning long
+  usage.cacheRead long
+  usage.cacheWrite long
+
+subagent.delivered
+  children string[]
+  via enum(WAIT_AGENT|REPORT|DISCARD)
+  callId string?
+  turn string?
+
+fact ign
+  ns string
+  kind string
+  key string?
+  body json-object
+  about object?
+  about.thread string?
+  about.callId string?
+  about.turn string?
+  about.span string?
+
+diag ign
+  kind enum(TRACE|WORKPAD|HANDOFF|CONFUSION|EVIDENCE|TIMING)
+  body json-object
+
+log.repaired
+  closed object
+  closed.calls int
+  closed.approvals int
+  closed.questions int
+  closed.inputs int
+  closed.spans int
+  salvagedFrom long?
+  activityAt long?
+
+host.created
+  createdAt long
+
+delivery.queued
+  key string
+  plugin string
+  thread string?
+  shown string
+  title string
+  forModel string
+  said string?
+  metadata json-object?
+
+delivery.claimed
+  key string
+  thread string
+  turn string?
+  requestId string?
+
+delivery.done
+  key string
+  thread string
+  turn string?
+  outcome enum(TURN|STEERED|RECORDED|DROPPED)
+
+canonical-request
+  system string?
+  model object?
+  model.provider string
+  model.model string
+  model.variant string?
+  cacheKey string?
+  toolChoice string?
+  tools object[]
+  tools[].name string
+  tools[].schema string
+  tools[].description string?
+  tools[].deferred boolean?
+  messages object[]
+  messages[].role string
+  messages[].content string|ref
+  messages[].images object[]?
+  messages[].images[].sha256 string
+  messages[].images[].mediaType string
+  messages[].images[].bytes long
+  messages[].images[].sourcePath string
+  messages[].images[].detail string
+  messages[].toolCallId string?
+  messages[].toolName string?
+  messages[].args string|ref?
+  messages[].signature string?
+  messages[].reasoning string|ref?
+  messages[].said string?
+  messages[].additions string[]?
+
+schema
+  user_version 1
+  application_id 0x41474C47
+  page_size 4096
+  auto_vacuum INCREMENTAL
+  logs CREATE TABLE logs (log INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT UNIQUE, created INTEGER NOT NULL, deleting INTEGER NOT NULL DEFAULT 0)
+  records CREATE TABLE records (id INTEGER PRIMARY KEY, t INTEGER NOT NULL, type TEXT NOT NULL, span TEXT, turn TEXT, cause TEXT, ign INTEGER NOT NULL, data TEXT NOT NULL)
+  blobs CREATE TABLE blobs (sha256 BLOB NOT NULL, part INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (sha256, part)) WITHOUT ROWID
+  blob_refs CREATE TABLE blob_refs (log INTEGER NOT NULL, sha256 BLOB NOT NULL, PRIMARY KEY (log, sha256)) WITHOUT ROWID
+  blob_refs_sha256 CREATE INDEX blob_refs_sha256 ON blob_refs (sha256)
+  snapshots CREATE TABLE snapshots (log INTEGER NOT NULL, projection TEXT NOT NULL, part INTEGER NOT NULL, version INTEGER NOT NULL, seq INTEGER NOT NULL, from_seq INTEGER NOT NULL, state BLOB NOT NULL, PRIMARY KEY (log, projection, part)) WITHOUT ROWID
+  indexes CREATE TABLE indexes (name TEXT NOT NULL, log INTEGER NOT NULL, seq INTEGER NOT NULL, state BLOB NOT NULL, PRIMARY KEY (name, log)) WITHOUT ROWID
+  meta CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID

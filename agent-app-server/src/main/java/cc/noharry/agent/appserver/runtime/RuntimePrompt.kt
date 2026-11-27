@@ -10,7 +10,7 @@ import cc.noharry.agent.runtime.RuntimeInspection.validateHostSystemPrompt
 
 /**
  * The host prompt in two parts. [system] is the same every run (base, tool settings, voice skill); [runContext] is what
- * changes per run (external companion/reminder context and workflow skills picked for this input) and is sent after the
+ * changes per run (the clock and workflow skills picked for this input) and is sent after the
  * input, so the provider's prompt cache keeps the system prompt and tool list from run to run. [text] is both together,
  * which is what the 16 KiB host budget covers.
  */
@@ -20,10 +20,8 @@ internal data class RuntimePrompt(val system: String, val runContext: String) {
 
 /** Budget the final host prompt, including separators and UTF-8, before constructing a runtime. */
 internal fun runtimePrompt(
-    sessionContext: String,
     basicTools: List<BasicTool>,
     skillBodies: List<Pair<String, String>>,
-    previousExchange: PreviousExchange? = null,
     nativeTools: Boolean = false,
     /** 「现在：2026-10-19 周一 11:35」 ([clockLine]): per run, so it goes with the run context, never the system prompt. */
     clock: String = "",
@@ -38,46 +36,23 @@ internal fun runtimePrompt(
     val fixed = (listOf(appSystemPrompt("", nativeTools, words), basicToolPrompt(basicTools)) + hostRules +
         voice.map { (id, body) -> "$ACTIVE_SKILL_PREFIX$id\n$body" }).joinPromptSections()
     val canRead = "read_file" !in disabledBasicTools(basicTools)
-    val externalContext = previousExchange?.externalContext(canRead).orEmpty()
     val sections = workflows.map { (id, _) ->
         "Deferred runtime skill: $id. Before using its workflow, read /.agents/skills/$id/SKILL.md in full."
     }.toMutableList()
-    // Reserve the latest external exchange before optional background history and workflow bodies.
-    // The thinking's language last, nearest to where the model starts thinking.
-    fun render(context: String) = RuntimePrompt(fixed, (listOf(clock, context) + sections + externalContext + words.thinkLine).joinPromptSections())
-
-    // Continuity takes priority over eager loading. Keep whole history lines; the full history
-    // and all enabled skill files remain in the same VFS snapshot used by this runtime.
-    val contextBudget = MAX_HOST_SYSTEM_PROMPT_BYTES - render("").text.utf8Bytes() - 2
-    val context = budgetSessionContext(sessionContext, contextBudget, canRead)
-    validateHostSystemPrompt(render(context).text)
+    // Conversation history, including recorded external exchanges, comes only from P1.
+    fun render() = RuntimePrompt(fixed, (listOf(clock) + sections + words.thinkLine).joinPromptSections())
+    validateHostSystemPrompt(render().text)
     workflows.forEachIndexed { index, (id, body) ->
         val reference = sections[index]
         sections[index] = "$ACTIVE_SKILL_PREFIX$id\n$body"
-        if (render(context).text.utf8Bytes() > MAX_HOST_SYSTEM_PROMPT_BYTES) {
+        if (render().text.utf8Bytes() > MAX_HOST_SYSTEM_PROMPT_BYTES) {
             sections[index] = reference
             require(canRead) {
                 "Runtime skills exceed the host prompt budget. Enable read_file to load deferred skills."
             }
         }
     }
-    return render(context).also { validateHostSystemPrompt(it.text) }
-}
-
-private fun budgetSessionContext(context: String, maxBytes: Int, canRead: Boolean): String {
-    if (context.isBlank()) return ""
-    val header = "Current debug session context for continuity:"
-    val full = "$header\n$context"
-    if (full.utf8Bytes() <= maxBytes) return full
-    require(canRead) { "Session context exceeds the host prompt budget. Enable read_file to read full history." }
-    val notice = "History preview limited by host prompt budget. Read /context/session/current.json for omitted history before resolving context-dependent requests."
-    var preview = header
-    require("$preview\n$notice".utf8Bytes() <= maxBytes) { "Host instructions leave no space for session context." }
-    for (line in context.lineSequence()) {
-        if ("$preview\n$line\n$notice".utf8Bytes() > maxBytes) break
-        preview += "\n$line"
-    }
-    return "$preview\n$notice"
+    return render().also { validateHostSystemPrompt(it.text) }
 }
 
 /** Whether an earlier run already sent workflow skill [id] in full (the voice skill lives in the system prompt). */

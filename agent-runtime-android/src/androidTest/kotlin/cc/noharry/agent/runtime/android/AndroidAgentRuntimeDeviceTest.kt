@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,7 +24,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidAgentRuntimeDeviceTest {
     @Test
-    fun aRunAnswersAndItsSessionIsKeptInSqlite(): Unit = runBlocking {
+    fun aRunAnswersAndItsThreadIsKeptInTheSessionLog(): Unit = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.filesDir, "agent-runtime").apply { deleteRecursively() }
         File(context.noBackupFilesDir, "agent-runtime").deleteRecursively()
@@ -41,7 +42,8 @@ class AndroidAgentRuntimeDeviceTest {
 
         assertTrue(events.toString(), events.any { it is ThreadEvent.TurnCompleted })
         assertTrue(events.none { it is ThreadEvent.TurnFailed })
-        assertTrue(File(root, "workspace/runtime-session-store.sqlite").isFile)
+        assertTrue(File(context.noBackupFilesDir, "agent-runtime/conversations/log.db").isFile)
+        assertFalse(File(root, "workspace/runtime-session-store.sqlite").exists())
         runtime.close()
         AndroidAgentRuntime.builder(context).model(model).build().use { restored ->
             assertTrue(restored.resumeThread("device-session").items().isNotEmpty())

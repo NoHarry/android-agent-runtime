@@ -4,7 +4,6 @@ import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.spi.model.ModelRequest
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
-import cc.noharry.agent.kernel.core.state.MAX_LOOP_HISTORY_BYTES
 import cc.noharry.agent.kernel.core.state.SESSION_MODEL_CALL_SOURCE_COMPACTION
 import cc.noharry.agent.kernel.core.state.SESSION_MODEL_CALL_STATUS_CANCELLED
 import cc.noharry.agent.kernel.core.state.SESSION_MODEL_CALL_STATUS_COMPLETED
@@ -14,6 +13,13 @@ import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.kernel.core.trace.ModelCallProbe
 import cc.noharry.agent.kernel.core.trace.ModelCallRecorder
+import cc.noharry.agent.runtime.log.LogFailedException
+import cc.noharry.agent.runtime.log.ModelCalls
+import cc.noharry.agent.runtime.log.SentRequest
+import cc.noharry.agent.runtime.log.asTurnError
+import cc.noharry.agent.runtime.log.records.ResponseStatus
+import cc.noharry.agent.runtime.log.takeWhole
+import cc.noharry.agent.runtime.log.wellFormed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.json.Json
@@ -51,11 +57,17 @@ internal class HistoryCompactor(
         }
     }
 
+    /** Whether [compact] would look at [messages] at all: over the byte budget, or [latestUsageTokens] over the threshold. */
+    fun wouldCompact(messages: List<ModelMessage>, latestUsageTokens: Int?): Boolean =
+        (inputTokenThreshold == null && encodedSize(messages) > budgetBytes) || latestUsageTokens?.let(::exceedsUsageThreshold) == true
+
     suspend fun compact(
         messages: List<ModelMessage>,
         context: MaterializerContext? = null,
         recorder: ModelCallRecorder? = null,
         latestUsageTokens: Int? = null,
+        /** Logs the summary request ([summaryRequest] of [messages], not prepared) and returns it to send; null logs none. */
+        logged: suspend (ModelRequest) -> SentRequest? = { null },
     ): CompactionResult {
         val overByteBudget = inputTokenThreshold == null && encodedSize(messages) > budgetBytes
         val overUsageBudget = latestUsageTokens?.let(::exceedsUsageThreshold) == true
@@ -80,7 +92,7 @@ internal class HistoryCompactor(
             )
         }
         if (compressible.size >= minBatchMessages) {
-            val summary = summarize(compressible, context, recorder)
+            val summary = summarize(compressible, context, recorder, logged)
             var compacted = critical.withoutToolProtocol() + listOf(summaryMessage(summary))
             while (encodedSize(compacted) > effectiveByteBudget && compacted.size > critical.size + 1) {
                 compacted = compacted.drop(1)
@@ -119,20 +131,20 @@ internal class HistoryCompactor(
         messages: List<ModelMessage>,
         context: MaterializerContext?,
         recorder: ModelCallRecorder?,
+        logged: suspend (ModelRequest) -> SentRequest?,
     ): String {
         val client = modelClient ?: return ruleBasedFallback(messages)
         val startedAt = nowEpochMillis()
-        val request = ModelRequest(
-            messages = listOf(ModelMessage(role = "user", content = compactionSource(messages))),
-            system = COMPACTION_PROMPT,
-            tools = emptyList(),
-        )
+        val request = summaryRequestOf(messages)
         val canonical = recorder as? LoopSessionRecorder
         if (context != null) canonical?.recordModelRequest(context, request)
         val probe = modelCallProbe(context, recorder, request, startedAt)
+        var sent: SentRequest? = null
         return try {
+            sent = logged(request)
             val result = StringBuilder()
-            client.complete(request).collect { event ->
+            client.complete(sent?.request ?: ModelCalls.boundary(null, request)).collect { event ->
+                sent?.accept(event)
                 if (context != null) {
                     canonical?.recordModelStreamEvent(context, event)
                     if (event is ModelEvent.UsageDelta) canonical?.recordUsage(context, event)
@@ -144,15 +156,27 @@ internal class HistoryCompactor(
                 if (event is ModelEvent.TextDelta) result.append(event.text)
             }
             probe?.finish(SESSION_MODEL_CALL_STATUS_COMPLETED)
-            result.toString().take(maxSummaryBytes)
+            sent?.end(ResponseStatus.COMPLETED)
+            result.toString().takeWhole(maxSummaryBytes)
+        } catch (failure: LogFailedException) {
+            throw failure
         } catch (_: CancellationException) {
             probe?.finish(SESSION_MODEL_CALL_STATUS_CANCELLED)
+            sent?.end(ResponseStatus.CANCELLED)
             throw CancellationException()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             probe?.finish(SESSION_MODEL_CALL_STATUS_FAILED, RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode)
+            sent?.end(ResponseStatus.FAILED, error.asTurnError())
             ruleBasedFallback(messages)
         }
     }
+
+    /** The request that summarizes [compressible]: one message listing them, under the compactor's own prompt. */
+    private fun summaryRequestOf(compressible: List<ModelMessage>): ModelRequest = ModelRequest(
+        messages = listOf(ModelMessage(role = "user", content = compactionSource(compressible))),
+        system = COMPACTION_PROMPT,
+        tools = emptyList(),
+    )
 
     private fun modelCallProbe(
         context: MaterializerContext?,
@@ -191,13 +215,13 @@ internal class HistoryCompactor(
                 append(message.compactionContent().compactionPreview())
                 appendLine()
             }
-        }.take(MAX_SUMMARY_SOURCE_CHARS)
+        }.takeWhole(MAX_SUMMARY_SOURCE_CHARS)
 
     private fun ruleBasedFallback(messages: List<ModelMessage>): String =
         messages.joinToString(separator = "\n") { message ->
-            val preview = message.compactionContent().take(RULE_FALLBACK_PREVIEW_CHARS)
+            val preview = message.compactionContent().takeWhole(RULE_FALLBACK_PREVIEW_CHARS)
             "[${message.compactionLabel()}] $preview"
-        }.take(maxSummaryBytes)
+        }.takeWhole(maxSummaryBytes)
 
     private fun partition(messages: List<ModelMessage>): Triple<List<ModelMessage>, List<ModelMessage>, List<ModelMessage>> {
         val critical = mutableListOf<ModelMessage>()
@@ -226,6 +250,16 @@ internal class HistoryCompactor(
 
     private fun encodedSize(messages: List<ModelMessage>): Int =
         messages.joinToString(separator = "\n") { it.content }.toByteArray(Charsets.UTF_8).size
+
+    internal companion object {
+        /**
+         * The request [compact] sends to summarize [messages], a run's own messages: their compressible part after old
+         * read-only results are folded, which depends on nothing but [messages] (`CompactionRequests` rebuilds it).
+         */
+        fun summaryRequest(messages: List<ModelMessage>): ModelRequest = with(HistoryCompactor(modelClient = null)) {
+            summaryRequestOf(partition(foldOldReadOnlyToolResults(messages).messages).second)
+        }
+    }
 }
 
 private fun summaryMessage(summary: String): ModelMessage =
@@ -280,18 +314,19 @@ private fun String.compactionPreview(): String =
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .joinToString(" ")
-        .take(SUMMARY_MESSAGE_PREVIEW_CHARS)
+        .takeWhole(SUMMARY_MESSAGE_PREVIEW_CHARS)
 
 private fun ModelMessage.isReadOnlyToolResult(): Boolean =
     role == "tool" && toolName in FOLDABLE_READ_ONLY_TOOL_NAMES
 
-private fun String.utf8Size(): Int = toByteArray(Charsets.UTF_8).size
+/** The UTF-8 size of the text as the log keeps it (a lone surrogate as U+FFFD), so the frozen template counts the same. */
+private fun String.utf8Size(): Int = wellFormed(this).toByteArray(Charsets.UTF_8).size
 
 private fun ModelMessage.isFoldedToolResult(): Boolean =
     content.startsWith(FOLDED_TOOL_RESULT_PREFIX)
 
 private fun foldedToolResultContent(message: ModelMessage): String =
-    """$FOLDED_TOOL_RESULT_PREFIX{"tool":"${message.toolName.orEmpty().escapeJson()}","originalBytes":${message.content.toByteArray(Charsets.UTF_8).size},"preview":"${message.content.compactionPreview().take(FOLDED_TOOL_RESULT_PREVIEW_CHARS).escapeJson()}"}}"""
+    """$FOLDED_TOOL_RESULT_PREFIX{"tool":"${message.toolName.orEmpty().escapeJson()}","originalBytes":${message.content.utf8Size()},"preview":"${message.content.compactionPreview().takeWhole(FOLDED_TOOL_RESULT_PREVIEW_CHARS).escapeJson()}"}}"""
 
 private const val FOLDED_TOOL_RESULT_PREFIX = """{"foldedToolResult":"""
 
@@ -305,8 +340,11 @@ internal sealed interface MessageRetention {
 }
 
 internal sealed interface CompactionResult {
-    data class Unchanged(val messages: List<ModelMessage>) : CompactionResult
-    data class Compacted(val messages: List<ModelMessage>, val droppedCount: Int, val summaryBytes: Int) : CompactionResult
+    /** The run's messages after compaction. */
+    val messages: List<ModelMessage>
+
+    data class Unchanged(override val messages: List<ModelMessage>) : CompactionResult
+    data class Compacted(override val messages: List<ModelMessage>, val droppedCount: Int, val summaryBytes: Int) : CompactionResult
 }
 
 private data class FoldedMessages(val messages: List<ModelMessage>, val count: Int)
@@ -338,3 +376,6 @@ Discard:
 - Redundant exploration steps.
 Output a single paragraph or short bullet list. Do not add commentary.
 """.trimIndent()
+
+/** The run compactor's byte budget without a context window: past it, a run's own messages are compacted. */
+internal const val MAX_LOOP_HISTORY_BYTES = 512 * 1024

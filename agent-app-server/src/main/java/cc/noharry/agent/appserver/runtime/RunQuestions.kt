@@ -9,12 +9,12 @@ fun ThreadEvent.followUpQuestion(): Pair<String, String>? =
     (this as? ThreadEvent.TurnCompleted)?.result?.takeIf { it.status == TurnStatus.WAITING_FOR_ANSWER }
         ?.let { it.turnId to it.finalResponse }
 
-internal const val OUTSIDE_TURN_SCENE = "companion"
+internal const val OUTSIDE_TURN_SCENE = "external"
 
 /**
  * The scene of words a plugin had said as written, without the model ([cc.noharry.agent.appserver.server.Delivery.said],
- * a plan's reminder): a turn kept outside the runtime's history, like a companion's. Named `plan` for the turns kept
- * before plans were a plugin.
+ * a plan's reminder): a recorded exchange whose model text enters history in conversation order. Named `plan` for
+ * compatibility with turns kept before plans were a plugin.
  */
 internal const val SAID_TURN_SCENE = "plan"
 internal const val OUTSIDE_CONTEXT_TURNS = 4

@@ -6,12 +6,17 @@ import cc.noharry.agent.appserver.trajectory.TrajectoryRepository
 import cc.noharry.agent.AgentRuntime
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 
-/** Idempotent per-run teardown; a replaced or drained run must never close twice. */
+/**
+ * Idempotent per-run teardown; a replaced or drained run must never close twice. [close] returns before the runtime's
+ * log store has closed; [closeAndJoin] waits for it ([joinRuntime]), for a caller about to delete the run's root.
+ */
 internal class ActiveRunResources(
     private val closeRuntime: () -> Unit,
     private val closeMemorySession: () -> Unit,
     private val closeSubscription: () -> Unit = {},
+    private val joinRuntime: suspend () -> Unit = {},
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
 
@@ -20,6 +25,18 @@ internal class ActiveRunResources(
         runCatching(closeSubscription)
         runCatching(closeRuntime)
         runCatching(closeMemorySession)
+    }
+
+    /** [close], then waits until the runtime's log store has closed; a second call only waits. */
+    suspend fun closeAndJoin() {
+        close()
+        try {
+            joinRuntime()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // A store that fails to close has kept what it flushed; the deletion's own wait still guards the root.
+        }
     }
 }
 
@@ -45,5 +62,6 @@ internal fun bindTrajectorySubscription(
         closeRuntime = { resources.close() },
         closeMemorySession = {},
         closeSubscription = { subscription?.close() },
+        joinRuntime = { resources.closeAndJoin() },
     )
 }

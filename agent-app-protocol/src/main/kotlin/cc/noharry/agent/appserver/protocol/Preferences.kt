@@ -13,33 +13,24 @@ const val UNTITLED_SESSION_TITLE = "Debug session"
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val PERCENT = 100
 
-/**
- * When a wake starts a new conversation (after some minutes without a turn, or at every wake), and how many
- * conversations are kept (20 by default; the oldest go beyond it).
- */
+/** When a wake starts a new conversation, after some minutes without a turn or at every wake. */
 @Serializable
 data class SessionPolicy(
     /** Every wake starts a new conversation, however recent the last turn. */
     val everyWake: Boolean = false,
     /** Otherwise, how long without a turn before a wake does. */
     val idleMinutes: Int = DEFAULT_IDLE_MINUTES,
-    /** Conversations kept; past it the ones touched longest ago are deleted, with all they hold. */
-    val maxSessions: Int = DEFAULT_MAX_SESSIONS,
 ) {
     val idleMillis: Long get() = idleMinutes * MILLIS_PER_MINUTE
 
     fun bounded(): SessionPolicy = copy(
         idleMinutes = idleMinutes.coerceIn(MIN_IDLE_MINUTES, MAX_IDLE_MINUTES),
-        maxSessions = maxSessions.coerceIn(MIN_SESSIONS, MAX_SESSIONS),
     )
 
     companion object {
         const val DEFAULT_IDLE_MINUTES = 5
-        const val DEFAULT_MAX_SESSIONS = 20
         const val MIN_IDLE_MINUTES = 1
         const val MAX_IDLE_MINUTES = 240
-        const val MIN_SESSIONS = 1
-        const val MAX_SESSIONS = 500
     }
 }
 
@@ -78,6 +69,7 @@ data class PreferencesSection(val preferences: Preferences = Preferences()) : St
 
 /** Requests that change [Preferences]. */
 object PreferenceRequests {
+    /** Saves the policy for when a wake starts a new conversation. */
     val SET_SESSION_POLICY = RequestMethod("preferences/sessionPolicy", SessionPolicy.serializer(), Empty.serializer())
 }
 

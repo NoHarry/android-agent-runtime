@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import cc.noharry.agent.appserver.protocol.view.GENERATED_IMAGES_DIR
 import java.io.File
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,6 +33,28 @@ class SavedPicturesTest {
         assertTrue(kept.exists())
         assertNull(generatedImageFile(context, reference))
         assertTrue(deleteSessionGeneratedImages(context, "never-drew"))
+    }
+
+    @Test
+    @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+    fun hashReferencesReadOnlyTheirThreadsBlobAndDisappearWithTheThread() = kotlinx.coroutines.runBlocking {
+        val store = cc.noharry.agent.appserver.session.AppConversationStores.forContext(context)
+        val bytes = byteArrayOf(1, 2, 3)
+        val blob = store.putBlob("picture-owner", bytes, "image/png")
+        store.appendFact("picture-owner", cc.noharry.agent.FactInput("images", "generated",
+            cc.noharry.agent.spi.SessionJson.Object(mapOf("sha256" to cc.noharry.agent.spi.SessionJson.Text(blob.sha256)))))
+        val reference = "$GENERATED_IMAGES_DIR/${encodeSessionId("picture-owner")}/${blob.sha256}.png"
+        try {
+            assertArrayEquals(bytes, generatedImageBytes(context, reference))
+            val hostBlob = store.hostLog.putBlob(bytes, "image/png")
+            store.hostLog.appendFact(cc.noharry.agent.FactInput("a2a", "report",
+                cc.noharry.agent.spi.SessionJson.Object(mapOf("sha256" to cc.noharry.agent.spi.SessionJson.Text(hostBlob.sha256)))))
+            assertArrayEquals(bytes, generatedImageBytes(context, "$GENERATED_IMAGES_DIR/_host/${hostBlob.sha256}.png"))
+            assertNull(generatedImageBytes(context, reference.replace(encodeSessionId("picture-owner"), encodeSessionId("other"))))
+            assertFalse(store.logStatus("other").exists)
+            store.deleteThread("picture-owner")
+            assertNull(generatedImageBytes(context, reference))
+        } finally { cc.noharry.agent.appserver.session.AppConversationStores.resetForTests() }
     }
 
     @Test

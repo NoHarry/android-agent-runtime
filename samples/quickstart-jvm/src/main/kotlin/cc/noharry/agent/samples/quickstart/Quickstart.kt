@@ -32,6 +32,7 @@ fun main(args: Array<String>) = runBlocking {
             ),
         )
         .tools(clock)
+        .inMemory() // Use .storage(dir) with org.xerial:sqlite-jdbc to persist conversations across restarts.
         .workspaceRoot(Files.createTempDirectory("agent-workspace").toFile())
     System.getenv("MCP_URL")?.let { url ->
         val client = McpHttpClient(url, headers = { emptyMap() }, http = OkHttpHttpTransport(), clientName = "quickstart", clientVersion = "0.1")

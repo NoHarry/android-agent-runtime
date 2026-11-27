@@ -44,15 +44,20 @@ class ThreadConcurrencyTest {
     }
 
     @Test fun closingRuntimeCancelsPendingApprovalAndClosesAllItems() = runBlocking {
-        val runtime = approvalBuilder().build()
+        val root = threadRoot()
+        val runtime = approvalBuilder(root).build()
         val thread = runtime.startThread()
         val collection = async { thread.runStreamed("set temperature").toList() }
         withTimeout(5000) { while (thread.pendingRequests().isEmpty()) yield() }
         val approval = thread.pendingRequests().single() as Approval
         runtime.close()
         assertEquals(RespondResult.NOT_FOUND, approval.approve())
-        collection.await()
-        assertTrue(thread.items().none { it.status == ItemStatus.IN_PROGRESS })
+        assertTurnEvents(collection.await())
+        // The storage closes with the runtime (`docs/design/log-as-source-detail.md` 1.9): the next one reads the items.
+        runtime.closeAndJoin()
+        approvalBuilder(root).build().use { reopened ->
+            assertTrue(reopened.resumeThread(thread.id).items().none { it.status == ItemStatus.IN_PROGRESS })
+        }
     }
 
     @Test fun automaticPoliciesDoNotEmitApprovalCards() = runBlocking {

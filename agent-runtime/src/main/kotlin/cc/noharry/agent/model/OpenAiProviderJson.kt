@@ -48,11 +48,7 @@ internal fun openAiRequest(
         if (stream) {
             put("stream_options", buildJsonObject { put("include_usage", true) })
         }
-        // DeepSeek: thinking.type enabled/disabled (extra_body in SDK; top-level in raw HTTP).
-        options.thinkingType?.let { type ->
-            put("thinking", buildJsonObject { put("type", type) })
-        }
-        options.reasoningEffort?.let { put("reasoning_effort", it) }
+        putOpenAiVariant(options)
         putOpenAiServerSideSearch(serverSideSearch, searchCapability)
         putOpenAiMessages(request, model)
         putOpenAiTools(request.tools)
@@ -124,6 +120,42 @@ private fun JsonObjectBuilder.putOpenAiTools(tools: List<ModelTool>) {
         }
     }
 }
+
+/**
+ * What [openAiRequest] sends that its request does not show, in one line (`ModelClient.wireProfile`): the model id, the
+ * output limit as the body names it, the server-side search setting and streaming.
+ */
+internal fun openAiWireProfile(
+    baseUrl: String,
+    model: String,
+    request: ModelRequest,
+    stream: Boolean,
+    serverSideSearch: Boolean,
+    searchCapability: ServerSideSearchCapability,
+    maxOutputTokens: Int?,
+): String {
+    val limit = when {
+        maxOutputTokens != null && isOpenAiApi(baseUrl) -> "max_completion_tokens=$maxOutputTokens"
+        else -> "max_tokens=" + ((maxOutputTokens ?: modelOutputTokenLimit(model))?.toString() ?: "none")
+    }
+    val variant = buildJsonObject { putOpenAiVariant(request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model)) }
+    return "openai-chat model=$model $limit search=${wireSearch(serverSideSearch, searchCapability)} stream=$stream variant=$variant"
+}
+
+/**
+ * What the request's variant sends, as the registry maps it for this SDK ([providerOptions]): DeepSeek's `thinking.type`
+ * (enabled or disabled; extra_body in its SDK, top level in raw HTTP) and `reasoning_effort`.
+ */
+private fun JsonObjectBuilder.putOpenAiVariant(options: ProviderRequestOptions) {
+    options.thinkingType?.let { type ->
+        put("thinking", buildJsonObject { put("type", type) })
+    }
+    options.reasoningEffort?.let { put("reasoning_effort", it) }
+}
+
+/** A client's server-side search setting as its wire profile states it: off, or on with the capability it uses. */
+internal fun wireSearch(enabled: Boolean, capability: ServerSideSearchCapability): String =
+    if (enabled) capability.wireName else "off"
 
 private fun JsonObjectBuilder.putOpenAiServerSideSearch(
     enabled: Boolean,

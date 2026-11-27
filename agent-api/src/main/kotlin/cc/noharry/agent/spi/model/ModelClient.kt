@@ -16,6 +16,25 @@ interface ModelClient {
     /** Whether the selected model accepts images. A text-only client overrides this to reject image turns early. */
     fun supportsImageInput(model: ModelRef? = null): Boolean = true
 
+    /**
+     * The request as this client sends it. The runtime calls it before every request, logs what it returns and passes
+     * that to [complete]. It changes only [ModelRequest.system], [ModelRequest.tools], [ModelRequest.toolChoice] and
+     * [ModelRequest.promptCacheKey], and returns the same messages list; a request whose messages list is another one
+     * fails its run. Deterministic, quick and safe to call from several threads. The default returns [request].
+     */
+    @ExperimentalAgentRuntimeApi
+    fun prepare(request: ModelRequest): ModelRequest = request
+
+    /**
+     * What this client sends that [request] does not show, as one line that changes when it does: the model id it
+     * sends, server-side tools it adds, its output limit, caching, streaming, and what it makes of the request's model
+     * variant. The runtime logs it with the request's header, so a change of it is a logged change. The default, an empty
+     * line, says the client sends nothing [request] does not show; a client whose configuration changes what it sends
+     * returns that configuration, or the log cannot tell two such requests apart.
+     */
+    @ExperimentalAgentRuntimeApi
+    fun wireProfile(request: ModelRequest): String = ""
+
     fun complete(request: ModelRequest): Flow<ModelEvent>
 }
 

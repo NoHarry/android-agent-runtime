@@ -123,7 +123,6 @@ class NativeLoopFactoryFailureCleanupTest {
             promptResolver = promptResolver,
             contextRouter = null,
             loopBudget = LoopBudgetConfig(),
-            loopHistoryStore = InMemoryLoopHistoryStore(),
             activationStore = ToolActivationStore(),
             nowEpochMillis = { 1_700_000_000_000L },
             probeAttachmentProvider = { _, id ->

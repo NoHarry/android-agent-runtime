@@ -1,0 +1,396 @@
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=new
+    fx-compacted IDLE created<=updated=true upd=new
+    fx-subagent IDLE created<=updated=true upd=new
+    fx-subagent-sub-2 IDLE created<=updated=true upd=new
+    fx-subagent-sub-1 IDLE created<=updated=true upd=new
+    fx-failed IDLE created<=updated=true upd=new
+    fx-cancelled IDLE created<=updated=true upd=new
+    fx-question-answered IDLE created<=updated=true upd=new
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=new
+    fx-images IDLE created<=updated=true upd=new
+    fx-v1-record IDLE created<=updated=true upd=new
+    fx-approvals IDLE created<=updated=true upd=new
+    fx-backend IDLE created<=updated=true upd=new
+  -- times fx-corrupt-history 1794748042214 1794748042512 IDLE
+  -- times fx-compacted 1794748041345 1794748042197 IDLE
+  -- times fx-subagent 1794748039812 1794748041330 IDLE
+  -- times fx-subagent-sub-2 1794748040400 1794748041035 IDLE
+  -- times fx-subagent-sub-1 1794748039875 1794748040139 IDLE
+  -- times fx-failed 1794748039348 1794748039795 IDLE
+  -- times fx-cancelled 1794748038968 1794748039334 IDLE
+  -- times fx-question-answered 1794748038473 1794748038955 IDLE
+  -- times fx-question-pending 1794748037998 1794748038458 WAITING_FOR_ANSWER
+  -- times fx-images 1794748036361 1794748037981 IDLE
+  -- times fx-v1-record 1794748035983 1794748036322 IDLE
+  -- times fx-approvals 1794748035465 1794748035969 IDLE
+  -- times fx-backend 1794748034767 1794748035444 IDLE
+== thread fx-corrupt-history
+  -- fixture fx-corrupt-history status=IDLE
+  -- item User(#1 turn=2d49c29d-8a22-4cbb-b2c7-ad7852789d3b [Text(Remember the gate code is not needed.)] steer=false COMPLETED req=null)
+  -- item Notice(#2 turn=2d49c29d-8a22-4cbb-b2c7-ad7852789d3b WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#3 turn=2d49c29d-8a22-4cbb-b2c7-ad7852789d3b finish TERMINAL server=null args={"response":"Noted."} out={"response":"Noted."} COMPLETED net=null by=null)
+  -- item Agent(#4 turn=2d49c29d-8a22-4cbb-b2c7-ad7852789d3b 'Noted.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-compacted
+  -- fixture fx-compacted status=IDLE
+  -- item User(#5 turn=fc6ac545-07cb-4a72-9de8-a08c301fe225 [Text(First list: apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, apples, appl…(1212))] steer=false COMPLETED req=null)
+  -- item Notice(#6 turn=fc6ac545-07cb-4a72-9de8-a08c301fe225 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#7 turn=fc6ac545-07cb-4a72-9de8-a08c301fe225 finish TERMINAL server=null args={"response":"Noted the first list."} out={"response":"Noted the first list."} COMPLETED net=null by=null)
+  -- item Agent(#8 turn=fc6ac545-07cb-4a72-9de8-a08c301fe225 'Noted the first list.' FINAL COMPLETED)
+  -- item User(#9 turn=094bf849-4e39-48b9-8297-b7879709e0e1 [Text(Second list: pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, pears, …(1063))] steer=false COMPLETED req=null)
+  -- item Tool(#10 turn=094bf849-4e39-48b9-8297-b7879709e0e1 finish TERMINAL server=null args={"response":"Noted the second list."} out={"response":"Noted the second list."} COMPLETED net=null by=null)
+  -- item Agent(#11 turn=094bf849-4e39-48b9-8297-b7879709e0e1 'Noted the second list.' FINAL COMPLETED)
+  -- item User(#12 turn=8215f6f5-45ad-4795-b39a-09a4decc6bc3 [Text(Did you note both lists?)] steer=false COMPLETED req=null)
+  -- item Notice(#13 turn=8215f6f5-45ad-4795-b39a-09a4decc6bc3 COMPACTION 'History compacted from 5 to 4 messages' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=5, afterMessageCount=4, workspaceId=null))
+  -- item Tool(#14 turn=8215f6f5-45ad-4795-b39a-09a4decc6bc3 finish TERMINAL server=null args={"response":"Both lists are noted."} out={"response":"Both lists are noted."} COMPLETED net=null by=null)
+  -- item Agent(#15 turn=8215f6f5-45ad-4795-b39a-09a4decc6bc3 'Both lists are noted.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-subagent
+  -- fixture fx-subagent status=IDLE
+  -- item User(#16 turn=95b44fb4-3d18-47d1-aa68-7dd4f9d8d316 [Text(What is the weather at the destination?)] steer=false COMPLETED req=null)
+  -- item Notice(#17 turn=95b44fb4-3d18-47d1-aa68-7dd4f9d8d316 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#18 turn=95b44fb4-3d18-47d1-aa68-7dd4f9d8d316 spawn_agent BACKEND server=null args={"task":"Look up the weather at the destination.","label":"weather"} out={"ok":true,"id":"sub-1","label":"weather","status":"running"} COMPLETED net=null by=null)
+  -- item Tool(#19 turn=95b44fb4-3d18-47d1-aa68-7dd4f9d8d316 wait_agent BACKEND server=null args={"timeout_seconds":10} out={"ok":true,"agents":[{"id":"sub-1","label":"weather","status":"completed","seconds":0,"toolCalls":2,"modelCalls":3,"latest":"mcp__car__get_climate {}","result":…(183) COMPLETED net=null by=null)
+  -- item Tool(#20 turn=95b44fb4-3d18-47d1-aa68-7dd4f9d8d316 finish TERMINAL server=null args={"response":"Sunny and 22 degrees there."} out={"response":"Sunny and 22 degrees there."} COMPLETED net=null by=null)
+  -- item Agent(#21 turn=95b44fb4-3d18-47d1-aa68-7dd4f9d8d316 'Sunny and 22 degrees there.' FINAL COMPLETED)
+  -- item User(#22 turn=1ec9d78f-97f9-4848-a823-dca16d1e2755 [Text(Find parking near the stadium.)] steer=false COMPLETED req=null)
+  -- item Tool(#23 turn=1ec9d78f-97f9-4848-a823-dca16d1e2755 spawn_agent BACKEND server=null args={"task":"Find parking near the stadium.","label":"parking"} out={"ok":true,"id":"sub-2","label":"parking","status":"running"} COMPLETED net=null by=null)
+  -- item Tool(#24 turn=1ec9d78f-97f9-4848-a823-dca16d1e2755 finish TERMINAL server=null args={"response":"I am looking for parking; I will tell you."} out={"response":"I am looking for parking; I will tell you."} COMPLETED net=null by=null)
+  -- item Agent(#25 turn=1ec9d78f-97f9-4848-a823-dca16d1e2755 'I am looking for parking; I will tell you.' FINAL COMPLETED)
+  -- item User(#26 turn=turn-report [Text(Subagent report: parking (sub-2) completed: Free parking at the north gate.)] steer=false COMPLETED req=null)
+  -- item Tool(#27 turn=turn-report finish TERMINAL server=null args={"response":"Free parking at the north gate."} out={"response":"Free parking at the north gate."} COMPLETED net=null by=null)
+  -- item Agent(#28 turn=turn-report 'Free parking at the north gate.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-subagent-sub-2
+  -- fixture fx-subagent-sub-2 status=IDLE
+  -- item User(#29 turn=fx-subagent-sub-2-run [Text(Find parking near the stadium.)] steer=false COMPLETED req=null)
+  -- item Notice(#30 turn=fx-subagent-sub-2-run WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#31 turn=fx-subagent-sub-2-run search_tools BACKEND server=null args={"query":"car climate","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__get_climate","originalName":"get_climate","description":"Reads the climate.","score":1.980420515885558,"callable":true}…(162) COMPLETED net=null by=null)
+  -- item Tool(#32 turn=fx-subagent-sub-2-run mcp__car__get_climate BACKEND server=car args={} out={"celsius":24} COMPLETED net=null by=null)
+  -- item Tool(#33 turn=fx-subagent-sub-2-run finish TERMINAL server=null args={"response":"Free parking at the north gate."} out={"response":"Free parking at the north gate."} COMPLETED net=null by=null)
+  -- item Agent(#34 turn=fx-subagent-sub-2-run 'Free parking at the north gate.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-subagent-sub-1
+  -- fixture fx-subagent-sub-1 status=IDLE
+  -- item User(#35 turn=fx-subagent-sub-1-run [Text(Look up the weather at the destination.)] steer=false COMPLETED req=null)
+  -- item Notice(#36 turn=fx-subagent-sub-1-run WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#37 turn=fx-subagent-sub-1-run search_tools BACKEND server=null args={"query":"car climate","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__get_climate","originalName":"get_climate","description":"Reads the climate.","score":1.980420515885558,"callable":true}…(162) COMPLETED net=null by=null)
+  -- item Tool(#38 turn=fx-subagent-sub-1-run mcp__car__get_climate BACKEND server=car args={} out={"celsius":24} COMPLETED net=null by=null)
+  -- item Tool(#39 turn=fx-subagent-sub-1-run finish TERMINAL server=null args={"response":"Sunny, 22 degrees."} out={"response":"Sunny, 22 degrees."} COMPLETED net=null by=null)
+  -- item Agent(#40 turn=fx-subagent-sub-1-run 'Sunny, 22 degrees.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-failed
+  -- fixture fx-failed status=IDLE
+  -- item User(#41 turn=fa930c8c-a029-4717-ba85-2d69ac7fc0a8 [Text(Hi.)] steer=false COMPLETED req=null)
+  -- item Notice(#42 turn=fa930c8c-a029-4717-ba85-2d69ac7fc0a8 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#43 turn=fa930c8c-a029-4717-ba85-2d69ac7fc0a8 finish TERMINAL server=null args={"response":"Hello."} out={"response":"Hello."} COMPLETED net=null by=null)
+  -- item Agent(#44 turn=fa930c8c-a029-4717-ba85-2d69ac7fc0a8 'Hello.' FINAL COMPLETED)
+  -- item User(#45 turn=018ec814-560b-4681-b6c0-de3de5a53391 [Text(Plan a route home.)] steer=false COMPLETED req=null)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-cancelled
+  -- fixture fx-cancelled status=IDLE
+  -- item User(#46 turn=turn-interrupted [Text(Scan the cabin for forgotten items.)] steer=false COMPLETED req=null)
+  -- item Notice(#47 turn=turn-interrupted WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#48 turn=turn-interrupted search_tools BACKEND server=null args={"query":"car scan cabin","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__scan_cabin","originalName":"scan_cabin","description":"Scans the cabin.","score":2.6369639859111764,"callable":true},{"…(316) COMPLETED net=null by=null)
+  -- item Agent(#49 turn=turn-interrupted 'Scanning the cabin now.' COMMENTARY COMPLETED)
+  -- item Tool(#50 turn=turn-interrupted mcp__car__scan_cabin BACKEND server=car args={} out=null FAILED net=null by=null)
+  -- item User(#51 turn=36687af5-3374-46a4-ab01-214d75cf8d6b [Text(Never mind. What is the temperature?)] steer=false COMPLETED req=null)
+  -- item Tool(#52 turn=36687af5-3374-46a4-ab01-214d75cf8d6b finish TERMINAL server=null args={"response":"It is 24 degrees inside."} out={"response":"It is 24 degrees inside."} COMPLETED net=null by=null)
+  -- item Agent(#53 turn=36687af5-3374-46a4-ab01-214d75cf8d6b 'It is 24 degrees inside.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-question-answered
+  -- fixture fx-question-answered status=IDLE
+  -- item User(#54 turn=d08ccbfc-26ba-44ba-b373-a43f8fb23de5 [Text(Warm my seat.)] steer=false COMPLETED req=null)
+  -- item Notice(#55 turn=d08ccbfc-26ba-44ba-b373-a43f8fb23de5 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#56 turn=d08ccbfc-26ba-44ba-b373-a43f8fb23de5 ask TERMINAL server=null args={"question":"Which seat should I warm?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  -- item Agent(#57 turn=d08ccbfc-26ba-44ba-b373-a43f8fb23de5 'Which seat should I warm?' COMMENTARY COMPLETED)
+  -- item Question(#58 turn=d08ccbfc-26ba-44ba-b373-a43f8fb23de5 'Which seat should I warm?' [] async=false exp=false COMPLETED)
+  -- item User(#59 turn=ac749a32-cc72-4c47-9e6d-decddd5c1a93 [Text(The driver's seat.)] steer=false COMPLETED req=null)
+  -- item Tool(#60 turn=ac749a32-cc72-4c47-9e6d-decddd5c1a93 search_tools BACKEND server=null args={"query":"car climate","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__get_climate","originalName":"get_climate","description":"Reads the climate.","score":1.980420515885558,"callable":true}…(162) COMPLETED net=null by=null)
+  -- item Tool(#61 turn=ac749a32-cc72-4c47-9e6d-decddd5c1a93 mcp__car__get_climate BACKEND server=car args={"zone":"driver"} out={"celsius":24} COMPLETED net=null by=null)
+  -- item Tool(#62 turn=ac749a32-cc72-4c47-9e6d-decddd5c1a93 finish TERMINAL server=null args={"response":"Warming the driver's seat."} out={"response":"Warming the driver's seat."} COMPLETED net=null by=null)
+  -- item Agent(#63 turn=ac749a32-cc72-4c47-9e6d-decddd5c1a93 'Warming the driver's seat.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-question-pending
+  -- fixture fx-question-pending status=WAITING_FOR_ANSWER
+  -- pending Question(#64 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d 'Which charger network do you use?' [] async=false exp=false COMPLETED)
+  -- item User(#65 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 [Text(Where is the nearest charger?)] steer=false COMPLETED req=null)
+  -- item Notice(#66 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#67 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 finish TERMINAL server=null args={"response":"The nearest charger is 2 km away."} out={"response":"The nearest charger is 2 km away."} COMPLETED net=null by=null)
+  -- item Agent(#68 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 'The nearest charger is 2 km away.' FINAL COMPLETED)
+  -- item User(#69 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d [Text(Reserve a charger for me.)] steer=false COMPLETED req=null)
+  -- item Tool(#70 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d ask TERMINAL server=null args={"question":"Which charger network do you use?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  -- item Agent(#71 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d 'Which charger network do you use?' COMMENTARY COMPLETED)
+  -- item Question(#64 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d 'Which charger network do you use?' [] async=false exp=false COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-images
+  -- fixture fx-images status=IDLE
+  -- item User(#72 turn=6b39bdae-b280-491e-b91c-48abe8db0871 [Text(What is in this picture?), Image(image/png,70,bc09c2)] steer=false COMPLETED req=null)
+  -- item Notice(#73 turn=6b39bdae-b280-491e-b91c-48abe8db0871 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#74 turn=6b39bdae-b280-491e-b91c-48abe8db0871 finish TERMINAL server=null args={"response":"A single red pixel."} out={"response":"A single red pixel."} COMPLETED net=null by=null)
+  -- item Agent(#75 turn=6b39bdae-b280-491e-b91c-48abe8db0871 'A single red pixel.' FINAL COMPLETED)
+  -- item User(#76 turn=287f1a4a-8960-4ccc-aaba-bd3c5b2055bc [Text(Where did I park, and is the dashboard fine?), Attachment(text/plain,25), Attachment(image/png,70)] steer=false COMPLETED req=null)
+  -- item Tool(#77 turn=287f1a4a-8960-4ccc-aaba-bd3c5b2055bc finish TERMINAL server=null args={"response":"Level 2, bay 14; the dashboard shows no warning."} out={"response":"Level 2, bay 14; the dashboard shows no warning."} COMPLETED net=null by=null)
+  -- item Agent(#78 turn=287f1a4a-8960-4ccc-aaba-bd3c5b2055bc 'Level 2, bay 14; the dashboard shows no warning.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-v1-record
+  -- fixture fx-v1-record status=IDLE
+  -- item User(#79 turn=90a3c275-66b8-4987-b558-9513f5a7e9a1 [Text(Set it to 23.)] steer=false COMPLETED req=null)
+  -- item Notice(#80 turn=90a3c275-66b8-4987-b558-9513f5a7e9a1 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#81 turn=90a3c275-66b8-4987-b558-9513f5a7e9a1 search_tools BACKEND server=null args={"query":"car temperature","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__set_temperature","originalName":"set_temperature","description":"Sets the cabin temperature.","score":1.930772090696226…(180) COMPLETED net=null by=null)
+  -- item Tool(#82 turn=90a3c275-66b8-4987-b558-9513f5a7e9a1 mcp__car__set_temperature BACKEND server=car args={"celsius":23} out={"ok":true,"celsius":23} COMPLETED net=null by=USER)
+  -- item Approval(#83 turn=90a3c275-66b8-4987-b558-9513f5a7e9a1 mcp__car__set_temperature args={"celsius":23} mcp:car:set_temperature 'Allow set_temperature?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  -- item Tool(#84 turn=90a3c275-66b8-4987-b558-9513f5a7e9a1 finish TERMINAL server=null args={"response":"Set to 23 degrees."} out={"response":"Set to 23 degrees."} COMPLETED net=null by=null)
+  -- item Agent(#85 turn=90a3c275-66b8-4987-b558-9513f5a7e9a1 'Set to 23 degrees.' FINAL COMPLETED)
+  -- item User(#86 turn=1cadee66-361b-48b5-b7d2-7d778b3e5845 [Text(Thanks.)] steer=false COMPLETED req=null)
+  -- item Tool(#87 turn=1cadee66-361b-48b5-b7d2-7d778b3e5845 finish TERMINAL server=null args={"response":"You are welcome."} out={"response":"You are welcome."} COMPLETED net=null by=null)
+  -- item Agent(#88 turn=1cadee66-361b-48b5-b7d2-7d778b3e5845 'You are welcome.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-approvals
+  -- fixture fx-approvals status=IDLE
+  -- item User(#89 turn=turn-approve-thread [Text(Set the temperature to 22.)] steer=false COMPLETED req=null)
+  -- item Notice(#90 turn=turn-approve-thread WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#91 turn=turn-approve-thread search_tools BACKEND server=null args={"query":"car temperature","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__set_temperature","originalName":"set_temperature","description":"Sets the cabin temperature.","score":1.930772090696226…(180) COMPLETED net=null by=null)
+  -- item Tool(#92 turn=turn-approve-thread mcp__car__set_temperature BACKEND server=car args={"celsius":22} out={"ok":true,"celsius":22} COMPLETED net=null by=USER)
+  -- item Approval(#93 turn=turn-approve-thread mcp__car__set_temperature args={"celsius":22} mcp:car:set_temperature 'Allow set_temperature?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  -- item User(#94 turn=turn-approve-thread [Text(Quickly, please.)] steer=true COMPLETED req=#95)
+  -- item Tool(#96 turn=turn-approve-thread finish TERMINAL server=null args={"response":"Set to 22 degrees."} out={"response":"Set to 22 degrees."} COMPLETED net=null by=null)
+  -- item Agent(#97 turn=turn-approve-thread 'Set to 22 degrees.' FINAL COMPLETED)
+  -- item User(#98 turn=turn-remembered [Text(Now 21.)] steer=false COMPLETED req=null)
+  -- item Tool(#99 turn=turn-remembered search_tools BACKEND server=null args={"query":"car temperature","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__set_temperature","originalName":"set_temperature","description":"Sets the cabin temperature.","score":1.930772090696226…(180) COMPLETED net=null by=null)
+  -- item Tool(#100 turn=turn-remembered mcp__car__set_temperature BACKEND server=car args={"celsius":21} out={"ok":true,"celsius":21} COMPLETED net=null by=REMEMBERED)
+  -- item Tool(#101 turn=turn-remembered finish TERMINAL server=null args={"response":"Set to 21 degrees."} out={"response":"Set to 21 degrees."} COMPLETED net=null by=null)
+  -- item Agent(#102 turn=turn-remembered 'Set to 21 degrees.' FINAL COMPLETED)
+  -- item User(#103 turn=turn-deny [Text(Open the driver's window.)] steer=false COMPLETED req=null)
+  -- item Tool(#104 turn=turn-deny search_tools BACKEND server=null args={"query":"car window","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__open_window","originalName":"open_window","description":"Opens a window.","score":2.032689679061423,"callable":true}]} COMPLETED net=null by=null)
+  -- item Tool(#105 turn=turn-deny mcp__car__open_window BACKEND server=car args={"window":"driver"} out={"ok":false,"code":"CONFIRMATION_DENIED","message":"The user declined this action; the tool was not run."} DECLINED net=null by=null)
+  -- item Approval(#106 turn=turn-deny mcp__car__open_window args={"window":"driver"} mcp:car:open_window 'Allow open_window?' DENIED DECLINED always=false exp=true cls=StoredApproval)
+  -- item Tool(#107 turn=turn-deny finish TERMINAL server=null args={"response":"I left the window closed."} out={"response":"I left the window closed."} COMPLETED net=null by=null)
+  -- item Agent(#108 turn=turn-deny 'I left the window closed.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== thread fx-backend
+  -- fixture fx-backend status=IDLE
+  -- item User(#109 turn=fdf87809-0612-4786-b664-4cf043dfc5ad [Text(What is the cabin temperature?)] steer=false COMPLETED req=null)
+  -- item Notice(#110 turn=fdf87809-0612-4786-b664-4cf043dfc5ad WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#111 turn=fdf87809-0612-4786-b664-4cf043dfc5ad search_tools BACKEND server=null args={"query":"car climate time","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__get_climate","originalName":"get_climate","description":"Reads the climate.","score":1.980420515885558,"callable":true}…(292) COMPLETED net=null by=null)
+  -- item Reasoning(#112 turn=fdf87809-0612-4786-b664-4cf043dfc5ad 'The person wants the cabin temperature; read the climate.' COMPLETED)
+  -- item Tool(#113 turn=fdf87809-0612-4786-b664-4cf043dfc5ad mcp__car__get_climate BACKEND server=car args={} out={"celsius":24} COMPLETED net=null by=null)
+  -- item Agent(#114 turn=fdf87809-0612-4786-b664-4cf043dfc5ad 'It is 24 degrees inside.' COMMENTARY COMPLETED)
+  -- item Tool(#115 turn=fdf87809-0612-4786-b664-4cf043dfc5ad finish TERMINAL server=null args={"response":"It is 24 degrees inside."} out={"response":"It is 24 degrees inside."} COMPLETED net=null by=null)
+  -- item Agent(#116 turn=fdf87809-0612-4786-b664-4cf043dfc5ad 'It is 24 degrees inside.' FINAL COMPLETED)
+  -- item User(#117 turn=1678409e-3354-497e-8dee-781aaf7d2a25 [Text(And outside? What time is it?)] steer=false COMPLETED req=null)
+  -- item Tool(#118 turn=1678409e-3354-497e-8dee-781aaf7d2a25 search_tools BACKEND server=null args={"query":"car climate time","max_results":5} out={"ok":true,"matches":[{"name":"mcp__car__get_climate","originalName":"get_climate","description":"Reads the climate.","score":1.980420515885558,"callable":true}…(292) COMPLETED net=null by=null)
+  -- item Tool(#119 turn=1678409e-3354-497e-8dee-781aaf7d2a25 mcp__car__get_climate BACKEND server=car args={"zone":"outside"} out={"celsius":18} COMPLETED net=null by=null)
+  -- item Tool(#120 turn=1678409e-3354-497e-8dee-781aaf7d2a25 mcp__car__get_time BACKEND server=car args={} out={"time":"08:30"} COMPLETED net=null by=null)
+  -- item Tool(#121 turn=1678409e-3354-497e-8dee-781aaf7d2a25 finish TERMINAL server=null args={"response":"Outside it is 18 degrees at 08:30."} out={"response":"Outside it is 18 degrees at 08:30."} COMPLETED net=null by=null)
+  -- item Agent(#122 turn=1678409e-3354-497e-8dee-781aaf7d2a25 'Outside it is 18 degrees at 08:30.' FINAL COMPLETED)
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same
+== turn answer
+  E TurnStarted(answer)
+  E Started User(#123 turn=answer [Text(Hangzhou)] steer=false COMPLETED req=null)
+  E Completed User(#123 turn=answer [Text(Hangzhou)] steer=false COMPLETED req=null)
+  E Started Tool(#124 turn=answer finish TERMINAL server=null args={"response":"Ok.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#124 turn=answer finish TERMINAL server=null args={"response":"Ok.","outcome":"success"} out={"response":"Ok.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#125 turn=answer '' COMMENTARY IN_PROGRESS)
+  E Delta(#125 'Ok.')
+  E Completed Agent(#125 turn=answer 'Ok.' FINAL COMPLETED)
+  E TurnCompleted Result(answer COMPLETED 'Ok.' usage=null pending=null error=null)
+      User(#123 turn=answer [Text(Hangzhou)] steer=false COMPLETED req=null)
+      Tool(#124 turn=answer finish TERMINAL server=null args={"response":"Ok.","outcome":"success"} out={"response":"Ok.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#125 turn=answer 'Ok.' FINAL COMPLETED)
+  -- after answer status=IDLE
+  -- item User(#65 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 [Text(Where is the nearest charger?)] steer=false COMPLETED req=null)
+  -- item Notice(#66 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 WORKSPACE_CHANGED 'default' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=null, toolCallsRemaining=null, beforeMessageCount=null, afterMessageCount=null, workspaceId=default))
+  -- item Tool(#67 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 finish TERMINAL server=null args={"response":"The nearest charger is 2 km away."} out={"response":"The nearest charger is 2 km away."} COMPLETED net=null by=null)
+  -- item Agent(#68 turn=f8d8dd53-d237-4e7c-8691-0e5a14f2d3e6 'The nearest charger is 2 km away.' FINAL COMPLETED)
+  -- item User(#69 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d [Text(Reserve a charger for me.)] steer=false COMPLETED req=null)
+  -- item Tool(#70 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d ask TERMINAL server=null args={"question":"Which charger network do you use?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  -- item Agent(#71 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d 'Which charger network do you use?' COMMENTARY COMPLETED)
+  -- item Question(#64 turn=6ce950f0-5a2f-4017-b84f-2a318ac5a22d 'Which charger network do you use?' [] async=false exp=false COMPLETED)
+  -- item User(#123 turn=answer [Text(Hangzhou)] steer=false COMPLETED req=null)
+  -- item Tool(#124 turn=answer finish TERMINAL server=null args={"response":"Ok.","outcome":"success"} out={"response":"Ok.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#125 turn=answer 'Ok.' FINAL COMPLETED)
+  -- list
+    fx-question-pending IDLE created<=updated=true upd=later
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+    fx-backend IDLE created<=updated=true upd=same

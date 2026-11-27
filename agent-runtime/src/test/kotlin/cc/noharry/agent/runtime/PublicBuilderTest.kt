@@ -29,7 +29,7 @@ class PublicBuilderTest {
                 ModelEvent.Completed,
             )
         }
-        AgentRuntime.builder().model(model).limits(LoopLimits(maxModelRounds = 1)).build().use { runtime ->
+        AgentRuntime.builder().inMemory().model(model).limits(LoopLimits(maxModelRounds = 1)).build().use { runtime ->
             val events = runtime.startThread().runStreamed("Keep going").toList()
             val failed = events.last() as ThreadEvent.TurnFailed
             assertEquals("MODEL_LOOP_BUDGET_EXCEEDED", failed.error.code)

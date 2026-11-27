@@ -28,6 +28,12 @@ internal class ClassifiedModelClient(
 
     override fun supportsImageInput(model: ModelRef?): Boolean = delegate.supportsImageInput(model)
 
+    @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+    override fun prepare(request: ModelRequest): ModelRequest = delegate.prepare(request)
+
+    @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+    override fun wireProfile(request: ModelRequest): String = delegate.wireProfile(request)
+
     override fun complete(request: ModelRequest): Flow<ModelEvent> =
         delegate.complete(request).catch { error -> throw if (error is ModelClientException) reclassified(error) else error }
 

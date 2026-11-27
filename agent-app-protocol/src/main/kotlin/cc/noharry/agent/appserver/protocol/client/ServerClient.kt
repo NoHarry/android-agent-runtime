@@ -15,6 +15,7 @@ import cc.noharry.agent.appserver.protocol.ServerNotifications
 import cc.noharry.agent.appserver.protocol.ServerRequests
 import cc.noharry.agent.appserver.protocol.ThreadIdParams
 import cc.noharry.agent.appserver.protocol.ThreadSnapshot
+import cc.noharry.agent.appserver.protocol.ThreadReadOlderParams
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcNotification
@@ -62,6 +63,7 @@ class ServerClient(
     private val early = ArrayDeque<JsonRpcNotification>()
     /** Follows being answered: the item notifications for each thread that came meanwhile, applied over its answer. */
     private val following = mutableMapOf<String, ArrayDeque<JsonRpcNotification>>()
+    private val paging = mutableMapOf<String, ArrayDeque<JsonRpcNotification>>()
     private val mutableState = MutableStateFlow(ServerState(connected = false))
     private val mutableNotifications = MutableSharedFlow<JsonRpcNotification>(extraBufferCapacity = NOTIFICATION_BUFFER)
     private val asking = ConcurrentHashMap<String, kotlinx.coroutines.Deferred<ApprovalDecision?>>()
@@ -88,7 +90,7 @@ class ServerClient(
         peer.start()
         val result = peer.request(ClientRequests.INITIALIZE, InitializeParams(clientInfo, capabilities))
         synchronized(lock) {
-            var state = ServerState.from(result.snapshot).copy(connected = true)
+            var state = ServerState.from(result.snapshot).copy(connected = true, protocolVersion = result.protocolVersion)
             while (early.isNotEmpty()) state = state.after(early.removeFirst())
             mutableState.value = state
             ready = true
@@ -118,7 +120,8 @@ class ServerClient(
                 // The current thread's items took every notification already, the ones the answer holds too.
                 now.copy(threads = now.threads + (threadId to now.items))
             } else {
-                var state = now.copy(threads = now.threads + (threadId to snapshot.items))
+                var state = now.copy(threads = now.threads + (threadId to snapshot.items),
+                    threadHasOlder = now.threadHasOlder + (threadId to snapshot.hasOlder))
                 missed?.forEach { state = state.afterInFollowed(it, threadId) }
                 state
             }
@@ -128,7 +131,30 @@ class ServerClient(
 
     suspend fun unfollow(threadId: String) {
         peer.request(ClientRequests.THREAD_UNSUBSCRIBE, ThreadIdParams(threadId))
-        mutableState.update { it.copy(threads = it.threads - threadId) }
+        mutableState.update { it.copy(threads = it.threads - threadId,
+            threadHasOlder = if (threadId == it.activeSessionId) it.threadHasOlder else it.threadHasOlder - threadId) }
+    }
+
+    /** Load older rows for a current or followed thread. Version-1 servers cannot page. */
+    suspend fun readOlder(threadId: String, beforeItemId: Long, limit: Int = 200): ThreadSnapshot {
+        require(limit > 0) { "limit must be positive" }
+        synchronized(lock) {
+            check(mutableState.value.protocolVersion >= 2) { "The server does not support transcript paging." }
+            check(threadId == mutableState.value.activeSessionId || threadId in mutableState.value.threads) { "Thread is not followed." }
+            check(threadId !in paging) { "A page is already loading for this thread." }
+            paging[threadId] = ArrayDeque()
+        }
+        try {
+            val page = peer.request(ClientRequests.THREAD_READ_OLDER, ThreadReadOlderParams(threadId, beforeItemId, limit))
+            check(page.threadId == threadId) { "The page belongs to a different thread." }
+            synchronized(lock) {
+                val missed = paging[threadId].orEmpty().toList()
+                mutableState.value = mutableState.value.withOlderPage(page, missed)
+            }
+            return page
+        } finally {
+            synchronized(lock) { paging.remove(threadId) }
+        }
     }
 
     /** Tells the server something, like how what this client presents stands. */
@@ -150,6 +176,7 @@ class ServerClient(
         synchronized(lock) {
             if (ready) mutableState.update { it.after(notification) } else early.addLast(notification)
             if (following.isNotEmpty()) notification.threadOf()?.let { following[it]?.addLast(notification) }
+            if (paging.isNotEmpty()) notification.threadOf()?.let { paging[it]?.addLast(notification) }
         }
         if (notification.method == ServerNotifications.APPROVAL_RESOLVED.name) {
             asking.remove(notification.paramsOf(ServerNotifications.APPROVAL_RESOLVED).pendingId)?.cancel()

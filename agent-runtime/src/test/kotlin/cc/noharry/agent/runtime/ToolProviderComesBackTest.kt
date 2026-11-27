@@ -67,10 +67,10 @@ class ToolProviderComesBackTest {
         val root = threadRoot()
         val model = ShelfModel(viaCallTool = mode == BackendTools.SEARCH)
         val shelf = Shelf()
-        val sameProcess = SessionToolActivations()
+        // Each turn has a runtime of its own on the thread's storage; when [restarts], its store is closed before the next
+        // opens it, as a process ending leaves it: the tools the conversation found come from its log either way.
         suspend fun turn(input: String, withShelf: Boolean): TurnResult =
-            turn(root, model, mode, if (restarts) SessionToolActivations() else sameProcess, input,
-                listOfNotNull(shelf.provider.takeIf { withShelf }, lamp.takeIf { otherProvider }))
+            turn(root, model, mode, input, listOfNotNull(shelf.provider.takeIf { withShelf }, lamp.takeIf { otherProvider }), restarts)
 
         assertEquals(COUNTED, turn(FIRST, withShelf = true).finalResponse)
         val refused = Json.parseToJsonElement(turn(SECOND, withShelf = false).finalResponse).jsonObject
@@ -84,13 +84,15 @@ class ToolProviderComesBackTest {
     }
 
     private suspend fun turn(
-        root: File, model: ShelfModel, mode: BackendTools, activations: SessionToolActivations, input: String,
-        providers: List<ToolProvider>,
+        root: File, model: ShelfModel, mode: BackendTools, input: String, providers: List<ToolProvider>, restarts: Boolean,
     ): TurnResult {
         model.input = input
-        val builder = threadBuilder(model, root).settings(LoopSettings(backendTools = mode)).sessionToolActivations(activations)
-        return builder.tools(providers).build().use { runtime ->
-            runtime.resumeThread(THREAD).run(input).also { assertEquals(TurnStatus.COMPLETED, it.status) }
+        val builder = threadBuilder(model, root).settings(LoopSettings(backendTools = mode)).sessionActivationInheritance()
+        val runtime = builder.tools(providers).build()
+        try {
+            return runtime.resumeThread(THREAD).run(input).also { assertEquals(TurnStatus.COMPLETED, it.status) }
+        } finally {
+            if (restarts) runtime.closeAndJoin() else runtime.close()
         }
     }
 

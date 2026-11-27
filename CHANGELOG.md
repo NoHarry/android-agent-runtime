@@ -3,8 +3,398 @@
 All notable changes are listed here. The project is 0.x: a minor release may break the API, and every break is
 called out; a patch release does not break it.
 
-## Unreleased
+## 0.6.0 (unreleased)
 
+The [migration guide](docs/design/log-as-source-migration.md) covers upgrading from 0.5.0.
+See [Known limitations](docs/design/log-as-source-detail.md#known-limitations) for remaining storage, recovery and scaling limits.
+
+- **Breaking. Device capabilities move to Bothy.** The SDK no longer publishes
+  `cc.noharry:agent-device-capabilities`, and the BOM no longer constrains it. Hosts can copy the calendar,
+  notification and media providers into their Android code. The providers use the public `agent-api` tool and MCP
+  provider interfaces. The optional app-server adapter uses `AppServerPlugin` and the public plugin API. The 0.5.0
+  artifact remains on Maven Central and can be explicitly pinned with the 0.6.0 runtime.
+- **App server: conversation changes update their own list rows.** A change in one
+  conversation (a turn's records, its end, a new chat, opening it) reads that conversation alone for the list; before,
+  each of them, and each refresh of the open transcript while a turn streamed, read every conversation's log and its
+  status. A whole refresh lists the stored rows and reads again only the conversations whose row or committed seq moved.
+  Loading one runtime log and checking a log after a backwards seq on a locked store each read only that log's metadata row.
+  At a start the open conversation is read first and takes turns at once, and the others are read newest first in the
+  background. `thread/list` and `thread/list/changed` carry `loading`, the snapshot carries `threadsLoading`, and
+  the client state carries `sessionsLoading`. The flag is true until the complete list is published at startup or
+  after reopening a store. Empty stores report false immediately. Clients can display partial results while the
+  list fills and wait for the complete list before treating a missing conversation as absent. The list fill identifies ACP threads and sub-agent
+  threads from their first record and skips loading their logs. The sub-agent board is read for conversations with
+  a child still to report and when another conversation is opened.
+  The app server releases logs it opened for the list alone after reading them. A sweep trims loaded logs to 48
+  where possible, protecting the open conversation and logs in use. Returning to a conversation whose trajectory
+  was released loads details for the active or first run. The client requests details for other runs.
+  Prompt-prefix diagnostics keep the 16 most recently
+  used entries.
+  A plugin's `FactView.follow` reads the host stream at once and stored conversations, including the open one, after
+  the list fills or a 30-second wait elapses. A follower can receive the same state more than once. The app server's
+  `FactView.followHost` follows only the host stream and reads zero conversations. Its default body filters the
+  callbacks from `follow` for other implementations. The app server releases idle logs after the stored-conversation
+  pass, keeping the open conversation, logs with running turns, and logs with thread listeners.
+  Usage is kept per log and updated for the log that changed; reading the ledger (`usage/read`) still reads every
+  row. A log's usage shows only what is committed: one that held records not committed yet is read again, and one a
+  failed commit left is loaded again, also read-only when the disk is still full (it then holds what is committed). A
+  log whose read fails keeps its usage as read before and is read again after 0.5, 1, 2 s and so on up to a minute,
+  with one warning. A conversation that changes while the list fills shows the date, title and status its log has
+  when it is read. A list the store cannot give at a start (it would not open, as after a kill on a full disk) is
+  read again by itself after a wait growing from 1 s to 30 s. **Breaking (binary in `agent-app-protocol`).** The
+  constructors and `copy` of `ServerState`, `ServerSnapshot`, `ThreadListResult` and `ThreadListChanged` add the trailing
+  loading flag; recompile.
+- **Breaking (binary and source — `agent-app-protocol`) for `SessionPolicy` callers.** The `maxSessions` property
+  and the `MIN_SESSIONS`, `MAX_SESSIONS` and `DEFAULT_MAX_SESSIONS` constants are removed. The constructor and `copy`
+  drop the `maxSessions` argument. Update and recompile callers.
+- **Behavior change for conversation retention.** In v0.5.0, each new chat pruned conversations beyond the 20 most
+  recently touched by default, protecting the selected conversation, conversations with active runs and conversations
+  with unfinished background work. The app server now keeps conversations regardless of their count and ignores
+  the legacy `max_sessions` setting. Abandoned empty drafts still have their own cleanup. Hosts
+  can delete conversations explicitly with `thread/delete` or `AgentRuntime.deleteThread`.
+- **App server: a conversation that cannot be read is never cleaned up as an empty draft.** The maintenance cleanup
+  a new chat or a wake runs judges only logs that loaded cleanly and take writes, and deletes nothing whose status it
+  cannot read; before, a conversation whose log failed to read at that moment held an empty state, looked like an
+  abandoned draft with no turns, and was deleted for good. One conversation that fails to read no longer empties the
+  list or fails a new chat either: the list keeps what it read of it before and reads it again later. A draft the
+  cleanup deletes is deleted only while still empty, checked with the deletion itself, and is marked deleted for the
+  app with that deletion. Side-data cleanup leaves the log alone. The app list follows the outcome of a draft deletion
+  even when storage finishes after its timeout. A record or fact that recreates a cleaned-up draft restores app
+  access and updates the list using the zero-turn visibility rule. `recordIn` also restores access when it finds a
+  recreated log and throws `IllegalStateException` if admission is refused at submission.
+- **App server: a storage failure no longer ends the app.** A request whose handler throws is answered, and the
+  connection and the process go on: a storage failure (the runtime's `STORAGE_FAILED`, SQLite's disk-full or disk-I/O
+  error, `ENOSPC`) with the new `JsonRpcErrorCodes.STORAGE_FAILED` (-32004), anything else but a cancellation or a fatal
+  error (out of memory, a broken class) with `INTERNAL_ERROR`, an `Error` too; a notification handler's failure goes to
+  `onError` whatever it is (before, an `Error` went unanswered or ended the connection). `thread/start` waits until its
+  thread exists and answers `STORAGE_FAILED` when it cannot be made; before, it answered with an id and the failure
+  ended the process. A send whose own records could not be logged keeps its error row through a refresh of the logged rows (before, the
+  row hung on the send's live row, which the log never had, and went with it). `data/clear` answers with what the clear
+  threw (before, that ended the process, and the request was never answered), and with `STORAGE_FAILED` when the storage refused the export of preserved data, or that export failed while
+  less than 1 MB was free (on a full disk the staging root cannot even be made, and that error does not say why). A clear
+  that deleted everything answers `cleared` even when the blank conversation after it cannot be written (the deletion
+  freed too little): that failure is reported and the conversation made at its next use; before, the clear answered
+  `STORAGE_FAILED` after the data was gone and its status stayed "Clearing runtime data". A turn this process saw
+  fail because its log could not be written shows that failure, not the `PROCESS_ENDED` row ("The app stopped before
+  the turn ended.") the log's repair writes when the log is used again; the log is unchanged, and after a restart its
+  row shows again; a delivery
+  restore after a clear that fails is handed to the queue's background restore, which tries again. Every background
+  scope of the app server reports what fails in it: logged, and shown as an error row on the conversation on screen, a
+  storage failure's starting with `STORAGE_FAILED`. Plugins get `PluginContext.reportFailure` for their own background
+  work, and failures in `PluginContext.scope` are reported so already: logged, and shown only when the storage failed
+  (a plugin's other failures stay in the log, as before). A plugin's own fault (a class or method it was built
+  against missing, a `LinkageError`, or its stack overflowing) in work it runs in `PluginContext.scope`, in the body of
+  a request handler it installed, or in the `apply` of a plugin the host lists, stops that plugin and lists it with
+  the problem (`START_FAILED`, "stopped: ...") until it is turned on again; such a request is answered with the
+  plugin's failure. Not covered, so such a fault there still goes on up as before: a route's own parameter or result
+  serializer, the `apply` of a plugin discovered in a library, and the hooks guarded for `Exception` only
+  (`onAppInFront`, context lines, run hooks, skill sections, `publish` blocks, turn labels). The VM failing (out of
+  memory, an internal error) always ends the process. Additive API: `JsonRpcErrorCodes.STORAGE_FAILED`,
+  `PluginContext.reportFailure` (an interface method with a default body; recompile implementors), and
+  `isStorageFailure(error)`, for a plugin's request handler to let a storage failure go on up and be answered
+  `STORAGE_FAILED` rather than with its own generic refusal. The classifier recognizes SQLite's full, I/O and
+  read-only errors by code or exception type. It recognizes ENOSPC, EDQUOT, EROFS and EIO by errno, a
+  `FileSystemException`'s reason or their system message in an `IOException`. A runtime log can report a storage
+  failure through its cause or the private exception type for a log loaded read-only after a storage failure.
+  Runtime refusals such as a closed store, deleted thread, or oversized record are excluded, as are cancellations.
+- **Crash recovery:** interrupted standalone prefetch and nested tool calls get an explicit `TOOL_OUTCOME_UNKNOWN`
+  result when their open span is recovered. Existing results are retained across partial repairs; calls are not replayed
+  and no synthetic model-history calls are inserted.
+- **Concurrent diagnostics:** accepted log reads finish cold loading and materializing their complete result before
+  thread deletion or runtime shutdown releases their data. Reads arriving during deletion see an absent thread;
+  unrelated threads keep progressing, and rootless reads remain protected within the sixteen-thread retention policy.
+  Execution inspection after shutdown retains its prior best-effort behavior: it may return state still available
+  from a draining or shared store, or cached evidence; raw record reads continue to reject a closed owner.
+- **Additive app protocol:** `item/moved` places an existing row before a named neighbor, or at the end. The shared
+  client applies these moves to selected and followed threads and replays moves received during history paging.
+  Late log rows and corrected stream order now match a cold transcript read without losing older pages or fold choices;
+  ordinary starts, updates and text deltas keep their existing payloads.
+- **Breaking (experimental).** `PluginContext.deliver` is now `suspend`. Its queue record is durable before it returns.
+  In a coroutine, waits for startup, the journal mutex and SQLite suspend the caller. A plugin that calls
+  `deliver` through a blocking wrapper in `AppServerPlugin.apply()` can block the main thread during the first
+  store open. It validates before returning, preserves issue order and commits the queue record independently of
+  background legacy cleanup. Queue failures back off per
+  delivery, allowing unrelated keys to progress. After six failed attempts a key stays durably pending until explicit
+  resubmission/restoration or restart; failed startup diagnostics reuse one id. Steering completes delivery only after `input.consumed`; a queued
+  input that is dropped is retried. Sub-agent reports use a stable reliable-delivery id, and a recorded startup failure
+  cannot acknowledge a report the model never received. Plugin shutdown drains buffered usage off the main thread.
+- **Breaking (data upgrade).** Upgrading to 0.6.0 deletes pre-0.6 conversations, usage statistics, plans, and A2A
+  delegations. On first startup, legacy conversation/usage/plan/A2A/diagnostic trees (including `debug-session-event-log/`,
+  `runtime-debug-workspace/sessions/`, `runtime-debug-logs/`, `debug-run-evidence/`, `model-usage/usage-ledger.json`,
+  `a2a-delegations.json`, `plans/plans.json`, `<root>/runtime/`, the legacy workspace `memory/todo/`, and any `legacy-0.5/` archive) are
+  deleted idempotently, crash-resumably, and without following symlinks outside the root. Settings and preferences,
+  personal user memory (`files/user-memory/`), installed plugins and credentials, and downloaded models are preserved.
+- **Breaking (JVM storage).** `AgentRuntimeBuilder` on plain JVM requires an explicit storage mode, either
+  `.storage(dir)` or `.inMemory()` — and no longer silently falls back to in-memory storage. JVM hosts using
+  `.storage(dir)` must add `runtimeOnly("org.xerial:sqlite-jdbc:<version>")` at runtime; `agent-runtime` deliberately
+  does not bundle a JDBC driver. `AndroidAgentRuntime.builder(context)` defaults to disk storage at
+  `noBackupFilesDir/agent-runtime/conversations/log.db` using the platform SQLite driver in `agent-runtime-android`.
+  Explicit `.inMemory()` runtimes retain at most 16 idle thread logs (LRU eviction by thread and byte budget; active
+  writers and waiting questions stay protected; undelivered child families are no longer protected without bound).
+- **Durable sub-agent reports.** The log v3 `SessionEventPayload.UserMessage` includes an optional
+  `StartedSubagentReport`. `Subagents.reportTurnId(report)` durably reserves the report turn id on the parent log.
+  Acknowledgement requires a durable `model.request` or a `run.finished` written by the model run itself, including a
+  failed or cancelled run. A turn without either fails acknowledgement with `REPORT_NOT_STARTED`.
+  Cross-instance `Subagents` sharing one storage
+  root reserve child ids (`<parent>-sub-N`) across instances and skip already-taken ids without throwing raw collision
+  errors. When a parent log is unwritable at child settlement, `Subagents` isolates the failure instead of crashing the
+  process, retries settlement once writable, and surfaces explicit `STORAGE_FAILED` if retries exhaust.
+- **App conversation visibility and clear behavior.** The app lists only its own parentless conversations
+  with at least one turn, except a newly created 0-turn conversation appears immediately while selected and is hidden
+  and cleaned up once the user leaves it still empty (an active first-turn submission is protected synchronously before
+  async setup). ACP external threads are created atomically hidden in record 0 (`origin = EXTERNAL`, no separate
+  visibility commit) and remain hidden if recreated. Generic SDK thread listings still include external threads.
+  Their client can delete them. "Clear runtime data" clears conversations (including external threads), usage, A2A delegations, and
+  workspace/evidence files while preserving host-stream facts, blobs, and deliveries (both queued and completed) for
+  plugins that opt in via `AppServerPlugin.preserveHostDataOnClear = true` across a crash-safe staging swap (export
+  failures abort clear without deleting anything). The opt-in is evaluated even while a plugin is off. Explicitly
+  including the plugin in the clear removes its data.
+- **Log boundary, diagnostics and core isolation.** The conversation log records the points that drive
+  the agent (inputs to the agent, agent outputs/actions, and state required to rebuild model requests and recover
+  execution). Core/service diagnostic records (`diag`, `runtime/salvage.failed` fact, display-only `loop.notice`, display
+  fields on `delivery.queued`) remain as **log-only, never-to-model** records (ignorable, bounded, redacted, never
+  altering request rebuild or repair). HTTP transport diagnostics use a 256-entry in-memory channel. Transient UI
+  notices stay in the live transcript. The `delivery.queued` record carries optional host-opaque metadata.
+  Peripheral voice usage (`voice.judge`, `voice.realtime`, `voice.ack`) belongs to the host app outside `log.db`.
+  Core turn finalization proceeds independently of plugin usage buffers. Plugin projections fold outside core
+  log locks with their own error and timeout handling, and their reads release writer and close leases before
+  folding. Listeners use bounded queues per subscriber and read missed records by cursor from storage after
+  overflow. Core enforces side-write byte limits and backpressure atomically. The `onTurnStarted` and
+  `onTurnFinished` hooks have bounded timeouts, and optional (`required = false`) plugin startup failures are isolated.
+- **App-server test API changes.** `PluginAdditions` adds `preservedHostNamespaces` and takes suspendable input
+  handlers. `PluginHost` takes a suspendable delivery callback. Recompile callers of the changed constructors.
+- **Storage durability and recovery.**
+  - `startThread` commits `thread.created` (record 0) to SQLite WAL with `PRAGMA synchronous = NORMAL` before returning,
+    so created threads survive SIGKILL. The first dependent durable write (`run.started`, `delivery.queued`, durable
+    `fact`, `recordUsage`, `record` or child `spawn`) or an explicit `flush` syncs it with `FULL` for power-loss durability.
+    `putBlob` queues bytes in writer order and commits them under `FULL` by the next record referencing the blob.
+    Opening a writable store starts one `FULL` WAL barrier and waits up to 250 ms for it. The first write and close wait
+    for an outstanding barrier. After a restart, a failed commit or a failed barrier, a writable log reports
+    `durableSeq` only for records synced by a successful `FULL` commit. Flushing a `NORMAL` record 0 therefore forces a
+    sync. Read-only logs report the writer's commits and their flushes return without syncing. On writer takeover, a
+    failed barrier uses the same conservative durability rule as a writable open.
+    App-server delivery and report recovery flush under their queue mutex before deciding on durability. If the flush
+    fails, the queue retries recovery in the background, including after Clear runtime data. Other users of that mutex
+    can wait through SQLite's busy timeout or an fsync stall.
+  - A `deleteThread` whose deletion mark fails (`STORAGE_FAILED`) leaves the conversation listed, readable, usable
+    and deletable. While a deletion is pending, `startThread` or `resumeThread` of its id, and a sub-agent spawn
+    reusing it, wait for up to 60 s and then fail with `STORAGE_FAILED` if the mark is still pending. A failed mark
+    leaves `logStatus().durableSeq` at the last `FULL` commit. The delete attempt stops the conversation's sub-agents
+    as `cancelSession` does. If the deletion mark fails at once, the stopped children stay in memory, settle and
+    are discarded once the log takes writes. While the process stays alive, `snapshot`, `hasUnfinished`,
+    `listThreads().pendingChildReports` and `wait_agent` then agree. A restart can report a child whose discard did
+    not commit before the process ended. See the known limitations for a deletion mark that fails after a delay
+    or commits after a timeout.
+  - Concurrent `resumeThread` or `startThread` calls for the same new id wait for the thread to be created without
+    holding the store lock. The log writer can finish a `FULL` commit independently of those callers.
+  - A turn whose log failed and was loaded again while the turn still ran (for example, a disk-full, I/O or lock
+    outage that ends during a tool call) ends with `STORAGE_FAILED` at its next record. Its next turn can run once the
+    repair commits. A repair that failed to commit is retried on use after a delay of at most 5 s, so an immediate
+    turn after storage recovers can still receive `STORAGE_FAILED`.
+  - `wait_agent` and `cancel_agent` hand over no sub-agent result the parent's log cannot record (its settlement or the
+    call's delivery claim): the call fails with `STORAGE_FAILED`, ending the turn instead of holding it for the wait's
+    timeout (under another connection's write lock, the settlements' commits first wait out SQLite's busy timeout,
+    one after another: a measured turn ended after 10.7 s with one child and 21.4 s with two), and
+    the result is reported to the host once the log is written again, once (a restart reports it under the same key
+    when the children reported together settled in the same retry, and may group them differently otherwise);
+    `Subagents.snapshot().delivered` (and `statuses`, `hasUnfinished`) counts a delivery only once the record that
+    acknowledged it is committed, so it no longer turns true then false when that record's commit fails; whether a
+    result is still owed (a second `wait_agent`, the run's end) counts the receipt once it is folded, so a result is
+    handed over once. When that receipt's commit then fails after the run has ended (an ordinary `wait_agent` plus
+    `finish` with the storage failing at that commit is enough), nothing reports the result in this process unless
+    the model calls `wait_agent` again; a restart reports it.
+    `cancelSession` during such an outage reports none of the conversation's children and writes their DISCARD, with
+    their settlement, once the log takes writes again; if the process ends first, a restart reports them as before;
+    deleting the conversation drops what it owes, so a new conversation reusing its id is never discarded. What it
+    owes is dropped once that deletion has committed: a deletion that fails during the outage, of the conversation
+    or of the child's own thread, keeps it, and the closed child is not reported after a restart. While a deletion is
+    pending, a retry can fail to open the log and
+    drops what is owed, as does a second `deleteThread` during it; if the pending mark then fails, the cancelled
+    child's result reaches the model through a later `wait_agent`, or a restart reports it (a known limitation).
+  - Reliable turn delivery and sub-agent report acknowledgement require the target model turn to commit
+    `model.request` or its own `run.finished`. If a process dies after `run.started` before
+    `model.request`, recovery retries under the same `turnId`, leaving two `run.started` spans in raw events while the
+    model sees the input strictly once and the item and trajectory views show a single turn.
+  - Once a thread or host log rejects an append due to corruption or invariant violation, it remains `ReadOnly(CORRUPT)`
+    until reopened or reset. "Clear runtime data" reads raw host-stream rows and preserves valid `plans` data even
+    when other rows are corrupt.
+- **Streaming, usage, snapshot performance and transcript repairs:** ordinary unmatched quotation marks no longer delay
+  streamed prose. Context usage follows each turn's model and variant. Projections fold before append admission using staged
+  blobs, so append performs no blob reads from SQLite, and a refused entry in a grouped append rolls back only the
+  refused group without dropping earlier accepted queued records. History (v6) and Items (v8, chunking immutable finished
+  turn prefixes) projections use **incremental binary snapshots** storing enum names (not ordinals) with periodic delta
+  persistence and anti-starvation flushing, keeping 4 KB tool-result snapshot writes bounded even at 400+ turns.
+  Large response item lists use a stable overflow id namespace within JavaScript's exact JSON integer range.
+  Text blocks carry their first-delta frontier so steering before or after a block starts keeps the same item order
+  live, in completed results and after restart; consumed question replies close before terminal tool completion.
+- **Breaking:** `UsageStore.record` is removed. Use `PluginContext.usage.record` for side calls or
+  `AgentThread.record` for exchanges. `close()` starts shutdown and returns without waiting for the log store.
+  Use `closeAndJoin()` when subsequent work must wait for the root lease.
+  Raw log reads after shutdown fail with `IllegalStateException("STORAGE_FAILED: Runtime is closed")`. Storage
+  failures distinguish `STORAGE_FAILED`, `LOG_LOCKED`, `LOG_NEWER_FORMAT` and `LOG_CORRUPT`.
+- **Turn and item ordering.** Unpaired UTF-16 surrogates become U+FFFD at the log/model boundary. `TurnStarted`
+  is emitted after durable admission. When a steering input's durable receipt cannot be persisted, `steer` refuses it
+  (`SteerResult.NOT_RUNNING`) and the turn fails with `STORAGE_FAILED` at its next flush point. Accepted steering items
+  appear at durable input receipt (including while approval or `ask_async` is pending), and cancellation closes a
+  pending approval before emitting its failed tool result. Model-visible history retains completed
+  tool calls that ran before an approval pause, budget stop, or unfulfilled obligation in call order; cut-round tool
+  calls that returned before cancellation keep their tool result; runs cut outside rounds (budget before round 1,
+  compaction failure, hook exception) record a notice; cancelled approved calls keep their cut result; and recorded
+  service exchanges enter normal model history in order (the companion and synthetic external-exchange prompt blocks
+  are removed). The app protocol no longer emits `item/removed` merely because a row leaves its 300-row window;
+  lifecycle state survives restart and restored rows equal the durable live view.
+
+- **Breaking (experimental):** `Turns` adds `recordIn(threadId, words, reply, label)` for delayed service replies. Implementers must add this method; the server records in the captured thread without selecting it or speaking.
+
+- **Breaking (experimental):** `PluginContext.prepareInput` takes a suspendable callback so a checked card pick
+  can be committed before its run. `PluginFacts.event` reads one expanded record with the projection's visibility.
+  `pictures/read` serves log-backed and legacy saved images.
+- App-server transcript refreshes retain newer live decisions, streamed text and completed tool results when a log page arrives late. Runtime errors keep the same host wording live and after reload.
+
+- The app server's transcript composes the SDK's item projection with record-derived turn summaries, approval policy
+  and timestamps. Rows use stable log identities, and history pages read only the turns they contain. The runtime's
+  internal app-server bridge provides those bounded reads and atomic automatic titles without a second item store.
+
+- **Plugin facts share the conversation log.** Experimental plugin-level `PluginContext.facts` appends keyed facts
+  and scoped blobs to a thread or the host stream. Namespaced `FactView` projections rebuild on read and follow
+  future logs, while pure fact renderers run only in transcript views. High-rate posts keep a burst of 30 per log
+  and namespace, refill one per second and report dropped counts. The open store registers the configured model
+  profile keys and each plugin credential supplier. Writes between turns mask the keys the store has seen, including
+  replaced profile keys and keys from stopped plugins. Runtimes retain their own leases for the plugins they captured.
+  Custom `PluginContext` implementations must add the `facts`, `usage`, `redact` and `currentThread` members.
+- **Reliable plugin delivery.** The handoff flushes its host-stream queue record before returning, then retries in
+  logged order with a stable target turn or steering id. Completion and callbacks require a durable target record;
+  restart repairs missing acknowledgements without repeating effects. Read-only instances wait for writer takeover,
+  and clear joins delivery workers before removing storage. A failed runtime constructor leaves the delivery pending.
+- **Breaking (binary):** `RunFacts` adds `threadId`, `Delivery` adds `key` and `threadId`, and `Turns.record` accepts
+  explicit `forModel` and side-call `usage`. Recompile plugins. By default `Turns.record` adds the complete quoted
+  user/assistant exchange to model history; a custom `forModel` replaces that whole block. Use named `delivered` or
+  a trailing callback when constructing a `Delivery`.
+- **Breaking (experimental): one app-server conversation database.** Main runs, child agents, ACP, the host stream
+  and trajectory readers share `no_backup/app-server/log.db`. A long-lived runtime without a model serves reads and
+  recorded turns before model configuration is ready. On first startup, pre-0.6 legacy conversation, usage, plan, A2A,
+  and diagnostic files are removed by idempotent, crash-resumable, symlink-safe cleanup.
+  Clear joins the app's store and children before deleting, refuses new store admission while deleting, preserves
+  `plans` host-stream records/history/blobs across a crash-safe staging swap, and keeps a root an external connection
+  still holds.
+- **Observe every conversation log.** Experimental `RuntimeDiagnostics.subscribeAllSessionEvents` follows future
+  appends across existing and newly created threads and the host stream. It preserves each log's order and excludes
+  records queued before registration, so host projections can follow new child threads without polling.
+- **App protocol 2: stable transcript identities and paging.** `ConversationItem.ConfirmationItem`, `MessageItem`,
+  `RuntimePhaseItem`, `ToolCallItem` and `TurnHeader` carry optional `turnId` and `at`. `ThreadSnapshot.hasOlder`
+  and `thread/readOlder` support loading earlier rows. `ServerState` also adds `protocolVersion` and `threadHasOlder`.
+  Ids are sparse and stable across
+  reloads; transcript order is the list order, never numeric id order. `ServerClient.readOlder` merges pages with
+  live changes and refuses to send paging requests to protocol-1 servers. Extra wire fields remain readable by
+  protocol-1 clients. Kotlin callers of `TURN_STEER` now pass `TurnSteerParams` with an optional target thread;
+  the old JSON `{text}` remains valid. Recompile callers using the changed data-class constructors or `copy`.
+
+- **Breaking (experimental): session log API v3.** `SessionEvent` is a canonical record of a thread-wide log, with
+  `threadId`, `seq`, `spanId`, `turnId`, `causes` and typed payloads for every record type. The v2 event envelope,
+  payloads, `SessionEventAppend`, `SessionEventLog` and its health/durability types are removed. Queries take a thread,
+  optional span/turn, types and an exclusive seq cursor; subscriptions follow the whole thread. Diagnostics expose
+  `logStatus` in place of `getSessionEventLogHealth`. The Python tools can read v2 segments saved separately before
+  upgrading.
+- **Breaking: the secondary event stores are removed.** `sessionEventLog`, `sessionEventLogRoot`, `SessionEventLogs`,
+  `appPrivateSessionEventLog`, `androidSqliteSessions` and the kernel `SessionStore` are gone. `storage(dir)` is the
+  persistent conversation store. The debug trajectory and the Python cache and latency tools read its `log.db`.
+  The app server's production trajectory gateway
+  cold-read and read/clear device checks now live in its SDK module; host apps test the public log API.
+
+- **Sub-agents are conversations in the same log store.** Their parent catalogue, result and delivery survive a
+  restart; `wait_agent` claims a result before returning it and delivery is confirmed by its real successful logged
+  tool result; a host's report callback keeps it pending
+  until `reportDelivered` confirms its durable report turn. Experimental `snapshot`, `reportKey` and `reportTurnId`
+  support host boards and idempotent delivery; snapshots include each child's full usage. Child origin and approval
+  policy come from its thread, and deleting a parent deletes its children. `Subagents` holds a lease until closed;
+  runtimes without storage sharing that instance now share one memory store and admission.
+  Explicit session cancellation durably discards pending reports, and custom launchers' final usage fills any missing
+  cumulative usage without double counting it. SDK thread lists include child conversations; the app server lists
+  parents. Host boards and status callbacks hide credentials while parent-model handoff retains logged content.
+- **Breaking (binary):** `ThreadInfo` gains experimental `pendingChildReports`; recompile callers using constructors
+  or `copy`. The count includes running children and drops only once their result is delivered.
+- **Large conversation text remains readable while it is logged.** Reducers can read strings automatically moved to
+  blobs before their record is committed. A rejected fold drops only its newly staged blobs; a failed commit can be
+  retried without leaving stale missing-blob markers.
+- **Experimental log extensions.** Hosts can register immutable `LogProjection`s and read their state on a thread or
+  the storage's `hostLog`, with snapshots and `LogProjectionHarness` checks. `AgentThread.record` keeps an exchange
+  handled outside the model as a durable, idempotent turn; its optional `forModel` text joins later model requests in
+  conversation order. Threads and the host log accept keyed facts, side-call usage and blobs, with facts written by a
+  tool linked to its call before its result. `AgentRuntime.usage()` reads usage across the logs by model and the local
+  day recorded at the time, independent of the timezone when rebuilt; deleting a thread removes its usage.
+- **A thread is its session log.** `storage(dir)` no longer writes `*.thread.json`, `*.attempts.json` or turn
+  snapshots (`*.data/`): a thread's status, options, pending question, remembered approvals, items and turns are read
+  from its log, and `listThreads` from an index the log keeps. Options `resumeThread` changes are logged. A turn run
+  again with its id after the process died counts as its next attempt: if the earlier attempt died before any
+  `model.request`, the retry replaces that empty attempt's items so the host sees one turn. If the earlier
+  attempt already reached the model, its items remain before the retry's items. A
+  turn refused before it started (its input refused, its thread busy, the runtime closed) shows no items and is not
+  kept, so its id runs again.
+- **Conversation views and in-memory bounds:** explicit `.inMemory()` runtimes retain at most 16 idle thread logs
+  within an aggregate byte budget of `16 × historyLimit` (64 MiB default), evicting oldest idle threads whole while
+  protecting active writers and waiting questions. Repair and option changes preserve the list's activity date; hosted
+  searches stay `WebSearch`, blocking questions retain their commentary message, and fallback models start their host
+  retry notices at 1.
+- **Breaking (binary). Thread API data classes gain new fields.** `TurnInput.shown` and `SteerOptions.shown` preserve
+  the input as the person saw it in `ThreadItem.UserMessage.shown`. `TurnOptions.tag` records the host's kind of turn.
+  `ThreadInfo` adds `title`, `parentThreadId` and experimental `lastOutcome`. Recompile callers of the changed
+  constructors and `copy` methods.
+- **Items have ids from their place in the log.** A `ThreadItem`'s id is `"<seq>"` or `"<seq>.<part>"`, the same live
+  and after a restart; an approval's and a question's too (`SteerOptions.answering` takes the question's id, and for
+  now also the id the run's events give an async question). Items read
+  after a restart are what the turn's events showed: all host item views hide known credentials and credential-like
+  Bearer/Authorization, token, API-key, password, secret and cookie values, while preserving the person's phone
+  numbers, coordinates and names. The same filtering covers live deltas, approvals and pending requests, including
+  credentials split across chunks. Pattern filtering does not change model history; registered credentials are also
+  redacted in the log (`redact`).
+- **Known credentials are kept out of conversations.** `AgentRuntimeBuilder.redact { listOf(apiKey) }` registers
+  credential values of at least eight characters. Wherever one shows up (the person's input, a tool's arguments or result, the model's reply,
+  as given, JSON-escaped, percent-encoded or in base64), the conversation keeps `[redacted]`, so it is never stored and
+  never sent to the model again. The app server names its model service's key, unless it reads as a word rather than
+  a credential (no digit and under 20 characters: a local server's placeholder such as `lm-studio`), which would
+  otherwise be hidden wherever the person writes it.
+- **Breaking: `SessionHistory` and `AgentRuntimeBuilder.sessionHistory` are removed.** The model's history of a thread
+  is its storage's session log: every request is built from it, and runtimes built on one `storage(dir)` share it,
+  which is how a host that builds a runtime per turn keeps one conversation. In place of what was removed:
+
+  | 0.5 | Now |
+  |---|---|
+  | One `SessionHistory` shared by the runtimes a host builds (a runtime per turn) | The same `storage(dir)` on each of them. Runtimes without storage each keep their own history in memory and share none |
+  | `SessionHistory(maxBytesPerSession)` | `AgentRuntimeBuilder.historyLimit(maxBytes)` (default 4 MiB) |
+  | `SessionHistory` kept 16 sessions in memory | An explicit `.inMemory()` runtime keeps at most 16 idle thread logs, within an aggregate budget of `16 × historyLimit` bytes. Old idle logs are evicted whole; a retained handle then starts with empty history. Active writers and waiting questions are protected and may temporarily exceed the limits. Storage-backed logs survive runtime closure and are never evicted by this policy |
+  | `clearSession(sessionId)` | `AgentRuntime.deleteThread(threadId)` |
+  | `messages(sessionId)` | `thread.items()` for what the conversation shows; the model's history itself is not public |
+
+  The history is no longer written to `*.history.json` or to the runtime's `loop-history.json` files.
+- **Android: a first `build()` on the main thread throws.** With disk storage (`AndroidAgentRuntime.builder(context)`
+  defaults to `noBackupFilesDir/agent-runtime/conversations/log.db`), the first runtime built on a root in a process
+  opens SQLite and performs one-time cleanup of any pre-0.6 legacy files. On the main thread that `build()` throws
+  `IllegalStateException` naming `buildAsync()`, rather than risking an ANR; a later build on a root already opened
+  goes ahead. Build with `buildAsync()` (as the quickstarts do) or from a worker thread.
+- **Breaking (experimental): `SessionToolActivations` and `AgentRuntimeBuilder.sessionToolActivations` are removed.**
+  With `sessionActivationInheritance()`, a thread's run starts with the backend tools its thread's last run carried, as
+  the thread's session log records them: across runtimes built on one `storage(dir)` and across restarts, where a
+  `SessionToolActivations` instance kept them in memory for the runtimes sharing it. As before, a run passes its tools
+  on when it ends with its result; tools found by memory hints are not carried; past 64 tools the newest 32 are;
+  `deleteThread` forgets them with the thread. A carried tool whose provider has changed its schema since is offered
+  with the new schema.
+- **A run's state, result and diagnostics are kept by its thread's session log.** `RuntimeDiagnostics` reads a turn's
+  run state, result, handoff, evidence (by its id alone) and trace back after a restart from the log, and `storage(dir)`
+  no longer writes a `runtime/` folder; the tool schema cache moves to the storage root's `cache/` (a `runtimeEvidence`
+  root still keeps it and the probes' files, bounded as before). What the log keeps of a run's diagnostics is what a
+  reader needs once the runtime let the run go: its handoff, the evidence its result, handoff, blockers and MCP debug
+  calls name, and a trace of its creation, status changes, that evidence and its observations; its workpad and open
+  confusion are kept in memory only, and a run older than a thread's last 273 is not read back (0.5 kept its newest 256
+  run folders). Evidence ids now end with `~` and the thread id in base64url. A turn a process death cut reads as
+  `CANCELLED` with the code `PROCESS_ENDED` once its thread is opened again, where it read as `INTERRUPTED` after the
+  thread's next turn started. The context files `/context/session/current.json` and `/context/runs/` list a thread's
+  earlier runs in a runtime without `storage(dir)` too.
+- **A thread's todo list is kept by its session log.** With a workspace root, `update_todo` no longer writes
+  `memory/todo/` files there; earlier ones are no longer read, and a thread's list starts empty after the upgrade.
+- **Atomic file replacement.** `saveFileAtomically` syncs the parent directory after renaming when it can open that
+  directory. If the directory sync fails, the call throws and the new file may already be visible.
+- **Binary compatibility for the session-query path constant.** `SESSION_QUERY_INDEX_PATH` keeps its Kotlin name.
+  JVM callers use the `SessionQueryViewsKt` facade in place of `SessionQueryFilesKt`.
 - **The app server: a host's note on tool calls is kept with the call.** The session keeps each call as the model wrote
   it, the note field (`RunAddOns.toolNote`) included: the event log records it so, and the next request of the run,
   the next run of the thread and the first run after a restart send it back unchanged, a call that waited for

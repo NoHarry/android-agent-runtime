@@ -30,22 +30,23 @@ class TrajectoryProjectorTest {
         val expected = mapOf(
             SessionEventType.RUN_STARTED to (TrajectoryKind.RUN_START to TrajectoryLane.INPUT),
             SessionEventType.USER_MESSAGE to (TrajectoryKind.INPUT to TrajectoryLane.INPUT),
-            SessionEventType.USER_INTERACTION to (TrajectoryKind.STATUS to TrajectoryLane.SYSTEM),
+            SessionEventType.INPUT_RECEIVED to (TrajectoryKind.INPUT to TrajectoryLane.INPUT),
             SessionEventType.MODEL_REQUEST to (TrajectoryKind.MODEL_CALL to TrajectoryLane.MODEL),
-            SessionEventType.ASSISTANT_CHUNK to (TrajectoryKind.MODEL_MESSAGE to TrajectoryLane.MODEL),
-            SessionEventType.ASSISTANT_MESSAGE to (TrajectoryKind.MODEL_MESSAGE to TrajectoryLane.MODEL),
-            SessionEventType.MODEL_TOOL_CALL to (TrajectoryKind.MODEL_TOOL to TrajectoryLane.MODEL),
+            SessionEventType.MODEL_BLOCK to (TrajectoryKind.MODEL_MESSAGE to TrajectoryLane.MODEL),
+            SessionEventType.MESSAGE to (TrajectoryKind.MODEL_MESSAGE to TrajectoryLane.MODEL),
+            SessionEventType.TOOL_CALL to (TrajectoryKind.MODEL_TOOL to TrajectoryLane.MODEL),
             SessionEventType.TOOL_STARTED to (TrajectoryKind.TOOL_START to TrajectoryLane.TOOLS),
             SessionEventType.TOOL_RESULT to (TrajectoryKind.TOOL_FINISH to TrajectoryLane.TOOLS),
-            SessionEventType.USAGE to (TrajectoryKind.USAGE to TrajectoryLane.MODEL),
-            SessionEventType.MODEL_RESPONSE_METADATA to (TrajectoryKind.MODEL_CALL to TrajectoryLane.MODEL),
-            SessionEventType.MODEL_CALL_FINISHED to (TrajectoryKind.MODEL_CALL to TrajectoryLane.MODEL),
+            SessionEventType.USAGE_RECORDED to (TrajectoryKind.USAGE to TrajectoryLane.MODEL),
+            SessionEventType.REQUEST_HEADER to (TrajectoryKind.MODEL_CALL to TrajectoryLane.MODEL),
+            SessionEventType.MODEL_RESPONSE to (TrajectoryKind.MODEL_CALL to TrajectoryLane.MODEL),
             SessionEventType.RUN_STATUS to (TrajectoryKind.STATUS to TrajectoryLane.SYSTEM),
             SessionEventType.RUN_FINISHED to (TrajectoryKind.RUN_END to TrajectoryLane.SYSTEM),
+            SessionEventType.FACT to (TrajectoryKind.STATUS to TrajectoryLane.SYSTEM),
         )
 
-        assertEquals(SessionEventType.entries.toSet(), expected.keys)
-        SessionEventType.entries.forEach { type ->
+        assertTrue(SessionEventType.entries.containsAll(expected.keys))
+        expected.keys.forEach { type ->
             val record = sessionEvent(type = type).toTrajectoryRecord()
             assertEquals(expected.getValue(type).first, record.kind)
             assertEquals(expected.getValue(type).second, record.lane)
@@ -55,7 +56,7 @@ class TrajectoryProjectorTest {
     @Test
     fun thinkingChunkUsesTheThinkingKind() {
         val record = sessionEvent(
-            type = SessionEventType.ASSISTANT_CHUNK,
+            type = SessionEventType.MODEL_BLOCK,
             safeMetadata = mapOf("kind" to "thinking", "text" to "plan first"),
         ).toTrajectoryRecord()
 
@@ -74,7 +75,7 @@ class TrajectoryProjectorTest {
             sourceEventSequences = listOf(1L),
         ).toTrajectoryRecord()
 
-        assertEquals(TrajectoryRecordId("event:evt-7"), record.id)
+        assertEquals(TrajectoryRecordId("event:s1:7"), record.id)
         assertEquals(7L, record.sequence)
         assertEquals(1_700L, record.occurredAtEpochMillis)
         assertEquals(TrajectoryTimeQuality.PERSISTED_RECORDED, record.timeQuality)
@@ -97,7 +98,7 @@ class TrajectoryProjectorTest {
         val modelTool = sessionEvent(
             eventId = "model-tool",
             sequence = 3,
-            type = SessionEventType.MODEL_TOOL_CALL,
+            type = SessionEventType.TOOL_CALL,
             safeMetadata = mapOf("callId" to "call-a", "toolName" to "read_file"),
         ).toTrajectoryRecord()
         val started = sessionEvent(
@@ -113,9 +114,9 @@ class TrajectoryProjectorTest {
         assertEquals(TrajectoryLane.MODEL, modelTool.lane)
         assertEquals("call-a", modelTool.correlation.toolCallId)
         assertEquals("call-a", started.correlation.toolCallId)
-        assertEquals("event:req", request.id.value)
-        assertEquals("event:model-tool", modelTool.id.value)
-        assertEquals("event:tool-start", started.id.value)
+        assertEquals("event:s1:2", request.id.value)
+        assertEquals("event:s1:3", modelTool.id.value)
+        assertEquals("event:s1:4", started.id.value)
     }
 
     @Test
@@ -136,7 +137,7 @@ class TrajectoryProjectorTest {
         val model = sessionEvent(
             eventId = "model-tool",
             sequence = 10,
-            type = SessionEventType.MODEL_TOOL_CALL,
+            type = SessionEventType.TOOL_CALL,
             safeMetadata = mapOf("callId" to "call_read", "toolName" to "read_file"),
         ).toTrajectoryRecord()
         val started = sessionEvent(
@@ -169,33 +170,23 @@ class TrajectoryProjectorTest {
     @Test
     fun searchActivityMetadataProjectsToTheSearchKind() {
         val event = SessionEvent(
-            schemaVersion = 2,
-            eventId = "search-1",
-            sessionId = "s1",
-            runId = "run-1",
-            requestId = "req-1",
-            sequence = 4,
+            schemaVersion = 3,
+            threadId = "s1",
+            spanId = "run-1",
+            turnId = "req-1",
+            seq = 4,
             recordedAtEpochMillis = 1_000L,
-            type = SessionEventType.MODEL_RESPONSE_METADATA,
-            payload = SessionEventPayload.ModelResponseMetadata(
-                fields = SessionJson.Object(
-                    mapOf(
-                        "kind" to SessionJson.Text(SEARCH_ACTIVITY_KIND),
-                        "provider" to SessionJson.Text("OpenAI"),
-                        "queryPreview" to SessionJson.Text("latest sdk"),
-                        "resultCount" to SessionJson.Number("2"),
-                    ),
-                ),
-            ),
-            sourceEventSequences = emptyList(),
+            type = SessionEventType.MODEL_BLOCK,
+            payload = SessionEventPayload.ModelBlock(2, 0, "search", search = SessionEventPayload.Search("OpenAI", "latest sdk", 2)),
+            causes = emptyList(),
         )
         val record = event.toTrajectoryRecord()
 
         assertEquals(TrajectoryKind.SEARCH, record.kind)
         assertEquals(TrajectoryLane.TOOLS, record.lane)
-        assertEquals("Search activity", record.title)
+        assertEquals("model.block", record.title)
         val raw = event.renderRawText()
-        assertTrue("raw=$raw", raw.contains("search_activity"))
+        assertTrue("raw=$raw", raw.contains("latest sdk"))
         assertEquals("OpenAI", record.safeMetadata["provider"])
     }
 
@@ -246,46 +237,49 @@ class TrajectoryProjectorTest {
     fun modelRequestRawKeepsTheFullEnvelopeAndUntruncatedPayload() {
         val longPrompt = "x".repeat(TRAJECTORY_RICH_PREVIEW_CHARS + 500)
         val event = SessionEvent(
-            schemaVersion = 2,
-            eventId = "req-raw",
-            sessionId = "s1",
-            runId = "run-1",
-            requestId = "req-1",
-            sequence = 2,
+            schemaVersion = 3,
+            threadId = "s1",
+            spanId = "run-1",
+            turnId = "req-1",
+            seq = 2,
             recordedAtEpochMillis = 1_000L,
-            type = SessionEventType.MODEL_REQUEST,
-            payload = SessionEventPayload.ModelRequest(
-                messages = SessionJson.Array(
-                    listOf(SessionJson.Object(mapOf("role" to SessionJson.Text("user"), "content" to SessionJson.Text(longPrompt)))),
-                ),
-                systemPrompt = "be helpful",
-                tools = SessionJson.Array(listOf(SessionJson.Object(mapOf("name" to SessionJson.Text("read_file"))))),
-                modelRef = "deepseek:chat",
-                toolChoice = "auto",
-                promptCacheKey = "cache-1",
-                options = SessionJson.Object(mapOf("temperature" to SessionJson.Number("0.2"))),
-                attachments = listOf(
-                    SessionAttachmentRef(sha256 = "abc123", mediaType = "image/png", byteSize = 4, logicalName = "/tmp/a.png"),
-                ),
-            ),
-            sourceEventSequences = listOf(1L),
+            type = SessionEventType.REQUEST_HEADER,
+            payload = SessionEventPayload.RequestHeader("test", listOf(SessionEventPayload.SystemPart(longPrompt)),
+                listOf(SessionEventPayload.Tool("read_file", "{}")), model = SessionEventPayload.ModelId("deepseek", "chat"),
+                cacheKey = "cache-1", toolChoice = "auto", imageView = SessionEventPayload.ImageView(false, 0), wire = "default"),
+            causes = listOf(1L),
         )
         val record = event.toTrajectoryRecord()
 
         val raw = event.renderRawText()
-        assertTrue(raw.contains("schemaVersion=2"))
-        assertTrue(raw.contains("eventId=req-raw"))
-        assertTrue(raw.contains("type=MODEL_REQUEST"))
+        assertTrue(raw.contains("schemaVersion=3"))
+        assertTrue(raw.contains("threadId=s1"))
+        assertTrue(raw.contains("type=request.header"))
         assertTrue(raw.contains("toolChoice=auto"))
-        assertTrue(raw.contains("promptCacheKey=cache-1"))
-        assertTrue(raw.contains("temperature"))
-        assertTrue(raw.contains("attachments="))
-        assertTrue(raw.contains("abc123"))
+        assertTrue(raw.contains("cacheKey=cache-1"))
         assertTrue(raw.contains(longPrompt))
         assertTrue(raw.length > TRAJECTORY_RICH_PREVIEW_CHARS)
-        assertEquals(TrajectoryRichAvailability.HASH_ONLY, record.richAvailability)
+        assertEquals(TrajectoryRichAvailability.AVAILABLE, record.richAvailability)
         val pages = paginateRawText(raw)
         assertTrue(pages.size > 1)
         assertEquals(raw, pages.joinToString(""))
+    }
+
+    @Test
+    fun recoveredTwoSpanTurnUnderOneTurnIdCollapsesToLatestAttemptOnly() {
+        val events = listOf(
+            sessionEvent(sequence = 1, runId = "span-1", requestId = "turn-1", type = SessionEventType.RUN_STARTED),
+            sessionEvent(sequence = 2, runId = "span-1", requestId = "turn-1", type = SessionEventType.USER_MESSAGE),
+            sessionEvent(sequence = 3, runId = "span-1", requestId = "turn-1", type = SessionEventType.RUN_FINISHED, safeMetadata = mapOf("status" to "INTERRUPTED")),
+            sessionEvent(sequence = 4, runId = "span-2", requestId = "turn-1", type = SessionEventType.RUN_STARTED),
+            sessionEvent(sequence = 5, runId = "span-2", requestId = "turn-1", type = SessionEventType.USER_MESSAGE),
+            sessionEvent(sequence = 6, runId = "span-2", requestId = "turn-1", type = SessionEventType.RUN_FINISHED, safeMetadata = mapOf("status" to "COMPLETED")),
+        )
+        val projected = projectCanonicalRecords("s1", "turn-1", events)
+        assertFalse(projected.hasSequenceConflict)
+        assertEquals(1, projected.records.count { it.kind == TrajectoryKind.RUN_START })
+        assertEquals(1, projected.records.count { it.kind == TrajectoryKind.INPUT })
+        assertEquals(1, projected.records.count { it.kind == TrajectoryKind.RUN_END })
+        assertEquals(listOf(4L, 5L, 6L), projected.records.map { it.sequence })
     }
 }

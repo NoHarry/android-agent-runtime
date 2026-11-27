@@ -1,0 +1,315 @@
+== turn n0t1
+  E TurnStarted(n0t1)
+  E Started User(#1 turn=n0t1 [Text(hi 0)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=n0t1 [Text(hi 0)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=n0t1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=n0t1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out={"response":"Done 0.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#3 turn=n0t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#3 'Done 0.')
+  E Completed Agent(#3 turn=n0t1 'Done 0.' FINAL COMPLETED)
+  E TurnCompleted Result(n0t1 COMPLETED 'Done 0.' usage=null pending=null error=null)
+      User(#1 turn=n0t1 [Text(hi 0)] steer=false COMPLETED req=null)
+      Tool(#2 turn=n0t1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out={"response":"Done 0.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#3 turn=n0t1 'Done 0.' FINAL COMPLETED)
+== turn n1t1
+  E TurnStarted(n1t1)
+  E Started User(#4 turn=n1t1 [Text(hi 1)] steer=false COMPLETED req=null)
+  E Completed User(#4 turn=n1t1 [Text(hi 1)] steer=false COMPLETED req=null)
+  E Started Tool(#5 turn=n1t1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#5 turn=n1t1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#6 turn=n1t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#6 'Done 1.')
+  E Completed Agent(#6 turn=n1t1 'Done 1.' FINAL COMPLETED)
+  E TurnCompleted Result(n1t1 COMPLETED 'Done 1.' usage=null pending=null error=null)
+      User(#4 turn=n1t1 [Text(hi 1)] steer=false COMPLETED req=null)
+      Tool(#5 turn=n1t1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#6 turn=n1t1 'Done 1.' FINAL COMPLETED)
+== turn n2t1
+  E TurnStarted(n2t1)
+  E Started User(#7 turn=n2t1 [Text(hi 2)] steer=false COMPLETED req=null)
+  E Completed User(#7 turn=n2t1 [Text(hi 2)] steer=false COMPLETED req=null)
+  E Started Tool(#8 turn=n2t1 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#8 turn=n2t1 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#9 turn=n2t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#9 'Done 2.')
+  E Completed Agent(#9 turn=n2t1 'Done 2.' FINAL COMPLETED)
+  E TurnCompleted Result(n2t1 COMPLETED 'Done 2.' usage=null pending=null error=null)
+      User(#7 turn=n2t1 [Text(hi 2)] steer=false COMPLETED req=null)
+      Tool(#8 turn=n2t1 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#9 turn=n2t1 'Done 2.' FINAL COMPLETED)
+== turn n3t1
+  E TurnStarted(n3t1)
+  E Started User(#10 turn=n3t1 [Text(hi 3)] steer=false COMPLETED req=null)
+  E Completed User(#10 turn=n3t1 [Text(hi 3)] steer=false COMPLETED req=null)
+  E Started Tool(#11 turn=n3t1 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#11 turn=n3t1 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out={"response":"Done 3.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#12 turn=n3t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#12 'Done 3.')
+  E Completed Agent(#12 turn=n3t1 'Done 3.' FINAL COMPLETED)
+  E TurnCompleted Result(n3t1 COMPLETED 'Done 3.' usage=null pending=null error=null)
+      User(#10 turn=n3t1 [Text(hi 3)] steer=false COMPLETED req=null)
+      Tool(#11 turn=n3t1 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out={"response":"Done 3.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#12 turn=n3t1 'Done 3.' FINAL COMPLETED)
+== turn n4t1
+  E TurnStarted(n4t1)
+  E Started User(#13 turn=n4t1 [Text(hi 4)] steer=false COMPLETED req=null)
+  E Completed User(#13 turn=n4t1 [Text(hi 4)] steer=false COMPLETED req=null)
+  E Started Tool(#14 turn=n4t1 finish TERMINAL server=null args={"response":"Done 4.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#14 turn=n4t1 finish TERMINAL server=null args={"response":"Done 4.","outcome":"success"} out={"response":"Done 4.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#15 turn=n4t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#15 'Done 4.')
+  E Completed Agent(#15 turn=n4t1 'Done 4.' FINAL COMPLETED)
+  E TurnCompleted Result(n4t1 COMPLETED 'Done 4.' usage=null pending=null error=null)
+      User(#13 turn=n4t1 [Text(hi 4)] steer=false COMPLETED req=null)
+      Tool(#14 turn=n4t1 finish TERMINAL server=null args={"response":"Done 4.","outcome":"success"} out={"response":"Done 4.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#15 turn=n4t1 'Done 4.' FINAL COMPLETED)
+== turn n5t1
+  E TurnStarted(n5t1)
+  E Started User(#16 turn=n5t1 [Text(hi 5)] steer=false COMPLETED req=null)
+  E Completed User(#16 turn=n5t1 [Text(hi 5)] steer=false COMPLETED req=null)
+  E Started Tool(#17 turn=n5t1 finish TERMINAL server=null args={"response":"Done 5.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#17 turn=n5t1 finish TERMINAL server=null args={"response":"Done 5.","outcome":"success"} out={"response":"Done 5.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#18 turn=n5t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#18 'Done 5.')
+  E Completed Agent(#18 turn=n5t1 'Done 5.' FINAL COMPLETED)
+  E TurnCompleted Result(n5t1 COMPLETED 'Done 5.' usage=null pending=null error=null)
+      User(#16 turn=n5t1 [Text(hi 5)] steer=false COMPLETED req=null)
+      Tool(#17 turn=n5t1 finish TERMINAL server=null args={"response":"Done 5.","outcome":"success"} out={"response":"Done 5.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#18 turn=n5t1 'Done 5.' FINAL COMPLETED)
+== turn n6t1
+  E TurnStarted(n6t1)
+  E Started User(#19 turn=n6t1 [Text(hi 6)] steer=false COMPLETED req=null)
+  E Completed User(#19 turn=n6t1 [Text(hi 6)] steer=false COMPLETED req=null)
+  E Started Tool(#20 turn=n6t1 finish TERMINAL server=null args={"response":"Done 6.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#20 turn=n6t1 finish TERMINAL server=null args={"response":"Done 6.","outcome":"success"} out={"response":"Done 6.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#21 turn=n6t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#21 'Done 6.')
+  E Completed Agent(#21 turn=n6t1 'Done 6.' FINAL COMPLETED)
+  E TurnCompleted Result(n6t1 COMPLETED 'Done 6.' usage=null pending=null error=null)
+      User(#19 turn=n6t1 [Text(hi 6)] steer=false COMPLETED req=null)
+      Tool(#20 turn=n6t1 finish TERMINAL server=null args={"response":"Done 6.","outcome":"success"} out={"response":"Done 6.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#21 turn=n6t1 'Done 6.' FINAL COMPLETED)
+== turn n7t1
+  E TurnStarted(n7t1)
+  E Started User(#22 turn=n7t1 [Text(hi 7)] steer=false COMPLETED req=null)
+  E Completed User(#22 turn=n7t1 [Text(hi 7)] steer=false COMPLETED req=null)
+  E Started Tool(#23 turn=n7t1 finish TERMINAL server=null args={"response":"Done 7.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#23 turn=n7t1 finish TERMINAL server=null args={"response":"Done 7.","outcome":"success"} out={"response":"Done 7.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#24 turn=n7t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#24 'Done 7.')
+  E Completed Agent(#24 turn=n7t1 'Done 7.' FINAL COMPLETED)
+  E TurnCompleted Result(n7t1 COMPLETED 'Done 7.' usage=null pending=null error=null)
+      User(#22 turn=n7t1 [Text(hi 7)] steer=false COMPLETED req=null)
+      Tool(#23 turn=n7t1 finish TERMINAL server=null args={"response":"Done 7.","outcome":"success"} out={"response":"Done 7.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#24 turn=n7t1 'Done 7.' FINAL COMPLETED)
+== turn n8t1
+  E TurnStarted(n8t1)
+  E Started User(#25 turn=n8t1 [Text(hi 8)] steer=false COMPLETED req=null)
+  E Completed User(#25 turn=n8t1 [Text(hi 8)] steer=false COMPLETED req=null)
+  E Started Tool(#26 turn=n8t1 finish TERMINAL server=null args={"response":"Done 8.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#26 turn=n8t1 finish TERMINAL server=null args={"response":"Done 8.","outcome":"success"} out={"response":"Done 8.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#27 turn=n8t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#27 'Done 8.')
+  E Completed Agent(#27 turn=n8t1 'Done 8.' FINAL COMPLETED)
+  E TurnCompleted Result(n8t1 COMPLETED 'Done 8.' usage=null pending=null error=null)
+      User(#25 turn=n8t1 [Text(hi 8)] steer=false COMPLETED req=null)
+      Tool(#26 turn=n8t1 finish TERMINAL server=null args={"response":"Done 8.","outcome":"success"} out={"response":"Done 8.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#27 turn=n8t1 'Done 8.' FINAL COMPLETED)
+== turn n9t1
+  E TurnStarted(n9t1)
+  E Started User(#28 turn=n9t1 [Text(hi 9)] steer=false COMPLETED req=null)
+  E Completed User(#28 turn=n9t1 [Text(hi 9)] steer=false COMPLETED req=null)
+  E Started Tool(#29 turn=n9t1 finish TERMINAL server=null args={"response":"Done 9.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#29 turn=n9t1 finish TERMINAL server=null args={"response":"Done 9.","outcome":"success"} out={"response":"Done 9.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#30 turn=n9t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#30 'Done 9.')
+  E Completed Agent(#30 turn=n9t1 'Done 9.' FINAL COMPLETED)
+  E TurnCompleted Result(n9t1 COMPLETED 'Done 9.' usage=null pending=null error=null)
+      User(#28 turn=n9t1 [Text(hi 9)] steer=false COMPLETED req=null)
+      Tool(#29 turn=n9t1 finish TERMINAL server=null args={"response":"Done 9.","outcome":"success"} out={"response":"Done 9.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#30 turn=n9t1 'Done 9.' FINAL COMPLETED)
+== turn n10t1
+  E TurnStarted(n10t1)
+  E Started User(#31 turn=n10t1 [Text(hi 10)] steer=false COMPLETED req=null)
+  E Completed User(#31 turn=n10t1 [Text(hi 10)] steer=false COMPLETED req=null)
+  E Started Tool(#32 turn=n10t1 finish TERMINAL server=null args={"response":"Done 10.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#32 turn=n10t1 finish TERMINAL server=null args={"response":"Done 10.","outcome":"success"} out={"response":"Done 10.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#33 turn=n10t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#33 'Done 10.')
+  E Completed Agent(#33 turn=n10t1 'Done 10.' FINAL COMPLETED)
+  E TurnCompleted Result(n10t1 COMPLETED 'Done 10.' usage=null pending=null error=null)
+      User(#31 turn=n10t1 [Text(hi 10)] steer=false COMPLETED req=null)
+      Tool(#32 turn=n10t1 finish TERMINAL server=null args={"response":"Done 10.","outcome":"success"} out={"response":"Done 10.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#33 turn=n10t1 'Done 10.' FINAL COMPLETED)
+== turn n11t1
+  E TurnStarted(n11t1)
+  E Started User(#34 turn=n11t1 [Text(hi 11)] steer=false COMPLETED req=null)
+  E Completed User(#34 turn=n11t1 [Text(hi 11)] steer=false COMPLETED req=null)
+  E Started Tool(#35 turn=n11t1 finish TERMINAL server=null args={"response":"Done 11.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#35 turn=n11t1 finish TERMINAL server=null args={"response":"Done 11.","outcome":"success"} out={"response":"Done 11.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#36 turn=n11t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#36 'Done 11.')
+  E Completed Agent(#36 turn=n11t1 'Done 11.' FINAL COMPLETED)
+  E TurnCompleted Result(n11t1 COMPLETED 'Done 11.' usage=null pending=null error=null)
+      User(#34 turn=n11t1 [Text(hi 11)] steer=false COMPLETED req=null)
+      Tool(#35 turn=n11t1 finish TERMINAL server=null args={"response":"Done 11.","outcome":"success"} out={"response":"Done 11.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#36 turn=n11t1 'Done 11.' FINAL COMPLETED)
+== turn n12t1
+  E TurnStarted(n12t1)
+  E Started User(#37 turn=n12t1 [Text(hi 12)] steer=false COMPLETED req=null)
+  E Completed User(#37 turn=n12t1 [Text(hi 12)] steer=false COMPLETED req=null)
+  E Started Tool(#38 turn=n12t1 finish TERMINAL server=null args={"response":"Done 12.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#38 turn=n12t1 finish TERMINAL server=null args={"response":"Done 12.","outcome":"success"} out={"response":"Done 12.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#39 turn=n12t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#39 'Done 12.')
+  E Completed Agent(#39 turn=n12t1 'Done 12.' FINAL COMPLETED)
+  E TurnCompleted Result(n12t1 COMPLETED 'Done 12.' usage=null pending=null error=null)
+      User(#37 turn=n12t1 [Text(hi 12)] steer=false COMPLETED req=null)
+      Tool(#38 turn=n12t1 finish TERMINAL server=null args={"response":"Done 12.","outcome":"success"} out={"response":"Done 12.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#39 turn=n12t1 'Done 12.' FINAL COMPLETED)
+== turn n13t1
+  E TurnStarted(n13t1)
+  E Started User(#40 turn=n13t1 [Text(hi 13)] steer=false COMPLETED req=null)
+  E Completed User(#40 turn=n13t1 [Text(hi 13)] steer=false COMPLETED req=null)
+  E Started Tool(#41 turn=n13t1 finish TERMINAL server=null args={"response":"Done 13.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#41 turn=n13t1 finish TERMINAL server=null args={"response":"Done 13.","outcome":"success"} out={"response":"Done 13.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#42 turn=n13t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#42 'Done 13.')
+  E Completed Agent(#42 turn=n13t1 'Done 13.' FINAL COMPLETED)
+  E TurnCompleted Result(n13t1 COMPLETED 'Done 13.' usage=null pending=null error=null)
+      User(#40 turn=n13t1 [Text(hi 13)] steer=false COMPLETED req=null)
+      Tool(#41 turn=n13t1 finish TERMINAL server=null args={"response":"Done 13.","outcome":"success"} out={"response":"Done 13.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#42 turn=n13t1 'Done 13.' FINAL COMPLETED)
+== turn n14t1
+  E TurnStarted(n14t1)
+  E Started User(#43 turn=n14t1 [Text(hi 14)] steer=false COMPLETED req=null)
+  E Completed User(#43 turn=n14t1 [Text(hi 14)] steer=false COMPLETED req=null)
+  E Started Tool(#44 turn=n14t1 finish TERMINAL server=null args={"response":"Done 14.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#44 turn=n14t1 finish TERMINAL server=null args={"response":"Done 14.","outcome":"success"} out={"response":"Done 14.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#45 turn=n14t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#45 'Done 14.')
+  E Completed Agent(#45 turn=n14t1 'Done 14.' FINAL COMPLETED)
+  E TurnCompleted Result(n14t1 COMPLETED 'Done 14.' usage=null pending=null error=null)
+      User(#43 turn=n14t1 [Text(hi 14)] steer=false COMPLETED req=null)
+      Tool(#44 turn=n14t1 finish TERMINAL server=null args={"response":"Done 14.","outcome":"success"} out={"response":"Done 14.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#45 turn=n14t1 'Done 14.' FINAL COMPLETED)
+== turn n15t1
+  E TurnStarted(n15t1)
+  E Started User(#46 turn=n15t1 [Text(hi 15)] steer=false COMPLETED req=null)
+  E Completed User(#46 turn=n15t1 [Text(hi 15)] steer=false COMPLETED req=null)
+  E Started Tool(#47 turn=n15t1 finish TERMINAL server=null args={"response":"Done 15.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#47 turn=n15t1 finish TERMINAL server=null args={"response":"Done 15.","outcome":"success"} out={"response":"Done 15.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#48 turn=n15t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#48 'Done 15.')
+  E Completed Agent(#48 turn=n15t1 'Done 15.' FINAL COMPLETED)
+  E TurnCompleted Result(n15t1 COMPLETED 'Done 15.' usage=null pending=null error=null)
+      User(#46 turn=n15t1 [Text(hi 15)] steer=false COMPLETED req=null)
+      Tool(#47 turn=n15t1 finish TERMINAL server=null args={"response":"Done 15.","outcome":"success"} out={"response":"Done 15.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#48 turn=n15t1 'Done 15.' FINAL COMPLETED)
+== turn n16t1
+  E TurnStarted(n16t1)
+  E Started User(#49 turn=n16t1 [Text(hi 16)] steer=false COMPLETED req=null)
+  E Completed User(#49 turn=n16t1 [Text(hi 16)] steer=false COMPLETED req=null)
+  E Started Tool(#50 turn=n16t1 finish TERMINAL server=null args={"response":"Done 16.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#50 turn=n16t1 finish TERMINAL server=null args={"response":"Done 16.","outcome":"success"} out={"response":"Done 16.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#51 turn=n16t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#51 'Done 16.')
+  E Completed Agent(#51 turn=n16t1 'Done 16.' FINAL COMPLETED)
+  E TurnCompleted Result(n16t1 COMPLETED 'Done 16.' usage=null pending=null error=null)
+      User(#49 turn=n16t1 [Text(hi 16)] steer=false COMPLETED req=null)
+      Tool(#50 turn=n16t1 finish TERMINAL server=null args={"response":"Done 16.","outcome":"success"} out={"response":"Done 16.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#51 turn=n16t1 'Done 16.' FINAL COMPLETED)
+== turn n17t1
+  E TurnStarted(n17t1)
+  E Started User(#52 turn=n17t1 [Text(hi 17)] steer=false COMPLETED req=null)
+  E Completed User(#52 turn=n17t1 [Text(hi 17)] steer=false COMPLETED req=null)
+  E Started Tool(#53 turn=n17t1 finish TERMINAL server=null args={"response":"Done 17.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#53 turn=n17t1 finish TERMINAL server=null args={"response":"Done 17.","outcome":"success"} out={"response":"Done 17.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#54 turn=n17t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#54 'Done 17.')
+  E Completed Agent(#54 turn=n17t1 'Done 17.' FINAL COMPLETED)
+  E TurnCompleted Result(n17t1 COMPLETED 'Done 17.' usage=null pending=null error=null)
+      User(#52 turn=n17t1 [Text(hi 17)] steer=false COMPLETED req=null)
+      Tool(#53 turn=n17t1 finish TERMINAL server=null args={"response":"Done 17.","outcome":"success"} out={"response":"Done 17.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#54 turn=n17t1 'Done 17.' FINAL COMPLETED)
+  -- list
+    n17 IDLE created<=updated=true upd=new
+    n16 IDLE created<=updated=true upd=new
+    n15 IDLE created<=updated=true upd=new
+    n14 IDLE created<=updated=true upd=new
+    n13 IDLE created<=updated=true upd=new
+    n12 IDLE created<=updated=true upd=new
+    n11 IDLE created<=updated=true upd=new
+    n10 IDLE created<=updated=true upd=new
+    n9 IDLE created<=updated=true upd=new
+    n8 IDLE created<=updated=true upd=new
+    n7 IDLE created<=updated=true upd=new
+    n6 IDLE created<=updated=true upd=new
+    n5 IDLE created<=updated=true upd=new
+    n4 IDLE created<=updated=true upd=new
+    n3 IDLE created<=updated=true upd=new
+    n2 IDLE created<=updated=true upd=new
+    n1 IDLE created<=updated=true upd=new
+    n0 IDLE created<=updated=true upd=new
+  -- first thread status=IDLE
+  -- item User(#1 turn=n0t1 [Text(hi 0)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=n0t1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out={"response":"Done 0.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#3 turn=n0t1 'Done 0.' FINAL COMPLETED)
+  -- list
+    n17 IDLE created<=updated=true upd=same
+    n16 IDLE created<=updated=true upd=same
+    n15 IDLE created<=updated=true upd=same
+    n14 IDLE created<=updated=true upd=same
+    n13 IDLE created<=updated=true upd=same
+    n12 IDLE created<=updated=true upd=same
+    n11 IDLE created<=updated=true upd=same
+    n10 IDLE created<=updated=true upd=same
+    n9 IDLE created<=updated=true upd=same
+    n8 IDLE created<=updated=true upd=same
+    n7 IDLE created<=updated=true upd=same
+    n6 IDLE created<=updated=true upd=same
+    n5 IDLE created<=updated=true upd=same
+    n4 IDLE created<=updated=true upd=same
+    n3 IDLE created<=updated=true upd=same
+    n2 IDLE created<=updated=true upd=same
+    n1 IDLE created<=updated=true upd=same
+    n0 IDLE created<=updated=true upd=same
+== turn n0t2
+  E TurnStarted(n0t2)
+  E Started User(#55 turn=n0t2 [Text(again on the first)] steer=false COMPLETED req=null)
+  E Completed User(#55 turn=n0t2 [Text(again on the first)] steer=false COMPLETED req=null)
+  E Started Tool(#56 turn=n0t2 finish TERMINAL server=null args={"response":"Done 18.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#56 turn=n0t2 finish TERMINAL server=null args={"response":"Done 18.","outcome":"success"} out={"response":"Done 18.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#57 turn=n0t2 '' COMMENTARY IN_PROGRESS)
+  E Delta(#57 'Done 18.')
+  E Completed Agent(#57 turn=n0t2 'Done 18.' FINAL COMPLETED)
+  E TurnCompleted Result(n0t2 COMPLETED 'Done 18.' usage=null pending=null error=null)
+      User(#55 turn=n0t2 [Text(again on the first)] steer=false COMPLETED req=null)
+      Tool(#56 turn=n0t2 finish TERMINAL server=null args={"response":"Done 18.","outcome":"success"} out={"response":"Done 18.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#57 turn=n0t2 'Done 18.' FINAL COMPLETED)
+  -- after n0t2 status=IDLE
+  -- item User(#1 turn=n0t1 [Text(hi 0)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=n0t1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out={"response":"Done 0.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#3 turn=n0t1 'Done 0.' FINAL COMPLETED)
+  -- item User(#55 turn=n0t2 [Text(again on the first)] steer=false COMPLETED req=null)
+  -- item Tool(#56 turn=n0t2 finish TERMINAL server=null args={"response":"Done 18.","outcome":"success"} out={"response":"Done 18.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#57 turn=n0t2 'Done 18.' FINAL COMPLETED)
+  -- list
+    n0 IDLE created<=updated=true upd=later
+    n17 IDLE created<=updated=true upd=same
+    n16 IDLE created<=updated=true upd=same
+    n15 IDLE created<=updated=true upd=same
+    n14 IDLE created<=updated=true upd=same
+    n13 IDLE created<=updated=true upd=same
+    n12 IDLE created<=updated=true upd=same
+    n11 IDLE created<=updated=true upd=same
+    n10 IDLE created<=updated=true upd=same
+    n9 IDLE created<=updated=true upd=same
+    n8 IDLE created<=updated=true upd=same
+    n7 IDLE created<=updated=true upd=same
+    n6 IDLE created<=updated=true upd=same
+    n5 IDLE created<=updated=true upd=same
+    n4 IDLE created<=updated=true upd=same
+    n3 IDLE created<=updated=true upd=same
+    n2 IDLE created<=updated=true upd=same
+    n1 IDLE created<=updated=true upd=same

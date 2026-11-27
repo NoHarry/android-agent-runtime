@@ -64,7 +64,7 @@ internal class PresentationLink(private val hub: ServerHub) {
 internal object Presenter {
     @Volatile internal var link: PresentationLink? = null
 
-    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + ServerFaults.handler("The presentation"))
 
     /** Whether a report should wait for the person to finish reading. */
     fun reading(): Boolean = System.currentTimeMillis() < (link?.state?.readingUntilEpochMillis ?: 0L)

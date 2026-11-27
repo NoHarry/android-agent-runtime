@@ -4,6 +4,8 @@ import android.content.res.AssetManager
 import cc.noharry.agent.appserver.skills.RuntimeSkill
 import cc.noharry.agent.appserver.skills.appSkillSource
 import cc.noharry.agent.appserver.skills.loadRuntimeSkills
+import cc.noharry.agent.appserver.session.SessionsVfsSource
+import cc.noharry.agent.appserver.session.AppConversationStores
 import cc.noharry.agent.vfs.VfsEntry
 import cc.noharry.agent.vfs.VfsFileSource
 import cc.noharry.agent.vfs.VfsFileSystem
@@ -41,6 +43,7 @@ private class WorkspaceSourceResolver(
 ) : VfsSourceResolver {
     private val skillSource = appSkillSource(context, skills)
     private val appPrivateSource = VfsFileSource(workspaceRoot)
+    private val sessionsSource = SessionsVfsSource { AppConversationStores.forContext(context) }
     private val memorySource = VfsMemorySource(memoryFiles())
     private val databaseSource = VfsRoomSource(SessionRoomAdapter())
     private val safSource = selectedSafWorkspace(context)
@@ -49,6 +52,7 @@ private class WorkspaceSourceResolver(
     override fun resolve(source: String): VfsSource? = when {
         source == "asset://runtime-workspace/skills" -> skillSource
         source == APP_PRIVATE_WORKSPACE_SOURCE -> appPrivateSource
+        source == SESSION_PROJECTIONS_SOURCE -> sessionsSource
         source == MEMORY_WORKSPACE_SOURCE -> memorySource
         source == DATABASE_WORKSPACE_SOURCE -> databaseSource
         source == SAF_WORKSPACE_SOURCE -> safSource
@@ -172,6 +176,7 @@ private fun isBinaryByte(byte: Byte): Boolean {
 private const val WORKSPACE_ASSET_ROOT = "runtime-workspace"
 private const val WORKSPACE_MANIFEST_ASSET = "$WORKSPACE_ASSET_ROOT/workspace.json"
 private const val APP_PRIVATE_WORKSPACE_SOURCE = "app-private://runtime-debug-workspace"
+internal const val SESSION_PROJECTIONS_SOURCE = "conversations://session-projections"
 private const val MEMORY_WORKSPACE_SOURCE = "memory://debug-runtime-memory"
 private const val DATABASE_WORKSPACE_SOURCE = "database://debug-session-index"
 private const val SESSION_ROWS = """[]"""

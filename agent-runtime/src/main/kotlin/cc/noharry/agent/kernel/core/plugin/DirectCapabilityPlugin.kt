@@ -14,7 +14,6 @@ import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.ProviderConcurrencyMode
 import cc.noharry.agent.spi.RuntimeContextProvider
 import cc.noharry.agent.spi.RuntimeTurnObserver
-import cc.noharry.agent.spi.SessionEventLog
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.WorkspacePort
 import cc.noharry.agent.spi.model.ModelClient
@@ -52,9 +51,6 @@ internal class DirectCapabilityPlugin(
         declarations.execEngine?.let {
             provideShared(scope, AgentCapabilities.EXEC_ENGINE, it, owned, ownResources)
         }
-        declarations.sessionEventLog?.let {
-            provideShared(scope, AgentCapabilities.SESSION_EVENT_LOG, it, owned, ownResources)
-        }
         declarations.toolProviders.forEach { provider ->
             provideShared(scope, AgentCapabilities.TOOL_PROVIDER, provider, owned, ownResources)
         }
@@ -80,7 +76,6 @@ private fun declaredProvides(declarations: RuntimeCapabilityDeclarations): Set<C
     if (declarations.modelClient != null) keys += AgentCapabilities.MODEL_CLIENT
     if (declarations.workspace != null) keys += AgentCapabilities.WORKSPACE
     if (declarations.execEngine != null) keys += AgentCapabilities.EXEC_ENGINE
-    if (declarations.sessionEventLog != null) keys += AgentCapabilities.SESSION_EVENT_LOG
     if (declarations.toolProviders.isNotEmpty()) keys += AgentCapabilities.TOOL_PROVIDER
     if (declarations.contextProviders.isNotEmpty()) keys += AgentCapabilities.RUNTIME_CONTEXT_PROVIDER
     if (declarations.turnObservers.isNotEmpty()) keys += AgentCapabilities.RUNTIME_TURN_OBSERVER
@@ -110,7 +105,6 @@ private fun sharedConcurrency(value: Any): ProviderConcurrencyDeclaration {
         is WorkspacePort,
         is RuntimeContextProvider,
         is RuntimeTurnObserver,
-        is SessionEventLog,
         -> ProviderConcurrencyDeclaration.serialized()
         else -> ProviderConcurrencyDeclaration.serialized()
     }

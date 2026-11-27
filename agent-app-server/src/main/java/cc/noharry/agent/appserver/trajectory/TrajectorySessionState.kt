@@ -30,6 +30,8 @@ internal class TrajectorySessionState(
 
     /** Each record's event in full, rendered only when an inspector asks ([rawText]), by event id. */
     private val raw = ConcurrentHashMap<String, Lazy<String>>()
+    private val lastSequence = AtomicLong(-1)
+    val lastEventSequence: Long get() = lastSequence.get()
     private val generationCounter = AtomicLong(0)
 
     @Volatile var refreshing: Boolean = false
@@ -44,7 +46,10 @@ internal class TrajectorySessionState(
     /** Keeps [events] for [rawText]. */
     fun keepRaw(events: Iterable<SessionEvent>) = events.forEach { event ->
         raw[event.eventId] = lazy(LazyThreadSafetyMode.PUBLICATION) { event.renderRawText() }
+        observeSequence(event.seq)
     }
+
+    fun observeSequence(seq: Long) { lastSequence.accumulateAndGet(seq, ::maxOf) }
 
     fun rawText(eventId: String): String? = raw[eventId]?.value
 
@@ -77,7 +82,8 @@ internal class TrajectorySessionState(
         loadTokens.remove(runId, token)
     }
 
-    fun loadingRunIds(): Set<String> = loadTokens.keys.toSet()
+    // A load can finish between the size read and iteration of the concurrent keys view.
+    fun loadingRunIds(): Set<String> = LinkedHashSet(loadTokens.keys)
 
     fun nextGeneration(): Long = generationCounter.incrementAndGet()
 
@@ -104,7 +110,7 @@ internal class TrajectorySessionState(
 
     fun ensureAcceptedGroup(event: SessionEvent, record: TrajectoryRecord): Boolean = synchronized(groups) {
         val turnId = event.logicalTurnId
-        val attempt = TrajectoryAttempt(event.runId, event.recordedAtEpochMillis)
+        val attempt = TrajectoryAttempt(event.runId, event.seq)
         if (!adoptAttempt(turnId, attempt, event.type == SessionEventType.RUN_STARTED)) return@synchronized false
         putAccepted(turnId, record)
         if (turnId !in groups) {
@@ -128,7 +134,7 @@ internal class TrajectorySessionState(
         if (current?.id == attempt.id) return true
         if (attempt.id in retiredAttempts[turnId].orEmpty()) return false
         if (current != null) {
-            if (!mayStart || attempt.startedAt < current.startedAt) return false
+            if (!mayStart || attempt.firstSeq < current.firstSeq) return false
             retiredAttempts.getOrPut(turnId) { mutableSetOf() } += current.id
             accepted.remove(turnId)
             pendingRecords.remove(turnId)
@@ -203,8 +209,13 @@ internal class TrajectorySessionState(
     }
 
     fun track(job: Job) {
-        synchronized(jobs) { jobs += job }
+        synchronized(jobs) {
+            jobs.removeAll { it.isCompleted }
+            jobs += job
+        }
     }
+
+    fun hasPendingLoads(): Boolean = refreshing || loadTokens.isNotEmpty() || synchronized(jobs) { jobs.any { !it.isCompleted } }
 
     /**
      * Bumps the generation so late IO is discarded, then cancels and joins the load jobs.

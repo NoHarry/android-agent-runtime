@@ -1,4 +1,5 @@
 package cc.noharry.agent.runtime.workspace
+import cc.noharry.agent.runtime.log.takeWhole
 import java.io.File
 
 internal class MemoryWorkspace(
@@ -55,7 +56,7 @@ internal class MemoryWorkspace(
         file.readLines()
             .firstOrNull { it.isNotBlank() }
             ?.trim()
-            ?.take(MAX_MEMORY_PREVIEW_CHARS)
+            ?.takeWhole(MAX_MEMORY_PREVIEW_CHARS)
             .orEmpty()
 }
 

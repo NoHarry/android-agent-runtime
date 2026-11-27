@@ -2,6 +2,7 @@
 package cc.noharry.agent.appserver.runtime
 
 import cc.noharry.agent.*
+import cc.noharry.agent.AgentRuntime
 import cc.noharry.agent.appserver.protocol.view.questionCards
 import cc.noharry.agent.appserver.trajectory.TrajectorySessionState
 import cc.noharry.agent.appserver.trajectory.toTrajectoryRecord
@@ -15,7 +16,7 @@ import org.junit.Test
 class AsyncQuestionCardTest {
     @Test fun protocolCardAnswersItsOwnQuestionInsteadOfTheLastQuestion() = runBlocking {
         val model = AskingModel()
-        val runtime = AgentRuntime.builder().model(model).build()
+        val runtime = AgentRuntime.builder().inMemory().model(model).build()
         val request = RuntimeTurnRequest("turn", "session", "ask")
         val thread = request.thread(runtime)
         val registry = ActiveRunRegistry()
@@ -28,7 +29,7 @@ class AsyncQuestionCardTest {
         try {
             withTimeout(5_000) { model.waiting.await() }
             val raw = runtime.diagnostics.replaySessionEvents("session", "turn")
-            assertTrue(raw.any { it.runId != "turn" && it.requestId == "turn" })
+            assertTrue(raw.any { it.spanId != "turn" && it.turnId == "turn" })
             val trajectory = TrajectorySessionState("session")
             raw.forEach { trajectory.ensureAcceptedGroup(it, it.toTrajectoryRecord()) }
             val card = trajectory.toSnapshot(1).questionCards("turn").map { it.first }.first { it.title == "Destination?" }
@@ -36,8 +37,8 @@ class AsyncQuestionCardTest {
             val result = postRunInput(registry, card.sessionId, card.runId, "answer", "Suzhou", card.id)
             assertEquals(AnswerRoute.Delivered, answerRoute(result, selected = true, running = true, ownsRun = true))
             val answers = runtime.diagnostics.replaySessionEvents("session", "turn")
-                .mapNotNull { it.payload as? SessionEventPayload.UserInteraction }.filter { it.state == "ANSWER_RECEIVED" }
-            assertEquals(listOf(card.id), answers.map { it.questionId })
+                .mapNotNull { it.payload as? SessionEventPayload.InputReceived }.filter { it.answering != null }
+            assertEquals(listOf(card.id), answers.map { it.answering })
             assertEquals(SteerResult.QUESTION_NOT_FOUND, postRunInput(registry, "session", "turn", "unknown", "wrong", "missing"))
             assertEquals(SteerResult.NOT_RUNNING, postRunInput(registry, "other", "turn", "wrong-session", "wrong", card.id))
         } finally {

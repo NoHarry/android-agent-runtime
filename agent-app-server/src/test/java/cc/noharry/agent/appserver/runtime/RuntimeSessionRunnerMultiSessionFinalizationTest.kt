@@ -23,8 +23,8 @@ class RuntimeSessionRunnerMultiSessionFinalizationTest {
     fun stopAllDrainsOnce() = stopAllDrainsOnceCase()
 
     @Test
-    fun terminalConfirmationPersistsExactlyOneTurnsJsonlRow() =
-        terminalConfirmationPersistsExactlyOneTurnsJsonlRowCase()
+    fun terminalConfirmationFinalizesResourcesExactlyOnce() =
+        terminalConfirmationFinalizesResourcesExactlyOnceCase()
 
     @Test
     fun uncooperativeCancelDoesNotDeadlockAdmission() =
@@ -95,28 +95,18 @@ internal fun stopAllDrainsOnceCase() {
     }
 }
 
-internal fun terminalConfirmationPersistsExactlyOneTurnsJsonlRowCase() {
-    runBlocking {
-        RuntimeMultiSessionHarness().use { harness ->
-            val root = Files.createTempDirectory("sample-confirm-once-").toFile()
-            try {
-                val store = SessionStore(root)
-                val sessionId = "session-confirm"
-                store.ensureSession(sessionId)
-                harness.coordinator.attachStoreForTest(store)
-                val fixture = RuntimeMultiSessionFixture(sessionId, "run-confirm", waitForConfirmation = true)
-                harness.startHeld(fixture)
-                harness.coordinator.adoptActiveSessionId(sessionId)
-                harness.runner.resolveConfirmation("pending-confirm", approve = true)
-                assertTrue(fixture.confirmationPosted.await(2, TimeUnit.SECONDS))
-                assertTrue(awaitUntil { harness.awaitFinishedSnapshot(sessionId) })
-                val turnsFile = File(File(root, encodeSessionId(sessionId)), "turns.jsonl")
-                assertTrue(turnsFile.isFile)
-                assertEquals(1, turnsFile.readLines().count { it.isNotBlank() })
-            } finally {
-                root.deleteRecursively()
-            }
-        }
+internal fun terminalConfirmationFinalizesResourcesExactlyOnceCase() = runBlocking {
+    RuntimeMultiSessionHarness().use { harness ->
+        val sessionId = "session-confirm"
+        val fixture = RuntimeMultiSessionFixture(sessionId, "run-confirm", waitForConfirmation = true)
+        harness.startHeld(fixture)
+        harness.coordinator.adoptActiveSessionId(sessionId)
+        harness.runner.resolveConfirmation("pending-confirm", approve = true)
+        assertTrue(fixture.confirmationPosted.await(2, TimeUnit.SECONDS))
+        assertTrue(awaitUntil { harness.awaitFinishedSnapshot(sessionId) })
+        assertEquals(1, fixture.runtimeCloses.get())
+        assertEquals(1, fixture.memoryCloses.get())
+        assertEquals("COMPLETED", harness.runner.activeRunSnapshots().single().lifecycleStatus)
     }
 }
 
@@ -124,16 +114,19 @@ internal fun uncooperativeCancelDoesNotDeadlockAdmissionCase() {
     runBlocking {
         RuntimeMultiSessionHarness().use { harness ->
             val stuck = RuntimeMultiSessionFixture("session-stuck", "run-stuck", ignoreCancel = true)
-            harness.startHeld(stuck)
-            withTimeout(2_000) { harness.runner.stopRun().join() }
-            assertEquals(1, stuck.runtimeCloses.get())
-            val other = RuntimeMultiSessionFixture("session-free", "run-free")
-            val admission = withTimeout(2_000) { harness.startHeld(other) }
-            assertEquals(StartRunAdmission.STARTED, admission)
-            assertTrue(other.entered.await(2, TimeUnit.SECONDS))
-            assertEquals(1, harness.runner.activeRunCount)
-            other.release.complete(Unit)
-            stuck.release.complete(Unit)
+            try {
+                harness.startHeld(stuck)
+                withTimeout(2_000) { harness.runner.stopRun().join() }
+                assertEquals(1, stuck.runtimeCloses.get())
+                val other = RuntimeMultiSessionFixture("session-free", "run-free")
+                val admission = withTimeout(2_000) { harness.startHeld(other) }
+                assertEquals(StartRunAdmission.STARTED, admission)
+                assertTrue(other.entered.await(2, TimeUnit.SECONDS))
+                assertEquals(1, harness.runner.activeRunCount)
+                other.release.complete(Unit)
+            } finally {
+                stuck.release.complete(Unit)
+            }
         }
     }
 }

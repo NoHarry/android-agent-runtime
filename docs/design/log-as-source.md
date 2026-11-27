@@ -1,16 +1,43 @@
 # The session log as the source
 
-Status: decided. This is the overview; the build spec, with every decision, the record catalogue and the units of
-work, is `log-as-source-detail.md`. Step 1 is done; the rest ships in one release, SDK 0.6.0.
+Status: implemented on the unreleased **0.6.0-SNAPSHOT** development line, with audit corrections undergoing
+cumulative validation. Earlier clean SDK/host builds, local Maven consumers and quick device checks passed;
+[the validation note](log-as-source-validation.md) records those earlier refs and
+remaining day/week and physical-power-loss acceptance. The build spec, record catalogue and
+unit acceptance criteria are in `log-as-source-detail.md`; the [migration guide](log-as-source-migration.md) covers
+source builds and API changes. Maven Central remains at 0.5.0; no 0.6.0 release or tag is authorized by this document.
 
-The rule this document works towards: **everything the system knows about a conversation is derived from one
+The implemented rule: **everything the system knows about a conversation is derived from one
 append-only log of that conversation.** The next request to the model, the transcript a front end shows, the list of
 conversations, usage, approvals, what was spoken: each is a function of the log. Any other file is a cache or an index
 that can be deleted and rebuilt. Settings, credentials, model files, installed plugins and the person's memory are not
 conversation information and stay where they are.
 
-The reference is dsh (`deepseek-harness`), which is built this way. The first section says what it does; the second
-where this runtime departs from it; the rest is the target and the order of work.
+The reference is dsh (`deepseek-harness`), which is built this way. The historical comparison below explains the
+0.5 stores that motivated the change; the contract and implementation sequence follow it.
+
+## Current implementation
+
+One SQLite `log.db` per storage root holds each thread's records, the host stream, blobs and projection snapshots.
+The runtime builds requests from logged history and derives items, status, approvals, tool activation, usage and child
+agents from projections. The app server uses `noBackupFilesDir/app-server/log.db` for runs, ACP, model-free reads,
+recorded turns and plugin facts. Protocol 2 supplies stable transcript identities and paging. Bothy's plans, cards,
+pages, pictures, A2A tasks and voice use this store through the plugin APIs.
+
+Imports move successful 0.5 sources under `legacy-0.5/`; failed imports retain their source for retry. The small-talk
+companion is removed, while historical companion turns import. Voice history defaults on. App-server recorded
+exchanges enter model history in order, with the full quoted exchange by default. Settings, credentials, installed
+plugins, model files and the person's memory book remain separate.
+
+Unit and crash-recovery checks accompany the implementation. Final cumulative gates and the device measurements in
+[detail section 11](log-as-source-detail.md#11-performance) are separate acceptance evidence. Its M1 batching,
+M3 snapshot/window changes and background startup import are implemented. The audit removed deferred P6/P7 folding
+because it broke validation-before-commit and no-I/O-on-append guarantees. Startup shows old titles while the full
+import completes before write admission; ordinary reads do not import. App lists exclude external/child and empty
+threads, and rootless runtime retention is bounded to 16 idle logs with protected active/waiting families. Earlier
+larger synthetic fact appends and 50k-record opens exceeded their thresholds; final-code timings require a new check.
+Daily latency, weekly size and
+twenty real ignition-off scenarios remain unperformed. Publishing and tags still require the owner's explicit decision.
 
 ## What dsh does
 
@@ -36,13 +63,13 @@ where this runtime departs from it; the rest is the target and the order of work
 - **Unknown events are refused** unless marked ignorable; each format version has its own upgrade step and old
   generation files are never rewritten.
 
-## Where this runtime stands
+## The 0.5 baseline
 
-There is a session event log (`agent-runtime`, `runtime/eventlog/`), and it records most of a run: the request, the
+Before this migration there was a session event log (`agent-runtime`, `runtime/eventlog/`), recording most of a run: the request, the
 model's chunks and calls, tool starts and results, usage, the run's status. But nothing that decides behaviour reads
 it. It is written beside the stores that do, by a recorder that swallows its own failures.
 
-| What | Source today | Relation to the log |
+| What | Source in 0.5 | Relation to the log |
 |---|---|---|
 | The next request's history | `*.history.json` (`SessionHistoryStore`), in-run `loop-history.json` | A second store. It holds compacted and rewritten runs no event describes, and is written before the run's last events are flushed |
 | Transcript, conversation list, titles, previous exchange in the prompt | `sessions/{id}/turns.jsonl`, `meta.json` (app server) | A second store, written after the run. Holds things the log lacks: the text the person saw, the completion outcome, turns with no run (companion, spoken lines) |
@@ -73,7 +100,7 @@ The log itself falls short of a source in five ways:
 The crash cases follow from the duplication: a run in the history that the log shows unfinished (or the reverse), a
 run in the log with no turn row, a turn row with no log, a deleted conversation whose log remains.
 
-## Target
+## Implemented contract
 
 **One log per thread**, in session order, that is complete and exact:
 
@@ -105,7 +132,7 @@ match is discarded and rebuilt. Deleting every file but the logs loses nothing b
 **Enforced by tests**, as in dsh: every request rebuilds byte-equal from the log prefix; a projection folded from
 scratch equals the live one; a run killed at each write point reopens to a consistent thread.
 
-## Order of work
+## Implementation sequence
 
 Each step leaves the system working; none is released on its own. All of them ship together in SDK 0.6.0 and the
 Bothy release built on it, since the Maven quota favours one release. The steps are broken into units of work in
@@ -122,12 +149,13 @@ Bothy release built on it, since the Maven quota favours one release. The steps 
    readers move.
 3. **History from the log.** The next request is built by the history projection; `history.json` and
    `loop-history.json` go (a projection's own snapshot is a disposable cache). The byte-equal test lands here. Resume
-   and recovery read the log. Existing threads are imported once into the new log and their old files deleted.
+   and recovery read the log. Existing threads are imported once and their successful sources archived under
+   `legacy-0.5/` for one version.
 4. **The app server's view from the log.** Items, turns, the list and titles are projections; `turns.jsonl` goes.
    Item ids become stable: `ConversationItem.id` stays a number, derived from the log instead of counted in memory;
-   the protocol's other changes are additive. Turns with no run (companion, spoken lines, a startup failure) become
+   the protocol's other changes are additive. Turns with no run (voice exchanges, spoken lines, a startup failure) become
    logged spans of their own. Old conversations are imported once from `turns.jsonl`, marked as imported, without
-   thinking or approvals, as they are shown today.
+   thinking or approvals absent from their old data. Existing companion turns import; no new companion runs are made.
 5. **Host and plugin facts.** One `PluginContext` call appends a namespaced fact to the thread's log, and one host
    stream takes what belongs to no thread (a plan firing with the app closed). Plans, cards, A2A delegations, voice and
    usage of side calls move to it; their files become caches. Generated images go to the attachment store.

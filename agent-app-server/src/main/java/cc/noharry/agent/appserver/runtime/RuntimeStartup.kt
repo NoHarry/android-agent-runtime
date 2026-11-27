@@ -2,15 +2,12 @@
 
 package cc.noharry.agent.appserver.runtime
 import android.content.Context
-import cc.noharry.agent.appserver.evidence.appRunEvidenceRecorder
 import cc.noharry.agent.appserver.mcp.McpProgressiveEvidenceRecorder
 import cc.noharry.agent.appserver.model.ProviderProfile
 import cc.noharry.agent.appserver.protocol.RunOutcome
 import cc.noharry.agent.appserver.session.SessionCoordinator
-import cc.noharry.agent.appserver.session.SessionTurnRecorder
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
 import cc.noharry.agent.AgentRuntime
-import cc.noharry.agent.spi.SessionEventLogHealthStatus
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import kotlinx.coroutines.CancellationException
@@ -31,8 +28,7 @@ internal fun createRunRecorders(
 ): RuntimeRunRecorders = RuntimeRunRecorders(
     // The simulated backend's tool search, kept only for a host that keeps diagnostics.
     evidenceRecorder = if (simulated && AppHost.diagnostics) McpProgressiveEvidenceRecorder(context, request.requestId) else null,
-    runEvidenceRecorder = appRunEvidenceRecorder(context, request, profile.displayLabel, streamLabel, backendLabel, text),
-    turnRecorder = SessionTurnRecorder(request, text),
+    request = request.copy(shown = request.shown ?: text),
 )
 
 /** Construction happens before registry ownership; a failed constructor must not kill the UI scope. */
@@ -43,6 +39,8 @@ internal suspend fun constructRuntime(
     startedAt: Long?,
     onFailure: (RuntimeStartupFailure) -> Unit,
     onCancelled: () -> Unit,
+    context: Context? = null,
+    failureTurnId: String? = null,
     build: () -> AgentRuntime,
 ): AgentRuntime? = try {
     buildRuntimeOffMain(build)
@@ -50,7 +48,7 @@ internal suspend fun constructRuntime(
     onCancelled()
     throw error
 } catch (error: Exception) {
-    val failure = withContext(Dispatchers.IO) { recordStartupFailure(runScope, recorders, coordinator, startedAt, error) }
+    val failure = withContext(Dispatchers.IO) { recordStartupFailure(runScope, recorders, coordinator, startedAt, error, context, failureTurnId) }
     onFailure(failure)
     null
 }
@@ -66,27 +64,32 @@ internal suspend fun buildRuntimeOffMain(build: () -> AgentRuntime): AgentRuntim
     }
 }
 
-private fun recordStartupFailure(
+private suspend fun recordStartupFailure(
     runScope: RuntimeRunScope,
     recorders: RuntimeRunRecorders,
     coordinator: SessionCoordinator,
     startedAt: Long?,
     error: Exception,
+    context: Context?,
+    failureTurnId: String?,
 ): RuntimeStartupFailure {
     val message = "Runtime initialization failed: ${redactToolPayload(error.message ?: error.javaClass.simpleName)}"
     val now = System.currentTimeMillis()
     val summary = formatRunSummary(now - (startedAt ?: now), RunOutcome.FAILED)
-    recorders.runEvidenceRecorder.recordRuntimeFailure()
-    recorders.turnRecorder.recordRuntimeFailure(message)
-    // No Kernel run or EventLog writer exists yet: never synthesize RUN_FINISHED or COMPLETE.
-    runCatching { recorders.runEvidenceRecorder.write() }
-    runCatching { coordinator.appendTurn(recorders.turnRecorder.snapshot()) }
+    // No runtime exists yet: record the failure in the conversation store, with no duplicate file row.
+    context?.let { app ->
+        val request = recorders.request
+        cc.noharry.agent.appserver.session.AppConversationStores.forContext(app).record(runScope.sessionId,
+            cc.noharry.agent.RecordedTurn(request.shown ?: request.input, "", "startup", status = cc.noharry.agent.TurnStatus.FAILED,
+                error = cc.noharry.agent.TurnError("RUNTIME_INIT_FAILED", message, true), turnId = failureTurnId ?: runScope.requestId))
+        coordinator.ensureReady(app, runScope.sessionId, create = false)
+    }
     return RuntimeStartupFailure(
         snapshot = ActiveRunSnapshot(
             sessionId = runScope.sessionId, runId = runScope.requestId, requestId = runScope.requestId,
             isActive = false, startedAtEpochMillis = null, lastRunSummary = summary,
             lifecycleStatus = RuntimeRunStatus.FAILED.name, completionOutcome = RuntimeCompletionOutcome.UNKNOWN.name,
-            logHealth = SessionEventLogHealthStatus.UNKNOWN.name,
+            logHealth = "UNKNOWN",
         ),
         message = message,
     )

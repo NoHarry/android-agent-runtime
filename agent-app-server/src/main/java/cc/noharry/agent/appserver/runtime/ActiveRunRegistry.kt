@@ -11,7 +11,6 @@ import cc.noharry.agent.appserver.usage.TokenDelta
 import cc.noharry.agent.appserver.usage.plus
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
 import cc.noharry.agent.AgentRuntime
-import cc.noharry.agent.spi.SessionEventLogHealthStatus
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import java.util.concurrent.atomic.AtomicBoolean
@@ -58,7 +57,7 @@ internal class ActiveRunRecord(
     lastRunSummary: String? = null,
     lifecycleStatus: String = RuntimeRunStatus.RUNNING.name,
     completionOutcome: String = RuntimeCompletionOutcome.UNKNOWN.name,
-    logHealth: String = SessionEventLogHealthStatus.UNKNOWN.name,
+    logHealth: String = "UNKNOWN",
     timingClosed: Boolean = false,
     /** Preserve model/variant, scene and runtime options through admission and launch. */
     val request: RuntimeTurnRequest = RuntimeTurnRequest(requestId = requestId, sessionId = sessionId, input = currentRequest?.text.orEmpty()),

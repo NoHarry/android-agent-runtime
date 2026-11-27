@@ -37,7 +37,6 @@ internal class RuntimeSessionAdmissionCoordinator(
     config: SessionRunSchedulerConfig,
     private val closed: AtomicBoolean,
     private val runStateController: RunStateController,
-    private val sessionRecorder: RuntimeSessionRecorder,
     private val resumeFirstController: ResumeFirstController,
     private val runtimeIoDispatcher: CoroutineDispatcher,
     private val terminal: RuntimeTerminalCoordinator,
@@ -84,9 +83,7 @@ internal class RuntimeSessionAdmissionCoordinator(
     suspend fun persistQueuedRun(request: AgentRequest, runId: String): RuntimeRunSnapshot? {
         return try {
             runtimeIo {
-                runStateController.queueRun(request, runId).also {
-                    sessionRecorder.startQueuedRun(request, runId)
-                }
+                runStateController.queueRun(request, runId)
             }
         } catch (_: IllegalStateException) {
             null
@@ -120,7 +117,6 @@ internal class RuntimeSessionAdmissionCoordinator(
         if (!revalidateAdmittedExecution(lease)) return null
         val admitted = runtimeIo { runStateController.tryMarkRunAdmitted(runId) } ?: return null
         if (admitted.status != RuntimeRunStatus.RUNNING) return null
-        runtimeIo { sessionRecorder.updateRunStatus(runId, RuntimeRunStatus.RUNNING) }
         if (!revalidateAdmittedExecution(lease)) return null
         val after = runtimeIo { runStateController.snapshot(runId) }
         return after.takeIf { it?.status == RuntimeRunStatus.RUNNING }
@@ -136,7 +132,6 @@ internal class RuntimeSessionAdmissionCoordinator(
         if (!before.status.isResumableExecutionStatus()) return false
         val admitted = runtimeIo { runStateController.tryMarkExecutionResumed(runId) } ?: return false
         if (admitted.status != RuntimeRunStatus.RUNNING) return false
-        runtimeIo { sessionRecorder.updateRunStatus(runId, RuntimeRunStatus.RUNNING) }
         if (!revalidateAdmittedExecution(lease)) return false
         val after = runtimeIo { runStateController.snapshot(runId) }
         return after != null && after.status == RuntimeRunStatus.RUNNING
@@ -223,7 +218,7 @@ internal class RuntimeSessionAdmissionCoordinator(
     ): RuntimeResult {
         markFinalizingIfExecuting(result.runId, lease)
         val recorded = runtimeIo {
-            runStateController.applyRuntimeResult(result).also(sessionRecorder::finishRun)
+            runStateController.applyRuntimeResult(result)
         }
         terminal.coordinateTerminalFinalization(recorded.runId, recorded.status.name, lease = lease)
         return recorded
@@ -436,7 +431,7 @@ internal class RuntimeSessionAdmissionCoordinator(
             recoverable = false,
             completion = cancelledObligationOrUnknown(runId),
         )
-        runStateController.applyRuntimeResult(result).also(sessionRecorder::finishRun)
+        runStateController.applyRuntimeResult(result)
         terminal.coordinateTerminalFinalization(runId, result.status.name, lease = lease)
     }
 
@@ -452,7 +447,7 @@ internal class RuntimeSessionAdmissionCoordinator(
             errorCode = RuntimeErrorCode.MODEL_LOOP_FAILED,
             response = UNEXPECTED_RUN_FAILURE_RESPONSE,
         )
-        runStateController.applyRuntimeResult(result).also(sessionRecorder::finishRun)
+        runStateController.applyRuntimeResult(result)
         terminal.coordinateTerminalFinalization(runId, result.status.name, lease = lease)
     }
 
@@ -532,7 +527,7 @@ internal class RuntimeSessionAdmissionCoordinator(
     }
 
     private suspend fun persistRemainingLiveRuns() {
-        for (runId in runLeases.keys.toList()) {
+        for (runId in ArrayList(runLeases.keys)) {
             val status = runStateController.snapshot(runId)?.status
             if (status != null && !status.isTerminalStatus()) {
                 persistClosedRun(runId)
@@ -563,7 +558,7 @@ internal class RuntimeSessionAdmissionCoordinator(
             ensureClosedResourcesReleased(queued.runId, runLeases[queued.runId])
             seen += queued.runId
         }
-        for (runId in runLeases.keys.toList()) {
+        for (runId in ArrayList(runLeases.keys)) {
             if (runId in seen) continue
             ensureClosedResourcesReleased(runId, runLeases[runId])
         }
@@ -594,7 +589,7 @@ internal class RuntimeSessionAdmissionCoordinator(
         }
         markFinalizingIfExecuting(runId, lease)
         runtimeIo {
-            runStateController.applyRuntimeResult(closedRunResult(runId)).also(sessionRecorder::finishRun)
+            runStateController.applyRuntimeResult(closedRunResult(runId))
         }
     }
 

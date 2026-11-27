@@ -16,6 +16,7 @@ import cc.noharry.agent.kernel.core.memory.*
 import cc.noharry.agent.kernel.core.state.*
 import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.trace.*
+import cc.noharry.agent.runtime.log.LogFailedException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 internal class NativeToolLoop(
@@ -28,7 +29,6 @@ internal class NativeToolLoop(
     private val promptResolver: BootstrapPromptResolver = SimpleBootstrapPromptResolver(bootstrapPrompt),
     private val loopBudget: LoopBudgetConfig = LoopBudgetConfig(),
     private val toolExecutionLimiter: ToolExecutionLimiter = ToolExecutionLimiter(),
-    private val loopHistoryStore: LoopHistoryStore = InMemoryLoopHistoryStore(),
     private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
     private val activationStore: ToolActivationStore = ToolActivationStore(nowEpochMillis = nowEpochMillis),
     private val mcpDebugTraceSink: RuntimeMcpDebugTraceSink = RuntimeMcpDebugTraceSink.None,
@@ -36,7 +36,6 @@ internal class NativeToolLoop(
     private val memoryStore: RuntimeMemoryPort? = null,
     private val historyCompactor: HistoryCompactor? = null,
     private val sessionRecorder: LoopSessionRecorder = LoopSessionRecorder.noop(),
-    private val handoffProvider: suspend (String) -> RuntimeHandoff? = { null },
     private val modelRetryConfig: ModelRetryConfig = ModelRetryConfig(),
     private val execEngine: ExecEngine? = null,
     private val networkToolBackend: NetworkToolPort = NetworkToolPort.disabled(),
@@ -50,8 +49,8 @@ internal class NativeToolLoop(
     disabledNativeTools: Set<String> = emptySet(),
     /** Per-run host context, sent after the input so the system prompt (and its prompt cache) stays the same. */
     private val runContext: String = "",
-    /** A session's earlier runs, sent before this run's own messages in every request (see [SessionHistoryStore]). */
-    private val sessionHistory: SessionHistoryStore? = null,
+    /** Past it, at a run's start, the runs before it lose their images, then the oldest go (`HistoryTrim`). */
+    private val historyLimit: Int = DEFAULT_HISTORY_LIMIT_BYTES,
     /** How backend tools reach the model: in the tool list, through call_tool, or deferred and loaded in history. */
     private val backendToolExposure: BackendToolExposure = BackendToolExposure.DIRECT,
     /** Send [runContext] as a system message in history (providers that accept system updates there). */
@@ -70,8 +69,12 @@ internal class NativeToolLoop(
     private val subagentTypes: List<NativeSubagentType> = emptyList(),
     private val loopSettings: LoopSettings = LoopSettings(),
     toolArguments: ToolArguments = ToolArguments.AS_WRITTEN,
+    /** The span of the thread's log the run writes, and whose history every request it sends is built from. */
+    turnLog: cc.noharry.agent.runtime.log.TurnLog,
 ) {
-    private val obligationLedger = RuntimeObligationLedger()
+    private val log = NativeLoopLog(turnLog, ModelImageRequestView(imageInputEnabled = loopBudget.imageInputEnabled, keepNewest = loopSettings.resolvedLimits.newestImages))
+    // The run's obligation ids take the salt its span records; every change of the ledger is logged.
+    private val obligationLedger = RuntimeObligationLedger(log.ledgerSalt, log::obligation)
 
     /**
      * Todo state must survive without a host-configured store: `update_todo` is a
@@ -100,6 +103,8 @@ internal class NativeToolLoop(
         ),
         obligationLedger = obligationLedger,
         serviceAnswer = loopSettings.serviceAnswer,
+        beforeToolBody = log::beforeToolBody,
+        confirmedStart = log::confirmed,
     )
     private val roundRunner = NativeRoundRunner(
         toolRegistry,
@@ -110,11 +115,11 @@ internal class NativeToolLoop(
         nowEpochMillis,
         sessionRecorder,
         steeringQueue,
-        ModelImageRequestView(imageInputEnabled = loopBudget.imageInputEnabled, keepNewest = loopSettings.resolvedLimits.newestImages),
         textNeedsFinish = textNeedsFinish,
         userReachable = userReachable,
         narrationCheck = loopSettings.narration,
         toolArguments = toolArguments,
+        log = log,
     )
     private val memoryRetriever = loopSettings.memory
     private val finishResponseRetryRuns = mutableSetOf<String>()
@@ -142,7 +147,7 @@ internal class NativeToolLoop(
             NativeLoopOutcome.Terminal(modelClientNotConfiguredResult(runId), NativeLoopSummary()),
         )
         // First-user invariant: single initial user message = exact AgentRequest.input bytes.
-        val messages = mutableListOf(ModelMessage(role = "user", content = request.input, images = request.inputImages))
+        val input = ModelMessage(role = "user", content = request.input, images = request.inputImages)
         val toolContext = MaterializerContext(
             sessionId = request.sessionId,
             runId = runId,
@@ -152,9 +157,21 @@ internal class NativeToolLoop(
             approvalPolicy = request.approvalPolicy,
             approvalState = request.approvalState,
         )
-        sessionRecorder.appendMessage(toolContext, messages.first())
-        runContextMessage(runContext, runContextAsSystem)?.let { messages += it; sessionRecorder.appendMessage(toolContext, it) }
-        sessionHistory?.start(runId, request.sessionId)
+        sessionRecorder.appendMessage(toolContext, input)
+        // The run's requests start with the thread's history from here; its input is the first message of its own.
+        log.input(input, historyLimit)
+        return endingOutsideRounds { startRun(client, request, runId, toolContext, emitPublicEvent) }
+    }
+
+    /** [run] once its input is in the history: the rest of what it does before and around its rounds. */
+    private suspend fun startRun(
+        client: ModelClient,
+        request: AgentRequest,
+        runId: String,
+        toolContext: MaterializerContext,
+        emitPublicEvent: suspend (AgentEvent) -> Unit,
+    ): NativeLoopOutcome {
+        runContextMessage(runContext, runContextAsSystem)?.let { sessionRecorder.appendMessage(toolContext, it); log.runContext(it) }
         steeringQueue.open(toolContext, sessionRecorder)
         val summaryBuilder = NativeLoopSummaryBuilder()
         summaryBuilder.recordSessionInheritedTools(
@@ -167,13 +184,13 @@ internal class NativeToolLoop(
             activateMemoryHintTools(toolContext, summaryBuilder, selection)
         }
         prepareRuntimeTools(request.input, toolContext, mcpRegistry, activationStore, sessionRecorder)
-        val earlier = sessionHistory?.earlierRuns(runId).orEmpty().flatten()
+        val earlier = log.earlier()
         when (backendToolExposure) {
             BackendToolExposure.NATIVE_DEFERRED -> activationStore.keepLoadedToolsDeclared(runId, earlier, mcpRegistry, toolContext)
             BackendToolExposure.CALL_TOOL -> activationStore.keepShownToolsCallable(runId, earlier, mcpRegistry, toolContext)
             BackendToolExposure.DIRECT -> Unit
         }
-        announceDeferredTools(runId, messages, toolContext)
+        announceDeferredTools(runId, toolContext)
         val hookContext = toolContext.toHookContext()
         hookChain.onRunStarted(hookContext)
         // Pre-model: turn observers (explicit mutations) then context providers (data-only system suffix).
@@ -196,15 +213,14 @@ internal class NativeToolLoop(
             )
         persistedContextSuffix = listOfNotNull(contextSuffix, request.instructions).filter { it.isNotBlank() }.joinToString("\n\n")
         val activePromptResolver = promptResolver.withContextSuffix(persistedContextSuffix)
-        val publicEvents = NativePublicEventBuffer(runId, traceRedactor, emitPublicEvent)
-        if (conversationCompactor.compactBeforeRun(runId, sessionHistory, messages, { activePromptResolver.resolve(request.scene, request.sessionId).text },
-                { toolRegistry.tools(toolContext).modelTools }, toolContext, sessionRecorder, publicEvents)) announceDeferredTools(runId, messages, toolContext)
+        val publicEvents = NativePublicEventBuffer(runId, traceRedactor, emitPublicEvent, log::loopNotice, log::network)
+        if (conversationCompactor.compactBeforeRun({ activePromptResolver.resolve(request.scene, request.sessionId).text },
+                { toolRegistry.tools(toolContext).modelTools }, toolContext, sessionRecorder, publicEvents, log.compaction(0, modelClient) { persistedContextSuffix })) announceDeferredTools(runId, toolContext)
         val outcome = continueLoop(
             client = client,
             runId = runId,
             toolContext = toolContext,
             hookContext = hookContext,
-            messages = messages,
             summaryBuilder = summaryBuilder,
             publicEvents = publicEvents,
             budgetTracker = LoopBudgetTracker(loopBudget, nowEpochMillis),
@@ -237,112 +253,18 @@ internal class NativeToolLoop(
         return outcome
     }
 
-    // --- Observe-only mid-loop probe emission ---
-    private fun emitProbeModelRoundStart(roundIndex: Int) {
-        try {
-            probeSink.emitModelRoundStart(roundIndex)
-        } catch (_: Exception) {
-            // observe-only
-        }
-    }
-
-    private fun emitProbeRoundOutcome(roundIndex: Int, outcome: RoundOutcome) {
-        try {
-            if (outcome is RoundOutcome.ToolResults) {
-                emitProbeToolRound(roundIndex, outcome.comparedMessages())
-            }
-            probeSink.emitModelRoundEnd(roundIndex, probeRoundStatus(outcome))
-        } catch (_: Exception) {
-            // observe-only
-        }
-    }
-
-    private fun emitProbeToolRound(roundIndex: Int, roundMessages: List<ModelMessage>) {
-        val session = probeSink
-        val calls = roundMessages.filter {
-            it.role == "assistant" && it.toolName != null && it.toolCallId != null
-        }
-        if (calls.isEmpty()) return
-        session.emitToolBatchPlan(calls.size, roundIndex)
-        val results = roundMessages.filter { it.role == "tool" && it.toolCallId != null }
-            .associateBy { it.toolCallId }
-        for (call in calls) {
-            emitProbeToolCall(roundIndex, call, results[call.toolCallId]?.content)
-        }
-    }
-
-    private fun emitProbeToolCall(roundIndex: Int, call: ModelMessage, resultJson: String?) {
-        val session = probeSink
-        val toolName = call.toolName ?: return
-        val callId = call.toolCallId ?: return
-        val source = probeToolSource(toolName)
-        session.emitToolPrepare(toolName, callId, source = source, roundIndex = roundIndex)
-        session.emitToolExecuteStart(
-            toolName = toolName,
-            callId = callId,
-            source = source,
-            roundIndex = roundIndex,
-            argsDigest = probeArgsDigest(call.toolArgumentsJson),
-        )
-        val parsed = probeToolExecutionResult(toolName, resultJson)
-        session.emitToolExecuteEnd(
-            toolName = toolName,
-            callId = callId,
-            ok = parsed.ok,
-            code = parsed.code,
-            source = source,
-            roundIndex = roundIndex,
-        )
-        emitProbeNetworkFetch(toolName, call.toolArgumentsJson)
-    }
-
-    private fun emitProbeConfirmedToolExecution(
-        toolName: String,
-        callId: String,
-        argumentsJson: String,
-        ok: Boolean,
-        code: String?,
-    ) {
-        try {
-            val session = probeSink
-            val source = probeToolSource(toolName)
-            session.emitToolPrepare(toolName, callId, source = source)
-            session.emitToolExecuteStart(
-                toolName = toolName,
-                callId = callId,
-                source = source,
-                argsDigest = probeArgsDigest(argumentsJson),
-            )
-            session.emitToolExecuteEnd(toolName, callId, ok = ok, code = code, source = source)
-            emitProbeNetworkFetch(toolName, argumentsJson)
-        } catch (_: Exception) {
-            // observe-only
-        }
-    }
-
-    private fun emitProbeNetworkFetch(toolName: String, argumentsJson: String?) {
-        if (toolName != "web_fetch") return
-        val host = probeUrlHost(argumentsJson) ?: return
-        try {
-            probeSink.emitNetworkFetch(host)
-        } catch (_: Exception) {
-            // observe-only
-        }
-    }
-
     private suspend fun continueLoop(
         client: ModelClient,
         runId: String,
         toolContext: MaterializerContext,
         hookContext: HookContext,
-        messages: MutableList<ModelMessage>,
         summaryBuilder: NativeLoopSummaryBuilder,
         publicEvents: NativePublicEventBuffer,
         budgetTracker: LoopBudgetTracker,
         modelRef: ModelRef?,
         promptResolverOverride: BootstrapPromptResolver = promptResolver,
     ): NativeLoopOutcome {
-        var todoStateMayBeStale = hasStateAdvancingToolAfterLastTodoUpdate(messages)
+        var todoStateMayBeStale = hasStateAdvancingToolAfterLastTodoUpdate(log.own())
         steeringQueue.open(toolContext, sessionRecorder)
         var activeModelRef = modelRef
         var probeRoundIndex = 0
@@ -353,31 +275,33 @@ internal class NativeToolLoop(
         while (true) {
             budgetTracker.beforeRoundFailure()?.let { failure ->
                 withheldFinish?.let { finish ->
-                    return withheldFinishOutcome(hookContext, runId, toolContext, finish, failure, summaryBuilder, publicEvents, messages)
+                    return withheldFinishOutcome(hookContext, runId, toolContext, finish, failure, summaryBuilder, publicEvents, emptyList())
                 }
+                // The run ends here: its history keeps what it did, with a notice of why (2.3, "Runs 0.5 never recorded").
+                log.failed(emptyList(), failedRunNotice(failure.code))
                 return terminalOutcome(hookContext, failed(runId, failure), summaryBuilder.build(), publicEvents)
             }
-            appendSteeringInputs(messages, toolContext, publicEvents, afterWithheldFinish = withheldFinish != null)
+            appendSteeringInputs(toolContext, publicEvents, afterWithheldFinish = withheldFinish != null)
             val promptStarted = System.nanoTime()
             val resolvedPrompt = promptResolverOverride.resolve(toolContext.scene, toolContext.sessionId)
             sessionRecorder.recordPreparationTimings(toolContext, mapOf("promptAssemblyMs" to preparationElapsedMs(promptStarted)))
             val systemPrompt = resolvedPrompt.text
-            appendBudgetWarningIfNeeded(messages, toolContext, publicEvents, budgetTracker)
+            appendBudgetWarningIfNeeded(toolContext, publicEvents, budgetTracker)
             budgetTracker.recordRoundStarted()
+            val own = log.own()
             val allowFinishResponseRetry = synchronized(finishResponseRetryRuns) {
-                runId !in finishResponseRetryRuns && !messages.hasInvalidFinishResponseRetry()
+                runId !in finishResponseRetryRuns && !own.hasInvalidFinishResponseRetry()
             }
             val allowObligationCorrection = synchronized(obligationCorrectionRuns) {
-                runId !in obligationCorrectionRuns && !messages.hasUnresolvedObligationRetry()
+                runId !in obligationCorrectionRuns && !own.hasUnresolvedObligationRetry()
             }
             val allowEmptyCompletionContinue = synchronized(emptyCompletionContinueRuns) {
-                runId !in emptyCompletionContinueRuns && !messages.hasEmptyCompletionContinue()
+                runId !in emptyCompletionContinueRuns && !own.hasEmptyCompletionContinue()
             }
-            emitProbeModelRoundStart(probeRoundIndex)
+            probeSink.emitProbeModelRoundStart(probeRoundIndex)
             val retryRound = try {
                 collectRoundWithRetry(
                     client = client,
-                    messages = sessionHistory.prefixed(runId, messages),
                     toolContext = toolContext,
                     summaryBuilder = summaryBuilder,
                     publicEvents = publicEvents,
@@ -387,17 +311,18 @@ internal class NativeToolLoop(
                     allowFinishResponseRetry = allowFinishResponseRetry,
                     allowEmptyCompletionContinue = allowEmptyCompletionContinue,
                     allowObligationCorrection = allowObligationCorrection,
+                    request = log.request(systemPrompt, persistedContextSuffix, budgetTracker.roundsStarted),
                 )
             } catch (error: LegalHistoryCancellationException) {
-                persistLegalCancellationHistory(runId, toolContext, messages, error.roundMessages, budgetTracker)
-                // The calls this round started stay in the run, so the session's history below shows them.
-                messages += error.roundMessages
+                // The round's calls as the log closes them (RoundSurface), which the run's history then shows.
+                sessionRecorder.appendMessages(toolContext, log.cut(error, budgetTracker.snapshot()))
                 throw error.original
             }
-            emitProbeRoundOutcome(probeRoundIndex, retryRound.outcome)
+            // The loop takes the round's outcome here, the one place it does, before any branch below acts on it.
+            log.taken(retryRound.outcome, budgetTracker.snapshot())
+            probeSink.emitProbeRoundOutcome(probeRoundIndex, retryRound.outcome)
             probeRoundIndex += 1
             activeModelRef = retryRound.modelRef
-            budgetTracker.latestUsageTokensForCompaction()?.let { sessionHistory?.noteInputTokens(runId, it.toLong()) }
             when (val round = retryRound.outcome) {
                 is RoundOutcome.Finished -> {
                     if (!round.sealed) {
@@ -405,8 +330,8 @@ internal class NativeToolLoop(
                         // finish as fallback, and let the model see the input before it finishes again.
                         withheldFinish = round
                         val continuation = round.messages + ModelMessage(role = "assistant", content = round.response)
-                        messages += continuation
                         sessionRecorder.appendMessages(toolContext, continuation)
+                        log.continued(round.messages, continuation.last())
                         continue
                     }
                     clearFinishResponseRetry(runId)
@@ -416,8 +341,8 @@ internal class NativeToolLoop(
                         ModelMessage(role = "assistant", content = round.response),
                     )
                     val result = completed(runId, round.response, obligationLedger.summarize(round.completionOutcome))
-                    if (round.closesChecklist) todoStore.closeChecklistOnSuccess(toolContext.sessionId, result, messages + round.messages, nowEpochMillis)
-                    sessionHistory?.record(runId, messages + round.messages + ModelMessage(role = "assistant", content = round.response))
+                    if (round.closesChecklist) todoStore.closeChecklistOnSuccess(toolContext.sessionId, result, log.own() + round.messages, ::checklistClosed, nowEpochMillis)
+                    log.finished(round.messages, ModelMessage(role = "assistant", content = round.response))
                     return terminalOutcome(
                         hookContext,
                         result,
@@ -427,7 +352,7 @@ internal class NativeToolLoop(
                 }
                 is RoundOutcome.Failed -> {
                     withheldFinish?.takeIf { !round.toolResultsCommitted }?.let { finish ->
-                        return withheldFinishOutcome(hookContext, runId, toolContext, finish, round.failure, summaryBuilder, publicEvents, messages)
+                        return withheldFinishOutcome(hookContext, runId, toolContext, finish, round.failure, summaryBuilder, publicEvents, round.messages)
                     }
                     clearFinishResponseRetry(runId)
                     clearEmptyCompletionContinue(runId)
@@ -436,7 +361,7 @@ internal class NativeToolLoop(
                         ModelMessage(role = "assistant", content = round.failure.message),
                     )
                     // The calls the failed round ran did happen; a notice, not the error text as the model's own words, ends it.
-                    sessionHistory?.record(runId, messages + round.messages + failedRunNotice(round.failure.code))
+                    log.failed(round.messages, failedRunNotice(round.failure.code))
                     return terminalOutcome(
                         hookContext,
                         failed(runId, round.failure).copy(
@@ -449,10 +374,8 @@ internal class NativeToolLoop(
                 is RoundOutcome.NeedsUserInput -> {
                     withheldFinish = null
                     steeringQueue.pause(runId)
-                    messages += round.messages
                     sessionRecorder.appendMessages(toolContext, round.messages)
-                    sessionHistory?.record(runId, messages)
-                    persistHistory(runId, messages, budgetTracker.snapshot())
+                    log.waiting(round.messages)
                     return NativeLoopOutcome.NeedsUserInput(
                         round.question,
                         summaryBuilder.build(),
@@ -462,14 +385,10 @@ internal class NativeToolLoop(
                 is RoundOutcome.RequiresConfirmation -> {
                     withheldFinish = null
                     steeringQueue.pause(runId)
-                    messages += round.messages
                     sessionRecorder.appendMessages(toolContext, round.messages)
-                    val pending = round.pendingToolUse?.copy(
-                        historyMessages = messages.toList(),
-                        budgetSnapshot = budgetTracker.snapshot(),
-                    )
-                    persistHistory(runId, pending?.historyMessages ?: messages, budgetTracker.snapshot())
-                    pending?.let { sessionHistory?.record(runId, messages + it.awaitingConfirmationMessages()) }
+                    // The paused loop's budget and context go with it, in memory; its history and ledger are its span's.
+                    val pending = round.pendingToolUse?.copy(budgetSnapshot = budgetTracker.snapshot(), contextSuffix = persistedContextSuffix)
+                    log.paused(round.messages, pending)
                     return NativeLoopOutcome.RequiresConfirmation(
                         prompt = round.prompt,
                         summary = summaryBuilder.build(),
@@ -490,25 +409,28 @@ internal class NativeToolLoop(
                     } else {
                         todoStateMayBeStale || hadStateAdvancingTool
                     }
-                    messages += round.messages
                     sessionRecorder.appendMessages(toolContext, round.messages)
-                    repeatedCalls.after(round.comparedMessages())?.let { appendRuntimeNotice(messages, toolContext, it) }
-                    val compacted = compactAfterRound(runId, messages, systemPrompt, { toolRegistry.tools(toolContext).modelTools },
-                        conversationCompactor, sessionHistory, historyCompactor, budgetTracker, toolContext, sessionRecorder, publicEvents)
-                    if (compacted.messages !== messages) messages.clear().also { messages += compacted.messages }
+                    log.round(round.messages)
+                    repeatedCalls.after(round.comparedMessages())?.let { reminder ->
+                        log.loopNotice(cc.noharry.agent.runtime.log.records.LoopNoticeKind.REPEAT_CALL, kotlinx.serialization.json.JsonObject(emptyMap()))
+                        appendRuntimeNotice(toolContext, reminder)
+                    }
+                    val compacted = compactAfterRound(systemPrompt, { toolRegistry.tools(toolContext).modelTools }, conversationCompactor,
+                        historyCompactor, budgetTracker, toolContext, sessionRecorder, publicEvents,
+                        log.compaction(budgetTracker.roundsStarted, modelClient) { persistedContextSuffix })
                     // Tools this round found are loaded (deferred mode) or, if compaction folded their schemas away, re-shown.
-                    announceDeferredTools(runId, messages, toolContext)
-                    if (compacted.compacted && !nextTodoStateMayBeStale) {
-                        appendTodoReminder(messages, toolContext, "after-compaction")
+                    announceDeferredTools(runId, toolContext)
+                    if (compacted && !nextTodoStateMayBeStale) {
+                        appendTodoReminder(toolContext, "after-compaction")
                     }
                     todoStateMayBeStale = nextTodoStateMayBeStale
-                    persistHistory(runId, messages, budgetTracker.snapshot())
                 }
             }
         }
         } catch (cancelled: CancellationException) {
             // The next run of the session sees this one and is told it was cut short, as Codex and dsh tell their model.
-            sessionHistory?.record(runId, messages + cancelledRunNotice())
+            // A run whose history already has its end (a hook at its end was cut) keeps it.
+            if (!log.ended) log.cancelled(cancelledRunNotice())
             // Record why queued input and open questions ended; the host's later clear() is then a no-op.
             steeringQueue.close(runId, "CANCELLED")
             throw cancelled
@@ -517,7 +439,6 @@ internal class NativeToolLoop(
 
     private suspend fun collectRoundWithRetry(
         client: ModelClient,
-        messages: List<ModelMessage>,
         toolContext: MaterializerContext,
         summaryBuilder: NativeLoopSummaryBuilder,
         publicEvents: NativePublicEventBuffer,
@@ -527,14 +448,15 @@ internal class NativeToolLoop(
         allowFinishResponseRetry: Boolean,
         allowEmptyCompletionContinue: Boolean,
         allowObligationCorrection: Boolean,
+        request: cc.noharry.agent.runtime.log.RoundRequest = cc.noharry.agent.runtime.log.RoundRequest(listOf(systemPrompt), 0),
     ): ModelRetryRound {
         val candidates = modelRetryConfig.candidates(modelRef)
         var lastFailure: RoundOutcome.Failed? = null
+        var sent = 0 // The round's attempts, counted on across fallback models (2.3).
         for ((candidateIndex, candidate) in candidates.withIndex()) {
             for (attempt in 1..modelRetryConfig.maxAttempts) {
                 val round = roundRunner.collect(
                     client,
-                    messages,
                     toolContext.copy(modelRef = candidate),
                     summaryBuilder,
                     publicEvents,
@@ -545,6 +467,7 @@ internal class NativeToolLoop(
                     allowEmptyCompletionContinue = allowEmptyCompletionContinue,
                     allowObligationCorrection = allowObligationCorrection,
                     obligationLedger = obligationLedger,
+                    request = request.copy(attempt = ++sent, fallback = candidateIndex > 0 && attempt == 1),
                 )
                 if (round !is RoundOutcome.Failed || !round.isRetryableModelFailure()) {
                     return ModelRetryRound(round, candidate)
@@ -552,6 +475,7 @@ internal class NativeToolLoop(
                 lastFailure = round
                 if (attempt < modelRetryConfig.maxAttempts) {
                     val delayMillis = modelRetryConfig.delayMillis(attempt)
+                    log.retry(sent + 1, delayMillis, candidate, null, noticeAttempt = attempt + 1)
                     publicEvents.recordRetryAttempted(
                         attempt = attempt + 1,
                         delayMillis = delayMillis,
@@ -566,6 +490,7 @@ internal class NativeToolLoop(
             val fallback = candidates.getOrNull(candidateIndex + 1)
             if (fallback != null && lastFailure != null) {
                 val delayMillis = modelRetryConfig.delayMillis(modelRetryConfig.maxAttempts)
+                log.retry(sent + 1, delayMillis, candidate, fallback, noticeAttempt = 1)
                 publicEvents.recordRetryAttempted(
                     attempt = 1,
                     delayMillis = delayMillis,
@@ -585,19 +510,6 @@ internal class NativeToolLoop(
         )
     }
 
-    private fun persistLegalCancellationHistory(
-        runId: String,
-        toolContext: MaterializerContext,
-        messages: MutableList<ModelMessage>,
-        roundMessages: List<ModelMessage>,
-        budgetTracker: LoopBudgetTracker,
-    ) {
-        if (roundMessages.isEmpty()) return
-        val legalHistory = messages + roundMessages
-        sessionRecorder.appendMessages(toolContext, roundMessages)
-        persistHistory(runId, legalHistory, budgetTracker.snapshot())
-    }
-
     private suspend fun delayIfNeeded(delayMillis: Long) {
         if (delayMillis > 0) delay(delayMillis)
     }
@@ -608,14 +520,6 @@ internal class NativeToolLoop(
 
     private fun markObligationCorrectionUsed(runId: String) {
         synchronized(obligationCorrectionRuns) { obligationCorrectionRuns += runId }
-    }
-
-    private fun persistHistory(
-        runId: String,
-        messages: List<ModelMessage>,
-        budgetSnapshot: LoopBudgetSnapshot,
-    ) {
-        loopHistoryStore.save(runId, messages, budgetSnapshot, obligationLedger.encode(), persistedContextSuffix)
     }
 
     private fun clearFinishResponseRetry(runId: String) {
@@ -631,7 +535,6 @@ internal class NativeToolLoop(
     }
 
     private suspend fun appendSteeringInputs(
-        messages: MutableList<ModelMessage>,
         toolContext: MaterializerContext,
         publicEvents: NativePublicEventBuffer,
         afterWithheldFinish: Boolean,
@@ -640,9 +543,9 @@ internal class NativeToolLoop(
         steeringQueue.projectPublic(toolContext.runId, publicEvents)
         if (inputs.isEmpty()) return
         val framed = if (afterWithheldFinish) listOf(ModelMessage(role = "user", content = WITHHELD_FINISH_NOTE)) else emptyList()
-        for (message in framed + inputs.map { ModelMessage(role = "user", content = it.toModelMessageContent()) }) {
-            messages += message
+        for ((message, input) in framed.map { it to null } + inputs.map { ModelMessage(role = "user", content = it.toModelMessageContent()) to it }) {
             sessionRecorder.appendMessage(toolContext, message)
+            log.steered(message, framing = input == null, requestId = input?.requestId)
         }
     }
 
@@ -655,7 +558,7 @@ internal class NativeToolLoop(
         failure: ToolLoopFailure,
         summaryBuilder: NativeLoopSummaryBuilder,
         publicEvents: NativePublicEventBuffer,
-        history: List<ModelMessage>,
+        round: List<ModelMessage>,
     ): NativeLoopOutcome.Terminal {
         clearFinishResponseRetry(runId)
         clearEmptyCompletionContinue(runId)
@@ -664,8 +567,11 @@ internal class NativeToolLoop(
             toolContext,
             ModelMessage(role = "assistant", content = "$WITHHELD_FINISH_FALLBACK ${failure.code}"),
         )
+        // The run's history keeps the finish it fell back to and what came after it, the failing round's calls included.
+        val history = log.own()
+        log.fellBack(round, withheldFinishDeliveredNotice(failure.code))
         val result = completed(runId, finish.response, obligationLedger.summarize(finish.completionOutcome))
-        if (finish.closesChecklist) todoStore.closeChecklistOnSuccess(toolContext.sessionId, result, history, nowEpochMillis)
+        if (finish.closesChecklist) todoStore.closeChecklistOnSuccess(toolContext.sessionId, result, history, ::checklistClosed, nowEpochMillis)
         return terminalOutcome(
             hookContext,
             result,
@@ -675,8 +581,10 @@ internal class NativeToolLoop(
         )
     }
 
+    /** The run's checklist closed on its success (`todo.set`, `CLOSED_ON_SUCCESS`). */
+    private fun checklistClosed(items: List<TodoItem>) = log.todo(items, cc.noharry.agent.runtime.log.records.TodoReason.CLOSED_ON_SUCCESS)
+
     private suspend fun appendBudgetWarningIfNeeded(
-        messages: MutableList<ModelMessage>,
         toolContext: MaterializerContext,
         publicEvents: NativePublicEventBuffer,
         budgetTracker: LoopBudgetTracker,
@@ -685,16 +593,15 @@ internal class NativeToolLoop(
         publicEvents.recordBudgetWarning(warning)
         val sections = mutableListOf(warning.toPromptJson())
         todoPromptSection(toolContext)?.let { sections += it }
-        appendRuntimeNotice(messages, toolContext, sections.joinToString(prefix = "Runtime context:\n", separator = "\n\n"))
+        appendRuntimeNotice(toolContext, sections.joinToString(prefix = "Runtime context:\n", separator = "\n\n"))
     }
 
     private suspend fun appendTodoReminder(
-        messages: MutableList<ModelMessage>,
         toolContext: MaterializerContext,
         reason: String,
     ): Boolean {
         val section = todoPromptSection(toolContext) ?: return false
-        appendRuntimeNotice(messages, toolContext, "Runtime todo reminder ($reason):\n$section")
+        appendRuntimeNotice(toolContext, "Runtime todo reminder ($reason):\n$section")
         return true
     }
 
@@ -705,14 +612,13 @@ internal class NativeToolLoop(
             ?.toPromptSection()
 
     private fun appendRuntimeNotice(
-        messages: MutableList<ModelMessage>,
         toolContext: MaterializerContext,
         content: String,
     ) {
-        if (messages.lastOrNull()?.content == content) return
+        if (log.last()?.content == content) return
         val message = ModelMessage(role = "user", content = content)
-        messages += message
         sessionRecorder.appendMessage(toolContext, message)
+        log.notice(message)
     }
 
     private suspend fun memoryLessonsFor(scene: String?): List<RuntimeLesson> {
@@ -766,18 +672,17 @@ internal class NativeToolLoop(
     }
 
     /**
-     * This run's backend tools whose schema the model cannot see, as a tools-ready message after [messages]. Tools a
+     * This run's backend tools whose schema the model cannot see, as a tools-ready message after its history. Tools a
      * session carries over are not repeated once compaction has folded away where they were shown: the model finds
      * them again with search_tools, as Codex does, instead of every compaction re-sending dozens of schemas.
      */
-    private fun announceDeferredTools(runId: String, messages: MutableList<ModelMessage>, toolContext: MaterializerContext) {
+    private fun announceDeferredTools(runId: String, toolContext: MaterializerContext) {
         if (backendToolExposure == BackendToolExposure.DIRECT) return
-        val history = sessionHistory?.earlierRuns(runId)
-        val tools = activationStore.activated(runId).filter { history == null || it.metadata.source != SESSION_INHERITED_ACTIVATION_SOURCE }
-        val conversation = history.orEmpty().flatten() + messages
+        val tools = activationStore.activated(runId).filter { it.metadata.source != SESSION_INHERITED_ACTIVATION_SOURCE }
+        val conversation = log.conversation()
         val message = if (backendToolExposure == BackendToolExposure.NATIVE_DEFERRED) toolAdditionMessage(tools, conversation)
             else deferredToolsMessage(tools, conversation)
-        message?.let { messages += it; sessionRecorder.appendMessage(toolContext, it) }
+        message?.let { sessionRecorder.appendMessage(toolContext, it); log.announced(it) }
     }
 
     private suspend fun terminalOutcome(
@@ -809,164 +714,109 @@ internal class NativeToolLoop(
             ).toTerminalOutcome()
             return emitTerminalProbeEvents(outcome)
         }
-        val publicEvents = NativePublicEventBuffer(pending.context.runId, traceRedactor, emitPublicEvent)
-        loopHistoryStore.read(pending.context.runId)?.obligationLedger?.takeIf { it.isNotBlank() }
-            ?.let(obligationLedger::restore)
-        persistedContextSuffix = loopHistoryStore.read(pending.context.runId)?.contextSystemSuffix.orEmpty()
+        val runId = pending.context.runId
+        val publicEvents = NativePublicEventBuffer(runId, traceRedactor, emitPublicEvent, log::loopNotice, log::network)
+        // The run's ledger as its span records it; its history is its span's, the paused call's placeholder last (4.2).
+        obligationLedger.restore(log.obligations())
+        persistedContextSuffix = pending.contextSuffix
         val resumedPromptResolver = promptResolver.withContextSuffix(persistedContextSuffix)
         val confirmedEvent = pending.toToolCallEvent()
         val confirmedToolSet = toolRegistry.tools(pending.context)
-        if (pending.toolUse.source == ToolSource.BACKEND) {
-            toolUseController.declareRequiredBackendObligation(
-                pending.context.runId,
-                confirmedToolSet,
-                confirmedEvent,
-            )
+        val executed = try {
+            if (pending.toolUse.source == ToolSource.BACKEND) {
+                toolUseController.declareRequiredBackendObligation(
+                    runId,
+                    confirmedToolSet,
+                    confirmedEvent,
+                )
+            }
+            if (deniedCode == null) toolUseController.executeConfirmedToolUse(pending, publicEvents)
+                else declinedToolResult(pending, deniedCode, publicEvents, sessionRecorder)
+        } catch (failure: LogFailedException) {
+            throw failure
+        } catch (cancelled: CancellationException) {
+            // Cut while the approved call ran: the call is shown as a cut call, then the run's end (0.5 showed nothing).
+            endResumedCall(pending, cancelledRunNotice(), cancelled = true)
+            throw cancelled
+        } catch (error: Exception) {
+            endResumedCall(pending, failedRunNotice(RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode), cancelled = false)
+            throw error
         }
-        val executed = if (deniedCode == null) toolUseController.executeConfirmedToolUse(pending, publicEvents)
-            else declinedToolResult(pending, deniedCode, publicEvents, sessionRecorder)
         if (pending.toolUse.source == ToolSource.BACKEND) {
             toolUseController.recordBackendObligation(
-                pending.context.runId,
+                runId,
                 confirmedToolSet,
                 confirmedEvent,
                 executed.resultJson,
             )
         }
         // Observe-only: the confirmed tool executes outside the round runner; record it here.
-        if (deniedCode == null) emitProbeConfirmedToolExecution(
+        if (deniedCode == null) probeSink.emitProbeConfirmedToolExecution(
             toolName = pending.toolUse.toolName,
             callId = pending.toolCallId,
             argumentsJson = pending.toolUse.argumentsJson,
             ok = executed.parsed.ok,
             code = executed.parsed.code,
         )
-        val messages = restoredHistory(pending).toMutableList()
-        messages += pending.toCallMessage()
-        messages += pending.toToolCallEvent().toToolResultMessage(executed.resultJson, executed.images)
+        val result = pending.toToolCallEvent().toToolResultMessage(executed.resultJson, executed.images)
         // An approved call that fails goes on like any failed call: the model reads the failure and answers for it. The
         // approval was for that call alone; another attempt that needs one asks again.
-        persistHistory(pending.context.runId, messages, pending.budgetSnapshot)
-        return when (
-            val outcome = continueLoop(
-                client = client,
-                runId = pending.context.runId,
-                toolContext = pending.context,
-                hookContext = pending.context.toHookContext(approvedConfirmation = deniedCode == null),
-                messages = messages,
-                summaryBuilder = NativeLoopSummaryBuilder(),
-                publicEvents = publicEvents,
-                budgetTracker = LoopBudgetTracker(loopBudget, nowEpochMillis, pending.budgetSnapshot),
-                modelRef = pending.context.modelRef,
-                promptResolverOverride = resumedPromptResolver,
-            )
-        ) {
-            // Pause keeps the attachment open; DefaultAgentRuntime finalizes on eventual terminal.
-            is NativeLoopOutcome.Terminal -> emitTerminalProbeEvents(outcome)
-            else -> outcome
+        log.resumed(pending, result)
+        return endingOutsideRounds {
+            when (
+                val outcome = continueLoop(
+                    client = client,
+                    runId = runId,
+                    toolContext = pending.context,
+                    hookContext = pending.context.toHookContext(approvedConfirmation = deniedCode == null),
+                    summaryBuilder = NativeLoopSummaryBuilder(),
+                    publicEvents = publicEvents,
+                    budgetTracker = LoopBudgetTracker(loopBudget, nowEpochMillis, pending.budgetSnapshot),
+                    modelRef = pending.context.modelRef,
+                    promptResolverOverride = resumedPromptResolver,
+                )
+            ) {
+                // Pause keeps the attachment open; DefaultAgentRuntime finalizes on eventual terminal.
+                is NativeLoopOutcome.Terminal -> emitTerminalProbeEvents(outcome)
+                else -> outcome
+            }
         }
     }
 
-    suspend fun resumeUserInput(
-        runId: String,
-        sessionId: String,
-        requestId: String,
-        answer: String,
-        scene: String?,
-        modelRef: cc.noharry.agent.spi.model.ModelRef?,
-        currentStateKeys: Set<String> = emptySet(),
-        workspaceId: String? = null,
-        emitPublicEvent: suspend (AgentEvent) -> Unit = {},
-    ): NativeLoopOutcome {
-        val client = modelClient
-        if (client == null) {
-            val outcome = NativeLoopOutcome.Terminal(
-                modelClientNotConfiguredResult(runId),
-                NativeLoopSummary(),
-            )
-            return emitTerminalProbeEvents(outcome)
-        }
-        val history = loopHistoryStore.read(runId)
-        history?.obligationLedger?.takeIf { it.isNotBlank() }?.let(obligationLedger::restore)
-        if (history == null || history.messages.isEmpty()) {
-            val outcome = NativeLoopOutcome.Terminal(
-                failed(runId, userInputHistoryMissingFailure()),
-                NativeLoopSummary(),
-            )
-            return emitTerminalProbeEvents(outcome)
-        }
-        // Append answer only; do not rewrite first historical user message.
-        val messages = (history.messages + ModelMessage(role = "user", content = answer)).toMutableList()
-        val context = MaterializerContext(
-            sessionId = sessionId,
-            runId = runId,
-            requestId = requestId,
-            scene = scene,
-            modelRef = modelRef,
-        )
-        val resumeRequest =
-            AgentRequest(
-                requestId = requestId,
-                sessionId = sessionId,
-                input = answer,
-                scene = scene,
-                modelRef = modelRef,
-                workspaceId = workspaceId,
-                currentStateKeys = currentStateKeys,
-            )
-        val referenceTime = nowEpochMillis()
-        RuntimeContextHooks.notifyTurnInput(
-            turnObservers,
-            resumeRequest,
-            runId,
-            referenceTime,
-            inputOverride = answer,
-            runtimeInstanceId = runtimeInstanceId,
-            obligationLedger = obligationLedger,
-        )
-        val contextSuffix =
-            RuntimeContextHooks.collectContextSystemSuffix(
-                contextProviders,
-                resumeRequest,
-                runId,
-                referenceTime,
-                inputOverride = answer,
-                runtimeInstanceId = runtimeInstanceId,
-                timeoutMillis = loopSettings.contextTimeoutMillis,
-            )
-        persistedContextSuffix = listOfNotNull(contextSuffix, resumeRequest.instructions).filter { it.isNotBlank() }.joinToString("\n\n")
-        val activePromptResolver = promptResolver.withContextSuffix(persistedContextSuffix)
-        return when (
-            val outcome = continueLoop(
-                client = client,
-                runId = runId,
-                toolContext = context,
-                hookContext = context.toHookContext(),
-                messages = messages,
-                summaryBuilder = NativeLoopSummaryBuilder(),
-                publicEvents = NativePublicEventBuffer(runId, traceRedactor, emitPublicEvent),
-                budgetTracker = LoopBudgetTracker(loopBudget, nowEpochMillis, history.budgetSnapshot),
-                modelRef = modelRef,
-                promptResolverOverride = activePromptResolver,
-            )
-        ) {
-            // Pause keeps the attachment open; DefaultAgentRuntime finalizes on eventual terminal.
-            is NativeLoopOutcome.Terminal -> emitTerminalProbeEvents(outcome)
-            else -> outcome
-        }
+    /**
+     * The approved call [pending] was cut ([cancelled]) or failed while it ran, outside any round: the call with what is
+     * known of its result in place of its placeholder, then [notice] end the run's history.
+     */
+    private fun endResumedCall(pending: PendingNativeToolUse, notice: ModelMessage, cancelled: Boolean) {
+        log.resumeCut(pending, cancelled)
+        if (cancelled) log.cancelled(notice) else log.failed(emptyList(), notice)
     }
 
-    /** The run as it paused. Only when that is lost does the handoff note stand in for it: it would repeat the history. */
-    private suspend fun restoredHistory(pending: PendingNativeToolUse): List<ModelMessage> =
-        loopHistoryStore.read(pending.context.runId)?.messages?.takeIf { it.isNotEmpty() }
-            ?: pending.historyMessages.takeIf { it.isNotEmpty() }
-            ?: (resumeContextMessage(pending.context.runId) + ModelMessage(role = "user", content = ""))
+    /**
+     * Runs [block], the part of a run around its rounds: when it is cut or fails there (a hook, the summary before the
+     * run, the loop itself) and the run's history has no end yet, what the run appended ends with a cancellation or
+     * failure notice (2.3, "Runs 0.5 never recorded"). A log that failed stops the work as it is.
+     */
+    private suspend fun endingOutsideRounds(block: suspend () -> NativeLoopOutcome): NativeLoopOutcome = try {
+        block()
+    } catch (failure: LogFailedException) {
+        throw failure
+    } catch (cancelled: CancellationException) {
+        endOutsideRounds(cancelledRunNotice(), cancelled = true)
+        throw cancelled
+    } catch (error: Exception) {
+        endOutsideRounds(failedRunNotice(RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode), cancelled = false)
+        throw error
+    }
 
-    private suspend fun resumeContextMessage(runId: String): List<ModelMessage> =
-        handoffProvider(runId)?.toResumeContextMessage()?.let { listOf(it) }.orEmpty()
-
-
+    private fun endOutsideRounds(notice: ModelMessage, cancelled: Boolean) {
+        if (log.ended) return
+        if (cancelled) log.cancelled(notice) else log.failed(emptyList(), notice)
+    }
 }
+
+/** The default byte limit of a thread's history (`AgentRuntimeBuilder.historyLimit`): 0.5's `SessionHistory` default. */
+internal const val DEFAULT_HISTORY_LIMIT_BYTES = 4 * 1024 * 1024
 
 /** A remembered capability preactivates a tool only when the tool has every term of it (search scores vary with the catalog). */
 private const val MEMORY_HINT_MIN_COVERAGE = 1.0

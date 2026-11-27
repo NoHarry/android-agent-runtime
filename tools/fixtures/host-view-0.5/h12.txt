@@ -1,0 +1,48 @@
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  E Started Agent(#3 turn=t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#3 'Which city?')
+  E Completed Agent(#3 turn=t1 'Which city?' COMMENTARY COMPLETED)
+  E Started Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  E Completed Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  E TurnCompleted Result(t1 WAITING_FOR_ANSWER 'Which city?' usage=null pending=Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED) error=null)
+      User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+      Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+      Agent(#3 turn=t1 'Which city?' COMMENTARY COMPLETED)
+      Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  -- after t1 status=WAITING_FOR_ANSWER
+  -- pending Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  -- item User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  -- item Agent(#3 turn=t1 'Which city?' COMMENTARY COMPLETED)
+  -- item Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  -- list
+    th WAITING_FOR_ANSWER created<=updated=true upd=new
+== restart
+  -- restarted th status=WAITING_FOR_ANSWER
+  -- pending Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  -- item User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  -- item Agent(#3 turn=t1 'Which city?' COMMENTARY COMPLETED)
+  -- item Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  -- list
+    th WAITING_FOR_ANSWER created<=updated=true upd=same
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  E Completed Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+  E Started Agent(#3 turn=t1 'Which city?' COMMENTARY COMPLETED)
+  E Completed Agent(#3 turn=t1 'Which city?' COMMENTARY COMPLETED)
+  E Started Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  E Completed Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)
+  E TurnCompleted Result(t1 WAITING_FOR_ANSWER 'Which city?' usage=null pending=Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED) error=null)
+      User(#1 turn=t1 [Text(plan a trip)] steer=false COMPLETED req=null)
+      Tool(#2 turn=t1 ask TERMINAL server=null args={"question":"Which city?"} out={"ok":true,"waitingForUser":true} COMPLETED net=null by=null)
+      Agent(#3 turn=t1 'Which city?' COMMENTARY COMPLETED)
+      Question(#4 turn=t1 'Which city?' [] async=false exp=false COMPLETED)

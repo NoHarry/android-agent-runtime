@@ -34,8 +34,9 @@ import cc.noharry.agent.kernel.core.tools.withWireCalls
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.kernel.core.trace.ModelCallProbe
 import cc.noharry.agent.kernel.core.trace.NativePublicEventBuffer
+import cc.noharry.agent.runtime.log.*
+import cc.noharry.agent.runtime.log.records.ResponseStatus
 import java.security.MessageDigest
-import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,6 @@ internal class NativeRoundRunner(
     private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
     private val sessionRecorder: LoopSessionRecorder = LoopSessionRecorder.noop(),
     private val steeringQueue: RuntimeSteeringQueue = RuntimeSteeringQueue(),
-    private val imageView: ModelImageRequestView = ModelImageRequestView(),
     /** A subagent's run: its result is what it passes to finish, so a text-only reply is nudged once first. */
     private val textNeedsFinish: Boolean = false,
     /** False in a subagent's run: nobody answers ask or ask_async there, so they return an error instead of waiting. */
@@ -61,13 +61,25 @@ internal class NativeRoundRunner(
     private val narrationCheck: NarrationCheck = RuntimeNarrationCheck,
     /** What tools receive of the calls the model writes ([takeUp]). */
     private val toolArguments: ToolArguments = ToolArguments.AS_WRITTEN,
+    /** The span's request/response log (`docs/design/log-as-source-detail.md` 2.4), questions and todo lists. */
+    private val log: NativeLoopLog,
 ) {
+    private val calls: ModelCalls get() = log.calls
     private val userInteraction = NativeUserInteraction(steeringQueue)
     private val readOnlyBatchExecutor = NativeReadOnlyToolBatchExecutor(toolUseController, sessionRecorder)
 
+    /** A completed response has consumed its input before any tool of that response starts executing. */
+    private suspend fun consumeSteering(runId: String, events: NativePublicEventBuffer) {
+        for (input in steeringQueue.inFlight(runId)) {
+            steeringQueue.consumed(input)
+            events.recordSteeringAccepted(input.requestId, input.text)
+        }
+        steeringQueue.projectPublic(runId, events)
+    }
+
+    /** One round: a request of the run's history as its span holds it ([ModelCalls.turn]), its response and its calls. */
     suspend fun collect(
         client: ModelClient,
-        messages: List<ModelMessage>,
         toolContext: MaterializerContext,
         summaryBuilder: NativeLoopSummaryBuilder,
         publicEvents: NativePublicEventBuffer,
@@ -78,6 +90,8 @@ internal class NativeRoundRunner(
         allowEmptyCompletionContinue: Boolean = false,
         allowObligationCorrection: Boolean = false,
         obligationLedger: RuntimeObligationLedger = RuntimeObligationLedger(),
+        /** The request's system prompt parts and numbering (2.2, 2.3). */
+        request: RoundRequest = RoundRequest(listOf(systemPrompt), 0),
     ): RoundOutcome {
         summaryBuilder.recordModelRound()
         val thinking = StringBuilder()
@@ -85,50 +99,41 @@ internal class NativeRoundRunner(
         var thinkingSignature: String? = null
         val toolResults = mutableListOf<ModelMessage>()
         val pendingToolCalls = mutableListOf<ModelEvent.ToolCall>()
-        val seenToolCallIds = mutableSetOf<String>()
-        val cancellationHistory = CancellationLegalHistoryTracker()
         var immediateOutcome: RoundOutcome? = null
         val toolSchemaStarted = System.nanoTime()
         val toolSet = toolRegistry.tools(toolContext)
         sessionRecorder.recordPreparationTimings(toolContext, mapOf("toolSchemaAssemblyMs" to preparationElapsedMs(toolSchemaStarted)))
-        val modelRequest = ModelRequest(
-            messages = imageView.apply(messages),
+        val wanted = ModelRequest(
+            messages = emptyList(),
             tools = toolSet.modelTools,
             system = systemPrompt,
             modelRef = modelRef,
             promptCacheKey = modelPromptCacheKey(toolContext.sessionId),
         )
-        val modelProbe = ModelCallProbe(
-            call = StoredModelCall(
-                runId = toolContext.runId,
-                sessionId = toolContext.sessionId,
-                callId = sessionRecorder.nextModelCallId(toolContext.runId),
-                status = SESSION_MODEL_CALL_STATUS_COMPLETED,
-                modelRef = modelRef?.wireValue().orEmpty(),
-                startedAtEpochMillis = nowEpochMillis(),
-                finishedAtEpochMillis = 0L,
-                durationMs = 0L,
-                messageCount = modelRequest.messages.size,
-                toolCount = modelRequest.tools.size,
-            ),
-            nowEpochMillis = nowEpochMillis,
-            recorder = sessionRecorder,
-        )
         summaryBuilder.recordToolRegistrySignals(toolSet)
+        calls.turnLog.toolSet = toolSet
         val callUsage = ModelCallUsage()
         val wireCalls = mutableMapOf<String, ModelEvent.ToolCall>()
         val comparedCalls = mutableMapOf<String, ModelEvent.ToolCall>()
+        var sending: SentRequest? = null
+        var timing: ModelCallProbe? = null
         try {
+            // F2: the request is durable before it goes out; a cut while it waits ends it CANCELLED (ModelCalls.turn).
+            val sent = calls.turn(client, wanted, request).also { sending = it }
+            // The call's time starts once it can go out, so it does not count the wait for durability.
+            val modelProbe = modelCallProbe(toolContext, modelRef, sent.request).also { timing = it }
             budgetTracker.beginModelCall()
-            sessionRecorder.recordModelRequest(toolContext, modelRequest)
+            sessionRecorder.recordModelRequest(toolContext, sent.request)
             steeringQueue.projectPublic(toolContext.runId, publicEvents)
-            client.complete(modelRequest)
-                .collect roundEvents@{ event ->
+            client.complete(sent.request)
+                .collect roundEvents@{ received ->
+                    val event = sent.accept(received) // Logged as it came; a call's id made unique within the response.
                     steeringQueue.projectPublic(toolContext.runId, publicEvents)
-                    sessionRecorder.recordModelStreamEvent(toolContext, event)
+                    sessionRecorder.recordModelStreamEvent(toolContext, received)
                     modelProbe.recordEvent(event)
                     if (event == ModelEvent.Completed) {
                         modelProbe.finish(SESSION_MODEL_CALL_STATUS_COMPLETED)
+                        consumeSteering(toolContext.runId, publicEvents)
                     }
                     if (event is ModelEvent.ThinkingDelta) {
                         thinking.append(event.text)
@@ -137,10 +142,8 @@ internal class NativeRoundRunner(
                         return@roundEvents
                     }
                     if (event is ModelEvent.ToolCall) {
-                        val identified = uniqueToolCall(event, seenToolCallIds)
-                        cancellationHistory.observe(identified, thinking.toString(), thinkingSignature)
                         if (immediateOutcome == null) {
-                            pendingToolCalls += toolArguments.takeUp(identified, toolSet, wireCalls, comparedCalls)
+                            pendingToolCalls += toolArguments.takeUp(event, toolSet, wireCalls, comparedCalls)
                         }
                         return@roundEvents
                     }
@@ -191,16 +194,17 @@ internal class NativeRoundRunner(
                         ),
                     )
                 }
+        } catch (broken: ModelClientContractException) {
+            return broken.failed() // Nothing was logged or sent.
+        } catch (failure: LogFailedException) {
+            throw failure // The log the turn depends on failed: the turn stops (docs/design/log-as-source-detail.md 1.7).
         } catch (error: CancellationException) {
-            modelProbe.finish(SESSION_MODEL_CALL_STATUS_CANCELLED)
-            // The calls that finished before the cut keep the form the model wrote, as those it never reached do.
-            val legalRoundMessages = toolResults.withWireCalls(wireCalls) + cancellationHistory.roundMessagesForCancellation(toolResults)
-            if (legalRoundMessages.isNotEmpty()) {
-                throw LegalHistoryCancellationException(legalRoundMessages, error)
-            }
-            throw error
+            timing?.finish(SESSION_MODEL_CALL_STATUS_CANCELLED)
+            sending?.end(ResponseStatus.CANCELLED)
+            throw roundCut(error, toolResults, wireCalls)
         } catch (error: ModelClientException) {
-            modelProbe.finish(SESSION_MODEL_CALL_STATUS_FAILED, error.code.wireCode)
+            timing?.finish(SESSION_MODEL_CALL_STATUS_FAILED, error.code.wireCode)
+            sending?.end(ResponseStatus.FAILED, error.asTurnError())
             callUsage.publish(publicEvents)
             return RoundOutcome.Failed(
                 failure = ToolLoopFailure(error.code.wireCode, error.message, error.recoverable),
@@ -209,43 +213,51 @@ internal class NativeRoundRunner(
                 messages = toolResults.withWireCalls(wireCalls).toList(),
             )
         } catch (error: RuntimeException) {
-            modelProbe.finish(SESSION_MODEL_CALL_STATUS_FAILED, RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode)
+            timing?.finish(SESSION_MODEL_CALL_STATUS_FAILED, RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode)
+            sending?.end(ResponseStatus.FAILED, error.asTurnError())
             callUsage.publish(publicEvents)
             return RoundOutcome.Failed(
                 ToolLoopFailure(
                     RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode,
                     error.message ?: "Model loop failed.",
                 ),
+                messages = toolResults.withWireCalls(wireCalls).toList(),
             )
         }
-        modelProbe.finish(SESSION_MODEL_CALL_STATUS_COMPLETED)
+        checkNotNull(timing).finish(SESSION_MODEL_CALL_STATUS_COMPLETED)
+        checkNotNull(sending).completed() // Also when the calls the stream ended on are then cut: no outcome follows (2.3).
         callUsage.publish(publicEvents)
-        // CONSUMED means the model completed a response to a request that contained the input.
-        for (input in steeringQueue.inFlight(toolContext.runId)) {
-            steeringQueue.consumed(input)
-            publicEvents.recordSteeringAccepted(input.requestId, input.text)
+        // A client may end on its calls without emitting Completed.
+        consumeSteering(toolContext.runId, publicEvents)
+        // A stream that ended on its calls without Completed runs them here; a cut while they run closes the round as
+        // a cut inside the stream does.
+        immediateOutcome = immediateOutcome ?: try {
+            flushToolCalls(
+                pendingToolCalls,
+                RoundCollectContext(
+                    toolResults,
+                    toolContext,
+                    summaryBuilder,
+                    publicEvents,
+                    toolSet,
+                    budgetTracker,
+                    thinking,
+                    visibleText = text.toString(),
+                    thinkingSignature = thinkingSignature,
+                    allowFinishResponseRetry = allowFinishResponseRetry,
+                    allowObligationCorrection = allowObligationCorrection,
+                    obligationLedger = obligationLedger,
+                    wireCalls = wireCalls,
+                ),
+            )
+        } catch (error: LegalHistoryCancellationException) {
+            throw error
+        } catch (error: CancellationException) {
+            throw roundCut(error, toolResults, wireCalls)
         }
-        steeringQueue.projectPublic(toolContext.runId, publicEvents)
-        immediateOutcome = immediateOutcome ?: flushToolCalls(
-            pendingToolCalls,
-            RoundCollectContext(
-                toolResults,
-                toolContext,
-                summaryBuilder,
-                publicEvents,
-                toolSet,
-                budgetTracker,
-                thinking,
-                visibleText = text.toString(),
-                thinkingSignature = thinkingSignature,
-                allowFinishResponseRetry = allowFinishResponseRetry,
-                allowObligationCorrection = allowObligationCorrection,
-                obligationLedger = obligationLedger,
-                wireCalls = wireCalls,
-            ),
-        )
         immediateOutcome?.let { return it.withComparedCalls(comparedCalls) }
-        budgetTracker.afterRoundFailure()?.let { return RoundOutcome.Failed(it) }
+        // The calls the round ran before the budget stopped it did happen: the history keeps them (2.3).
+        budgetTracker.afterRoundFailure()?.let { return RoundOutcome.Failed(it, messages = toolResults.toList()) }
         return when {
             toolResults.isNotEmpty() -> RoundOutcome.ToolResults(toolResults)
             // A text answer with no tool call ends the run, as in dsh and Codex; finish(response) stays the explicit form.
@@ -263,6 +275,24 @@ internal class NativeRoundRunner(
             )
         }.withComparedCalls(comparedCalls)
     }
+
+    /** Times one model call and records it in the session's store, from now. */
+    private fun modelCallProbe(toolContext: MaterializerContext, modelRef: ModelRef?, request: ModelRequest) = ModelCallProbe(
+        call = StoredModelCall(
+            runId = toolContext.runId,
+            sessionId = toolContext.sessionId,
+            callId = sessionRecorder.nextModelCallId(toolContext.runId),
+            status = SESSION_MODEL_CALL_STATUS_COMPLETED,
+            modelRef = modelRef?.wireValue().orEmpty(),
+            startedAtEpochMillis = nowEpochMillis(),
+            finishedAtEpochMillis = 0L,
+            durationMs = 0L,
+            messageCount = request.messages.size,
+            toolCount = request.tools.size,
+        ),
+        nowEpochMillis = nowEpochMillis,
+        recorder = sessionRecorder,
+    )
 
     private fun recordUsage(
         event: ModelEvent.UsageDelta,
@@ -376,7 +406,9 @@ internal class NativeRoundRunner(
             context.toolResults.clear()
             context.toolResults += said
         }
-        return outcome?.withAssistantText(context.visibleText)?.withPausedCallSignature(context.thinkingSignature)
+        // Whatever ends the round, the calls it ran did happen: a pause or a failure shows them too (2.3).
+        return outcome?.withRoundResults(context.toolResults)?.withAssistantText(context.visibleText)
+            ?.withPausedCallSignature(context.thinkingSignature)
     }
 
     private suspend fun handleToolCalls(
@@ -697,6 +729,7 @@ internal class NativeRoundRunner(
                 false
             }
             if (persisted) {
+                log.todo(items, cc.noharry.agent.runtime.log.records.TodoReason.TOOL)
                 todoUpdatedResult(items)
             } else {
                 """{"ok":false,"code":"TODO_STORE_WRITE_FAILED","message":"TodoStore write failed."}"""
@@ -735,6 +768,7 @@ internal class NativeRoundRunner(
         val result = """{"ok":true,"waitingForUser":true}"""
         context.publicEvents.recordFinished(asked.id, asked.name, result)
         sessionRecorder.recordToolFinished(context.toolContext, asked, DynamicToolSource.TERMINAL, result)
+        log.asked(asked.id, question)
         toolUseController.recordTerminalToolUse(toolUse, result, context.toolContext)
         context.toolResults.appendToolResult(asked, result, context.nextReasoningContentForHistory(), context.thinkingSignature)
         context.publicEvents.recordText(question)
@@ -948,42 +982,13 @@ private fun String.isEchoedData(): Boolean {
     return runCatching { kotlinx.serialization.json.Json.parseToJsonElement(trimmed) }.isSuccess
 }
 
-/** Some compatible providers repeat or omit ids; each call in one response still needs its own tool result. */
-private fun uniqueToolCall(event: ModelEvent.ToolCall, seen: MutableSet<String>): ModelEvent.ToolCall {
-    if (event.id.isNotBlank() && seen.add(event.id)) return event
-    var id: String
-    do { id = "tool-call-${UUID.randomUUID()}" } while (!seen.add(id))
-    return event.copy(id = id)
-}
+/** A client's prepare broke its contract: the run fails. */
+private fun ModelClientContractException.failed() =
+    RoundOutcome.Failed(ToolLoopFailure(ModelClientContractException.CODE, message ?: "", recoverable = false))
 
 private fun missingFinish(message: String): RoundOutcome.Failed = RoundOutcome.Failed(
     ToolLoopFailure(RuntimeErrorCode.MODEL_FINISHED_WITHOUT_RUNTIME_FINISH.wireCode, message),
 )
-
-/**
- * One model call's usage. A provider reports it in several frames (the request's input when the stream opens, output
- * and cache reads when it closes), each a delta of the same call. The session log keeps the frames; hosts get their sum
- * as one event when the call ends, so one usage event is one model request and its cache rate reads correctly.
- */
-internal class ModelCallUsage {
-    private var total = ModelEvent.UsageDelta()
-
-    fun add(delta: ModelEvent.UsageDelta) {
-        total = ModelEvent.UsageDelta(
-            inputTokens = total.inputTokens + delta.inputTokens,
-            outputTokens = total.outputTokens + delta.outputTokens,
-            reasoningTokens = total.reasoningTokens + delta.reasoningTokens,
-            cacheReadTokens = total.cacheReadTokens + delta.cacheReadTokens,
-            cacheWriteTokens = total.cacheWriteTokens + delta.cacheWriteTokens,
-        )
-    }
-
-    suspend fun publish(publicEvents: NativePublicEventBuffer) {
-        val usage = total
-        total = ModelEvent.UsageDelta()
-        if (usage != ModelEvent.UsageDelta()) publicEvents.recordUsage(usage)
-    }
-}
 
 /** What ask and ask_async return in a subagent's run, where no user can answer. */
 private fun userNotReachableResult(): String = interactionFailure(

@@ -27,6 +27,17 @@ internal fun RoundOutcome.withAssistantText(text: String): RoundOutcome = when (
     is RoundOutcome.Failed -> copy(messages = messages.withAssistantText(text))
 }
 
+/**
+ * A pause or a failure the round's calls ended in, carrying [results], the calls the round ran and their results (in the
+ * form the model wrote them, what it said on the first): they happened, so the history shows them
+ * (`docs/design/log-as-source-detail.md` 2.3, "A round taken"). Other outcomes already carry them.
+ */
+internal fun RoundOutcome.withRoundResults(results: List<ModelMessage>): RoundOutcome = when (this) {
+    is RoundOutcome.RequiresConfirmation -> copy(messages = results.toList())
+    is RoundOutcome.Failed -> copy(messages = results.toList())
+    else -> this
+}
+
 /** The paused call keeps the round's thinking signature for the request that resumes it. */
 internal fun RoundOutcome.withPausedCallSignature(signature: String?): RoundOutcome =
     if (this is RoundOutcome.RequiresConfirmation && pendingToolUse != null && !signature.isNullOrBlank()) {

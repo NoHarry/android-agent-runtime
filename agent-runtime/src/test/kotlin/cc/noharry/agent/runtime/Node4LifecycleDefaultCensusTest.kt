@@ -1,7 +1,6 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
-import cc.noharry.agent.runtime.eventlog.DurableSessionEventLogPlugin
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -58,14 +57,6 @@ class Node4LifecycleDefaultCensusTest {
         assertEquals(emptyList<String>(), missing)
     }
 
-    @Test
-    fun firstPartyCensusRemainsComplete() {
-        val durable = DurableSessionEventLogPlugin.forRoot(
-            java.nio.file.Files.createTempDirectory("census-node4-").toFile(),
-        )
-        assertTrue(durable.descriptor.provides.isNotEmpty())
-        assertEquals(durable.descriptor.id, durable.id)
-    }
 }
 
 private val PROVIDER_IFACES = listOf("ModelClient", "ToolProvider", "ExecEngine", "McpClientProvider")

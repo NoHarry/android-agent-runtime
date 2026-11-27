@@ -3,6 +3,8 @@
 package cc.noharry.agent.runtime.thread
 
 import cc.noharry.agent.*
+import cc.noharry.agent.kernel.core.tools.isCallFailure
+import cc.noharry.agent.kernel.core.tools.callFailureMessage
 import cc.noharry.agent.spi.*
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
@@ -10,28 +12,44 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import cc.noharry.agent.runtime.log.LogFailedException
+import cc.noharry.agent.runtime.log.LogState
+import cc.noharry.agent.runtime.log.SpanRef
+import cc.noharry.agent.runtime.log.ThreadLog
+import cc.noharry.agent.runtime.log.TurnLog
+import cc.noharry.agent.runtime.log.records.ApprovalAskedRecord
+import cc.noharry.agent.runtime.log.records.ApprovalDecidedRecord
+import cc.noharry.agent.runtime.log.records.ApprovalDecision
+import cc.noharry.agent.runtime.log.records.DecidedBy
+import cc.noharry.agent.runtime.log.records.ApprovalScope as LoggedApprovalScope
 
+/**
+ * A thread's handle. Its state, items and turns come from its log (P3, P4); a running turn's events are its span's
+ * records as they apply ([LiveTurn]).
+ */
 internal class DefaultAgentThread(
     private val runtime: DefaultThreadRuntime,
     private val initial: ThreadRecord,
 ) : AgentThread {
     override val id = initial.id
-    private val execution = runtime.store.executionSlot(id)
+    private val execution = runtime.coordination.slot(id)
     private val generation = initial.generation
     private var active: ActiveThreadTurn?
         get() = execution.active?.takeIf { it.generation == generation }
         set(value) { execution.active = value }
     @Volatile private var defaults: ThreadOptions = initial.options
 
-    internal fun isCurrent(): Boolean = runtime.store.isCurrent(id, generation)
+    internal fun isCurrent(): Boolean = runtime.isCurrent(id, generation)
     private fun checkCurrent() { check(isCurrent()) { "Thread was deleted" } }
+    internal fun checkHandle() = checkCurrent()
+    internal val handleGeneration: Long get() = generation
+    internal val currentDefaults: ThreadOptions get() = defaults
 
-    internal fun configure(options: ThreadOptions, explicitPolicy: ApprovalPolicy? = null, persist: Boolean = true) {
-        if (persist) runtime.store.updateOptions(id, options, generation)
+    internal fun configure(options: ThreadOptions, explicitPolicy: ApprovalPolicy? = null) {
         defaults = options
         if (explicitPolicy != null) active?.let { turn ->
             turn.approvalState.policy = explicitPolicy
-            turn.approval?.let { gate -> gate.applyPolicy(explicitPolicy, gate.domain in runtime.store.rememberedDomains(id)) }
+            turn.approval?.let { gate -> gate.applyPolicy(explicitPolicy, gate.domain in runtime.rememberedDomains(id)) }
         }
     }
 
@@ -63,13 +81,21 @@ internal class DefaultAgentThread(
             require(turnId.isNotBlank()) { "Turn id must not be blank" }
             runtime.checkOpen()
             checkCurrent()
-            runtime.store.turn(id, turnId, generation)?.let { replay(it); return@channelFlow }
+            finished(turnId)?.let { replay(it); return@channelFlow }
             if (options.onConflict == SessionRunConflictPolicy.CANCEL_AND_REPLACE) interrupt()
             val busyPolicy = options.onConflict == SessionRunConflictPolicy.RESUME_CURRENT && active?.id != turnId
             when (val admitted = runtime.admission.enter(runtime, id, generation, busyPolicy)) {
                 is ThreadAdmissionResult.Granted -> collectAdmitted(input, options, turnId, admitted.ticket)
-                is ThreadAdmissionResult.Rejected -> reject(input.snapshot(), turnId, admitted)
+                is ThreadAdmissionResult.Rejected -> reject(turnId, admitted)
             }
+        }
+    }
+
+    /** The turn [turnId]'s result when it ended before (a host repeating its id is given it again, 4.2); else null. */
+    private suspend fun finished(turnId: String): TurnResult? = reading {
+        withContext(Dispatchers.IO) {
+            val log = runtime.threadLogOrNull(id) ?: return@withContext null
+            runtime.reads.finished(log, turnId)
         }
     }
 
@@ -88,28 +114,28 @@ internal class DefaultAgentThread(
     }
 
     private suspend fun ProducerScope<ThreadEvent>.collectTurn(input: TurnInput, options: TurnOptions, turnId: String): FinishedThreadTurn {
-        stoppedBeforeExecution(input, turnId)?.let { return it }
-        val previous = try { runtime.store.turn(id, turnId, generation) } catch (error: IllegalStateException) {
-            stoppedBeforeExecution(input, turnId)?.let { return it }
+        stoppedBeforeExecution(turnId)?.let { return it }
+        val previous = try { finished(turnId) } catch (error: IllegalStateException) {
+            stoppedBeforeExecution(turnId)?.let { return it }
             throw error
         }
         return if (previous != null) FinishedThreadTurn(previous) else execute(input.snapshot(), options, turnId)
     }
 
     /** A granted ticket can be invalidated before its continuation installs the active execution. */
-    private fun stoppedBeforeExecution(input: TurnInput, turnId: String): FinishedThreadTurn? {
+    private fun stoppedBeforeExecution(turnId: String): FinishedThreadTurn? {
         val error = when {
             !runtime.isOpen() -> TurnError("RUNTIME_CLOSED", "Runtime is closed.")
             !isCurrent() -> TurnError("THREAD_DELETED", "The thread was deleted.")
             else -> return null
         }
-        val item = ThreadItem.UserMessage("$turnId:item:1", turnId, input.snapshot().parts)
-        return FinishedThreadTurn(TurnResult(turnId, TurnStatus.FAILED, "", listOf(item), error = error))
+        return FinishedThreadTurn(TurnResult(turnId, TurnStatus.FAILED, "", emptyList(), error = error))
     }
 
-    private suspend fun ProducerScope<ThreadEvent>.reject(input: TurnInput, turnId: String, rejection: ThreadAdmissionResult.Rejected) {
-        val projection = ThreadEventProjection(id, turnId, input, { error("No approval on a rejected turn") }) { send(it) }
-        projection.fail(TurnError(rejection.code, rejection.message, true))
+    /** A turn its thread's queue refused: it never reached the log, so it has no items. */
+    private suspend fun ProducerScope<ThreadEvent>.reject(turnId: String, rejection: ThreadAdmissionResult.Rejected) {
+        send(ThreadEvent.TurnStarted(id, turnId))
+        send(ThreadEvent.TurnFailed(turnId, TurnError(rejection.code, rejection.message, true)))
     }
 
     private suspend fun ProducerScope<ThreadEvent>.execute(input: TurnInput, options: TurnOptions, turnId: String): FinishedThreadTurn {
@@ -117,16 +143,26 @@ internal class DefaultAgentThread(
         val turn = ActiveThreadTurn(turnId, defaults, runtime, generation).also {
             it.approvalState.policy = options.approvalPolicy ?: defaults.approvalPolicy ?: ApprovalPolicy.ASK
         }
-        val projection = ThreadEventProjection(id, turnId, input, { error("Approval must be handled in the active turn") }) { event ->
-            turn.items = turn.projection?.items().orEmpty()
-            if (event !is ThreadEvent.TurnCompleted && event !is ThreadEvent.TurnFailed) {
-                mailbox.emit(event, awaitDelivery = !turn.finalizing)
+        val seed = withContext(Dispatchers.IO) {
+            try {
+                runtime.threadLogOrNull(id)?.let { runtime.reads.turnItems(it, turnId) }
+            } catch (_: LogFailedException) {
+                null
             }
         }
-        turn.projection = projection
-        val job = launch(ThreadExecutionContext(runtime.store.coordination, id, turn), start = CoroutineStart.LAZY) { executeTurn(turn, input, options) }
+        turn.live = LiveTurn(turnId, mailbox, runtime.reads, runtime.redactor, { turn.approval }, seed)
+        turn.mailbox = mailbox
+        val job = launch(ThreadExecutionContext(runtime.coordination, id, turn), start = CoroutineStart.LAZY) { executeTurn(turn, input, options) }
         turn.job = job
-        active = turn
+        val stopped = synchronized(runtime.coordination.lock) {
+            stoppedBeforeExecution(turnId)?.also { mailbox.close() }
+                ?: run { active = turn; null }
+        }
+        if (stopped != null) {
+            job.cancel()
+            return stopped
+        }
+        runtime.enterLog(id)
         try {
             try { job.start(); job.join() } catch (_: CancellationException) { turn.cancel() }
             return withContext(NonCancellable) {
@@ -139,110 +175,210 @@ internal class DefaultAgentThread(
         } finally {
             withContext(NonCancellable) { if (!job.isCompleted) turn.cancel(); job.join() }
             active = null
+            withContext(NonCancellable + Dispatchers.IO) { runtime.leaveLog(id) }
         }
     }
 
+    /**
+     * The turn's end: its span closes with it (`run.finished`, F4), durable before the turn's end is told or its lane
+     * released, and the turn's result is its items as that record leaves them. An end that cannot be logged fails the
+     * turn with the log's code.
+     */
     private suspend fun finalizeTurn(turn: ActiveThreadTurn): TurnResult {
-        val projection = checkNotNull(turn.projection)
+        val live = checkNotNull(turn.live)
         turn.finalizing = true
-        projection.retainSteeringInputs(turn.acceptedInputs())
-        if (projection.result == null) {
-            val error = turn.cancellation ?: TurnError("MISSING_TURN_RESULT", "The model stopped without completing the turn.")
-            projection.fail(error, interrupted = error.code == "INTERRUPTED")
-        }
-        val result = checkNotNull(projection.result)
-        if (!isCurrent()) return result.failed(TurnError("THREAD_DELETED", "The thread was deleted."))
-        return try {
-            withContext(Dispatchers.IO) {
-                runtime.store.saveTurn(id, result, generation)
-                runtime.store.attempts.complete(id, turn.id, turn.executionId)
+        val end = turn.end ?: turn.cancellation?.let { TurnEnd(if (it.code == "INTERRUPTED") TurnStatus.INTERRUPTED else TurnStatus.FAILED, "", it) }
+            ?: TurnEnd(TurnStatus.FAILED, "", TurnError("MISSING_TURN_RESULT", "The model stopped without completing the turn."))
+        live.begin(id, opened = turn.log?.spanOpen() == true)
+        if (!isCurrent()) return live.ended(end).failed(TurnError("THREAD_DELETED", "The thread was deleted."))
+        val unlogged = turn.log?.let { log ->
+            try {
+                log.finish(TurnResult(turn.id, end.status, end.finalResponse, emptyList(), error = end.error))
+                null
+            } catch (failure: LogFailedException) {
+                TurnError(failure.code, "The turn could not be logged.", recoverable = true)
             }
-            if (isCurrent()) result else result.failed(TurnError("THREAD_DELETED", "The thread was deleted."))
-        } catch (_: Exception) {
-            result.failed(TurnError("STORAGE_FAILED", "The turn could not be saved."))
         }
+        val result = live.ended(end)
+        // The list's row; a log whose commit failed is not read here: it loads again, and repairs, on its next use (4.1).
+        turn.log?.takeIf { unlogged == null && it.log.state == LogState.Open }?.let { log ->
+            withContext(Dispatchers.IO) { runCatching { runtime.logs.index.refresh(log.log) } }
+        }
+        return when {
+            unlogged != null -> result.failed(unlogged)
+            isCurrent() -> result
+            else -> result.failed(TurnError("THREAD_DELETED", "The thread was deleted."))
+        }
+    }
+
+    private fun LiveTurn.ended(end: TurnEnd): TurnResult {
+        end(end.status, end.finalResponse, end.error)
+        return result()
     }
 
     private suspend fun executeTurn(turn: ActiveThreadTurn, input: TurnInput, options: TurnOptions) {
-        val projection = checkNotNull(turn.projection)
+        val live = checkNotNull(turn.live)
         try {
-            projection.begin()
-            prepareAttempt(turn)
-            val record = checkNotNull(runtime.store.load(id, generation)) { "Thread was deleted" }.copy(options = turn.options)
+            val log = withContext(Dispatchers.IO) { runtime.threadLog(id, turn.options) }
+            live.log = log
+            val record = withContext(Dispatchers.IO) { runtime.reads.record(log, generation) }.copy(options = turn.options)
             if (input.answering != null && input.answering != record.pendingQuestion?.id) {
                 throw ThreadInputException("QUESTION_NOT_FOUND", "The question is not pending in this thread.")
             }
-            val resolved = resolveThreadAttachments(input) { runtime.engine.readThreadAttachment(id, it) }
+            val resolved = resolveThreadAttachments(input) { sha -> withContext(Dispatchers.IO) { log.readBlob(sha) } }
             val request = threadRequest(record, resolved, options, turn.id, turn.executionId, turn.approvalState)
             if (request.inputImages.isNotEmpty() && (!runtime.imageInputEnabled || !runtime.supportsImages(request.modelRef))) {
-                projection.fail(TurnError("IMAGE_INPUT_UNSUPPORTED", "The selected model does not accept image input."))
+                turn.ended(TurnStatus.FAILED, TurnError("IMAGE_INPUT_UNSUPPORTED", "The selected model does not accept image input."))
                 return
             }
-            runtime.engine.runThread(request) { pending -> approve(turn, pending) }.collect(projection::accept)
-            if (projection.result == null) projection.fail(TurnError("MISSING_TURN_RESULT", "The model stopped without completing the turn."))
+            val span = openSpan(turn, log, record, request, input, resolved, options) ?: return
+            // F10: the span and its input are durable before the turn is told started.
+            live.begin(id, opened = true)
+            runtime.engine.runThread(request, span) { pending -> approve(turn, pending) }.collect { event ->
+                accept(turn, event)
+                // Bounds what the turn queues for a slow collector: the run goes on once its buffer took the events.
+                if (!turn.finalizing) turn.mailbox?.awaitDelivered()
+            }
+            if (turn.end == null) turn.ended(TurnStatus.FAILED, TurnError("MISSING_TURN_RESULT", "The model stopped without completing the turn."))
         } catch (_: CancellationException) {
             turn.approval?.cancel()
             turn.finalizing = true
             val error = turn.cancellation ?: TurnError("INTERRUPTED", "The turn was interrupted.")
-            withContext(NonCancellable) { projection.fail(error, interrupted = error.code == "INTERRUPTED") }
+            turn.ended(if (error.code == "INTERRUPTED") TurnStatus.INTERRUPTED else TurnStatus.FAILED, error)
         } catch (error: ThreadInputException) {
-            projection.fail(TurnError(error.code, error.message ?: "Invalid turn input."))
-        } catch (error: Exception) {
-            projection.fail(TurnError("TURN_FAILED", error.message ?: "The turn failed."))
+            turn.ended(TurnStatus.FAILED, TurnError(error.code, error.message ?: "Invalid turn input."))
+        } catch (failure: LogFailedException) {
+            // The thread's log could not record the turn: the turn stops with the log's code.
+            turn.ended(TurnStatus.FAILED, TurnError(failure.code, "The turn could not be logged.", recoverable = true))
+        } catch (error: Throwable) {
+            if (!error.isCallFailure()) throw error
+            val code = if (error is Exception) "TURN_FAILED" else "RUNTIME_ERROR"
+            turn.ended(TurnStatus.FAILED, TurnError(code, error.callFailureMessage("The turn failed.")))
         } finally { turn.approval?.cancel() }
     }
 
-    private suspend fun prepareAttempt(turn: ActiveThreadTurn) {
-        try {
-            withContext(Dispatchers.IO) {
-                runtime.store.attempts.active(id).forEach { old ->
-                    if (runtime.store.turn(id, old.turnId, generation) == null) {
-                        runtime.engine.interruptAbandonedAttempt(old.executionId)
-                    }
-                    runtime.store.attempts.complete(id, old.turnId, old.executionId)
-                }
-                runtime.store.attempts.begin(id, turn.id, turn.executionId)
+    /** How the run ended, as its events tell it; the first end counts. */
+    private fun accept(turn: ActiveThreadTurn, event: AgentEvent) {
+        when (event) {
+            is AgentEvent.ResultAvailable -> event.result.let { result ->
+                if (result.status == cc.noharry.agent.spi.reliability.RuntimeRunStatus.COMPLETED) turn.ended(TurnStatus.COMPLETED, null, result.response)
+                else turn.ended(TurnStatus.FAILED, TurnError(result.errorCode ?: "MODEL_LOOP_FAILED", result.response, result.recoverable))
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            throw ThreadInputException("STORAGE_FAILED", "The turn execution could not be recorded.")
+            is AgentEvent.Failed -> turn.ended(TurnStatus.FAILED, TurnError(event.code, event.message, event.recoverable))
+            is AgentEvent.Finished -> turn.ended(TurnStatus.COMPLETED, null, "")
+            is AgentEvent.RuntimeBlocked -> if (event.blocker.code == "WAITING_USER_INPUT") {
+                turn.ended(TurnStatus.WAITING_FOR_ANSWER, null, event.blocker.message)
+            } else {
+                turn.ended(TurnStatus.FAILED, TurnError(event.blocker.code, event.blocker.message, true))
+            }
+            is AgentEvent.ExecOutputDelta -> turn.live?.execOutput(event.text)
+            else -> Unit
         }
     }
 
+    private fun ActiveThreadTurn.ended(status: TurnStatus, error: TurnError?, finalResponse: String = "") {
+        synchronized(this) { if (end == null) end = TurnEnd(status, finalResponse, error) }
+    }
+
+    /**
+     * The turn's span of the thread's log, opened with its input (F10); null when the log failed, and the turn failed with
+     * its code. The turn holds the span before it opens, so a turn cut while F10 waits closes its own span as cut (F4).
+     * A turn run again after a process death is its next attempt (4.2).
+     */
+    private suspend fun openSpan(
+        turn: ActiveThreadTurn, log: ThreadLog, record: ThreadRecord, request: cc.noharry.agent.spi.AgentRequest,
+        input: TurnInput, resolved: TurnInput, options: TurnOptions,
+    ): TurnLog? = try {
+        val span = TurnLog(log, SpanRef(turn.executionId, turn.id))
+        span.live = turn.live
+        span.steeringShown = { requestId -> turn.steeringShown[requestId] }
+        turn.log = span
+        val attempt = withContext(Dispatchers.IO) { runtime.reads.attempts(log, turn.id) } + 1
+        val question = record.pendingQuestion
+        span.start(request, input, resolved, pending = question != null, answers = answersQuestion(resolved.text(), input.answering, question), attempt = attempt, tag = options.tag, historyLimit = runtime.historyLimit)
+        span
+    } catch (failure: LogFailedException) {
+        turn.ended(TurnStatus.FAILED, TurnError(failure.code, "The turn could not be logged.", recoverable = true))
+        null
+    }
+
+    /**
+     * Decides the paused call [pending], asking the person unless a rule decides it. The span records the ask
+     * (`approval.asked`, durable before the approval is shown: F5) and every decision (`approval.decided`), those made
+     * without asking included (2.3, "A paused round"); the turn's items follow from those records.
+     */
     private suspend fun approve(turn: ActiveThreadTurn, pending: PendingConfirmation): ApprovalState {
-        val projection = checkNotNull(turn.projection)
         val policy = turn.approvalState.policy
         val domain = approvalDomain(pending.toolName.orEmpty(), pending.argumentsJson.orEmpty())
-        val automatic = automaticApproval(policy, domain, { runtime.store.rememberedDomains(id) }, turn.approvedThisTurn, pending.alwaysAsk)
+        val callId = pending.idempotencyKey
+        val automatic = automaticApproval(policy, domain, { runtime.rememberedDomains(id) }, turn.approvedThisTurn, pending.alwaysAsk)
         if (automatic != null) {
-            automatic.source?.let { projection.toolDecision(pending.idempotencyKey, it) }
+            turn.decided(callId, automatic.state, automatic.source?.decidedBy() ?: DecidedBy.POLICY)
             return automatic.state
         }
         // A subagent has nobody to ask.
-        if (runtime.engine.childApprovalPolicy(id) != null) return ApprovalState.DENIED
+        if (runtime.engine.childApprovalPolicy(id) != null) {
+            turn.decided(callId, ApprovalState.DENIED, DecidedBy.POLICY)
+            return ApprovalState.DENIED
+        }
         val approval = ThreadApproval(pending.copy(runId = turn.id), runtime.nowEpochMillis() + runtime.confirmationTimeoutMillis, runtime.nowEpochMillis)
         turn.approval = approval
+        var asked: Long? = null
         try {
-            approval.applyPolicy(turn.approvalState.policy, domain != null && domain in runtime.store.rememberedDomains(id))
+            approval.applyPolicy(turn.approvalState.policy, domain != null && domain in runtime.rememberedDomains(id))
             if (approval.state != ApprovalState.PENDING) {
-                approval.approvedBy?.let { projection.toolDecision(pending.idempotencyKey, it) }
+                turn.decided(callId, approval.state, approval.decidedBy())
                 return approval.state
             }
-            projection.beginApproval(approval)
+            try {
+                asked = turn.log?.approvalAsked(
+                    ApprovalAskedRecord(
+                        callId = callId, tool = approval.tool, arguments = approval.arguments, domain = domain, reason = approval.reason,
+                        alwaysAsk = approval.alwaysAsk, policy = turn.approvalState.policy, expiresAt = approval.expiresAt,
+                    ),
+                )?.seq
+                asked?.let(approval::bind)
+            } finally {
+                turn.live?.release()
+            }
             val decision = approval.await()
             // A yes to a call that always asks covers that call alone.
             val remembers = domain != null && decision == ApprovalState.APPROVED && !approval.alwaysAsk
-            if (remembers && (turn.approvalState.policy == ApprovalPolicy.REMEMBER || approval.scope == ApprovalScope.THREAD)) {
-                withContext(Dispatchers.IO) { runtime.store.rememberDomain(id, checkNotNull(domain), generation) }
-            }
+            val remembered = remembers && (turn.approvalState.policy == ApprovalPolicy.REMEMBER || approval.scope == ApprovalScope.THREAD)
+            turn.decided(
+                callId, decision, approval.decidedBy(), asked,
+                scope = approval.scope.takeIf { decision == ApprovalState.APPROVED }, remember = domain.takeIf { remembered },
+            )
             // Only the person's own yes carries over; one a policy gave ends with the policy.
             val byPerson = (approval.approvedBy ?: ApprovalSource.USER) == ApprovalSource.USER
             if (remembers && byPerson && isTurnRememberedArea(domain)) turn.approvedThisTurn += checkNotNull(domain)
-            if (decision == ApprovalState.APPROVED) projection.toolDecision(pending.idempotencyKey, approval.approvedBy ?: ApprovalSource.USER)
-            projection.resolveApproval(approval.snapshot())
             return decision
+        } catch (cancelled: CancellationException) {
+            // The turn was interrupted or replaced while the approval waited: the approval is withdrawn.
+            if (approval.state == ApprovalState.PENDING || approval.state == ApprovalState.CANCELLED) {
+                turn.decided(callId, ApprovalState.CANCELLED, DecidedBy.USER, asked)
+            }
+            throw cancelled
         } finally { approval.cancel(); turn.approval = null }
+    }
+
+    /** `approval.decided` in the turn's span: [state] for [callId], decided [by], after the ask at [asked] if any. */
+    private fun ActiveThreadTurn.decided(
+        callId: String, state: ApprovalState, by: DecidedBy, asked: Long? = null,
+        scope: ApprovalScope? = null, remember: String? = null,
+    ) {
+        val decision = when (state) {
+            ApprovalState.APPROVED -> ApprovalDecision.APPROVED
+            ApprovalState.DENIED -> ApprovalDecision.DENIED
+            ApprovalState.EXPIRED -> ApprovalDecision.EXPIRED
+            ApprovalState.CANCELLED, ApprovalState.PENDING -> ApprovalDecision.CANCELLED
+        }
+        val loggedScope = when (scope) {
+            ApprovalScope.ONCE -> LoggedApprovalScope.ONCE
+            ApprovalScope.THREAD -> LoggedApprovalScope.THREAD
+            null -> null
+        }
+        log?.approvalDecided(ApprovalDecidedRecord(asked, callId, decision, by, loggedScope, remember, policy = approvalState.policy))
     }
 
     override suspend fun steer(text: String, options: SteerOptions): SteerResult {
@@ -250,10 +386,12 @@ internal class DefaultAgentThread(
         if (text.isBlank()) return SteerResult.EMPTY_INPUT
         val answering = options.answering
         val turn = active ?: return if (answering == null) SteerResult.NOT_RUNNING else SteerResult.QUESTION_NOT_FOUND
-        val question = answering?.let { target -> turn.items.filterIsInstance<Question>().firstOrNull { it.async && it.id == target } }
+        val question = answering?.let { target -> turn.live?.openQuestion(target) }
         if (answering != null && question == null) return SteerResult.QUESTION_NOT_FOUND
-        val result = turn.postInput(PostUserInputRequest(turn.executionId, options.requestId ?: UUID.randomUUID().toString(), text, id,
-            question?.id?.removePrefix("${turn.id}:question:")))
+        val questionId = question?.let { turn.log?.questionId(it.id) ?: return SteerResult.QUESTION_NOT_FOUND }
+        val requestId = options.requestId ?: UUID.randomUUID().toString()
+        options.shown?.let { turn.steeringShown.putIfAbsent(requestId, it) }
+        val result = turn.postInput(PostUserInputRequest(turn.executionId, requestId, text, id, questionId))
         return when (result) {
             PostUserInputResult.Accepted, PostUserInputResult.Duplicate -> SteerResult.ACCEPTED
             is PostUserInputResult.Rejected -> when (result.code) {
@@ -272,24 +410,44 @@ internal class DefaultAgentThread(
         checkCurrent()
         val turn = active
         return when {
-            turn?.approval != null -> ThreadStatus.WAITING_FOR_APPROVAL
+            turn?.approval?.bound == true -> ThreadStatus.WAITING_FOR_APPROVAL
             turn != null -> ThreadStatus.RUNNING
-            else -> runtime.store.load(id, generation)?.status ?: ThreadStatus.IDLE
+            else -> reading {
+                val log = withContext(Dispatchers.IO) { runtime.threadLogOrNull(id) }
+                log?.let { withContext(Dispatchers.IO) { runtime.reads.record(it).status } } ?: ThreadStatus.IDLE
+            }
         }
+    }
+
+    /** [block], which reads the thread's log; a log that cannot be read fails it as the API documents, code first. */
+    private inline fun <T> reading(block: () -> T): T {
+        runtime.checkOpen()
+        runtime.enterLog(id)
+        try { return block() } catch (failure: LogFailedException) {
+            throw IllegalStateException("${failure.code}: the thread's log could not be read. ${failure.message}", failure)
+        } finally { runtime.leaveLog(id) }
     }
 
     override suspend fun pendingRequests(): List<PendingRequest> {
         checkCurrent()
         val turn = active
-        if (turn != null) return listOfNotNull(turn.approval) + turn.items.filterIsInstance<Question>().filter { it.async && it.status == ItemStatus.IN_PROGRESS }
-        return listOfNotNull(runtime.store.load(id, generation)?.pendingQuestion)
+        if (turn != null) return listOfNotNull(turn.approval?.takeIf { it.bound }?.let { PublicApproval(it, runtime.reads::publicText) }) + turn.live?.openQuestions().orEmpty()
+        return reading { withContext(Dispatchers.IO) { listOfNotNull(runtime.threadLogOrNull(id)?.let { runtime.reads.record(it).pendingQuestion }) } }
     }
 
-    override suspend fun items(afterTurnId: String?): List<ThreadItem> = withContext(Dispatchers.IO) {
-        runtime.store.items(id, afterTurnId, generation) + active?.items.orEmpty().filter { current ->
-            runtime.store.turn(id, current.turnId, generation) == null
-        }
+    override suspend fun items(afterTurnId: String?): List<ThreadItem> {
+        checkCurrent()
+        val items = reading { withContext(Dispatchers.IO) { runtime.threadLogOrNull(id)?.let { runtime.reads.items(it, afterTurnId) }.orEmpty() } }
+        val waiting = active?.approval?.takeIf { it.bound && it.state == ApprovalState.PENDING } ?: return items
+        return items.map { if (it is Approval && it.id == waiting.id && it.status == ItemStatus.IN_PROGRESS) PublicApproval(waiting, runtime.reads::publicText) else it }
     }
+
+    override suspend fun record(turn: RecordedTurn): TurnResult = runtime.logAccess.record(this, turn)
+    override suspend fun appendFact(fact: FactInput): Long = runtime.logAccess.appendFact(this, fact)
+    override suspend fun recordUsage(usage: SideUsage, turnId: String?): Long = runtime.logAccess.recordUsage(this, usage, turnId)
+    override suspend fun putBlob(bytes: ByteArray, mediaType: String): SessionAttachmentRef = runtime.logAccess.putBlob(this, bytes, mediaType)
+    override suspend fun readBlob(sha256: String): ByteArray? = runtime.logAccess.readBlob(this, sha256)
+    override suspend fun <S : Any> read(projection: LogProjection<S>): S = runtime.logAccess.read(this, projection)
 
     private suspend fun ProducerScope<ThreadEvent>.replay(result: TurnResult) {
         send(ThreadEvent.TurnStarted(id, result.turnId))
@@ -299,6 +457,9 @@ internal class DefaultAgentThread(
         else send(ThreadEvent.TurnCompleted(result))
     }
 }
+
+/** How a turn ended, as its run told it (or its cut, or a failure before it ran). */
+internal data class TurnEnd(val status: TurnStatus, val finalResponse: String, val error: TurnError?)
 
 private data class FinishedThreadTurn(
     val result: TurnResult, val mailbox: ThreadEventMailbox? = null, val executionId: String? = null,

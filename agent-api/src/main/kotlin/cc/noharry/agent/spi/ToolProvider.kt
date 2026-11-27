@@ -5,7 +5,7 @@ import cc.noharry.agent.spi.model.ModelImage
 /**
  * Generic tool/catalog provider. MCP is a transport adapter, not a parallel SPI.
  *
- * Implementations may be in-process fixtures, device capabilities, or remote transports.
+ * Implementations may provide local tools or adapt a remote transport.
  * The runtime consumes this contract through a normalized catalog. Mounting paths are
  * owned by the MCP adapter, not this generic contract.
  */

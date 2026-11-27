@@ -23,6 +23,7 @@ internal class RunArtifactsController(
     private val storage: ReliabilityStorage? = null,
     private val locks: RunStateLockRegistry = RunStateLockRegistry(),
     private val retentionPolicy: RuntimeStateRetentionPolicy = RuntimeStateRetentionPolicy(),
+    threadOf: (String) -> String? = { null },
 ) {
     private val evidenceController = RuntimeEvidenceController(
         nowEpochMillis = nowEpochMillis,
@@ -30,6 +31,7 @@ internal class RunArtifactsController(
         storage = storage,
         locks = locks,
         retentionPolicy = retentionPolicy,
+        threadOf = threadOf,
     )
     private val results = ConcurrentHashMap<String, RuntimeResult>()
     private val handoffs = ConcurrentHashMap<String, RuntimeHandoff>()
@@ -66,9 +68,10 @@ internal class RunArtifactsController(
     fun handoff(runId: String): RuntimeHandoff? =
         handoffs[runId] ?: storage?.readHandoff(runId)
 
+    /** The run's trace: as kept in memory while the run is cached, else as the storage kept it. */
     fun traceEvents(runId: String): List<RuntimeTraceEvent> {
         val current = locks.withRunLock(runId) { traceEventsByRun[runId].orEmpty().toList() }
-        return storage?.readTrace(runId)?.ifEmpty { current } ?: current
+        return current.ifEmpty { storage?.readTrace(runId).orEmpty() }
     }
 
     fun recordRunCreated(runId: String) {

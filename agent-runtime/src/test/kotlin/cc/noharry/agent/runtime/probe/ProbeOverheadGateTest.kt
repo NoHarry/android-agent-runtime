@@ -170,7 +170,6 @@ class ProbeOverheadGateTest {
             promptResolver = SimpleBootstrapPromptResolver(BootstrapPromptProvider.build()),
             contextRouter = null,
             loopBudget = LoopBudgetConfig(),
-            loopHistoryStore = InMemoryLoopHistoryStore(),
             activationStore = ToolActivationStore(),
             nowEpochMillis = { System.currentTimeMillis() },
             probeAttachmentProvider = { _, runId ->

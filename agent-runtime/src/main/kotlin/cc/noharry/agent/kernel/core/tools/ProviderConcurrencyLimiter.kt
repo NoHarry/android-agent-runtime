@@ -126,6 +126,10 @@ internal class ConcurrencyLimitedModelClient(
         globalModelSemaphore = Semaphore(maxConcurrentModelCalls)
     }
 
+    override fun prepare(request: ModelRequest): ModelRequest = delegate.prepare(request)
+
+    override fun wireProfile(request: ModelRequest): String = delegate.wireProfile(request)
+
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
         globalModelSemaphore.withPermit {
             limiter.withPermit(delegate) {

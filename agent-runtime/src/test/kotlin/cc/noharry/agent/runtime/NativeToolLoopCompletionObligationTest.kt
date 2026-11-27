@@ -1,6 +1,7 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.AgentRequest
 import cc.noharry.agent.Approval
@@ -192,7 +193,7 @@ class NativeToolLoopCompletionObligationTest {
     @Test
     fun cancelAfterRequiredObserverIsNotSucceeded() = runBlocking {
         val qualified = qualifiedMcpTool("remember_fact")
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(Files.createTempDirectory("obligation-cancel-").toFile())
             .turnObserver(RecordingObserver())
             .policyRule(confirmUnlessApproved())
@@ -224,7 +225,7 @@ class NativeToolLoopCompletionObligationTest {
 
     @Test
     fun approvalContinuationKeepsUnresolvedObserverObligation() = runBlocking {
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(Files.createTempDirectory("obligation-ws-").toFile())
             .turnObserver(RecordingObserver())
             .toolProvider(LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature"))))
@@ -453,6 +454,7 @@ class NativeToolLoopCompletionObligationTest {
             mcpRegistry = ToolProviderRegistry(),
             workspace = null,
             activationStore = activationStore,
+            turnLog = spanFor(AgentRequest("request-1", "session-1", "remember home")),
         )
         val outcome = loop.run(AgentRequest("request-1", "session-1", "remember home"), "request-1")
         val result = (outcome as NativeLoopOutcome.Terminal).result
@@ -505,7 +507,7 @@ class NativeToolLoopCompletionObligationTest {
 
     @Test
     fun requiredCancellationExceptionLeavesLedgerUnresolved() = runBlocking {
-        val history = InMemoryLoopHistoryStore()
+        val span = spanFor(AgentRequest("request-1", "session-1", "remember home"))
         val activationStore = ToolActivationStore()
         val workspaceRoot = Files.createTempDirectory("obligation-ce-").toFile()
         val vfs = cc.noharry.agent.vfs.VfsFileSystem.singleFileRoot(workspaceRoot)
@@ -530,8 +532,8 @@ class NativeToolLoopCompletionObligationTest {
             ),
             mcpRegistry = mcpRegistry,
             workspace = workspace,
-            loopHistoryStore = history,
             activationStore = activationStore,
+            turnLog = span,
         )
         try {
             loop.run(AgentRequest("request-1", "session-1", "remember home"), "request-1")
@@ -539,9 +541,10 @@ class NativeToolLoopCompletionObligationTest {
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             assertEquals("backend cancelled", cancelled.message)
         }
-        val encoded = history.read("request-1")?.obligationLedger
-        assertFalse(encoded.isNullOrBlank())
-        val ledger = RuntimeObligationLedger.decode(encoded)
+        // The run's ledger as its span records it.
+        val recorded = span.obligations()
+        assertFalse(recorded.isEmpty())
+        val ledger = RuntimeObligationLedger(span.ledgerSalt).also { it.restore(recorded) }
         val summary = ledger.summarize(RuntimeCompletionOutcome.SUCCEEDED)
         assertTrue(summary.requiredUnresolved >= 1)
         assertNotEquals(RuntimeCompletionOutcome.SUCCEEDED, summary.outcome)

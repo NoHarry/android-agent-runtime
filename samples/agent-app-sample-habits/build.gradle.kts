@@ -47,6 +47,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
+    // The app server keeps conversations in SQLite: under Robolectric, a JVM, through the JDBC driver.
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.50.3.0")
     testImplementation("androidx.test:core:1.5.0")
 }
 // guide:end dependencies

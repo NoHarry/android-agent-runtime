@@ -5,7 +5,6 @@ import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.spi.model.ModelRequest
 import cc.noharry.agent.spi.model.ModelTool
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
-import cc.noharry.agent.kernel.core.loop.CompactedMessages
 import cc.noharry.agent.kernel.core.loop.LoopBudgetTracker
 import cc.noharry.agent.kernel.core.loop.modelPromptCacheKey
 import cc.noharry.agent.kernel.core.state.SESSION_MODEL_CALL_SOURCE_COMPACTION
@@ -17,12 +16,19 @@ import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.kernel.core.trace.ModelCallProbe
 import cc.noharry.agent.kernel.core.trace.NativePublicEventBuffer
+import cc.noharry.agent.runtime.log.CompactionLog
+import cc.noharry.agent.runtime.log.LogFailedException
+import cc.noharry.agent.runtime.log.ModelCalls
+import cc.noharry.agent.runtime.log.SentRequest
+import cc.noharry.agent.runtime.log.asTurnError
+import cc.noharry.agent.runtime.log.takeWhole
+import cc.noharry.agent.runtime.log.records.ResponseStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 
 /**
- * Session-level compaction, after Codex and DeepSeek Harness (dsh). When the latest request comes near the context
- * window, the session's oldest runs become one checkpoint message and the newest runs stay as they were.
+ * Thread-level compaction, after Codex and DeepSeek Harness (dsh). When the latest request comes near the context
+ * window, the thread's oldest runs become one checkpoint message and the newest runs stay as they were.
  *
  * The summary request repeats the system prompt, the tool list and those oldest runs exactly as the last request sent
  * them, then adds one instruction (dsh), so all but the instruction is read from the provider's cache. Runs are kept
@@ -42,10 +48,12 @@ internal class ConversationCompactor(
         require(thresholdTokens > 0 && retainTokens in 0 until thresholdTokens) { "retainTokens must be below thresholdTokens." }
     }
 
+    /**
+     * Compacts the thread's earlier runs, as its history holds them ([log]), when [latestInputTokens] reach the
+     * threshold and the run has not compacted them yet: the oldest become one checkpoint (one `history.edit`).
+     */
     suspend fun compactIfNeeded(
-        runId: String,
-        history: SessionHistoryStore,
-        own: List<ModelMessage>,
+        log: CompactionLog,
         systemPrompt: String,
         tools: List<ModelTool>,
         latestInputTokens: Long?,
@@ -53,31 +61,35 @@ internal class ConversationCompactor(
         recorder: LoopSessionRecorder,
     ): ConversationCompaction? {
         val client = modelClient ?: return null
-        if (latestInputTokens == null || latestInputTokens < thresholdTokens || history.compactedInRun(runId)) return null
-        val runs = history.earlierRuns(runId)
+        if (latestInputTokens == null || latestInputTokens < thresholdTokens || log.checkpointed()) return null
+        val runs = log.earlierRuns()
+        val own = log.ownText()
         // Providers report tokens per request, not per message: estimate from the latest request's bytes.
         val requestBytes = systemPrompt.utf8Size() + tools.sumOf { it.name.utf8Size() + it.schemaJson.utf8Size() } +
-            (runs.flatten() + own).messageBytes()
+            (runs.flatMap { it.messages } + own).messageBytes()
         val tokensPerByte = latestInputTokens.toDouble() / requestBytes.coerceAtLeast(1)
         var keptTokens = own.messageBytes() * tokensPerByte
         var retainedCount = 0
         for (run in runs.asReversed()) {
-            val next = keptTokens + run.messageBytes() * tokensPerByte
+            val next = keptTokens + run.messages.messageBytes() * tokensPerByte
             if (next > retainTokens) break
             keptTokens = next
             retainedCount += 1
         }
         val span = runs.dropLast(retainedCount)
-        if (span.isEmpty() || span.singleOrNull()?.isCheckpoint() == true) return null
-        val spanMessages = span.flatten()
-        val summary = summarize(client, systemPrompt, tools, spanMessages, context, recorder) ?: return null
+        if (span.isEmpty() || span.singleOrNull()?.messages?.isCheckpoint() == true) return null
+        val spanMessages = span.flatMap { it.messages }
+        val earlier = runs.flatMap { it.nodes }
+        val summary = summarize(client, systemPrompt, tools, spanMessages, context, recorder) { request ->
+            log.checkpoint(client, request, earlier, spanMessages.size)
+        } ?: return null
         val checkpoint = checkpointMessage(summary)
         if (checkpoint.content.utf8Size() >= spanMessages.messageBytes()) return null
         val retained = runs.takeLast(retainedCount)
-        if (!history.replaceEarlierRuns(runId, listOf(listOf(checkpoint)) + retained)) return null
+        log.replaced(earlier, listOf(checkpoint) + retained.flatMap { it.messages })
         return ConversationCompaction(
-            beforeMessageCount = runs.sumOf { it.size } + own.size,
-            afterMessageCount = 1 + retained.sumOf { it.size } + own.size,
+            beforeMessageCount = runs.sumOf { it.messages.size } + own.size,
+            afterMessageCount = 1 + retained.sumOf { it.messages.size } + own.size,
             compactedMessageCount = spanMessages.size,
             summaryBytes = summary.utf8Size(),
         )
@@ -90,6 +102,7 @@ internal class ConversationCompactor(
         span: List<ModelMessage>,
         context: MaterializerContext,
         recorder: LoopSessionRecorder,
+        logged: suspend (ModelRequest) -> SentRequest?,
     ): String? {
         val request = ModelRequest(
             messages = span + ModelMessage(role = "user", content = CONVERSATION_COMPACTION_INSTRUCTION),
@@ -117,22 +130,30 @@ internal class ConversationCompactor(
             nowEpochMillis = nowEpochMillis,
             recorder = recorder,
         )
+        var sent: SentRequest? = null
         return try {
+            sent = logged(request) ?: ModelCalls.unlogged(client, request)
             val text = StringBuilder()
             // Only the text is kept; a tool call the model makes anyway is ignored.
-            client.complete(request).collect { event ->
+            client.complete(sent.request).collect { event ->
+                sent.accept(event)
                 recorder.recordModelStreamEvent(context, event)
                 if (event is ModelEvent.UsageDelta) recorder.recordUsage(context, event)
                 probe.recordEvent(event)
                 if (event is ModelEvent.TextDelta) text.append(event.text)
             }
             probe.finish(SESSION_MODEL_CALL_STATUS_COMPLETED)
-            text.toString().trim().take(MAX_CHECKPOINT_CHARS).takeIf { it.isNotEmpty() }
+            sent.end(ResponseStatus.COMPLETED)
+            text.toString().trim().takeWhole(MAX_CHECKPOINT_CHARS).takeIf { it.isNotEmpty() }
+        } catch (failure: LogFailedException) {
+            throw failure
         } catch (cancelled: CancellationException) {
             probe.finish(SESSION_MODEL_CALL_STATUS_CANCELLED)
+            sent?.end(ResponseStatus.CANCELLED)
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             probe.finish(SESSION_MODEL_CALL_STATUS_FAILED, RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode)
+            sent?.end(ResponseStatus.FAILED, error.asTurnError())
             null
         }
     }
@@ -145,56 +166,56 @@ internal data class ConversationCompaction(
     val summaryBytes: Int,
 )
 
-/** Before a run's first request: the previous request's size tells whether the session must be compacted first. */
+/** Before a run's first request: the previous request's size tells whether the thread must be compacted first. */
 internal suspend fun ConversationCompactor?.compactBeforeRun(
-    runId: String,
-    history: SessionHistoryStore?,
-    own: List<ModelMessage>,
     systemPrompt: suspend () -> String,
     tools: () -> List<ModelTool>,
     context: MaterializerContext,
     recorder: LoopSessionRecorder,
     publicEvents: NativePublicEventBuffer,
+    log: CompactionLog,
 ): Boolean {
     val compactor = this ?: return false
-    val store = history ?: return false
-    val latest = store.lastInputTokens(runId) ?: return false
-    val compaction = compactor.compactIfNeeded(runId, store, own, systemPrompt(), tools(), latest, context, recorder) ?: return false
+    val latest = log.lastInputTokens() ?: return false
+    val compaction = compactor.compactIfNeeded(log, systemPrompt(), tools(), latest, context, recorder) ?: return false
     publicEvents.record(compaction)
     return true
 }
 
 /**
- * After a tool round: the session's oldest runs first, which keeps this run's own work intact; only when that frees
- * nothing does [HistoryCompactor] compact the run's own messages, as before session history existed.
+ * After a tool round: the thread's oldest runs first, which keeps this run's own work intact; only when that frees
+ * nothing does [HistoryCompactor] compact the run's own messages. True when the history changed.
  */
 internal suspend fun compactAfterRound(
-    runId: String,
-    own: List<ModelMessage>,
     systemPrompt: String,
     tools: () -> List<ModelTool>,
     conversation: ConversationCompactor?,
-    history: SessionHistoryStore?,
     runCompactor: HistoryCompactor?,
     budgetTracker: LoopBudgetTracker,
     context: MaterializerContext,
     recorder: LoopSessionRecorder,
     publicEvents: NativePublicEventBuffer,
-): CompactedMessages {
+    log: CompactionLog,
+): Boolean {
     val latest = budgetTracker.latestUsageTokensForCompaction()
-    if (conversation != null && history != null && latest != null) {
-        history.noteInputTokens(runId, latest.toLong())
-        conversation.compactIfNeeded(runId, history, own, systemPrompt, tools(), latest.toLong(), context, recorder)?.let {
+    if (conversation != null && latest != null) {
+        conversation.compactIfNeeded(log, systemPrompt, tools(), latest.toLong(), context, recorder)?.let {
             publicEvents.record(it)
-            return CompactedMessages(own, compacted = true)
+            return true
         }
     }
-    val compactor = runCompactor ?: return CompactedMessages(own, compacted = false)
-    // With the session's earlier runs the larger part, summarizing this run's few messages frees nothing worth a call.
-    val earlier = history?.earlierRuns(runId).orEmpty().flatten()
-    if (conversation != null && own.messageBytes() < earlier.messageBytes()) return CompactedMessages(own, compacted = false)
-    return when (val result = compactor.compact(own, context, recorder, latest)) {
-        is CompactionResult.Unchanged -> CompactedMessages(result.messages, compacted = false)
+    val compactor = runCompactor ?: return false
+    val text = log.ownText()
+    // With the thread's earlier runs the larger part, summarizing this run's few messages frees nothing worth a call.
+    if (conversation != null && text.messageBytes() < log.earlierText().messageBytes()) return false
+    // The run's images are read only when it is to be compacted.
+    if (!compactor.wouldCompact(text, latest)) return false
+    val nodes = log.ownNodes()
+    val own = log.ownMessages()
+    val result = compactor.compact(own, context, recorder, latest) { request -> log.runSummary(request, nodes) }
+    if (result.messages !== own) log.replaced(nodes, result.messages)
+    return when (result) {
+        is CompactionResult.Unchanged -> false
         is CompactionResult.Compacted -> {
             publicEvents.recordCompactionApplied(
                 beforeMessageCount = own.size,
@@ -202,7 +223,7 @@ internal suspend fun compactAfterRound(
                 droppedCount = result.droppedCount,
                 summaryBytes = result.summaryBytes,
             )
-            CompactedMessages(result.messages, compacted = true)
+            true
         }
     }
 }

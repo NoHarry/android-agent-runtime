@@ -1,5 +1,4 @@
 package cc.noharry.agent.kernel.core.loop
-import cc.noharry.agent.spi.model.ModelImage
 import cc.noharry.agent.spi.model.ModelMessage
 
 /**
@@ -10,8 +9,8 @@ import cc.noharry.agent.spi.model.ModelMessage
  * changes once per step, not on every call, and a folded image never comes back.
  */
 internal class ModelImageRequestView(
-    private val imageInputEnabled: Boolean = true,
-    private val keepNewest: Int = DEFAULT_KEEP_NEWEST_IMAGES,
+    internal val imageInputEnabled: Boolean = true,
+    internal val keepNewest: Int = DEFAULT_KEEP_NEWEST_IMAGES,
     private val foldStep: Int = DEFAULT_IMAGE_FOLD_STEP,
 ) {
     init {
@@ -21,19 +20,27 @@ internal class ModelImageRequestView(
 
     /** Returns [messages] with the oldest images replaced by placeholders, or unchanged. */
     fun apply(messages: List<ModelMessage>): List<ModelMessage> {
-        var remaining = foldedCount(messages.sumOf { it.images.size })
-        if (remaining == 0) return messages
-        val reason = if (imageInputEnabled) FOLDED_IMAGE_REASON else TEXT_ONLY_IMAGE_REASON
-        return messages.map { message ->
-            if (remaining == 0 || message.images.isEmpty()) return@map message
-            val fold = minOf(remaining, message.images.size)
-            remaining -= fold
+        val folds = foldedPerMessage(messages.map { it.images.size })
+        if (folds.all { it == 0 }) return messages
+        return messages.mapIndexed { index, message ->
+            val fold = folds[index]
+            if (fold == 0) return@mapIndexed message
             message.copy(
-                content = message.content + message.images.take(fold).joinToString("") { it.placeholder(reason) },
+                content = message.content + message.images.take(fold).joinToString("") { placeholder(it.sourcePath) },
                 images = message.images.drop(fold),
             )
         }
     }
+
+    /** How many images of each message fold into text, for messages holding [counts] images: the oldest first. */
+    fun foldedPerMessage(counts: List<Int>): List<Int> {
+        var remaining = foldedCount(counts.sum())
+        return counts.map { count -> minOf(remaining, count).also { remaining -= it } }
+    }
+
+    /** The text an image from [sourcePath] folds into, appended to its message's content. */
+    fun placeholder(sourcePath: String): String =
+        "\n[image omitted: ${if (imageInputEnabled) FOLDED_IMAGE_REASON else TEXT_ONLY_IMAGE_REASON}: $sourcePath]"
 
     /** How many of [total] images, oldest first, fold into text. */
     fun foldedCount(total: Int): Int = when {
@@ -42,8 +49,6 @@ internal class ModelImageRequestView(
         else -> ((total - keepNewest) / foldStep) * foldStep
     }
 }
-
-private fun ModelImage.placeholder(reason: String): String = "\n[image omitted: $reason: $sourcePath]"
 
 internal const val DEFAULT_KEEP_NEWEST_IMAGES = 3
 internal const val DEFAULT_IMAGE_FOLD_STEP = 3

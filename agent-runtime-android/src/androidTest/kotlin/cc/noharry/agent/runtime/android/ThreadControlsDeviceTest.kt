@@ -57,18 +57,34 @@ class ThreadControlsDeviceTest {
         withTimeout(15_000) {
             ControlDeviceStorage().use { storage ->
                 val calls = AtomicInteger()
-                storage.builder(DeviceControlModel(approvalRounds())).tools(controlTools(calls))
+                val model = DeviceControlModel(denialRounds())
+                storage.builder(model).tools(controlTools(calls))
                     .hook(controlApproval()).build().use { runtime ->
                         val events = mutableListOf<ThreadEvent>()
-                        runtime.startThread().runStreamed("set the test value").collect { event ->
+                        val thread = runtime.startThread()
+                        thread.runStreamed("set the test value").collect { event ->
                             events += event
-                            if (event is ThreadEvent.ItemStarted && event.item is Approval) (event.item as Approval).deny()
+                            if (event is ThreadEvent.ItemStarted && event.item is Approval) {
+                                assertEquals(RespondResult.ACCEPTED, (event.item as Approval).deny())
+                            }
                         }
                         assertEquals(0, calls.get())
-                        assertEquals("CONFIRMATION_DENIED", (events.last() as ThreadEvent.TurnFailed).error.code)
-                        val tool = events.filterIsInstance<ThreadEvent.ItemCompleted>().map { it.item }
+                        val completed = events.last() as ThreadEvent.TurnCompleted
+                        assertEquals(TurnStatus.COMPLETED, completed.result.status)
+                        assertEquals("Value was not changed.", completed.result.finalResponse)
+                        assertEquals(events.filterIsInstance<ThreadEvent.TurnStarted>().single().turnId, completed.result.turnId)
+                        assertFalse(events.any { it is ThreadEvent.TurnFailed })
+                        val ended = events.filterIsInstance<ThreadEvent.ItemCompleted>().map { it.item }
+                        assertEquals(ApprovalState.DENIED, ended.filterIsInstance<Approval>().single().state)
+                        val tool = ended
                             .filterIsInstance<ThreadItem.ToolCall>().single { it.tool == CONTROL_TOOL }
                         assertEquals(ItemStatus.DECLINED, tool.status)
+                        assertTrue(tool.output.orEmpty().contains("CONFIRMATION_DENIED"))
+                        assertEquals(3, model.requests.size)
+                        val messages = model.requests.last().messages
+                        assertTrue(messages.any { it.role == "tool" && it.toolName == CONTROL_TOOL && "CONFIRMATION_DENIED" in it.content })
+                        assertFalse(messages.any { "awaiting_confirmation" in it.content })
+                        assertTrue(thread.pendingRequests().isEmpty())
                     }
             }
         }
@@ -198,6 +214,10 @@ private fun approvalRounds(): List<List<ModelEvent>> = listOf(
     listOf(ModelEvent.ToolCall("discover", "search_tools", """{"query":"set_value"}"""), ModelEvent.Completed),
     listOf(ModelEvent.ToolCall("set", CONTROL_TOOL, """{"value":7}"""), ModelEvent.Completed),
     listOf(ModelEvent.TextDelta("Value 7 applied.")) + finishRound("Value 7 applied.", "applied-finish"),
+)
+
+private fun denialRounds(): List<List<ModelEvent>> = approvalRounds().take(2) + listOf(
+    listOf(ModelEvent.TextDelta("Value was not changed.")) + finishRound("Value was not changed.", "denied-finish"),
 )
 
 private fun asyncQuestionRounds(): List<List<ModelEvent>> = listOf(

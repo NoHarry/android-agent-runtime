@@ -4,16 +4,16 @@ import cc.noharry.agent.appserver.model.modelPrice
 import cc.noharry.agent.appserver.protocol.DEFAULT_USD_TO_CNY
 import cc.noharry.agent.appserver.protocol.USD
 import cc.noharry.agent.appserver.protocol.ModelPrice
-import cc.noharry.agent.appserver.protocol.ModelUsage
 import cc.noharry.agent.appserver.protocol.PriceBook
 import cc.noharry.agent.appserver.protocol.UsageDays
 import java.io.File
 import java.io.IOException
-import java.time.LocalDate
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
@@ -30,11 +30,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 /**
- * Usage and cost: every model call's tokens, kept per day and model with where each model last ran (its profile's base
- * URL, which picks a service's regional prices), and the price book. The book keeps what was typed in and what a sync
+ * Usage and cost: P6 supplies each day and model's token totals. Current profiles choose regional service prices;
+ * the independent price book keeps manual and synced prices. The book keeps what was typed in and what a sync
  * found at models.dev; the host's and the services' prices are not kept but taken each time the book is read
- * ([withKnownPrices]), so a change to them applies at once. Stored under `files/model-usage/`, which Clear runtime data
- * does not touch; there is no way to clear it from the UI. All file work runs on one background thread, in order.
+ * ([withKnownPrices]), so a change to them applies at once. Only prices are stored under `files/model-usage/`;
+ * usage belongs to the conversation log and leaves the totals when its conversation is deleted.
  */
 @cc.noharry.agent.appserver.AppServerPluginApi
 object UsageStore {
@@ -46,39 +46,47 @@ object UsageStore {
 
     @Volatile private var dir: File? = null
     private var loaded = false
-    private var savePending = false
-    private var ranAt: Map<String, String> = emptyMap()
+    @Volatile private var ranAt: Map<String, String> = emptyMap()
+    @Volatile private var app: Context? = null
+    @Volatile private var reader: LoggedUsageReader? = null
 
     fun init(context: Context) {
-        dir = File(context.applicationContext.filesDir, USAGE_DIR)
-        io.execute(::ensureLoaded)
+        val application = context.applicationContext
+        reader?.close()
+        app = application
+        dir = File(application.filesDir, USAGE_DIR)
+        io.execute { loaded = false; ensureLoaded() }
+        val next = LoggedUsageReader(application) { days -> mutableUsage.value = days }
+        reader = next
+        next.changed()
     }
 
-    /** The ledger and prices once every change asked for before has been made. */
+    /** Current P6 totals and the independent price book. No ledger file is read or written. */
     suspend fun read(): Pair<UsageDays, PriceBook> = readWithPlaces().let { it.first to it.second }
 
-    /** The ledger, the kept prices and the base URL each model last ran at, once every change asked for before has been made. */
-    internal suspend fun readWithPlaces(): Triple<UsageDays, PriceBook, Map<String, String>> = suspendCoroutine { done ->
-        io.execute {
-            ensureLoaded()
-            done.resume(Triple(mutableUsage.value, mutablePrices.value, ranAt))
-        }
+    internal suspend fun readWithPlaces(): Triple<UsageDays, PriceBook, Map<String, String>> = withContext(Dispatchers.IO) {
+        val days = refresh()
+        val book = suspendCoroutine { done -> io.execute { ensureLoaded(); done.resume(mutablePrices.value) } }
+        ranAt = app?.let { context -> runCatching {
+            cc.noharry.agent.appserver.model.ProviderConfig.load(context).profiles.associate { it.model to it.baseUrl }
+        }.getOrDefault(emptyMap()) }.orEmpty()
+        Triple(days, book, ranAt)
     }
 
-    /** Adds one call's usage to today's row for [model], which ran on a profile at [baseUrl]. Any thread. */
-    fun record(model: String, usage: ModelUsage, baseUrl: String? = null) {
-        val name = model.ifBlank { "unknown" }
-        val day = LocalDate.now().toString()
-        io.execute {
-            ensureLoaded()
-            val days = mutableUsage.value.toMutableMap()
-            val models = days[day].orEmpty().toMutableMap()
-            models[name] = (models[name] ?: ModelUsage()) + usage
-            days[day] = models
-            if (!baseUrl.isNullOrBlank()) ranAt = ranAt + (name to baseUrl.trim())
-            mutableUsage.value = days
-            scheduleSave()
-        }
+    internal val hasSource: Boolean get() = reader != null
+    internal suspend fun refresh(): UsageDays = reader?.refresh() ?: emptyMap()
+    /** [threadId]'s usage read again alone, after its run or a model's answer: not every conversation's. */
+    internal suspend fun refreshThread(threadId: String): UsageDays = reader?.refreshThread(threadId) ?: emptyMap()
+    internal fun changed() { reader?.changed() }
+    internal fun deleted(threadId: String) { reader?.deleted(threadId) }
+    internal fun sessionUsage(id: String): cc.noharry.agent.appserver.protocol.TokenUsageState =
+        reader?.sessionUsage(id) ?: cc.noharry.agent.appserver.protocol.TokenUsageState()
+
+    internal fun resetForTests() {
+        reader?.close()
+        reader = null
+        app = null
+        mutableUsage.value = emptyMap()
     }
 
     /** Sets or, with null, removes the hand-typed price for [model]; removing lets the next sync fill it. */
@@ -117,21 +125,7 @@ object UsageStore {
         if (loaded) return
         loaded = true
         val root = dir ?: return
-        runCatching { File(root, LEDGER_FILE).takeIf(File::isFile)?.readText() }.getOrNull()?.let { text ->
-            runCatching { parseUsage(text) }.getOrNull()?.let { mutableUsage.value = it }
-            ranAt = runCatching { parseRanAt(text) }.getOrNull().orEmpty()
-        }
         runCatching { File(root, PRICES_FILE).takeIf(File::isFile)?.readText()?.let(::parsePriceBook) }.getOrNull()?.let { mutablePrices.value = it }
-    }
-
-    /** Coalesces a burst of records into one write a second later. */
-    private fun scheduleSave() {
-        if (savePending) return
-        savePending = true
-        io.schedule({
-            savePending = false
-            write(LEDGER_FILE, usageJson(mutableUsage.value, ranAt))
-        }, SAVE_DELAY_MILLIS, TimeUnit.MILLISECONDS)
     }
 
     private fun savePrices() = write(PRICES_FILE, priceBookJson(mutablePrices.value))
@@ -171,41 +165,6 @@ internal fun PriceBook.synced(models: Set<String>, known: (String) -> ModelPrice
     kept += synced
     return copy(prices = kept) to live.size + synced.size
 }
-
-internal fun usageJson(days: UsageDays, ranAt: Map<String, String> = emptyMap()): String = buildJsonObject {
-    put("version", 1)
-    if (ranAt.isNotEmpty()) putJsonObject("ranAt") { ranAt.forEach { (model, baseUrl) -> put(model, baseUrl) } }
-    putJsonObject("days") {
-        days.forEach { (day, models) ->
-            putJsonObject(day) {
-                models.forEach { (model, usage) ->
-                    putJsonObject(model) {
-                        put("requests", usage.requests)
-                        put("input", usage.inputTokens)
-                        put("cacheRead", usage.cacheReadTokens)
-                        put("cacheWrite", usage.cacheWriteTokens)
-                        put("output", usage.outputTokens)
-                    }
-                }
-            }
-        }
-    }
-}.toString()
-
-internal fun parseUsage(text: String): UsageDays {
-    val days = Json.parseToJsonElement(text).jsonObject["days"]?.jsonObject ?: return emptyMap()
-    return days.mapValues { (_, models) ->
-        models.jsonObject.mapValues { (_, value) ->
-            val usage = value.jsonObject
-            fun long(name: String) = usage[name]?.jsonPrimitive?.longOrNull ?: 0L
-            ModelUsage(long("requests"), long("input"), long("cacheRead"), long("cacheWrite"), long("output"))
-        }
-    }
-}
-
-/** The base URL each model last ran at, from the ledger's text. */
-internal fun parseRanAt(text: String): Map<String, String> =
-    Json.parseToJsonElement(text).jsonObject["ranAt"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content }.orEmpty()
 
 /** The book as kept: what was typed in and what models.dev gave ([UsageStore.syncPrices] keeps nothing else). */
 internal fun priceBookJson(book: PriceBook): String = buildJsonObject {
@@ -282,9 +241,7 @@ private const val LEGACY_MANUAL_SOURCE = "手填"
 
 /** Not one of the Clear runtime data targets, and nothing in the UI clears it. */
 internal const val USAGE_DIR = "model-usage"
-private const val LEDGER_FILE = "usage-ledger.json"
 private const val PRICES_FILE = "model-prices.json"
-private const val SAVE_DELAY_MILLIS = 1_000L
 
 /** 2: the book keeps only typed and models.dev prices. */
 private const val PRICE_BOOK_VERSION = 2L

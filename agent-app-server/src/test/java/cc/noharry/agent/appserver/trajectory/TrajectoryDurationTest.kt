@@ -43,16 +43,15 @@ class TrajectoryDurationTest {
     @Test
     fun modelCallFinishedUsesRecordedDurationMs() {
         val finished = SessionEvent(
-            schemaVersion = 2,
-            eventId = "model-done",
-            sessionId = "s1",
-            runId = "run-1",
-            requestId = "req-1",
-            sequence = 8,
+            schemaVersion = 3,
+            threadId = "s1",
+            spanId = "run-1",
+            turnId = "req-1",
+            seq = 8,
             recordedAtEpochMillis = 3_000L,
-            type = SessionEventType.MODEL_CALL_FINISHED,
-            payload = SessionEventPayload.ModelCallFinished(callId = "m1", durationMs = 850L),
-            sourceEventSequences = emptyList(),
+            type = SessionEventType.MODEL_RESPONSE,
+            payload = SessionEventPayload.ModelResponse(1, "COMPLETED", 1, usage = SessionEventPayload.Tokens(), durationMs = 850L),
+            causes = emptyList(),
         ).toTrajectoryRecord()
 
         assertEquals(850L, trajectoryDurationMs(finished, listOf(finished)))

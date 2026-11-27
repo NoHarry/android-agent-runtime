@@ -1,0 +1,2 @@
+  completed text length=1889
+  deltas seen=400 events=406 maxLag=63

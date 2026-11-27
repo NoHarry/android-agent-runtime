@@ -8,9 +8,8 @@ import cc.noharry.agent.spi.reliability.RuntimeRunPhase
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import cc.noharry.agent.kernel.core.state.RunStateController
 import cc.noharry.agent.kernel.core.state.RuntimeStateRetentionPolicy
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.RunLogFixture
 import cc.noharry.agent.runtime.reliability.ReliabilityJsonCodecs
-import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -23,15 +22,14 @@ import org.junit.Test
 class RunStateQueuedPersistenceTest {
     @Test
     fun queuedRunPersistsReloadsAndStaysNonterminal() {
-        val storage = FileBackedReliabilityStorage(
-            Files.createTempDirectory("runtime-queued-persist-").toFile(),
-        )
+        val fixture = RunLogFixture()
         val clock = AtomicLong()
         val controller = RunStateController(
             nowEpochMillis = clock::incrementAndGet,
-            storage = storage,
+            storage = fixture.storage,
         )
 
+        fixture.start("queued-run", "session-queued-run")
         val queued = controller.queueRun(request("queued-run"), "queued-run")
         assertEquals(RuntimeRunStatus.QUEUED, queued.status)
         assertEquals(RuntimeRunStatus.QUEUED, controller.snapshot("queued-run")?.status)
@@ -47,29 +45,33 @@ class RunStateQueuedPersistenceTest {
         assertEquals(RuntimeRunStatus.QUEUED, ReliabilityJsonCodecs.decodeSnapshot(encoded).status)
         assertEquals(RuntimeRunPhase.QUEUED, ReliabilityJsonCodecs.decodeEnvelope(encoded).phase)
 
-        val restored = RunStateController(clock::incrementAndGet, storage = storage)
+        val restored = RunStateController(clock::incrementAndGet, storage = fixture.reopened(listOf("queued-run")))
         assertEquals(RuntimeRunStatus.QUEUED, restored.snapshot("queued-run")?.status)
         assertEquals(RuntimeRunStatus.QUEUED, restored.envelope("queued-run")?.status)
         assertEquals(RuntimeRunPhase.QUEUED, restored.envelope("queued-run")?.phase)
-        assertNotNull(restored.workpad("queued-run"))
+        // A run's workpad is kept in the runtime's memory only (P7).
+        assertNull(restored.workpad("queued-run"))
         assertEquals(0, restored.cachedTerminalRunCount())
     }
 
     @Test
     fun queuedRunIsRetainedWhileTerminalCacheEvicts() {
-        val storage = FileBackedReliabilityStorage(
-            Files.createTempDirectory("runtime-queued-retain-").toFile(),
-        )
+        val fixture = RunLogFixture()
         val clock = AtomicLong()
         val controller = RunStateController(
             nowEpochMillis = clock::incrementAndGet,
-            storage = storage,
+            storage = fixture.storage,
             retentionPolicy = RuntimeStateRetentionPolicy(maxTerminalRuns = 1),
         )
 
+        fixture.start("still-queued", "session-still-queued")
         controller.queueRun(request("still-queued"), "still-queued")
-        completeRun(controller, "old-terminal")
-        completeRun(controller, "new-terminal")
+        listOf("old-terminal", "new-terminal").forEach { runId ->
+            fixture.start(runId, "session-$runId")
+            completeRun(controller, runId)
+            // A thread's turn ends its span once its run ended.
+            fixture.finish(runId)
+        }
 
         assertEquals(1, controller.cachedTerminalRunCount())
         assertEquals(RuntimeRunStatus.QUEUED, controller.snapshot("still-queued")?.status)
@@ -79,15 +81,14 @@ class RunStateQueuedPersistenceTest {
 
     @Test
     fun markRunAdmittedTransitionsQueuedToRunningExactlyOnce() {
-        val storage = FileBackedReliabilityStorage(
-            Files.createTempDirectory("runtime-queued-admit-").toFile(),
-        )
+        val fixture = RunLogFixture()
         val clock = AtomicLong()
         val controller = RunStateController(
             nowEpochMillis = clock::incrementAndGet,
-            storage = storage,
+            storage = fixture.storage,
         )
 
+        fixture.start("admit-run", "session-admit-run")
         controller.queueRun(request("admit-run"), "admit-run")
         val admitted = controller.markRunAdmitted("admit-run")
         val again = controller.markRunAdmitted("admit-run")
@@ -97,7 +98,7 @@ class RunStateQueuedPersistenceTest {
         assertEquals(RuntimeRunStatus.RUNNING, controller.snapshot("admit-run")?.status)
         assertEquals(RuntimeRunPhase.MODEL_RUNNING, controller.envelope("admit-run")?.phase)
 
-        val restored = RunStateController(clock::incrementAndGet, storage = storage)
+        val restored = RunStateController(clock::incrementAndGet, storage = fixture.reopened(listOf("admit-run")))
         assertEquals(RuntimeRunStatus.RUNNING, restored.snapshot("admit-run")?.status)
         assertEquals(RuntimeRunPhase.MODEL_RUNNING, restored.envelope("admit-run")?.phase)
         assertEquals(RuntimeRunStatus.RUNNING, restored.markRunAdmitted("admit-run").status)
@@ -105,15 +106,14 @@ class RunStateQueuedPersistenceTest {
 
     @Test
     fun startRunCreatesRunningOnceAndDuplicateLiveRunIdFailsClosed() {
-        val storage = FileBackedReliabilityStorage(
-            Files.createTempDirectory("runtime-queued-dup-").toFile(),
-        )
+        val fixture = RunLogFixture()
         val clock = AtomicLong()
         val controller = RunStateController(
             nowEpochMillis = clock::incrementAndGet,
-            storage = storage,
+            storage = fixture.storage,
         )
 
+        fixture.start("live-run", "session-live-run")
         val started = controller.startRun(request("live-run"), "live-run")
         assertEquals(RuntimeRunStatus.RUNNING, started.status)
         assertEquals(RuntimeRunPhase.MODEL_RUNNING, controller.envelope("live-run")?.phase)
@@ -128,6 +128,7 @@ class RunStateQueuedPersistenceTest {
         assertTrue(duplicateQueue.message.orEmpty().contains("Duplicate live runId live-run"))
         assertEquals(RuntimeRunStatus.RUNNING, controller.snapshot("live-run")?.status)
 
+        fixture.start("queued-dup", "session-queued-dup")
         controller.queueRun(request("queued-dup"), "queued-dup")
         val duplicateQueuedStart = assertThrows(IllegalStateException::class.java) {
             controller.startRun(request("queued-dup"), "queued-dup")
@@ -139,7 +140,8 @@ class RunStateQueuedPersistenceTest {
         assertTrue(duplicateQueuedQueue.message.orEmpty().contains("Duplicate live runId queued-dup"))
         assertEquals(RuntimeRunStatus.QUEUED, controller.snapshot("queued-dup")?.status)
 
-        val restored = RunStateController(clock::incrementAndGet, storage = storage)
+        // A later runtime that knows where the runs are, as its diagnostics or its session's listing tell it.
+        val restored = RunStateController(clock::incrementAndGet, storage = fixture.reopened(listOf("live-run", "queued-dup")))
         assertThrows(IllegalStateException::class.java) {
             restored.startRun(request("live-run"), "live-run")
         }

@@ -4,7 +4,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /** Version of the wire protocol: adding fields or methods keeps it, removing or changing one raises it. */
-const val PROTOCOL_VERSION = 1
+const val PROTOCOL_VERSION = 2
 
 /** What a message line in the conversation is. The person's words are a [ConversationItem.TurnHeader], not a role. */
 @Serializable
@@ -64,6 +64,10 @@ enum class ConfirmationStatus {
 @Serializable
 sealed interface ConversationItem {
     val id: Long
+    /** Stable turn identity; absent for rows outside a turn. */
+    val turnId: String? get() = null
+    /** Epoch milliseconds of the record that introduced this row. */
+    val at: Long? get() = null
 
     /** The person's words or an external turn's label; [USER_STEERING_LABEL] stays inside the current turn. */
     @Serializable
@@ -73,6 +77,8 @@ sealed interface ConversationItem {
         val label: String,
         val preview: String,
         val fullText: String,
+        override val turnId: String? = null,
+        override val at: Long? = null,
     ) : ConversationItem
 
     /** Text in the turn: the answer, thinking, a status or an error line; [final] marks the run's answer. */
@@ -83,6 +89,8 @@ sealed interface ConversationItem {
         val role: TranscriptRole,
         val content: String,
         val final: Boolean = false,
+        override val turnId: String? = null,
+        override val at: Long? = null,
     ) : ConversationItem
 
     /** One tool call, from its start to its result. Times are epoch milliseconds. */
@@ -97,6 +105,8 @@ sealed interface ConversationItem {
         val status: ToolCallStatus,
         val startedAt: Long,
         val finishedAt: Long? = null,
+        override val turnId: String? = null,
+        override val at: Long? = null,
     ) : ConversationItem
 
     /**
@@ -115,6 +125,8 @@ sealed interface ConversationItem {
         val createdAt: Long,
         val resolvedAt: Long? = null,
         val alwaysAsk: Boolean = false,
+        override val turnId: String? = null,
+        override val at: Long? = null,
     ) : ConversationItem
 
     /** A runtime phase: intake, result, evidence. */
@@ -125,6 +137,8 @@ sealed interface ConversationItem {
         val title: String,
         val body: String,
         val markdown: Boolean = false,
+        override val turnId: String? = null,
+        override val at: Long? = null,
     ) : ConversationItem
 }
 
@@ -159,4 +173,13 @@ const val DELEGATION_TURN_LABEL = "Delegation report"
 data class ThreadSnapshot(
     val threadId: String,
     val items: List<ConversationItem>,
+    val hasOlder: Boolean = false,
 )
+
+/** Up to [limit] rows preceding [beforeItemId] in the transcript's order; ids are not offsets. */
+@Serializable
+data class ThreadReadOlderParams(val threadId: String, val beforeItemId: Long, val limit: Int = 200)
+
+/** Additional model input for [threadId], or the selected thread when omitted. */
+@Serializable
+data class TurnSteerParams(val text: String, val threadId: String? = null)

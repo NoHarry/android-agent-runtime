@@ -11,6 +11,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AsyncUserInteractionTest {
+    @Test fun consumedReplyNamesTheLaterRequestAndSurvivesReopen() = runBlocking {
+        val root = java.nio.file.Files.createTempDirectory("async-reopen-").toFile()
+        val model = QuestionModel(holdSecondRound = true)
+        val runtime = AgentRuntimeBuilder.create().storage(root).model(model).build()
+        val thread = runtime.startThread(cc.noharry.agent.ThreadOptions(threadId = "async"))
+        val running = async(Dispatchers.IO) { thread.run("plan", cc.noharry.agent.TurnOptions(turnId = "turn")) }
+        try {
+            withTimeout(10_000) { model.secondRoundStarted.await() }
+            val question = thread.pendingRequests().filterIsInstance<cc.noharry.agent.Question>().single { it.async }
+            assertEquals(cc.noharry.agent.SteerResult.ACCEPTED,
+                thread.steer("Suzhou", cc.noharry.agent.SteerOptions(requestId = "reply", answering = question.id)))
+            model.releaseSecondRound.complete(Unit)
+            withTimeout(10_000) { running.await() }
+            val records = runtime.diagnostics.querySessionEvents(SessionEventQuery("async"))
+            val consumed = records.single { it.payload is SessionEventPayload.InputConsumed }
+            val input = consumed.payload as SessionEventPayload.InputConsumed
+            val request = records.single { it.seq == input.request }
+            assertTrue(request.payload is SessionEventPayload.ModelRequest)
+            val received = records.single { it.payload is SessionEventPayload.InputReceived }
+            assertTrue("The in-flight request cannot consume a later reply", request.seq > received.seq)
+            assertEquals("reply", input.requestId)
+            runtime.closeAndJoin()
+            val reopened = AgentRuntimeBuilder.create().storage(root).model(model).build()
+            try {
+                assertEquals(records, reopened.diagnostics.querySessionEvents(SessionEventQuery("async")))
+                assertTrue(reopened.resumeThread("async").pendingRequests().isEmpty())
+            } finally { reopened.closeAndJoin() }
+        } finally { running.cancelAndJoin(); runtime.closeAndJoin(); root.deleteRecursively() }
+    }
+
     @Test fun facadeAndCoreContinueBeforeAnyAnswerAndConsumeReplyAfterTheCurrentRequest() = runBlocking {
         for (core in listOf(false, true)) {
             val model = QuestionModel(holdSecondRound = true)
@@ -44,15 +74,13 @@ class AsyncUserInteractionTest {
                 }
                 assertTrue(states.indexOf("INPUT" to "RECEIVED") < states.indexOf("INPUT" to "CONSUMED"))
                 assertEquals("done", runtime.getRuntimeResult("run")?.response)
-                if (!core) assertConsumptionFollowsRequest(runtime.replaySessionEvents("session", "run"))
             } finally { job.cancelAndJoin(); runtime.close() }
         }
     }
 
     @Test fun lateAnswerAtTheRoundBudgetEdgeDeliversTheWithheldFinishInsteadOfFailing() = runBlocking {
-        val root = java.nio.file.Files.createTempDirectory("async-budget-edge").toFile()
         val model = QuestionModel(holdSecondRound = true)
-        val runtime = AgentRuntimeBuilder.create().modelClient(model).sessionEventLogRoot(root).loopBudget(maxModelRounds = 2).buildEngine()
+        val runtime = AgentRuntimeBuilder.create().modelClient(model).loopBudget(maxModelRounds = 2).buildEngine()
         val seen = mutableListOf<AgentEvent>()
         val job = async { runtime.run(AgentRequest("run", "session", "plan")).collect { seen += it } }
         try {
@@ -71,9 +99,6 @@ class AsyncUserInteractionTest {
             assertEquals("MODEL_LOOP_BUDGET_EXCEEDED", facts.single { it.kind == "QUESTION" && it.state == "EXPIRED" }.reason)
             assertFalse(facts.any { it.state == "CONSUMED" || it.state == "ANSWERED" })
         } finally { job.cancelAndJoin(); runtime.close() }
-        val log = cc.noharry.agent.runtime.eventlog.FileBackedSessionEventLog(root).replay("session", "run")
-        assertTrue(log.any { (it.payload as? SessionEventPayload.UserInteraction)?.state == "UNCONSUMED" })
-        assertTrue(log.any { (it.payload as? SessionEventPayload.AssistantMessage)?.text?.contains("continuation unavailable") == true })
     }
 
     @Test fun noReplyNeverPausesTheRunOrPreventsCompletionOnEitherProfile() = runBlocking {
@@ -97,37 +122,33 @@ class AsyncUserInteractionTest {
         }
     }
 
+    /** A thread's turn cut with an answer queued: no further request, and its log closes the input and the question as cancelled. */
     @Test fun cancellationWithAnUnansweredQuestionDoesNotStartAnotherRequestAndRecordsCancelled() = runBlocking {
-        val root = java.nio.file.Files.createTempDirectory("async-cancel-log").toFile()
         val model = QuestionModel(holdSecondRound = true)
-        val runtime = AgentRuntimeBuilder.create().modelClient(model).sessionEventLogRoot(root).buildEngine()
-        val questionId = CompletableDeferred<String>()
-        val job = launch { runtime.run(AgentRequest("run", "session", "plan")).collect { event ->
-            if (event is AgentEvent.UserInteraction && event.interaction.kind == "QUESTION" && event.interaction.state == "PENDING") {
-                questionId.complete(event.interaction.questionId)
-            }
-        } }
+        val runtime = AgentRuntimeBuilder.create().inMemory().model(model).build()
+        val thread = runtime.startThread()
+        val turn = async(Dispatchers.IO) { thread.run("plan") }
         try {
             withTimeout(10_000) { model.secondRoundStarted.await() }
-            assertEquals(PostUserInputResult.Accepted, runtime.postUserInput(PostUserInputRequest("run", "early", "Suzhou", "session", questionId.await())))
-            withTimeout(10_000) { job.cancelAndJoin() }
+            val question = thread.pendingRequests().filterIsInstance<cc.noharry.agent.Question>().single { it.async }
+            assertEquals(cc.noharry.agent.SteerResult.ACCEPTED, thread.steer("Suzhou", cc.noharry.agent.SteerOptions(answering = question.id)))
+            thread.interrupt()
+            assertEquals(cc.noharry.agent.TurnStatus.INTERRUPTED, withTimeout(10_000) { turn.await() }.status)
             assertEquals(2, model.calls)
-            assertEquals(PostUserInputResult.RunNotActive, runtime.postUserInput(PostUserInputRequest("run", "late", "answer")))
-        } finally { job.cancelAndJoin(); runtime.close() }
-        val facts = cc.noharry.agent.runtime.eventlog.FileBackedSessionEventLog(root).replay("session", "run")
-            .mapNotNull { it.payload as? SessionEventPayload.UserInteraction }
-        assertEquals("CANCELLED", facts.single { it.kind == "INPUT" && it.state == "UNCONSUMED" }.reason)
-        assertEquals("CANCELLED", facts.single { it.kind == "QUESTION" && it.state == "EXPIRED" }.reason)
-        assertEquals(1, facts.count { it.state == "EXPIRED" })
+            val records = runtime.diagnostics.querySessionEvents(
+                SessionEventQuery(thread.id, types = setOf(SessionEventType.INPUT_DROPPED, SessionEventType.QUESTION_CLOSED)),
+            ).map { it.payload }
+            assertEquals(listOf("CANCELLED"), records.filterIsInstance<SessionEventPayload.InputDropped>().map { it.reason })
+            assertEquals(listOf("CANCELLED"), records.filterIsInstance<SessionEventPayload.QuestionClosed>().map { it.by })
+            assertEquals(question.id, records.filterIsInstance<SessionEventPayload.QuestionClosed>().single().question.toString())
+        } finally { turn.cancelAndJoin(); runtime.closeAndJoin() }
     }
 
-    @Test fun unansweredQuestionExpiresAndCanonicalFactsSurviveClosingAndReopeningTheLog() = runBlocking {
-        val root = java.nio.file.Files.createTempDirectory("async-question-log").toFile()
+    @Test fun anUnansweredQuestionExpiresWithItsTextAndChoices() = runBlocking {
         val model = QuestionModel()
-        val runtime = AgentRuntimeBuilder.create().modelClient(model).sessionEventLogRoot(root).buildEngine()
-        try { runtime.run(AgentRequest("run", "session", "plan")).toList() } finally { runtime.close() }
-        val reopened = cc.noharry.agent.runtime.eventlog.FileBackedSessionEventLog(root)
-        val facts = reopened.replay("session", "run").mapNotNull { it.payload as? SessionEventPayload.UserInteraction }
+        val runtime = AgentRuntimeBuilder.create().modelClient(model).buildEngine()
+        val seen = try { runtime.run(AgentRequest("run", "session", "plan")).toList() } finally { runtime.close() }
+        val facts = seen.filterIsInstance<AgentEvent.UserInteraction>().map { it.interaction }
         assertEquals(listOf("PENDING", "EXPIRED"), facts.filter { it.kind == "QUESTION" }.map { it.state })
         assertEquals(listOf("Suzhou", "Shanghai"), facts.first().options)
         assertEquals("Destination?", facts.first().text)
@@ -135,7 +156,6 @@ class AsyncUserInteractionTest {
     }
 
     @Test fun aQuestionThatLooksLikeAKeyDoesNotStopTheRun() = runBlocking<Unit> {
-        val root = java.nio.file.Files.createTempDirectory("async-question-key").toFile()
         var calls = 0
         val model = object : ModelClient {
             override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
@@ -151,15 +171,14 @@ class AsyncUserInteractionTest {
                 emit(ModelEvent.Completed)
             }
         }
-        val runtime = AgentRuntimeBuilder.create().modelClient(model).sessionEventLogRoot(root).buildEngine()
+        val runtime = AgentRuntimeBuilder.create().modelClient(model).buildEngine()
         try {
             val events = runtime.run(AgentRequest("run", "session", "check")).toList()
-            // The log keeps no key-like text; the run goes on, and the card still reaches the host.
+            // A question that reads like a key does not stop the run, and the card still reaches the host.
             assertEquals(RuntimeRunStatus.COMPLETED, runtime.getRunState("run")?.status)
             assertTrue(events.any { it is AgentEvent.UserInteraction && it.interaction.text.startsWith("sk-live") })
         } finally {
             runtime.close()
-            root.deleteRecursively()
         }
     }
 
@@ -168,16 +187,6 @@ class AsyncUserInteractionTest {
     } else KernelRuntimeBuilder().model(model).workspace(object : WorkspacePort {
         override suspend fun execute(toolName: String, argumentsJson: String, context: WorkspaceCallContext) = WorkspaceExecutionResult("""{"ok":true}""")
     }).build()
-
-    private fun assertConsumptionFollowsRequest(records: List<SessionEvent>) {
-        val consumed = records.single {
-            (it.payload as? SessionEventPayload.UserInteraction)?.let { fact -> fact.kind == "INPUT" && fact.state == "CONSUMED" } == true
-        }
-        val request = records.last { it.type == SessionEventType.MODEL_REQUEST && it.sequence < consumed.sequence }
-        val payload = request.payload as SessionEventPayload.ModelRequest
-        assertTrue(payload.messages.toString().contains("Suzhou"))
-        assertEquals(1, records.count { (it.payload as? SessionEventPayload.UserInteraction)?.let { fact -> fact.kind == "INPUT" && fact.state == "RECEIVED" } == true })
-    }
 }
 
 private class QuestionModel(private val holdSecondRound: Boolean = false) : ModelClient {

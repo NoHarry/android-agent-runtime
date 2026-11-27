@@ -77,7 +77,7 @@ class RuntimeHookPolicyTest {
     fun preHookDenySkipsBackendAndFeedsRecoverableToolResult() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(denyTool("set_temperature"))
@@ -96,7 +96,7 @@ class RuntimeHookPolicyTest {
     fun preHookTimeoutFailsClosedAndSkipsBackend() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hookTimeoutMillis(1)
@@ -114,7 +114,7 @@ class RuntimeHookPolicyTest {
     fun preHookExceptionFailsClosedAndSkipsBackend() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(throwingHook())
@@ -131,7 +131,7 @@ class RuntimeHookPolicyTest {
     fun preHookExceptionCanFailOpenAndContinueBackendExecution() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(throwingHook(), failurePolicy = HookFailurePolicy.FAIL_OPEN)
@@ -148,7 +148,7 @@ class RuntimeHookPolicyTest {
     fun preHookTimeoutCanFailOpenAndContinueBackendExecution() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(
@@ -170,7 +170,7 @@ class RuntimeHookPolicyTest {
         val seenRequests = mutableListOf<ModelRequest>()
         val hostCalls = AtomicInteger(0)
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .policyRule { action, _ ->
@@ -199,7 +199,7 @@ class RuntimeHookPolicyTest {
         val seenRequests = mutableListOf<ModelRequest>()
         val preHookCalls = AtomicInteger(0)
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(countingHook(preHookCalls))
@@ -218,7 +218,7 @@ class RuntimeHookPolicyTest {
         val seenRequests = mutableListOf<ModelRequest>()
         val seenHookArguments = mutableListOf<String>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(rewriteToolArguments("set_temperature", TEMPERATURE_REWRITE_ARGS))
@@ -258,7 +258,7 @@ class RuntimeHookPolicyTest {
     fun preHookRewriteAppliesToExecutePlanCallStep() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(rewriteToolArguments("set_temperature", TEMPERATURE_REWRITE_ARGS))
@@ -275,7 +275,7 @@ class RuntimeHookPolicyTest {
     fun invalidPreHookRewriteFailsBeforeBackendExecution() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(rewriteToolArguments("set_temperature", "[]"))
@@ -291,7 +291,7 @@ class RuntimeHookPolicyTest {
     @Test
     fun preHookCancellationPropagatesAndSkipsBackend() = runBlocking {
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(cancellingHook())
@@ -308,7 +308,7 @@ class RuntimeHookPolicyTest {
     fun preHookDenyAppliesToExecutePlanCallStep() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(denyTool("set_temperature"))
@@ -325,7 +325,7 @@ class RuntimeHookPolicyTest {
     fun preHookRequireConfirmationPausesAndApproveExecutesBackendOnce() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(confirmUntilApproved())
@@ -349,7 +349,7 @@ class RuntimeHookPolicyTest {
                 resultJson = resultJson,
                 exposedTools = listOf(mcpTool("set_temperature")),
             )
-            val runtime = AgentRuntimeBuilder.create()
+            val runtime = AgentRuntimeBuilder.create().inMemory()
                 .workspaceRoot(hookWorkspace())
                 .toolProvider(backend)
                 .hook(confirmUntilApproved())
@@ -370,7 +370,7 @@ class RuntimeHookPolicyTest {
     fun preHookRewriteIsPreservedAcrossConfirmationResume() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(rewriteToolArguments("set_temperature", TEMPERATURE_REWRITE_ARGS))
@@ -388,7 +388,7 @@ class RuntimeHookPolicyTest {
     fun policyConfigCanRequireConfirmationForBackendGlob() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .policyConfigJson(
@@ -408,7 +408,7 @@ class RuntimeHookPolicyTest {
     fun policyDenyRunsBeforeHostConfirmationHook() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .policyConfigJson(BACKEND_DENY_POLICY)
@@ -428,7 +428,7 @@ class RuntimeHookPolicyTest {
     fun confirmationReasonsAreAggregatedAcrossPolicyAndHostHooks() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .policyConfigJson(BACKEND_CONFIRM_POLICY)
@@ -451,7 +451,7 @@ class RuntimeHookPolicyTest {
             override suspend fun onPreToolUse(call: ToolUse, context: HookContext): HookDecision =
                 HookDecision.RequireConfirmation("door", "Approve?")
         }
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(alwaysAsks, ToolMatcher.source(ToolSource.BACKEND))
@@ -491,7 +491,7 @@ class RuntimeHookPolicyTest {
         val skippedCalls = AtomicInteger(0)
         val matchedCalls = AtomicInteger(0)
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(countEveryPreHook(skippedCalls), matcher = ToolMatcher.toolName("write_file"))
@@ -513,7 +513,7 @@ class RuntimeHookPolicyTest {
     fun hookRegistrationTimeoutOverridesDefaultTimeout() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(
@@ -534,7 +534,7 @@ class RuntimeHookPolicyTest {
     fun globalHookTimeoutStillAppliesAtBuildForDefaultRegistrations() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(slowAllowHook())
@@ -554,7 +554,7 @@ class RuntimeHookPolicyTest {
         val releasePostHook = CompletableDeferred<Unit>()
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .workspaceRoot(hookWorkspace())
             .toolProvider(backend)
             .hook(blockingPostHook(postStarted, releasePostHook))
@@ -584,7 +584,7 @@ class RuntimeHookPolicyTest {
     fun policyConfigPathLoadsJsonFromVirtualWorkspace() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory().inMemory()
             .virtualWorkspace(policyWorkspace(BACKEND_CONFIRM_POLICY))
             .toolProvider(backend)
             .policyConfigPath("/config/policy/backend-confirm.json")
@@ -686,7 +686,7 @@ class RuntimeHookPolicyTest {
     @Test
     fun lifecycleHooksObserveRunStartAndFinish() = runBlocking {
         val events = mutableListOf<String>()
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .hook(lifecycleRecorder(events))
             .modelClient(finishOnlyModel())
             .build()

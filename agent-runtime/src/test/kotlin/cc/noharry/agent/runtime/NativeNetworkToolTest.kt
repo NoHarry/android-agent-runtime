@@ -1,6 +1,7 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
@@ -326,6 +327,7 @@ class NativeNetworkToolTest {
             mcpRegistry = ToolProviderRegistry(),
             workspace = null,
             nativeWebFetchEnabled = false,
+            turnLog = spanFor(agentRequest()),
         )
 
         loop.run(agentRequest(), runId = "no-web-fetch-run")
@@ -408,6 +410,7 @@ class NativeNetworkToolTest {
             ),
             mcpRegistry = ToolProviderRegistry(),
             workspace = null,
+            turnLog = spanFor(agentRequest()),
         )
 
         val terminal = loop.run(agentRequest(), runId = "search-run") as NativeLoopOutcome.Terminal
@@ -451,6 +454,7 @@ class NativeNetworkToolTest {
             workspace = null,
             hookChain = hookChain,
             networkToolBackend = networkToolBackend,
+            turnLog = spanFor(agentRequest()),
         )
 
     private fun networkLoopForFetchUrls(
@@ -481,6 +485,7 @@ class NativeNetworkToolTest {
             mcpRegistry = ToolProviderRegistry(),
             workspace = null,
             networkToolBackend = NetworkToolBackend(transport),
+            turnLog = spanFor(agentRequest()),
         )
     }
 }

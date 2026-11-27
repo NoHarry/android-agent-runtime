@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.appserver.evidence
 import cc.noharry.agent.appserver.http.AppServerHttpTransport
 import cc.noharry.agent.appserver.protocol.ModelProvider
@@ -10,7 +12,6 @@ import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
 import java.io.ByteArrayOutputStream
-import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
@@ -20,23 +21,24 @@ import kotlinx.coroutines.flow.flow
 
 /**
  * What a run's model calls leave: their token use, failures for the transcript, the last prompt's size, and, when
- * [keepsLog] (the host's [cc.noharry.agent.appserver.server.AppServerConfig.diagnostics]), each request and reply in
- * [logFile].
+ * [keepsLog] (the host's [cc.noharry.agent.appserver.server.AppServerConfig.diagnostics]), each request and reply to
+ * the bounded non-log [TransportDiagnosticChannel] (never `log.db`).
  */
 class AppDiagnostics internal constructor(
-    private val logFile: File,
+    private val logKey: String,
+    private val appendTransport: suspend (DiagnosticEntry, Long) -> Unit = { _, _ -> },
     private val appContext: android.content.Context? = null,
     private val onEntry: (DiagnosticEntry) -> Unit = {},
     private val onTokenUsage: (TokenDelta) -> Unit = {},
     private val nowMillis: () -> Long = { System.currentTimeMillis() },
     private val keepsLog: Boolean = true,
 ) {
-    /** Where the log is, said in each entry; nothing without one. */
-    private val logLine: String get() = if (keepsLog) "log=${logFile.absolutePath}" else ""
+    /** Entries name no local storage paths. */
+    private val logLine: String get() = ""
 
     private val nextCallId = AtomicInteger(1)
 
-    suspend fun flush() = DiagnosticWrites.flush(logFile.name)
+    suspend fun flush() = DiagnosticWrites.flush(logKey)
 
     fun transport(provider: ModelProvider): HttpTransport =
         LoggingHttpTransport(provider.label, this, AppServerHttpTransport(requireNotNull(appContext)))
@@ -49,7 +51,7 @@ class AppDiagnostics internal constructor(
                 provider=${provider.label}
                 mode=$streamLabel
                 config=$configSummary
-                ${if (keepsLog) "path=${logFile.absolutePath}" else ""}
+
             """.trimIndent(),
             notifyUi = false,
         )
@@ -148,14 +150,11 @@ class AppDiagnostics internal constructor(
         uiBody: String = body,
     ) {
         val entry = DiagnosticEntry(title, uiBody.trimEnd())
-        if (keepsLog) DiagnosticWrites.publish(logFile,
-                """
-                    time=${nowMillis()}
-                    title=$title
-                    ${body.lineSequence().joinToString(separator = "\n")}
-
-                """.trimIndent() + "\n",
-        )
+        if (keepsLog) {
+            val at = nowMillis()
+            val logged = DiagnosticEntry(title, body.trimEnd())
+            DiagnosticWrites.publish(logKey) { appendTransport(logged, at) }
+        }
         if (notifyUi) onEntry(entry)
     }
 }
@@ -165,14 +164,46 @@ internal data class DiagnosticEntry(
     val body: String,
 )
 
+internal data class TransportDiagnosticRecord(
+    val threadId: String?,
+    val requestId: String,
+    val title: String,
+    val body: String,
+    val recordedAtMillis: Long,
+)
+
+/** Bounded in-memory non-log diagnostic ring for HTTP transport details (D5: never written into `log.db`). */
+internal object TransportDiagnosticChannel {
+    private const val MAX_ENTRIES = 256
+    private val entries = ArrayDeque<TransportDiagnosticRecord>(MAX_ENTRIES)
+
+    @Synchronized
+    fun record(entry: TransportDiagnosticRecord) {
+        if (entries.size >= MAX_ENTRIES) entries.removeFirst()
+        entries.addLast(entry)
+    }
+
+    @Synchronized
+    fun snapshot(threadId: String? = null, requestId: String? = null): List<TransportDiagnosticRecord> = entries.filter {
+        (threadId == null || it.threadId == threadId) && (requestId == null || it.requestId == requestId)
+    }
+
+    @Synchronized
+    fun clear() = entries.clear()
+}
+
 internal fun appDiagnostics(
     context: android.content.Context,
     requestId: String,
     onEntry: (DiagnosticEntry) -> Unit,
     onTokenUsage: (TokenDelta) -> Unit,
+    threadId: String? = null,
 ) =
     AppDiagnostics(
-        logFile = File(File(context.filesDir, DEBUG_LOG_DIR), requestId.safeFileName() + ".log"),
+        logKey = requestId,
+        appendTransport = { entry, at ->
+            TransportDiagnosticChannel.record(TransportDiagnosticRecord(threadId, requestId, entry.title, entry.body, at))
+        },
         appContext = context,
         onEntry = onEntry,
         onTokenUsage = onTokenUsage,

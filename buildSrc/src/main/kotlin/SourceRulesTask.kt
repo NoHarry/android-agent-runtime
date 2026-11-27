@@ -39,6 +39,7 @@ abstract class SourceRulesTask : DefaultTask() {
     private fun problemsIn(file: File, path: String): List<String> {
         val lines = file.readLines()
         val problems = mutableListOf<String>()
+        problems += ConversationFileRules.problems(path.replace(File.separatorChar, '/'), lines.joinToString("\n"))
         if (lines.size > MAX_FILE_LINES) problems += "$path: ${lines.size} lines, above $MAX_FILE_LINES"
         lines.forEachIndexed { index, line ->
             if (STDOUT.containsMatchIn(line)) problems += "$path:${index + 1}: use a logger or trace event, not stdout"

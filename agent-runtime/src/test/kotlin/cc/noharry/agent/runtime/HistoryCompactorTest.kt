@@ -1,6 +1,7 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.model.ModelClient
@@ -14,7 +15,7 @@ import cc.noharry.agent.kernel.core.plugin.*
 import cc.noharry.agent.kernel.core.state.*
 import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.trace.*
-import cc.noharry.agent.runtime.run.RuntimeSessionRecorder
+import cc.noharry.agent.runtime.run.ModelCallIds
 import cc.noharry.agent.runtime.workspace.VirtualWorkspace
 import java.nio.file.Files
 import kotlinx.coroutines.flow.Flow
@@ -250,6 +251,7 @@ class HistoryCompactorTest {
                 usageBudgetTokens = 100,
                 usageThresholdRatio = 0.5,
             ),
+            turnLog = spanFor(agentRequest()),
         )
 
         val events = loop.run(agentRequest(), "request-1").events()
@@ -334,8 +336,10 @@ class HistoryCompactorTest {
 
     @Test
     fun recordsCompactionModelCallWhenLlmSummaryRuns() = runBlocking {
-        val store = CompactionProbeStore()
-        val recorder = RuntimeSessionRecorder(store) { 100 }
+        val modelCalls = mutableListOf<StoredModelCall>()
+        val recorder = object : LoopSessionRecorder by ModelCallIds() {
+            override fun recordModelCall(call: StoredModelCall) { modelCalls += call }
+        }
         val context = MaterializerContext("session-1", "run-1", "request-1")
         val messages = listOf(ModelMessage(role = "user", content = "complex navigation")) +
             toolMessages(count = 6, bytes = 500)
@@ -343,7 +347,7 @@ class HistoryCompactorTest {
         HistoryCompactor(SummaryModel("summary"), budgetBytes = 1_600)
             .compact(messages, context, recorder) as CompactionResult.Compacted
 
-        val call = store.modelCalls.single()
+        val call = modelCalls.single()
         assertEquals("run-1:model-1", call.callId)
         assertEquals(SESSION_MODEL_CALL_SOURCE_COMPACTION, call.source)
         assertEquals(SESSION_MODEL_CALL_STATUS_COMPLETED, call.status)
@@ -423,24 +427,4 @@ private class FailingModel : ModelClient {
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
         throw IllegalStateException("summary failed")
     }
-}
-
-private class CompactionProbeStore : SessionStore {
-    val modelCalls = mutableListOf<StoredModelCall>()
-
-    override fun upsertSession(session: StoredSession) = Unit
-    override fun upsertRun(run: StoredRun) = Unit
-    override fun updateRunStatus(update: StoredRunStatusUpdate) = Unit
-    override fun appendMessage(message: StoredSessionMessage) = Unit
-    override fun recordToolStarted(event: StoredToolEvent) = Unit
-    override fun recordToolFinished(result: StoredToolResult) = Unit
-    override fun appendUsage(usage: StoredUsageDelta) = Unit
-    override fun appendVfsOperation(operation: StoredVfsOperation) = Unit
-    override fun appendModelCall(call: StoredModelCall) { modelCalls += call }
-    override fun listSessions(query: SessionQuery): List<StoredSession> = emptyList()
-    override fun transcript(sessionId: String, range: TranscriptRange): TranscriptPage = TranscriptPage(sessionId, emptyList())
-    override fun toolEvents(runId: String): List<StoredToolEvent> = emptyList()
-    override fun usage(sessionId: String): StoredUsageSummary = StoredUsageSummary(0, 0, 0, 0, 0, 0)
-    override fun vfsOperations(runId: String): List<StoredVfsOperation> = emptyList()
-    override fun modelCalls(runId: String): List<StoredModelCall> = modelCalls.filter { it.runId == runId }
 }

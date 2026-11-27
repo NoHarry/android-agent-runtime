@@ -1,29 +1,42 @@
 public abstract interface class cc/noharry/agent/AgentRuntime : java/lang/AutoCloseable {
 	public static final field Companion Lcc/noharry/agent/AgentRuntime$Companion;
 	public abstract fun close ()V
+	public fun closeAndJoin (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun deleteThread (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getDiagnostics ()Lcc/noharry/agent/RuntimeDiagnostics;
+	public fun getHostLog ()Lcc/noharry/agent/HostLog;
 	public abstract fun listThreads (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun resumeThread (Ljava/lang/String;Lcc/noharry/agent/ThreadOptions;)Lcc/noharry/agent/AgentThread;
 	public static synthetic fun resumeThread$default (Lcc/noharry/agent/AgentRuntime;Ljava/lang/String;Lcc/noharry/agent/ThreadOptions;ILjava/lang/Object;)Lcc/noharry/agent/AgentThread;
 	public abstract fun startThread (Lcc/noharry/agent/ThreadOptions;)Lcc/noharry/agent/AgentThread;
 	public static synthetic fun startThread$default (Lcc/noharry/agent/AgentRuntime;Lcc/noharry/agent/ThreadOptions;ILjava/lang/Object;)Lcc/noharry/agent/AgentThread;
+	public fun usage (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/AgentRuntime$Companion {
 }
 
 public final class cc/noharry/agent/AgentRuntime$DefaultImpls {
+	public static fun closeAndJoin (Lcc/noharry/agent/AgentRuntime;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun getHostLog (Lcc/noharry/agent/AgentRuntime;)Lcc/noharry/agent/HostLog;
 	public static synthetic fun resumeThread$default (Lcc/noharry/agent/AgentRuntime;Ljava/lang/String;Lcc/noharry/agent/ThreadOptions;ILjava/lang/Object;)Lcc/noharry/agent/AgentThread;
 	public static synthetic fun startThread$default (Lcc/noharry/agent/AgentRuntime;Lcc/noharry/agent/ThreadOptions;ILjava/lang/Object;)Lcc/noharry/agent/AgentThread;
+	public static fun usage (Lcc/noharry/agent/AgentRuntime;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public abstract interface class cc/noharry/agent/AgentThread {
+	public fun appendFact (Lcc/noharry/agent/FactInput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getId ()Ljava/lang/String;
 	public abstract fun interrupt (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun items (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun items$default (Lcc/noharry/agent/AgentThread;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun pendingRequests (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun putBlob ([BLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun read (Lcc/noharry/agent/spi/LogProjection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun readBlob (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun record (Lcc/noharry/agent/RecordedTurn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun recordUsage (Lcc/noharry/agent/SideUsage;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun recordUsage$default (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/SideUsage;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public abstract fun run (Lcc/noharry/agent/TurnInput;Lcc/noharry/agent/TurnOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun run (Ljava/lang/String;Lcc/noharry/agent/TurnOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun run$default (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/TurnInput;Lcc/noharry/agent/TurnOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -39,7 +52,14 @@ public abstract interface class cc/noharry/agent/AgentThread {
 }
 
 public final class cc/noharry/agent/AgentThread$DefaultImpls {
+	public static fun appendFact (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/FactInput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun items$default (Lcc/noharry/agent/AgentThread;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun putBlob (Lcc/noharry/agent/AgentThread;[BLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun read (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/spi/LogProjection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun readBlob (Lcc/noharry/agent/AgentThread;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun record (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/RecordedTurn;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun recordUsage (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/SideUsage;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun recordUsage$default (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/SideUsage;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun run (Lcc/noharry/agent/AgentThread;Ljava/lang/String;Lcc/noharry/agent/TurnOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun run$default (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/TurnInput;Lcc/noharry/agent/TurnOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static synthetic fun run$default (Lcc/noharry/agent/AgentThread;Ljava/lang/String;Lcc/noharry/agent/TurnOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -100,6 +120,43 @@ public final class cc/noharry/agent/ApprovalState : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/ApprovalState;
 	public static fun values ()[Lcc/noharry/agent/ApprovalState;
+}
+
+public final class cc/noharry/agent/FactInput {
+	public static final field MAX_KEY_CHARS I
+	public static final field RESERVED Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/spi/SessionJson$Object;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;Ljava/lang/String;Z)Lcc/noharry/agent/FactInput;
+	public static synthetic fun copy$default (Lcc/noharry/agent/FactInput;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/FactInput;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()Lcc/noharry/agent/spi/SessionJson$Object;
+	public final fun getDurable ()Z
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getNamespace ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/HostLog {
+	public abstract fun appendFact (Lcc/noharry/agent/FactInput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun events (JLjava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun events$default (Lcc/noharry/agent/HostLog;JLjava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun putBlob ([BLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun read (Lcc/noharry/agent/spi/LogProjection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readBlob (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun recordUsage (Lcc/noharry/agent/SideUsage;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun subscribe (Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
+}
+
+public final class cc/noharry/agent/HostLog$DefaultImpls {
+	public static synthetic fun events$default (Lcc/noharry/agent/HostLog;JLjava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public abstract interface class cc/noharry/agent/InputPart {
@@ -238,6 +295,32 @@ public final class cc/noharry/agent/Question : cc/noharry/agent/PendingRequest {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cc/noharry/agent/RecordedTurn {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lcc/noharry/agent/TurnStatus;
+	public final fun component6 ()Lcc/noharry/agent/TurnError;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/RecordedTurn;
+	public static synthetic fun copy$default (Lcc/noharry/agent/RecordedTurn;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/RecordedTurn;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Lcc/noharry/agent/TurnError;
+	public final fun getForModel ()Ljava/lang/String;
+	public final fun getReply ()Ljava/lang/String;
+	public final fun getShown ()Ljava/lang/String;
+	public final fun getStatus ()Lcc/noharry/agent/TurnStatus;
+	public final fun getTag ()Ljava/lang/String;
+	public final fun getTurnId ()Ljava/lang/String;
+	public final fun getUsage ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class cc/noharry/agent/RespondResult : java/lang/Enum {
 	public static final field ACCEPTED Lcc/noharry/agent/RespondResult;
 	public static final field ALREADY_ANSWERED Lcc/noharry/agent/RespondResult;
@@ -254,23 +337,48 @@ public abstract interface class cc/noharry/agent/RuntimeDiagnostics {
 	public abstract fun getRuntimeHandoff (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getRuntimeResult (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun getRuntimeTraceEvents (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public abstract fun getSessionEventLogHealth (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun logStatus (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun querySessionEvents (Lcc/noharry/agent/spi/SessionEventQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun replaySessionEvents (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun subscribeAllSessionEvents (Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
 	public abstract fun subscribeSessionEvents (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
+}
+
+public final class cc/noharry/agent/RuntimeDiagnostics$DefaultImpls {
+	public static fun subscribeAllSessionEvents (Lcc/noharry/agent/RuntimeDiagnostics;Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
+}
+
+public final class cc/noharry/agent/SideUsage {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/Usage;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/Usage;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/Usage;
+	public final fun component4 ()I
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/Usage;I)Lcc/noharry/agent/SideUsage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/SideUsage;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/Usage;IILjava/lang/Object;)Lcc/noharry/agent/SideUsage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getPurpose ()Ljava/lang/String;
+	public final fun getRequests ()I
+	public final fun getUsage ()Lcc/noharry/agent/Usage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/SteerOptions {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/SteerOptions;
-	public static synthetic fun copy$default (Lcc/noharry/agent/SteerOptions;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/SteerOptions;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/SteerOptions;
+	public static synthetic fun copy$default (Lcc/noharry/agent/SteerOptions;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/SteerOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswering ()Ljava/lang/String;
 	public final fun getRequestId ()Ljava/lang/String;
+	public final fun getShown ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -387,17 +495,26 @@ public final class cc/noharry/agent/ThreadEvent$UsageUpdated : cc/noharry/agent/
 }
 
 public final class cc/noharry/agent/ThreadInfo {
-	public fun <init> (Ljava/lang/String;JJLcc/noharry/agent/ThreadStatus;)V
+	public fun <init> (Ljava/lang/String;JJLcc/noharry/agent/ThreadStatus;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeCompletionOutcome;I)V
+	public synthetic fun <init> (Ljava/lang/String;JJLcc/noharry/agent/ThreadStatus;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeCompletionOutcome;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()J
 	public final fun component3 ()J
 	public final fun component4 ()Lcc/noharry/agent/ThreadStatus;
-	public final fun copy (Ljava/lang/String;JJLcc/noharry/agent/ThreadStatus;)Lcc/noharry/agent/ThreadInfo;
-	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadInfo;Ljava/lang/String;JJLcc/noharry/agent/ThreadStatus;ILjava/lang/Object;)Lcc/noharry/agent/ThreadInfo;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Lcc/noharry/agent/spi/reliability/RuntimeCompletionOutcome;
+	public final fun component8 ()I
+	public final fun copy (Ljava/lang/String;JJLcc/noharry/agent/ThreadStatus;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeCompletionOutcome;I)Lcc/noharry/agent/ThreadInfo;
+	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadInfo;Ljava/lang/String;JJLcc/noharry/agent/ThreadStatus;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeCompletionOutcome;IILjava/lang/Object;)Lcc/noharry/agent/ThreadInfo;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCreatedAt ()J
 	public final fun getId ()Ljava/lang/String;
+	public final fun getLastOutcome ()Lcc/noharry/agent/spi/reliability/RuntimeCompletionOutcome;
+	public final fun getParentThreadId ()Ljava/lang/String;
+	public final fun getPendingChildReports ()I
 	public final fun getStatus ()Lcc/noharry/agent/ThreadStatus;
+	public final fun getTitle ()Ljava/lang/String;
 	public final fun getUpdatedAt ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -546,20 +663,22 @@ public final class cc/noharry/agent/ThreadItem$ToolCall : cc/noharry/agent/Threa
 }
 
 public final class cc/noharry/agent/ThreadItem$UserMessage : cc/noharry/agent/ThreadItem {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/util/List;
 	public final fun component4 ()Z
 	public final fun component5 ()Lcc/noharry/agent/ItemStatus;
 	public final fun component6 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;)Lcc/noharry/agent/ThreadItem$UserMessage;
-	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadItem$UserMessage;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/ThreadItem$UserMessage;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/ThreadItem$UserMessage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadItem$UserMessage;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/ItemStatus;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/ThreadItem$UserMessage;
 	public fun equals (Ljava/lang/Object;)Z
 	public fun getId ()Ljava/lang/String;
 	public final fun getInput ()Ljava/util/List;
 	public final fun getRequestId ()Ljava/lang/String;
+	public final fun getShown ()Ljava/lang/String;
 	public fun getStatus ()Lcc/noharry/agent/ItemStatus;
 	public final fun getSteer ()Z
 	public fun getTurnId ()Ljava/lang/String;
@@ -673,15 +792,17 @@ public final class cc/noharry/agent/TurnErrorCodes {
 
 public final class cc/noharry/agent/TurnInput {
 	public static final field Companion Lcc/noharry/agent/TurnInput$Companion;
-	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/TurnInput;
-	public static synthetic fun copy$default (Lcc/noharry/agent/TurnInput;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/TurnInput;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/TurnInput;
+	public static synthetic fun copy$default (Lcc/noharry/agent/TurnInput;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/TurnInput;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswering ()Ljava/lang/String;
 	public final fun getParts ()Ljava/util/List;
+	public final fun getShown ()Ljava/lang/String;
 	public fun hashCode ()I
 	public static final fun of ([Lcc/noharry/agent/InputPart;)Lcc/noharry/agent/TurnInput;
 	public static final fun text (Ljava/lang/String;)Lcc/noharry/agent/TurnInput;
@@ -695,20 +816,22 @@ public final class cc/noharry/agent/TurnInput$Companion {
 
 public final class cc/noharry/agent/TurnOptions {
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;)V
-	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Lcc/noharry/agent/spi/model/ModelRef;
 	public final fun component3 ()Ljava/util/Set;
 	public final fun component4 ()Lcc/noharry/agent/spi/SessionRunConflictPolicy;
 	public final fun component5 ()Lcc/noharry/agent/ApprovalPolicy;
-	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;)Lcc/noharry/agent/TurnOptions;
-	public static synthetic fun copy$default (Lcc/noharry/agent/TurnOptions;Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;ILjava/lang/Object;)Lcc/noharry/agent/TurnOptions;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;Ljava/lang/String;)Lcc/noharry/agent/TurnOptions;
+	public static synthetic fun copy$default (Lcc/noharry/agent/TurnOptions;Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelRef;Ljava/util/Set;Lcc/noharry/agent/spi/SessionRunConflictPolicy;Lcc/noharry/agent/ApprovalPolicy;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/TurnOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovalPolicy ()Lcc/noharry/agent/ApprovalPolicy;
 	public final fun getCurrentStateKeys ()Ljava/util/Set;
 	public final fun getModel ()Lcc/noharry/agent/spi/model/ModelRef;
 	public final fun getOnConflict ()Lcc/noharry/agent/spi/SessionRunConflictPolicy;
+	public final fun getTag ()Ljava/lang/String;
 	public final fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -765,6 +888,23 @@ public final class cc/noharry/agent/Usage {
 	public final fun getInputTokens ()I
 	public final fun getOutputTokens ()I
 	public final fun getReasoningTokens ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/UsageBucket {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILcc/noharry/agent/Usage;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Lcc/noharry/agent/Usage;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ILcc/noharry/agent/Usage;)Lcc/noharry/agent/UsageBucket;
+	public static synthetic fun copy$default (Lcc/noharry/agent/UsageBucket;Ljava/lang/String;Ljava/lang/String;ILcc/noharry/agent/Usage;ILjava/lang/Object;)Lcc/noharry/agent/UsageBucket;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDay ()Ljava/lang/String;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getRequests ()I
+	public final fun getUsage ()Lcc/noharry/agent/Usage;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -920,6 +1060,20 @@ public final class cc/noharry/agent/spi/HookFailurePolicy : java/lang/Enum {
 }
 
 public abstract interface annotation class cc/noharry/agent/spi/InternalAgentRuntimeApi : java/lang/annotation/Annotation {
+}
+
+public abstract interface class cc/noharry/agent/spi/LogProjection {
+	public abstract fun apply (Ljava/lang/Object;Lcc/noharry/agent/spi/SessionEvent;)Ljava/lang/Object;
+	public fun decode (Ljava/lang/String;)Ljava/lang/Object;
+	public fun encode (Ljava/lang/Object;)Ljava/lang/String;
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getVersion ()I
+	public abstract fun initial ()Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/spi/LogProjection$DefaultImpls {
+	public static fun decode (Lcc/noharry/agent/spi/LogProjection;Ljava/lang/String;)Ljava/lang/Object;
+	public static fun encode (Lcc/noharry/agent/spi/LogProjection;Ljava/lang/Object;)Ljava/lang/String;
 }
 
 public abstract interface class cc/noharry/agent/spi/NarrationCheck {
@@ -1312,384 +1466,1298 @@ public final class cc/noharry/agent/spi/SessionAttachmentRef {
 }
 
 public final class cc/noharry/agent/spi/SessionEvent {
-	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLcc/noharry/agent/spi/SessionEventType;Lcc/noharry/agent/spi/SessionEventPayload;Ljava/util/List;)V
+	public static final field Companion Lcc/noharry/agent/spi/SessionEvent$Companion;
+	public static final field SCHEMA_VERSION I
+	public fun <init> (ILjava/lang/String;JJLcc/noharry/agent/spi/SessionEventType;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/spi/SessionEventPayload;)V
+	public synthetic fun <init> (ILjava/lang/String;JJLcc/noharry/agent/spi/SessionEventType;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/spi/SessionEventPayload;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()I
-	public final fun component10 ()Ljava/util/List;
+	public final fun component10 ()Lcc/noharry/agent/spi/SessionEventPayload;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()J
-	public final fun component7 ()J
-	public final fun component8 ()Lcc/noharry/agent/spi/SessionEventType;
-	public final fun component9 ()Lcc/noharry/agent/spi/SessionEventPayload;
-	public final fun copy (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLcc/noharry/agent/spi/SessionEventType;Lcc/noharry/agent/spi/SessionEventPayload;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEvent;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEvent;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJLcc/noharry/agent/spi/SessionEventType;Lcc/noharry/agent/spi/SessionEventPayload;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEvent;
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventType;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Z
+	public final fun copy (ILjava/lang/String;JJLcc/noharry/agent/spi/SessionEventType;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/spi/SessionEventPayload;)Lcc/noharry/agent/spi/SessionEvent;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEvent;ILjava/lang/String;JJLcc/noharry/agent/spi/SessionEventType;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLcc/noharry/agent/spi/SessionEventPayload;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEvent;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getEventId ()Ljava/lang/String;
+	public final fun getCauses ()Ljava/util/List;
+	public final fun getIgnorable ()Z
 	public final fun getPayload ()Lcc/noharry/agent/spi/SessionEventPayload;
 	public final fun getRecordedAtEpochMillis ()J
-	public final fun getRequestId ()Ljava/lang/String;
-	public final fun getRunId ()Ljava/lang/String;
 	public final fun getSchemaVersion ()I
-	public final fun getSequence ()J
-	public final fun getSessionId ()Ljava/lang/String;
-	public final fun getSourceEventSequences ()Ljava/util/List;
+	public final fun getSeq ()J
+	public final fun getSpanId ()Ljava/lang/String;
+	public final fun getThreadId ()Ljava/lang/String;
+	public final fun getTurnId ()Ljava/lang/String;
 	public final fun getType ()Lcc/noharry/agent/spi/SessionEventType;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class cc/noharry/agent/spi/SessionEventAppend {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventType;Lcc/noharry/agent/spi/SessionEventPayload;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventType;Lcc/noharry/agent/spi/SessionEventPayload;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Lcc/noharry/agent/spi/SessionEventType;
-	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventPayload;
-	public final fun component6 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventType;Lcc/noharry/agent/spi/SessionEventPayload;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventAppend;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventAppend;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventType;Lcc/noharry/agent/spi/SessionEventPayload;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventAppend;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getPayload ()Lcc/noharry/agent/spi/SessionEventPayload;
-	public final fun getRequestId ()Ljava/lang/String;
-	public final fun getRunId ()Ljava/lang/String;
-	public final fun getSessionId ()Ljava/lang/String;
-	public final fun getSourceEventSequences ()Ljava/util/List;
-	public final fun getType ()Lcc/noharry/agent/spi/SessionEventType;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public abstract interface class cc/noharry/agent/spi/SessionEventLog {
-	public abstract fun append (Lcc/noharry/agent/spi/SessionEventAppend;)Lcc/noharry/agent/spi/SessionEvent;
-	public fun deleteThread (Ljava/lang/String;)Z
-	public fun durability ()Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public fun health (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventLogHealth;
-	public fun putAttachment (Ljava/lang/String;Lcc/noharry/agent/spi/SessionAttachmentRef;[B)Z
-	public abstract fun query (Lcc/noharry/agent/spi/SessionEventQuery;)Ljava/util/List;
-	public fun readAttachment (Ljava/lang/String;Ljava/lang/String;)[B
-	public abstract fun replay (Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;
-	public fun subscribe (Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
-}
-
-public final class cc/noharry/agent/spi/SessionEventLog$DefaultImpls {
-	public static fun deleteThread (Lcc/noharry/agent/spi/SessionEventLog;Ljava/lang/String;)Z
-	public static fun durability (Lcc/noharry/agent/spi/SessionEventLog;)Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public static fun health (Lcc/noharry/agent/spi/SessionEventLog;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventLogHealth;
-	public static fun putAttachment (Lcc/noharry/agent/spi/SessionEventLog;Ljava/lang/String;Lcc/noharry/agent/spi/SessionAttachmentRef;[B)Z
-	public static fun readAttachment (Lcc/noharry/agent/spi/SessionEventLog;Ljava/lang/String;Ljava/lang/String;)[B
-	public static fun subscribe (Lcc/noharry/agent/spi/SessionEventLog;Lkotlin/jvm/functions/Function1;)Ljava/lang/AutoCloseable;
-}
-
-public final class cc/noharry/agent/spi/SessionEventLogDurability : java/lang/Enum {
-	public static final field DURABLE Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public static final field UNKNOWN Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public static final field VOLATILE Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public static fun values ()[Lcc/noharry/agent/spi/SessionEventLogDurability;
-}
-
-public final class cc/noharry/agent/spi/SessionEventLogHealth {
-	public static final field Companion Lcc/noharry/agent/spi/SessionEventLogHealth$Companion;
-	public static final field RECORDER_COVERAGE_VERSION I
-	public fun <init> (Lcc/noharry/agent/spi/SessionEventLogHealthStatus;IIILjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventLogDurability;I)V
-	public synthetic fun <init> (Lcc/noharry/agent/spi/SessionEventLogHealthStatus;IIILjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventLogDurability;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun component4 ()I
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Ljava/lang/Long;
-	public final fun component7 ()Ljava/lang/Long;
-	public final fun component8 ()Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public final fun component9 ()I
-	public final fun copy (Lcc/noharry/agent/spi/SessionEventLogHealthStatus;IIILjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventLogDurability;I)Lcc/noharry/agent/spi/SessionEventLogHealth;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventLogHealth;Lcc/noharry/agent/spi/SessionEventLogHealthStatus;IIILjava/lang/String;Ljava/lang/Long;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventLogDurability;IILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventLogHealth;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAppendedCount ()I
-	public final fun getAttemptedCount ()I
-	public final fun getBackendDurability ()Lcc/noharry/agent/spi/SessionEventLogDurability;
-	public final fun getFailedCount ()I
-	public final fun getFirstFailureCode ()Ljava/lang/String;
-	public final fun getLastAcceptedSequence ()Ljava/lang/Long;
-	public final fun getLastPersistedSequence ()Ljava/lang/Long;
-	public final fun getRecorderCoverageVersion ()I
-	public final fun getStatus ()Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class cc/noharry/agent/spi/SessionEventLogHealth$Companion {
-	public final fun classifyOffline (Ljava/lang/Boolean;Ljava/lang/Boolean;ZLjava/lang/String;ZZZZZZZ)Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public static synthetic fun classifyOffline$default (Lcc/noharry/agent/spi/SessionEventLogHealth$Companion;Ljava/lang/Boolean;Ljava/lang/Boolean;ZLjava/lang/String;ZZZZZZZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public final fun healthStatusOrNull (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public final fun unknown (Lcc/noharry/agent/spi/SessionEventLogDurability;)Lcc/noharry/agent/spi/SessionEventLogHealth;
-	public static synthetic fun unknown$default (Lcc/noharry/agent/spi/SessionEventLogHealth$Companion;Lcc/noharry/agent/spi/SessionEventLogDurability;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventLogHealth;
-}
-
-public final class cc/noharry/agent/spi/SessionEventLogHealthStatus : java/lang/Enum {
-	public static final field COMPLETE Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public static final field DEGRADED Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public static final field UNAVAILABLE Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public static final field UNKNOWN Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public static final field VOLATILE Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public static fun getEntries ()Lkotlin/enums/EnumEntries;
-	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
-	public static fun values ()[Lcc/noharry/agent/spi/SessionEventLogHealthStatus;
+public final class cc/noharry/agent/spi/SessionEvent$Companion {
 }
 
 public abstract class cc/noharry/agent/spi/SessionEventPayload {
 }
 
-public final class cc/noharry/agent/spi/SessionEventPayload$AssistantChunk : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)Lcc/noharry/agent/spi/SessionEventPayload$AssistantChunk;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$AssistantChunk;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$AssistantChunk;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getKind ()Ljava/lang/String;
-	public final fun getMetadata ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun getSignature ()Ljava/lang/String;
-	public final fun getText ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class cc/noharry/agent/spi/SessionEventPayload$AssistantMessage : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Usage;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Usage;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Lcc/noharry/agent/spi/SessionEventPayload$Usage;
-	public final fun component5 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Usage;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$AssistantMessage;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$AssistantMessage;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Usage;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$AssistantMessage;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFinishReason ()Ljava/lang/String;
-	public final fun getSourceChunkSequences ()Ljava/util/List;
-	public final fun getText ()Ljava/lang/String;
-	public final fun getToolCalls ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun getUsage ()Lcc/noharry/agent/spi/SessionEventPayload$Usage;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class cc/noharry/agent/spi/SessionEventPayload$Empty : cc/noharry/agent/spi/SessionEventPayload {
-	public static final field INSTANCE Lcc/noharry/agent/spi/SessionEventPayload$Empty;
-	public fun equals (Ljava/lang/Object;)Z
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class cc/noharry/agent/spi/SessionEventPayload$ModelCallFinished : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JIIILjava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JIIILjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class cc/noharry/agent/spi/SessionEventPayload$ActivatedTool {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()J
-	public final fun component6 ()I
-	public final fun component7 ()I
-	public final fun component8 ()I
-	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JIIILjava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ModelCallFinished;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelCallFinished;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JIIILjava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelCallFinished;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ActivatedTool;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ActivatedTool;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ActivatedTool;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSchema ()Ljava/lang/String;
+	public final fun getServer ()Ljava/lang/String;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ApprovalAsked : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;J)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;J)Lcc/noharry/agent/spi/SessionEventPayload$ApprovalAsked;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ApprovalAsked;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ApprovalAsked;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlwaysAsk ()Z
+	public final fun getArguments ()Ljava/lang/String;
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getDomain ()Ljava/lang/String;
+	public final fun getExpiresAt ()J
+	public final fun getPolicy ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getTool ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ApprovalDecided : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Long;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ApprovalDecided;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ApprovalDecided;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ApprovalDecided;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsked ()Ljava/lang/Long;
+	public final fun getBy ()Ljava/lang/String;
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getPolicy ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getRemember ()Ljava/lang/String;
+	public final fun getScope ()Ljava/lang/String;
+	public final fun getState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Closers {
+	public fun <init> (IIIII)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun copy (IIIII)Lcc/noharry/agent/spi/SessionEventPayload$Closers;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Closers;IIIIIILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Closers;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovals ()I
+	public final fun getCalls ()I
+	public final fun getInputs ()I
+	public final fun getQuestions ()I
+	public final fun getSpans ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Compaction {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()I
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;I)Lcc/noharry/agent/spi/SessionEventPayload$Compaction;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Compaction;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;IILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Compaction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExcept ()Ljava/util/List;
+	public final fun getFrom ()Ljava/lang/String;
+	public final fun getTemplate ()I
+	public final fun getTo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Completion {
+	public fun <init> (Ljava/lang/String;IIILjava/util/List;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;IIILjava/util/List;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$Completion;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Completion;Ljava/lang/String;IIILjava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Completion;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDigest ()Ljava/lang/String;
+	public final fun getOutcome ()Ljava/lang/String;
+	public final fun getRequiredSucceeded ()I
+	public final fun getRequiredTotal ()I
+	public final fun getRequiredUnresolved ()I
+	public final fun getUnresolvedCodes ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$DeliveryClaimed : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$DeliveryClaimed;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$DeliveryClaimed;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$DeliveryClaimed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getRequestId ()Ljava/lang/String;
+	public final fun getThread ()Ljava/lang/String;
+	public final fun getTurn ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$DeliveryDone : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$DeliveryDone;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$DeliveryDone;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$DeliveryDone;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getOutcome ()Ljava/lang/String;
+	public final fun getThread ()Ljava/lang/String;
+	public final fun getTurn ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$DeliveryQueued : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Lcc/noharry/agent/spi/SessionJson$Object;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;)Lcc/noharry/agent/spi/SessionEventPayload$DeliveryQueued;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$DeliveryQueued;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson$Object;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$DeliveryQueued;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getForModel ()Ljava/lang/String;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getMetadata ()Lcc/noharry/agent/spi/SessionJson$Object;
+	public final fun getPlugin ()Ljava/lang/String;
+	public final fun getSaid ()Ljava/lang/String;
+	public final fun getShown ()Ljava/lang/String;
+	public final fun getThread ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Diagnostic : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)Lcc/noharry/agent/spi/SessionEventPayload$Diagnostic;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Diagnostic;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Diagnostic;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getKind ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$EditMessage {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;)Lcc/noharry/agent/spi/SessionEventPayload$EditMessage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$EditMessage;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$EditMessage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getM ()Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;
+	public final fun getOrigin ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Fact : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;)Lcc/noharry/agent/spi/SessionEventPayload$Fact;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Fact;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Fact;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbout ()Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;
+	public final fun getBody ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getNs ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$FactAbout {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$FactAbout;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCallId ()Ljava/lang/String;
-	public final fun getDurationMs ()J
-	public final fun getErrorCode ()Ljava/lang/String;
-	public final fun getEventCount ()I
-	public final fun getMessageCount ()I
-	public final fun getModelRef ()Ljava/lang/String;
-	public final fun getSource ()Ljava/lang/String;
-	public final fun getStatus ()Ljava/lang/String;
-	public final fun getToolCount ()I
+	public final fun getSpan ()Ljava/lang/String;
+	public final fun getThread ()Ljava/lang/String;
+	public final fun getTurn ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Failure {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Z)Lcc/noharry/agent/spi/SessionEventPayload$Failure;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Failure;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getRecoverable ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$FileChange {
+	public fun <init> (Ljava/lang/String;IIJ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()J
+	public final fun copy (Ljava/lang/String;IIJ)Lcc/noharry/agent/spi/SessionEventPayload$FileChange;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$FileChange;Ljava/lang/String;IIJILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$FileChange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdded ()I
+	public final fun getBytes ()J
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getRemoved ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$HistoryEdit : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$HistoryEdit;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$HistoryEdit;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$HistoryEdit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExcept ()Ljava/util/List;
+	public final fun getFrom ()Ljava/lang/String;
+	public final fun getMessages ()Ljava/util/List;
+	public final fun getOp ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getTo ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$HostCreated : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcc/noharry/agent/spi/SessionEventPayload$HostCreated;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$HostCreated;JILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$HostCreated;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCreatedAt ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Image {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$Image;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Image;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Image;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()J
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getSha256 ()Ljava/lang/String;
+	public final fun getSourcePath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ImageView {
+	public fun <init> (ZI)V
+	public final fun component1 ()Z
+	public final fun component2 ()I
+	public final fun copy (ZI)Lcc/noharry/agent/spi/SessionEventPayload$ImageView;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ImageView;ZIILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ImageView;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEnabled ()Z
+	public final fun getKeepNewest ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$InputConsumed : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;J)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun copy (Ljava/lang/String;J)Lcc/noharry/agent/spi/SessionEventPayload$InputConsumed;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$InputConsumed;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$InputConsumed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRequest ()J
+	public final fun getRequestId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$InputDropped : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$InputDropped;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$InputDropped;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$InputDropped;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getRequestId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$InputPart {
+	public fun <init> ()V
+	public fun <init> (Lcc/noharry/agent/spi/SessionAttachmentRef;Lcc/noharry/agent/spi/SessionEventPayload$Image;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcc/noharry/agent/spi/SessionAttachmentRef;Lcc/noharry/agent/spi/SessionEventPayload$Image;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/spi/SessionAttachmentRef;
+	public final fun component2 ()Lcc/noharry/agent/spi/SessionEventPayload$Image;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Lcc/noharry/agent/spi/SessionAttachmentRef;Lcc/noharry/agent/spi/SessionEventPayload$Image;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$InputPart;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$InputPart;Lcc/noharry/agent/spi/SessionAttachmentRef;Lcc/noharry/agent/spi/SessionEventPayload$Image;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$InputPart;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAtt ()Lcc/noharry/agent/spi/SessionAttachmentRef;
+	public final fun getImg ()Lcc/noharry/agent/spi/SessionEventPayload$Image;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$InputReceived : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$InputReceived;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$InputReceived;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$InputReceived;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswering ()Ljava/lang/String;
+	public final fun getRequestId ()Ljava/lang/String;
+	public final fun getShown ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$LogRepaired : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Lcc/noharry/agent/spi/SessionEventPayload$Closers;Ljava/lang/Long;Ljava/lang/Long;)V
+	public synthetic fun <init> (Lcc/noharry/agent/spi/SessionEventPayload$Closers;Ljava/lang/Long;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/spi/SessionEventPayload$Closers;
+	public final fun component2 ()Ljava/lang/Long;
+	public final fun component3 ()Ljava/lang/Long;
+	public final fun copy (Lcc/noharry/agent/spi/SessionEventPayload$Closers;Ljava/lang/Long;Ljava/lang/Long;)Lcc/noharry/agent/spi/SessionEventPayload$LogRepaired;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$LogRepaired;Lcc/noharry/agent/spi/SessionEventPayload$Closers;Ljava/lang/Long;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$LogRepaired;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActivityAt ()Ljava/lang/Long;
+	public final fun getClosed ()Lcc/noharry/agent/spi/SessionEventPayload$Closers;
+	public final fun getSalvagedFrom ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$LoopNotice : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)Lcc/noharry/agent/spi/SessionEventPayload$LoopNotice;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$LoopNotice;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$LoopNotice;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetails ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getKind ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Message : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;)Lcc/noharry/agent/spi/SessionEventPayload$Message;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Message;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Message;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getM ()Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;
+	public final fun getOrigin ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$MessageBody {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component2 ()Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$MessageBody;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdditions ()Ljava/util/List;
+	public final fun getArgs ()Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public final fun getContent ()Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public final fun getImages ()Ljava/util/List;
+	public final fun getReasoning ()Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public final fun getRole ()Ljava/lang/String;
+	public final fun getSaid ()Ljava/lang/String;
+	public final fun getSignature ()Ljava/lang/String;
+	public final fun getToolCallId ()Ljava/lang/String;
+	public final fun getToolName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ModelBlock : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Search;Ljava/lang/Long;)V
+	public synthetic fun <init> (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Search;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcc/noharry/agent/spi/SessionEventPayload$Search;
+	public final fun component7 ()Ljava/lang/Long;
+	public final fun copy (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Search;Ljava/lang/Long;)Lcc/noharry/agent/spi/SessionEventPayload$ModelBlock;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelBlock;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Search;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelBlock;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIndex ()I
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getRequest ()J
+	public final fun getSearch ()Lcc/noharry/agent/spi/SessionEventPayload$Search;
+	public final fun getSignature ()Ljava/lang/String;
+	public final fun getStartedAfter ()Ljava/lang/Long;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ModelId {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getProvider ()Ljava/lang/String;
+	public final fun getVariant ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/spi/SessionEventPayload$ModelRequest : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> ()V
-	public fun <init> (Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/util/List;)V
-	public synthetic fun <init> (Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Lcc/noharry/agent/spi/SessionJson;
+	public fun <init> (Ljava/lang/String;IILjava/lang/String;IJLcc/noharry/agent/spi/SessionEventPayload$Compaction;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;IILjava/lang/String;IJLcc/noharry/agent/spi/SessionEventPayload$Compaction;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
 	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
+	public final fun component5 ()I
+	public final fun component6 ()J
+	public final fun component7 ()Lcc/noharry/agent/spi/SessionEventPayload$Compaction;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;IILjava/lang/String;IJLcc/noharry/agent/spi/SessionEventPayload$Compaction;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ModelRequest;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelRequest;Ljava/lang/String;IILjava/lang/String;IJLcc/noharry/agent/spi/SessionEventPayload$Compaction;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempt ()I
+	public final fun getBytes ()J
+	public final fun getCompaction ()Lcc/noharry/agent/spi/SessionEventPayload$Compaction;
+	public final fun getDigest ()Ljava/lang/String;
+	public final fun getMessages ()I
+	public final fun getPurpose ()Ljava/lang/String;
+	public final fun getRound ()I
+	public final fun getWire ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ModelResponse : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (JLjava/lang/String;ILjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionJson;)V
+	public synthetic fun <init> (JLjava/lang/String;ILjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionJson;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component10 ()J
+	public final fun component11 ()Lcc/noharry/agent/spi/SessionEventPayload$Failure;
+	public final fun component12 ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
 	public final fun component6 ()Ljava/lang/String;
-	public final fun component7 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun component8 ()Ljava/util/List;
-	public final fun copy (Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$ModelRequest;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelRequest;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelRequest;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/Long;
+	public final fun component9 ()Ljava/lang/Long;
+	public final fun copy (JLjava/lang/String;ILjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionJson;)Lcc/noharry/agent/spi/SessionEventPayload$ModelResponse;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelResponse;JLjava/lang/String;ILjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/Long;JLcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionJson;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelResponse;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAttachments ()Ljava/util/List;
-	public final fun getMessages ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun getModelRef ()Ljava/lang/String;
-	public final fun getOptions ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun getPromptCacheKey ()Ljava/lang/String;
-	public final fun getSystemPrompt ()Ljava/lang/String;
-	public final fun getToolChoice ()Ljava/lang/String;
-	public final fun getTools ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getBlocks ()I
+	public final fun getDurationMs ()J
+	public final fun getError ()Lcc/noharry/agent/spi/SessionEventPayload$Failure;
+	public final fun getFingerprint ()Ljava/lang/String;
+	public final fun getFinish ()Ljava/lang/String;
+	public final fun getFirstEventMs ()Ljava/lang/Long;
+	public final fun getFlushMs ()Ljava/lang/Long;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getReplay ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getRequest ()J
+	public final fun getStatus ()Ljava/lang/String;
+	public final fun getUsage ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class cc/noharry/agent/spi/SessionEventPayload$ModelResponseMetadata : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> ()V
-	public fun <init> (Lcc/noharry/agent/spi/SessionJson;)V
-	public synthetic fun <init> (Lcc/noharry/agent/spi/SessionJson;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun copy (Lcc/noharry/agent/spi/SessionJson;)Lcc/noharry/agent/spi/SessionEventPayload$ModelResponseMetadata;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelResponseMetadata;Lcc/noharry/agent/spi/SessionJson;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelResponseMetadata;
+public final class cc/noharry/agent/spi/SessionEventPayload$ModelRetry : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (JIJLcc/noharry/agent/spi/SessionEventPayload$ModelId;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/Integer;)V
+	public synthetic fun <init> (JIJLcc/noharry/agent/spi/SessionEventPayload$ModelId;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun component3 ()J
+	public final fun component4 ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun component6 ()Ljava/lang/Integer;
+	public final fun copy (JIJLcc/noharry/agent/spi/SessionEventPayload$ModelId;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/Integer;)Lcc/noharry/agent/spi/SessionEventPayload$ModelRetry;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ModelRetry;JIJLcc/noharry/agent/spi/SessionEventPayload$ModelId;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/Integer;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ModelRetry;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getFields ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getAttempt ()I
+	public final fun getDelayMs ()J
+	public final fun getFallback ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun getModel ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun getNoticeAttempt ()Ljava/lang/Integer;
+	public final fun getRequest ()J
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class cc/noharry/agent/spi/SessionEventPayload$RunLifecycle : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class cc/noharry/agent/spi/SessionEventPayload$Network {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;Z)Lcc/noharry/agent/spi/SessionEventPayload$Network;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Network;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Network;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDecision ()Ljava/lang/String;
+	public final fun getDomain ()Ljava/lang/String;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun getTruncated ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Obligation : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$RunLifecycle;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$RunLifecycle;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$RunLifecycle;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getErrorCode ()Ljava/lang/String;
-	public final fun getModelRef ()Ljava/lang/String;
-	public final fun getPhase ()Ljava/lang/String;
-	public final fun getScene ()Ljava/lang/String;
-	public final fun getStatus ()Ljava/lang/String;
-	public final fun getTodoCompletion ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class cc/noharry/agent/spi/SessionEventPayload$ToolCall : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun component4 ()Ljava/lang/String;
-	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ToolCall;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ToolCall;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ToolCall;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getArguments ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun getName ()Ljava/lang/String;
-	public final fun getSchemaRef ()Ljava/lang/String;
-	public final fun getSource ()Ljava/lang/String;
-	public final fun getTodoCompletion ()Ljava/lang/String;
-	public final fun getToolCallId ()Ljava/lang/String;
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class cc/noharry/agent/spi/SessionEventPayload$ToolResult : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ZLjava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ZLjava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
-	public final fun component10 ()Ljava/util/List;
-	public final fun component2 ()Ljava/lang/String;
-	public final fun component3 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun component4 ()Z
 	public final fun component5 ()Ljava/lang/String;
 	public final fun component6 ()Z
-	public final fun component7 ()Ljava/lang/String;
-	public final fun component8 ()Ljava/lang/String;
-	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ZLjava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$ToolResult;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ToolResult;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ZLjava/lang/String;ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ToolResult;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Lcc/noharry/agent/spi/SessionEventPayload$Obligation;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Obligation;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Obligation;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAttachments ()Ljava/util/List;
+	public final fun getAction ()Ljava/lang/String;
 	public final fun getCode ()Ljava/lang/String;
-	public final fun getName ()Ljava/lang/String;
-	public final fun getOk ()Z
-	public final fun getResult ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getCommit ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
 	public final fun getRetryable ()Z
-	public final fun getSource ()Ljava/lang/String;
 	public final fun getStatus ()Ljava/lang/String;
-	public final fun getTodoCompletion ()Ljava/lang/String;
-	public final fun getToolCallId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class cc/noharry/agent/spi/SessionEventPayload$Usage : cc/noharry/agent/spi/SessionEventPayload {
+public final class cc/noharry/agent/spi/SessionEventPayload$Options {
 	public fun <init> ()V
-	public fun <init> (JJJJJLcc/noharry/agent/spi/SessionJson;)V
-	public synthetic fun <init> (JJJJJLcc/noharry/agent/spi/SessionJson;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()J
-	public final fun component2 ()J
-	public final fun component3 ()J
-	public final fun component4 ()J
-	public final fun component5 ()J
-	public final fun component6 ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun copy (JJJJJLcc/noharry/agent/spi/SessionJson;)Lcc/noharry/agent/spi/SessionEventPayload$Usage;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Usage;JJJJJLcc/noharry/agent/spi/SessionJson;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Usage;
-	public fun equals (Ljava/lang/Object;)Z
-	public final fun getCacheReadTokens ()J
-	public final fun getCacheWriteTokens ()J
-	public final fun getExtras ()Lcc/noharry/agent/spi/SessionJson;
-	public final fun getInputTokens ()J
-	public final fun getOutputTokens ()J
-	public final fun getReasoningTokens ()J
-	public fun hashCode ()I
-	public fun toString ()Ljava/lang/String;
-}
-
-public final class cc/noharry/agent/spi/SessionEventPayload$UserInteraction : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/lang/String;
+	public fun <init> (Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
 	public final fun component5 ()Ljava/lang/String;
-	public final fun component6 ()Ljava/util/List;
-	public final fun component7 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$UserInteraction;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$UserInteraction;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$UserInteraction;
+	public final fun copy (Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$Options;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Options;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Options;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getInputRequestId ()Ljava/lang/String;
-	public final fun getKind ()Ljava/lang/String;
-	public final fun getOptions ()Ljava/util/List;
-	public final fun getQuestionId ()Ljava/lang/String;
-	public final fun getReason ()Ljava/lang/String;
-	public final fun getState ()Ljava/lang/String;
+	public final fun getApprovalPolicy ()Ljava/lang/String;
+	public final fun getInstructions ()Ljava/lang/String;
+	public final fun getModel ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun getScene ()Ljava/lang/String;
+	public final fun getWorkspace ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Parent {
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()I
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;I)Lcc/noharry/agent/spi/SessionEventPayload$Parent;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Parent;Ljava/lang/String;JLjava/lang/String;IILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Parent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getDepth ()I
+	public final fun getSeq ()J
+	public final fun getThread ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$QuestionAsked : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/Long;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/Long;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/Long;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/Long;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$QuestionAsked;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$QuestionAsked;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/Long;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$QuestionAsked;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAsync ()Z
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getChoices ()Ljava/util/List;
+	public final fun getExpiresAt ()Ljava/lang/Long;
+	public final fun getItem ()Ljava/lang/String;
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class cc/noharry/agent/spi/SessionEventPayload$UserMessage : cc/noharry/agent/spi/SessionEventPayload {
-	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+public final class cc/noharry/agent/spi/SessionEventPayload$QuestionClosed : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (JLjava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Long;
+	public final fun copy (JLjava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/spi/SessionEventPayload$QuestionClosed;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$QuestionClosed;JLjava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$QuestionClosed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswer ()Ljava/lang/Long;
+	public final fun getBy ()Ljava/lang/String;
+	public final fun getQuestion ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$RequestHeader : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ImageView;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ImageView;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$UserMessage;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$UserMessage;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$UserMessage;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Lcc/noharry/agent/spi/SessionEventPayload$ImageView;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ImageView;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$RequestHeader;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$RequestHeader;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ImageView;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$RequestHeader;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAttachments ()Ljava/util/List;
+	public final fun getCacheKey ()Ljava/lang/String;
+	public final fun getImageView ()Lcc/noharry/agent/spi/SessionEventPayload$ImageView;
+	public final fun getModel ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getSystem ()Ljava/util/List;
+	public final fun getToolChoice ()Ljava/lang/String;
+	public final fun getTools ()Ljava/util/List;
+	public final fun getWire ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$RequestTools : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$RequestTools;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$RequestTools;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$RequestTools;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdded ()Ljava/util/List;
+	public final fun getOrder ()Ljava/util/List;
+	public final fun getRemoved ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$RoundOutcome : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (JLjava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (JLjava/lang/String;Ljava/util/List;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$RoundOutcome;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$RoundOutcome;JLjava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$RoundOutcome;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCorrections ()Ljava/util/List;
+	public final fun getDropped ()Ljava/util/List;
+	public final fun getOutcome ()Ljava/lang/String;
+	public final fun getRequest ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$RunFinished : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionEventPayload$Completion;Lcc/noharry/agent/spi/SessionJson;IILcc/noharry/agent/spi/SessionEventPayload$Tokens;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionEventPayload$Completion;Lcc/noharry/agent/spi/SessionJson;IILcc/noharry/agent/spi/SessionEventPayload$Tokens;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/spi/SessionEventPayload$Failure;
+	public final fun component4 ()Lcc/noharry/agent/spi/SessionEventPayload$Completion;
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun component8 ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionEventPayload$Completion;Lcc/noharry/agent/spi/SessionJson;IILcc/noharry/agent/spi/SessionEventPayload$Tokens;Z)Lcc/noharry/agent/spi/SessionEventPayload$RunFinished;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$RunFinished;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Failure;Lcc/noharry/agent/spi/SessionEventPayload$Completion;Lcc/noharry/agent/spi/SessionJson;IILcc/noharry/agent/spi/SessionEventPayload$Tokens;ZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$RunFinished;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCompletion ()Lcc/noharry/agent/spi/SessionEventPayload$Completion;
+	public final fun getError ()Lcc/noharry/agent/spi/SessionEventPayload$Failure;
+	public final fun getFinalResponse ()Ljava/lang/String;
+	public final fun getRecovered ()Z
+	public final fun getResult ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getRounds ()I
+	public final fun getStatus ()Ljava/lang/String;
+	public final fun getToolCalls ()I
+	public final fun getUsage ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$RunStarted : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/Integer;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)Lcc/noharry/agent/spi/SessionEventPayload$RunStarted;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$RunStarted;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$ModelId;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$RunStarted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovalPolicy ()Ljava/lang/String;
+	public final fun getAttempt ()I
+	public final fun getContinues ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getLedgerSalt ()Ljava/lang/String;
+	public final fun getModel ()Lcc/noharry/agent/spi/SessionEventPayload$ModelId;
+	public final fun getScene ()Ljava/lang/String;
+	public final fun getTag ()Ljava/lang/String;
+	public final fun getWorkspace ()Ljava/lang/String;
+	public final fun getZoneOffsetMin ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$RunStatus : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$RunStatus;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$RunStatus;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$RunStatus;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getStatus ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Search {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)Lcc/noharry/agent/spi/SessionEventPayload$Search;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Search;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Search;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getProvider ()Ljava/lang/String;
+	public final fun getQuery ()Ljava/lang/String;
+	public final fun getResults ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChildren ()Ljava/util/List;
+	public final fun getKey ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$SubagentDelivered : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$SubagentDelivered;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$SubagentDelivered;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$SubagentDelivered;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getChildren ()Ljava/util/List;
+	public final fun getTurn ()Ljava/lang/String;
+	public final fun getVia ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$SubagentSettled : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/Long;
+	public final fun component6 ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;)Lcc/noharry/agent/spi/SessionEventPayload$SubagentSettled;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$SubagentSettled;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$SubagentSettled;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChild ()Ljava/lang/String;
+	public final fun getChildSeq ()Ljava/lang/Long;
+	public final fun getError ()Ljava/lang/String;
+	public final fun getResult ()Ljava/lang/String;
+	public final fun getState ()Ljava/lang/String;
+	public final fun getUsage ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$SubagentSpawned : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$SubagentSpawned;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$SubagentSpawned;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$SubagentSpawned;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAgent ()Ljava/lang/String;
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getChild ()Ljava/lang/String;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getTask ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$SystemPart {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Integer;)Lcc/noharry/agent/spi/SessionEventPayload$SystemPart;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$SystemPart;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$SystemPart;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSame ()Ljava/lang/Integer;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Text {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Long;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Text;Ljava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRef ()Ljava/lang/Long;
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ThreadCreated : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;JLjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Options;Lcc/noharry/agent/spi/SessionEventPayload$Parent;)V
+	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Options;Lcc/noharry/agent/spi/SessionEventPayload$Parent;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lcc/noharry/agent/spi/SessionEventPayload$Options;
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventPayload$Parent;
+	public final fun copy (Ljava/lang/String;JLjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Options;Lcc/noharry/agent/spi/SessionEventPayload$Parent;)Lcc/noharry/agent/spi/SessionEventPayload$ThreadCreated;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ThreadCreated;Ljava/lang/String;JLjava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Options;Lcc/noharry/agent/spi/SessionEventPayload$Parent;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ThreadCreated;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCreatedAt ()J
+	public final fun getId ()Ljava/lang/String;
+	public final fun getOptions ()Lcc/noharry/agent/spi/SessionEventPayload$Options;
+	public final fun getOrigin ()Ljava/lang/String;
+	public final fun getParent ()Lcc/noharry/agent/spi/SessionEventPayload$Parent;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ThreadOptions : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Lcc/noharry/agent/spi/SessionEventPayload$Options;Ljava/util/List;)V
+	public final fun component1 ()Lcc/noharry/agent/spi/SessionEventPayload$Options;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Lcc/noharry/agent/spi/SessionEventPayload$Options;Ljava/util/List;)Lcc/noharry/agent/spi/SessionEventPayload$ThreadOptions;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ThreadOptions;Lcc/noharry/agent/spi/SessionEventPayload$Options;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ThreadOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReset ()Ljava/util/List;
+	public final fun getSet ()Lcc/noharry/agent/spi/SessionEventPayload$Options;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ThreadTitle : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ThreadTitle;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ThreadTitle;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ThreadTitle;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ThreadVisibility : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Lcc/noharry/agent/spi/SessionEventPayload$ThreadVisibility;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ThreadVisibility;ZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ThreadVisibility;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHidden ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Todo {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$Todo;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Todo;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Todo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ljava/lang/String;
+	public final fun getStatus ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$TodoSet : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$TodoSet;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$TodoSet;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$TodoSet;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Tokens {
+	public fun <init> ()V
+	public fun <init> (JJJJJ)V
+	public synthetic fun <init> (JJJJJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun copy (JJJJJ)Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Tokens;JJJJJILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCacheRead ()J
+	public final fun getCacheWrite ()J
+	public final fun getInput ()J
+	public final fun getOutput ()J
+	public final fun getReasoning ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Tool {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Lcc/noharry/agent/spi/SessionEventPayload$Tool;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Tool;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Tool;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeferred ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSchema ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ToolCall : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ToolCall;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ToolCall;JILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ToolCall;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArguments ()Ljava/lang/String;
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getIndex ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRequest ()J
+	public final fun getWrittenId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ToolResult : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;ZJLcc/noharry/agent/spi/SessionEventPayload$Network;Lcc/noharry/agent/spi/SessionEventPayload$FileChange;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;ZJLcc/noharry/agent/spi/SessionEventPayload$Network;Lcc/noharry/agent/spi/SessionEventPayload$FileChange;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Lcc/noharry/agent/spi/SessionEventPayload$Network;
+	public final fun component11 ()Lcc/noharry/agent/spi/SessionEventPayload$FileChange;
+	public final fun component12 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Z
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Z
+	public final fun component9 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;ZJLcc/noharry/agent/spi/SessionEventPayload$Network;Lcc/noharry/agent/spi/SessionEventPayload$FileChange;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ToolResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ToolResult;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;ZJLcc/noharry/agent/spi/SessionEventPayload$Network;Lcc/noharry/agent/spi/SessionEventPayload$FileChange;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ToolResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getContent ()Ljava/lang/String;
+	public final fun getDurationMs ()J
+	public final fun getFile ()Lcc/noharry/agent/spi/SessionEventPayload$FileChange;
+	public final fun getImages ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNetwork ()Lcc/noharry/agent/spi/SessionEventPayload$Network;
+	public final fun getOk ()Z
+	public final fun getOutput ()Ljava/lang/String;
+	public final fun getRetryable ()Z
+	public final fun getStatus ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ToolStarted : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$ToolStarted;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ToolStarted;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ToolStarted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApprovedBy ()Ljava/lang/String;
+	public final fun getArguments ()Ljava/lang/String;
+	public final fun getCallId ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getReadOnly ()Z
+	public final fun getServer ()Ljava/lang/String;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$ToolsActivation : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/util/List;Ljava/util/List;Z)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/util/List;Ljava/util/List;Z)Lcc/noharry/agent/spi/SessionEventPayload$ToolsActivation;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$ToolsActivation;Ljava/util/List;Ljava/util/List;ZILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$ToolsActivation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActivated ()Ljava/util/List;
+	public final fun getInheritable ()Z
+	public final fun getUnavailable ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$Unknown : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;)Lcc/noharry/agent/spi/SessionEventPayload$Unknown;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$Unknown;Ljava/lang/String;Lcc/noharry/agent/spi/SessionJson;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getJson ()Lcc/noharry/agent/spi/SessionJson;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$UsageAbout {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventPayload$UsageAbout;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$UsageAbout;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$UsageAbout;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSpan ()Ljava/lang/String;
+	public final fun getTurn ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$UsageRecorded : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;ILcc/noharry/agent/spi/SessionEventPayload$UsageAbout;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;ILcc/noharry/agent/spi/SessionEventPayload$UsageAbout;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public final fun component4 ()I
+	public final fun component5 ()Lcc/noharry/agent/spi/SessionEventPayload$UsageAbout;
+	public final fun component6 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;ILcc/noharry/agent/spi/SessionEventPayload$UsageAbout;Ljava/lang/Integer;)Lcc/noharry/agent/spi/SessionEventPayload$UsageRecorded;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$UsageRecorded;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$Tokens;ILcc/noharry/agent/spi/SessionEventPayload$UsageAbout;Ljava/lang/Integer;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$UsageRecorded;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAbout ()Lcc/noharry/agent/spi/SessionEventPayload$UsageAbout;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getPurpose ()Ljava/lang/String;
+	public final fun getRequests ()I
+	public final fun getUsage ()Lcc/noharry/agent/spi/SessionEventPayload$Tokens;
+	public final fun getZoneOffsetMin ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/SessionEventPayload$UserMessage : cc/noharry/agent/spi/SessionEventPayload {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;)Lcc/noharry/agent/spi/SessionEventPayload$UserMessage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventPayload$UserMessage;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventPayload$UserMessage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnswering ()Ljava/lang/String;
+	public final fun getOrigin ()Ljava/lang/String;
+	public final fun getParts ()Ljava/util/List;
+	public final fun getReport ()Lcc/noharry/agent/spi/SessionEventPayload$StartedSubagentReport;
+	public final fun getShown ()Ljava/lang/String;
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -1707,34 +2775,69 @@ public final class cc/noharry/agent/spi/SessionEventQuery {
 	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/lang/Long;Ljava/lang/Integer;)Lcc/noharry/agent/spi/SessionEventQuery;
 	public static synthetic fun copy$default (Lcc/noharry/agent/spi/SessionEventQuery;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;Ljava/lang/Long;Ljava/lang/Integer;ILjava/lang/Object;)Lcc/noharry/agent/spi/SessionEventQuery;
 	public fun equals (Ljava/lang/Object;)Z
-	public final fun getAfterSequenceExclusive ()Ljava/lang/Long;
+	public final fun getAfterSeq ()Ljava/lang/Long;
 	public final fun getLimit ()Ljava/lang/Integer;
-	public final fun getRequestId ()Ljava/lang/String;
-	public final fun getRunId ()Ljava/lang/String;
-	public final fun getSessionId ()Ljava/lang/String;
+	public final fun getSpanId ()Ljava/lang/String;
+	public final fun getThreadId ()Ljava/lang/String;
+	public final fun getTurnId ()Ljava/lang/String;
 	public final fun getTypes ()Ljava/util/Set;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/spi/SessionEventType : java/lang/Enum {
-	public static final field ASSISTANT_CHUNK Lcc/noharry/agent/spi/SessionEventType;
-	public static final field ASSISTANT_MESSAGE Lcc/noharry/agent/spi/SessionEventType;
-	public static final field MODEL_CALL_FINISHED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field APPROVAL_ASKED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field APPROVAL_DECIDED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field Companion Lcc/noharry/agent/spi/SessionEventType$Companion;
+	public static final field DELIVERY_CLAIMED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field DELIVERY_DONE Lcc/noharry/agent/spi/SessionEventType;
+	public static final field DELIVERY_QUEUED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field DIAG Lcc/noharry/agent/spi/SessionEventType;
+	public static final field FACT Lcc/noharry/agent/spi/SessionEventType;
+	public static final field HISTORY_EDIT Lcc/noharry/agent/spi/SessionEventType;
+	public static final field HOST_CREATED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field INPUT_CONSUMED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field INPUT_DROPPED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field INPUT_RECEIVED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field LOG_REPAIRED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field LOOP_NOTICE Lcc/noharry/agent/spi/SessionEventType;
+	public static final field MESSAGE Lcc/noharry/agent/spi/SessionEventType;
+	public static final field MODEL_BLOCK Lcc/noharry/agent/spi/SessionEventType;
 	public static final field MODEL_REQUEST Lcc/noharry/agent/spi/SessionEventType;
-	public static final field MODEL_RESPONSE_METADATA Lcc/noharry/agent/spi/SessionEventType;
-	public static final field MODEL_TOOL_CALL Lcc/noharry/agent/spi/SessionEventType;
+	public static final field MODEL_RESPONSE Lcc/noharry/agent/spi/SessionEventType;
+	public static final field MODEL_RETRY Lcc/noharry/agent/spi/SessionEventType;
+	public static final field OBLIGATION Lcc/noharry/agent/spi/SessionEventType;
+	public static final field QUESTION_ASKED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field QUESTION_CLOSED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field REQUEST_HEADER Lcc/noharry/agent/spi/SessionEventType;
+	public static final field REQUEST_TOOLS Lcc/noharry/agent/spi/SessionEventType;
+	public static final field ROUND_OUTCOME Lcc/noharry/agent/spi/SessionEventType;
 	public static final field RUN_FINISHED Lcc/noharry/agent/spi/SessionEventType;
 	public static final field RUN_STARTED Lcc/noharry/agent/spi/SessionEventType;
 	public static final field RUN_STATUS Lcc/noharry/agent/spi/SessionEventType;
+	public static final field SUBAGENT_DELIVERED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field SUBAGENT_SETTLED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field SUBAGENT_SPAWNED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field THREAD_CREATED Lcc/noharry/agent/spi/SessionEventType;
+	public static final field THREAD_OPTIONS Lcc/noharry/agent/spi/SessionEventType;
+	public static final field THREAD_TITLE Lcc/noharry/agent/spi/SessionEventType;
+	public static final field THREAD_VISIBILITY Lcc/noharry/agent/spi/SessionEventType;
+	public static final field TODO_SET Lcc/noharry/agent/spi/SessionEventType;
+	public static final field TOOLS_ACTIVATION Lcc/noharry/agent/spi/SessionEventType;
+	public static final field TOOL_CALL Lcc/noharry/agent/spi/SessionEventType;
 	public static final field TOOL_RESULT Lcc/noharry/agent/spi/SessionEventType;
 	public static final field TOOL_STARTED Lcc/noharry/agent/spi/SessionEventType;
-	public static final field USAGE Lcc/noharry/agent/spi/SessionEventType;
-	public static final field USER_INTERACTION Lcc/noharry/agent/spi/SessionEventType;
+	public static final field UNKNOWN Lcc/noharry/agent/spi/SessionEventType;
+	public static final field USAGE_RECORDED Lcc/noharry/agent/spi/SessionEventType;
 	public static final field USER_MESSAGE Lcc/noharry/agent/spi/SessionEventType;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireName ()Ljava/lang/String;
 	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventType;
 	public static fun values ()[Lcc/noharry/agent/spi/SessionEventType;
+}
+
+public final class cc/noharry/agent/spi/SessionEventType$Companion {
+	public final fun of (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionEventType;
 }
 
 public abstract class cc/noharry/agent/spi/SessionJson {
@@ -1809,6 +2912,30 @@ public final class cc/noharry/agent/spi/SessionRunConflictPolicy : java/lang/Enu
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionRunConflictPolicy;
 	public static fun values ()[Lcc/noharry/agent/spi/SessionRunConflictPolicy;
+}
+
+public final class cc/noharry/agent/spi/ThreadLogStatus {
+	public fun <init> (Ljava/lang/String;ZZZJJLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ZZZJJLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;ZZZJJLjava/lang/String;)Lcc/noharry/agent/spi/ThreadLogStatus;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ThreadLogStatus;Ljava/lang/String;ZZZJJLjava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/ThreadLogStatus;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getDurable ()Z
+	public final fun getDurableSeq ()J
+	public final fun getExists ()Z
+	public final fun getLastSeq ()J
+	public final fun getThreadId ()Ljava/lang/String;
+	public final fun getWritable ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/spi/ToolCallContext {
@@ -2159,14 +3286,18 @@ public final class cc/noharry/agent/spi/mcp/McpClientProvider$DefaultImpls {
 public abstract interface class cc/noharry/agent/spi/model/ModelClient {
 	public abstract fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
 	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
 	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
 	public static synthetic fun supportsImageInput$default (Lcc/noharry/agent/spi/model/ModelClient;Lcc/noharry/agent/spi/model/ModelRef;ILjava/lang/Object;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/spi/model/ModelClient$DefaultImpls {
 	public static fun getProviderConcurrency (Lcc/noharry/agent/spi/model/ModelClient;)Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public static fun prepare (Lcc/noharry/agent/spi/model/ModelClient;Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
 	public static fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelClient;Lcc/noharry/agent/spi/model/ModelRef;)Z
 	public static synthetic fun supportsImageInput$default (Lcc/noharry/agent/spi/model/ModelClient;Lcc/noharry/agent/spi/model/ModelRef;ILjava/lang/Object;)Z
+	public static fun wireProfile (Lcc/noharry/agent/spi/model/ModelClient;Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/spi/model/ModelClientException : java/lang/RuntimeException {

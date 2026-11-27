@@ -34,15 +34,13 @@ include(":agent-runtime")
 include(":agent-runtime-android")
 // Optional modules.
 include(":agent-exec-js")
-include(":agent-device-capabilities")
 include(":agent-android-use")
 include(":agent-a2a")
 include(":agent-acp")
 // One version for all of them.
 include(":agent-bom")
 // The app server (experimental): its protocol, the server with its plugin kernel, and the model services' plugin.
-// agent-android-use and agent-device-capabilities carry their plugins for it; its other first-party plugins are source
-// modules of the Bothy app, not published.
+// agent-android-use carries its screen plugin. Bothy's first-party plugins are source modules of that app.
 include(":agent-app-protocol")
 include(":agent-app-server")
 include(":agent-app-models")

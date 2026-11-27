@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.appserver.server
 
 import android.content.Context
@@ -52,11 +54,19 @@ interface Turns {
     suspend fun recentExchanges(limit: Int = OUTSIDE_CONTEXT_TURNS): List<Pair<String, String>>
 
     /**
-     * A turn something else answered (a companion, a voice service) kept as one of the conversation's: shown on the
-     * card and in the transcript, read by the agent in later turns, its [reply] said in the host's voice when [speak].
-     * [label] names who answered, for the status line.
+     * A turn an external client or plugin answered, kept as one of the conversation's: shown on the card and in the
+     * transcript, read by the agent in later turns, its [reply] spoken by the host when [speak]. [label] names who
+     * answered, for the status line. With no [forModel], a complete quoted exchange enters model history; a custom
+     * [forModel] replaces that entire block, rather than only its user text.
      */
-    fun record(words: String, reply: String, label: String, speak: Boolean = true)
+    fun record(words: String, reply: String, label: String, speak: Boolean = true,
+        forModel: String? = null, usage: List<cc.noharry.agent.SideUsage> = emptyList())
+
+    /**
+     * Records a service reply in its original thread after a selection change, without speaking or selecting it.
+     * @throws IllegalStateException if the conversation refuses the exchange at submission.
+     */
+    fun recordIn(threadId: String, words: String, reply: String, label: String)
 
     /** A check of the selected model service's own web search with [text], its result shown in the transcript (a bench's). */
     fun checkHostedSearch(text: String, stream: Boolean = false)
@@ -142,12 +152,18 @@ internal class ServerTurns(private val app: Context) : Turns {
 
     override suspend fun recentExchanges(limit: Int): List<Pair<String, String>> = RuntimeSession.recentExchanges(app, limit)
 
-    override fun record(words: String, reply: String, label: String, speak: Boolean) =
-        RuntimeSession.recordCompanionTurn(app, words, reply, label, speak)
+    override fun record(words: String, reply: String, label: String, speak: Boolean, forModel: String?, usage: List<cc.noharry.agent.SideUsage>) {
+        if (forModel == null) RuntimeSession.recordExternalTurn(app, words, reply, label, speak, usage = usage)
+        else RuntimeSession.recordExternalTurn(app, words, reply, label, speak, forModel = forModel, usage = usage)
+    }
+
+    override fun recordIn(threadId: String, words: String, reply: String, label: String) {
+        RuntimeSession.recordExternalTurn(app, words, reply, label, speak = false, threadId = threadId, throwOnRefusal = true)
+    }
 
     override fun checkHostedSearch(text: String, stream: Boolean) = RuntimeSession.validateHostedSearch(app, text, stream.toString())
 
-    override fun note(text: String) = RuntimeSession.noteConnection(text)
+    override fun note(text: String) = RuntimeSession.noteConnection(app, text)
 
     private fun backend(live: Boolean): String? = if (live) BACKEND_LIVE else null
 }

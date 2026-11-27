@@ -87,9 +87,9 @@ interface PublishedState {
  * rather than on the selected profile (a client switches with `run/set`; picking a profile switches to it).
  *
  * The server's own features beyond what its protocol needs are off until [builtIns] turns them on, and plugins add more
- * ([plugins]: modules of their own, such as cards, model services, operating the screen, the device's tools, plans or
+ * ([plugins]: modules of their own, such as cards, model services, operating the screen, plans or
  * A2A; which are on is kept on the device). A library may declare a plugin in its manifest, which the server then loads
- * without its being listed ([PluginDiscovery]; `agent-app-models`, `agent-android-use` and `agent-device-capabilities`
+ * without its being listed ([PluginDiscovery]; `agent-app-models` and `agent-android-use`
  * do): [ignoredPlugins] names those of them, by id,
  * the server leaves out, and one the host lists itself is loaded as listed.
  *
@@ -101,12 +101,11 @@ interface PublishedState {
  * `<name>-acp` (the Agent Client Protocol, for an editor), which only this app, adb's shell and root may connect to; a
  * host turns it on in its debug builds only (the server does not check that the build is debuggable), since the shell
  * then has every request a client has, installing a plugin package included. The server opens no other socket of its own; a plugin may (the A2A
- * plugin's local endpoint, while it runs and its host asks for it). [diagnostics], off by default: the server keeps files on what each run did,
- * which only grow until runtime data is cleared: each model call's request and reply (`files/runtime-debug-logs/`), each
- * run's events and replay check (`files/debug-run-evidence/`), the simulated backend's tool search
- * (`files/mcp-progressive-evidence/`), the probes of the bench prompt (`files/agent-reliability/`) and hosted search
- * checks (`files/web-search-evidence/`). What the server needs to work (conversations and their event logs, the
- * workspace) is kept either way.
+ * plugin's local endpoint, while it runs and its host asks for it). [diagnostics], off by default: model transport
+ * details go to a bounded non-log diagnostic channel (never `log.db`); authoritative run evidence and replay input come from the log. Optional MCP
+ * tool-search, hosted-search and bench/probe exports may still write files with their own retention; these are not
+ * conversation authority. Canonical requests, tool calls, responses, usage and conversation state are kept in
+ * `noBackupFilesDir/app-server/log.db` either way; the model's workspace stays separate.
  *
  * A host that goes deeper (experimental): the model services its build carries as a profiles file ([presets]), a
  * voice ([voice]), models it runs itself ([models]), what depends on
@@ -187,7 +186,8 @@ object AppServer {
         installHost(config)
         ApprovalSettings.init(app, config.approvals)
         RuntimeSession.startWith(simulated = config.simulatedBackend)
-        val plugins = PluginHost(app, config.plugins, discovered = PluginDiscovery.find(app, config))
+        val listed = config.plugins.filterNot { !it.required && it.id in config.ignoredPlugins }
+        val plugins = PluginHost(app, listed, discovered = PluginDiscovery.find(app, config))
         plugins.onChange = { additions ->
             AppHost.install(additions = additions)
             // Started after a reboot only while a running plugin asks (plans, a host's own).
@@ -196,8 +196,9 @@ object AppServer {
             // The skills listed with their switches include the plugins'.
             PreferencesSource.changed()
             PluginMcpServers.retain(additions.mcpServers)
-            // A plugin's tool servers are rows of the MCP list: it is read again once the server runs.
+            // Startup watchers can read the MCP list before the running plugins publish their tool servers.
             if (hub != null) RuntimeSession.reloadMcpProviders(app)
+            else RuntimeSession.invalidateMcpProviders()
         }
         pluginHost = plugins
         val trust = PackageTrust(config.trustedPublishers, config.allowUnsignedPackages)
@@ -226,7 +227,10 @@ object AppServer {
         return client
     }
 
-    /** Starts the server without a front end (a wake word listens, plans run); nothing when it runs already. */
+    /**
+     * Starts the server without a front end (a wake word listens, plans run); nothing when it runs already.
+     * Call it on the main thread: the first call starts the plugins on the calling thread.
+     */
     fun wakeUp(context: Context) {
         hub(context).ensureStarted()
     }
@@ -243,6 +247,19 @@ object AppServer {
 
     private val ownRequests = java.util.concurrent.atomic.AtomicLong()
 
+    /** Only tests replace the process-owned server; production retains its one server for the process lifetime. */
+    internal fun resetForTests() = synchronized(this) {
+        val previous = hub
+        hub = null
+        previous?.closeForTests()
+        if (previous != null) RuntimeSession.threads.followed = { false }
+        Presenter.link = null
+        pluginHost?.closeForTests()
+        pluginHost = null
+        packages = null
+        config = AppServerConfig(name = "app")
+    }
+
     private fun hub(context: Context): ServerHub = hub ?: synchronized(this) {
         hub ?: start(context.applicationContext).also { hub = it }
     }
@@ -250,16 +267,18 @@ object AppServer {
     private fun start(app: Context): ServerHub {
         val runtime = RuntimeBackend(app)
         lateinit var created: ServerHub
+        var sources: StateSources? = null
         created = ServerHub(
             backend = runtime,
             settings = runtime,
             main = Dispatchers.Main.immediate,
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + ServerFaults.handler("The server")),
             serverInfo = ServerInfo(config.name, app.versionName()),
             features = { config.builtIns.offered() + AppHost.additions.offers },
             modules = coreModules(app),
             // The state's sources start with the first client that takes state, not with the app's presentation.
-            startSources = { StateSources(app, created, pluginHost).start() },
+            startSources = { StateSources(app, created, pluginHost).also { sources = it }.start() },
+            closeSourcesForTests = { sources?.closeForTests(); sources = null },
         )
         RuntimeSession.threads.followed = created::isFollowed
         Presenter.link = created.presentation.apply {

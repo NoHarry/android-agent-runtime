@@ -29,7 +29,7 @@ internal suspend fun deleteRuntimeSession(
     deleteActiveSession: suspend (String) -> Boolean,
     dropTrajectory: suspend (String) -> Boolean,
     deletePersistedSession: (String) -> Unit,
-    deleteArtifacts: (String) -> Boolean,
+    deleteArtifacts: suspend (String) -> Boolean,
 ): SessionDeletionResult {
     val writerStopped = deleteActiveSession(sessionId)
     val eventLogDeleted = if (writerStopped) dropTrajectory(sessionId) else false

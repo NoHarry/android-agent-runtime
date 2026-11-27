@@ -4,7 +4,6 @@ package cc.noharry.agent.kernel.core.plugin
 import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.RuntimeContextProvider
 import cc.noharry.agent.spi.RuntimeTurnObserver
-import cc.noharry.agent.spi.SessionEventLog
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.WorkspacePort
 import cc.noharry.agent.spi.model.ModelClient
@@ -22,7 +21,6 @@ internal class RuntimeCapabilityDeclarations internal constructor(
     val contextProviders: List<RuntimeContextProvider>,
     val turnObservers: List<RuntimeTurnObserver>,
     val execEngine: ExecEngine?,
-    val sessionEventLog: SessionEventLog?,
 ) {
     val isEmpty: Boolean
         get() = modelClient == null &&
@@ -30,8 +28,7 @@ internal class RuntimeCapabilityDeclarations internal constructor(
             toolProviders.isEmpty() &&
             contextProviders.isEmpty() &&
             turnObservers.isEmpty() &&
-            execEngine == null &&
-            sessionEventLog == null
+            execEngine == null
 
     class Collector {
         private var modelClient: ModelClient? = null
@@ -40,7 +37,6 @@ internal class RuntimeCapabilityDeclarations internal constructor(
         private val contextProviders = linkedMapOf<String, RuntimeContextProvider>()
         private val turnObservers = linkedMapOf<String, RuntimeTurnObserver>()
         private var execEngine: ExecEngine? = null
-        private var sessionEventLog: SessionEventLog? = null
 
         fun modelClient(client: ModelClient) {
             modelClient = client
@@ -74,10 +70,6 @@ internal class RuntimeCapabilityDeclarations internal constructor(
             execEngine = engine
         }
 
-        fun sessionEventLog(log: SessionEventLog) {
-            sessionEventLog = log
-        }
-
         fun snapshot(): RuntimeCapabilityDeclarations =
             RuntimeCapabilityDeclarations(
                 modelClient = modelClient,
@@ -86,7 +78,6 @@ internal class RuntimeCapabilityDeclarations internal constructor(
                 contextProviders = contextProviders.values.toList(),
                 turnObservers = turnObservers.values.toList(),
                 execEngine = execEngine,
-                sessionEventLog = sessionEventLog,
             )
     }
 }

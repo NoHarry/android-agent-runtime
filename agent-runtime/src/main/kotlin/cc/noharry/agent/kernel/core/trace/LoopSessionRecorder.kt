@@ -12,8 +12,8 @@ import cc.noharry.agent.kernel.core.tools.MaterializerContext
 
 /** Session/event recording seam used by the protocol loop. */
 internal interface LoopSessionRecorder : ModelCallRecorder {
-    /** Records the complete question/input fact in the same canonical event stream. */
-    fun recordInteraction(context: MaterializerContext, interaction: cc.noharry.agent.spi.SessionEventPayload.UserInteraction) = Unit
+    /** Records a question/input fact of the run's steering queue. */
+    fun recordInteraction(context: MaterializerContext, interaction: cc.noharry.agent.kernel.core.loop.InteractionFact) = Unit
 
     fun appendMessage(context: MaterializerContext, message: ModelMessage)
 

@@ -28,7 +28,7 @@ class SessionRunSchedulerDeviceSmokeTest {
     @Test fun deviceSmokeProvesOverlapQueueCancelReleaseReadmitAndClose() = runBlocking {
         withTimeout(15_000) {
             val model = DeviceGateModel()
-            AgentRuntime.builder().model(model).settings(LoopSettings(
+            AgentRuntime.builder().inMemory().model(model).settings(LoopSettings(
                 concurrency = RuntimeConcurrency(activeThreads = 2, queuedPerThread = 1, queuedTotal = 2),
             )).build().use { runtime ->
                 val a = runtime.startThread()

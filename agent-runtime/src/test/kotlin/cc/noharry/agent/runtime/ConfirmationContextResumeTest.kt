@@ -7,7 +7,6 @@ import cc.noharry.agent.ThreadOptions
 import cc.noharry.agent.TurnOptions
 import cc.noharry.agent.spi.*
 import cc.noharry.agent.spi.model.ModelRequest
-import cc.noharry.agent.kernel.core.state.FileBackedLoopHistoryStore
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -31,7 +30,7 @@ class ConfirmationContextResumeTest {
             }
         }
         val root = Files.createTempDirectory("confirmation-context-").toFile()
-        val runtime = AgentRuntimeBuilder.create().workspaceRoot(root)
+        val runtime = AgentRuntimeBuilder.create().inMemory().workspaceRoot(root)
             .toolProvider(LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature"))))
             .hook(confirmUntilApproved()).contextProvider(provider)
             .modelClient(backendThenFinishModel(requests)).build()
@@ -43,11 +42,5 @@ class ConfirmationContextResumeTest {
             assertTrue(requests.all { it.system.orEmpty().contains("RESUME_SENTINEL") })
             assertEquals(1, providerCalls)
         } finally { runtime.close() }
-    }
-
-    @Test fun suffixPersistsAcrossHistoryStoreInstances() {
-        val root = Files.createTempDirectory("context-history-").toFile()
-        FileBackedLoopHistoryStore(root).save("run", emptyList(), contextSystemSuffix = "context\n事实")
-        assertEquals("context\n事实", FileBackedLoopHistoryStore(root).read("run")?.contextSystemSuffix)
     }
 }

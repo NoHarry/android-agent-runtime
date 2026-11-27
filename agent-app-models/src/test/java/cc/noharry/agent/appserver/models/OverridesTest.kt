@@ -20,6 +20,10 @@ import cc.noharry.agent.appserver.protocol.ProviderEditState
 import cc.noharry.agent.appserver.protocol.UsageRequests
 import cc.noharry.agent.appserver.protocol.costUsd
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
+import cc.noharry.agent.appserver.server.PluginHost
+import cc.noharry.agent.appserver.server.PluginUsage
+import cc.noharry.agent.appserver.server.PluginContext
+import cc.noharry.agent.appserver.server.AppServerPlugin
 import cc.noharry.agent.appserver.server.AppServerConfig
 import cc.noharry.agent.appserver.server.AppServerTesting
 import cc.noharry.agent.appserver.server.PluginAdditions
@@ -72,8 +76,15 @@ class OverridesTest {
     @Test
     fun aPriceTypedInWinsOverTheHostsWhichWinsOverTheServices() = runBlocking {
         UsageStore.init(context)
-        UsageStore.record("deepseek-flash", ModelUsage(requests = 1, inputTokens = 1_000_000, outputTokens = 1_000_000))
-        UsageStore.record("deepseek-v4-pro", ModelUsage(requests = 1, inputTokens = 1_000_000))
+        lateinit var usage: PluginUsage
+        val host = PluginHost(context.applicationContext as Application, listOf(object : AppServerPlugin {
+            override val id = "usage-check"
+            override fun apply(ctx: PluginContext) { usage = ctx.usage }
+        }))
+        host.startAll()
+        usage.record(null, "check", "deepseek-flash", ModelUsage(requests = 1, inputTokens = 1_000_000, outputTokens = 1_000_000))
+        usage.record(null, "check", "deepseek-v4-pro", ModelUsage(requests = 1, inputTokens = 1_000_000))
+        host.setEnabled("usage-check", false) // stopping flushes the real host-log records before the read.
         val listed = ServiceCatalog.service("deepseek").model("deepseek-flash")!!.price!!
         assertEquals(listed, prices().prices["deepseek-flash"])
 

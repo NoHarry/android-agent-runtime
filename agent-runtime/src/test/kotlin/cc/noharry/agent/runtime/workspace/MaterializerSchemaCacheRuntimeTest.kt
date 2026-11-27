@@ -64,6 +64,23 @@ class MaterializerSchemaCacheRuntimeTest {
     }
 
     @Test
+    fun aStorageRootKeepsTheSchemaCacheAcrossRuntimeInstances() = runBlocking {
+        // A host with storage alone (the app server builds a runtime per run): the cache is the root's `cache/` (1.2).
+        val storageRoot = Files.createTempDirectory("agent-runtime-storage-schema-cache-").toFile()
+        val workspaceRoot = Files.createTempDirectory("agent-runtime-workspace-").toFile()
+        fun runtime(backend: McpClientProvider, model: ModelClient) = AgentRuntimeBuilder.create()
+            .workspaceRoot(workspaceRoot).storage(storageRoot).toolProvider(backend).modelClient(model).buildEngine()
+        runtime(RuntimeSchemaBackend(), SchemaReadModel("first")).run(agentRequest("request-1")).toList()
+
+        val secondModel = SchemaReadModel("second")
+        runtime(RuntimeSchemaBackend().apply { schemaRevision = 2 }, secondModel).run(agentRequest("request-2")).toList()
+
+        assertTrue(secondModel.seenRequests[1].messages.last().content.contains("cache_hit\":true"))
+        assertTrue(File(storageRoot, "cache/$MATERIALIZER_SCHEMA_CACHE_MARKER_FILE").readText().contains("schemaCacheEntryCount=1"))
+        assertTrue("nothing in the reliability tree", !File(storageRoot, "runtime").exists())
+    }
+
+    @Test
     fun fileBackedSchemaCacheConcurrentWritesCleanExpiredEntriesSafely() = runBlocking {
         val root = Files.createTempDirectory("agent-runtime-file-schema-cache-").toFile()
         val cache = FileBackedMaterializerSchemaCache(root)

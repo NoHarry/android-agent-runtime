@@ -14,8 +14,18 @@ import cc.noharry.agent.spi.reliability.RuntimeResult
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import cc.noharry.agent.spi.reliability.RuntimeWorkpad
 import cc.noharry.agent.kernel.core.loop.LoopBudgetWarning
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import cc.noharry.agent.runtime.log.records.LoopNoticeKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -23,6 +33,10 @@ internal class NativePublicEventBuffer(
     private val runId: String,
     private val redactor: TraceRedactor,
     private val emitEvent: suspend (AgentEvent) -> Unit = {},
+    /** Hears each notice the run emits (budget, compaction, empty completion), as the run's log records it (`loop.notice`). */
+    private val onNotice: (LoopNoticeKind, JsonObject) -> Unit = { _, _ -> },
+    /** Hears what a call reached on the network (its id, domain, decision, status, truncation), which its `tool.result` records. */
+    private val onNetwork: (String, String, String, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
 ) {
     private val events = mutableListOf<AgentEvent>()
 
@@ -76,6 +90,13 @@ internal class NativePublicEventBuffer(
     }
 
     suspend fun recordBudgetWarning(warning: LoopBudgetWarning) {
+        onNotice(
+            LoopNoticeKind.BUDGET_LOW,
+            buildJsonObject {
+                put("roundsRemaining", warning.roundsRemaining)
+                put("toolCallsRemaining", warning.toolCallsRemaining)
+            },
+        )
         add(
             AgentEvent.BudgetWarning(
                 runId = runId,
@@ -102,6 +123,15 @@ internal class NativePublicEventBuffer(
         droppedCount: Int,
         summaryBytes: Int,
     ) {
+        onNotice(
+            LoopNoticeKind.COMPACTION,
+            buildJsonObject {
+                put("beforeMessageCount", beforeMessageCount)
+                put("afterMessageCount", afterMessageCount)
+                put("droppedCount", droppedCount)
+                put("summaryBytes", summaryBytes)
+            },
+        )
         add(
             AgentEvent.CompactionApplied(
                 runId = runId,
@@ -123,6 +153,17 @@ internal class NativePublicEventBuffer(
         hadStateAdvancingWork: Boolean,
         successfulBackendToolCount: Int,
     ) {
+        onNotice(
+            LoopNoticeKind.EMPTY_COMPLETION,
+            buildJsonObject {
+                put("modelRound", modelRound)
+                put("kind", kind)
+                put("continued", continued)
+                put("continueCount", continueCount)
+                put("textChars", textChars)
+                put("thinkingChars", thinkingChars)
+            },
+        )
         add(
             AgentEvent.EmptyCompletionObserved(
                 runId = runId,
@@ -149,7 +190,7 @@ internal class NativePublicEventBuffer(
     }
 
     /** A question card is the agent's words to the user, so its text and options go out as written. */
-    suspend fun recordInteraction(fact: cc.noharry.agent.spi.SessionEventPayload.UserInteraction) {
+    suspend fun recordInteraction(fact: cc.noharry.agent.kernel.core.loop.InteractionFact) {
         add(AgentEvent.UserInteraction(runId, fact))
     }
 
@@ -180,6 +221,7 @@ internal class NativePublicEventBuffer(
         statusCode: Int? = null,
         truncated: Boolean = false,
     ) {
+        onNetwork(toolCallId, domain, decision, statusCode, truncated)
         add(
             AgentEvent.NetworkToolActivity(
                 runId = runId,
@@ -202,7 +244,30 @@ internal class NativePublicEventBuffer(
 
     fun snapshot(): List<AgentEvent> = events.toList()
 
+    /**
+     * Runs a tool body in [context], forwarding its public events to this collector's context. The body's tool-call
+     * element must reach host facts, while a Flow collector cannot emit with that extra element. Each forwarded event
+     * waits for its emission, preserving order, backpressure and cancellation, including nested exec bridge calls.
+     */
+    suspend fun <T> inToolContext(context: CoroutineContext, body: suspend () -> T): T = coroutineScope {
+        val channel = Channel<ForwardedEvent>(Channel.RENDEZVOUS)
+        val forwarding = ForwardingEvents(this@NativePublicEventBuffer) { event ->
+            val forwarded = ForwardedEvent(event)
+            channel.send(forwarded)
+            forwarded.delivered.await()
+        }
+        val result = async(context + forwarding) {
+            try { body() } finally { channel.close() }
+        }
+        for (forwarded in channel) {
+            add(forwarded.event)
+            forwarded.delivered.complete(Unit)
+        }
+        result.await()
+    }
+
     private suspend fun add(event: AgentEvent) {
+        currentCoroutineContext()[ForwardingEvents]?.takeIf { it.owner === this }?.let { it.emit(event); return }
         events += event
         emitEvent(event)
     }
@@ -228,6 +293,14 @@ internal class NativePublicEventBuffer(
             diffTimedOut = root.string("diff_timed_out")?.toBooleanStrictOrNull() ?: false,
         )
     }
+}
+
+private class ForwardedEvent(val event: AgentEvent) {
+    val delivered = CompletableDeferred<Unit>()
+}
+
+private class ForwardingEvents(val owner: NativePublicEventBuffer, val emit: suspend (AgentEvent) -> Unit) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ForwardingEvents>
 }
 
 /**

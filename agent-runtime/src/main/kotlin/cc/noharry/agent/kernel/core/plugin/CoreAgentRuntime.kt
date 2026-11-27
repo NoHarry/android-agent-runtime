@@ -38,6 +38,8 @@ import cc.noharry.agent.kernel.core.tools.ProviderConcurrencyLimiter
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.runtime.DefaultTraceRedactor
 import cc.noharry.agent.runtime.TraceRedactor
+import cc.noharry.agent.runtime.log.DetachedSpans
+import cc.noharry.agent.runtime.log.TurnLog
 import cc.noharry.agent.kernel.core.trace.redactedForPublic
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -98,6 +100,7 @@ internal class CoreAgentRuntime internal constructor(
     private val terminalOrder = ArrayDeque<String>()
     private val terminalResults = HashMap<String, RuntimeResult>()
     private val steeringQueue = RuntimeSteeringQueue()
+    private val spans = DetachedSpans(System::currentTimeMillis)
 
     internal fun modelClientForTest(): ModelClient = modelClient
 
@@ -178,8 +181,6 @@ internal class CoreAgentRuntime internal constructor(
 
     override suspend fun getOpenConfusion(runId: String): OpenConfusion? = null
 
-    override suspend fun resumeUserInput(request: AgentRequest): RuntimeResult? = null
-
     override suspend fun postUserInput(request: PostUserInputRequest): PostUserInputResult {
         val result = steeringQueue.post(request)
         return if (result == PostUserInputResult.NotFound && hasTerminal(request.runId)) PostUserInputResult.RunNotActive else result
@@ -207,6 +208,16 @@ internal class CoreAgentRuntime internal constructor(
         request: AgentRequest,
         runId: String,
     ) {
+        // Every run's requests are built from a log: this runtime's runs write spans of their sessions' logs, in memory.
+        val span = spans.open(request, runId)
+        try {
+            runLoop(request, runId, span)
+        } finally {
+            spans.ends(runId, terminalOf(runId)?.status ?: RuntimeRunStatus.CANCELLED, span)
+        }
+    }
+
+    private suspend fun FlowCollector<AgentEvent>.runLoop(request: AgentRequest, runId: String, span: TurnLog) {
         val outcome = try {
             NativeToolLoop(
                 modelClient = limitedModel,
@@ -218,6 +229,7 @@ internal class CoreAgentRuntime internal constructor(
                 nativeWebFetchEnabled = false,
                 bootstrapPrompt = KERNEL_PROMPT,
                 steeringQueue = steeringQueue,
+                turnLog = span,
             ).run(request, runId) { event -> emitIfOpen(event) }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -319,6 +331,7 @@ internal class CoreAgentRuntime internal constructor(
 
     private suspend fun closeResources() {
         if (!resourcesClosed.compareAndSet(false, true)) return
+        spans.close()
         try {
             mcpRegistry.close()
         } finally {

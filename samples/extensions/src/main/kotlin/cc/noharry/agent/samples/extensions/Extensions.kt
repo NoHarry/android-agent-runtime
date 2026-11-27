@@ -43,6 +43,7 @@ suspend fun runSample(): List<String> {
     // No workspace: the agent has no files of its own here, and finds the providers' tools with search_tools.
     val runtime = AgentRuntimeBuilder.create()
         .model(ScriptedModel())
+        .inMemory()
         .tools(noteTools)
         // The model sees a provider's tools as mcp__<provider id>__<tool>.
         .hook(

@@ -7,16 +7,14 @@ import org.junit.Test
 
 class WorkspaceManifestEventLogNamespaceTest {
     @Test
-    fun manifestDoesNotShadowLegacyEventLogSessionsNamespace() {
+    fun sessionFilesAreOnlyMountedAsReadOnlyLogProjections() {
         val mounts = parseMounts(readWorkspaceManifest())
         val sessionIndexMount = mounts.single { it.source == DEBUG_SESSION_INDEX_SOURCE }
         assertEquals(DEBUG_SESSION_INDEX_TARGET, sessionIndexMount.target)
-        mounts.forEach { mount ->
-            assertFalse(
-                "Sample mount ${mount.source} -> ${mount.target} shadows /sessions/**/events.jsonl",
-                mount.target == "/sessions" || mount.target.startsWith("/sessions/"),
-            )
-        }
+        val sessions = mounts.single { it.target == "/sessions" }
+        assertEquals("conversations://session-projections", sessions.source)
+        assertEquals("readOnly", sessions.mode)
+        assertFalse(mounts.any { it.target.startsWith("/sessions/") })
     }
 
     @Test
@@ -81,6 +79,7 @@ class WorkspaceManifestEventLogNamespaceTest {
                 Mount(
                     source = stringField(match.groupValues[1], "source"),
                     target = stringField(match.groupValues[1], "target"),
+                    mode = stringField(match.groupValues[1], "mode"),
                 )
             }
             .filter { it.source.isNotEmpty() && it.target.isNotEmpty() }
@@ -107,7 +106,7 @@ class WorkspaceManifestEventLogNamespaceTest {
         return health
     }
 
-    private data class Mount(val source: String, val target: String)
+    private data class Mount(val source: String, val target: String, val mode: String)
 
     private companion object {
         const val DEBUG_SESSION_INDEX_SOURCE = "database://debug-session-index"

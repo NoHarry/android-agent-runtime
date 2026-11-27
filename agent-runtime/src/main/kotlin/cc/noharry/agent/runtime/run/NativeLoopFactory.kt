@@ -10,14 +10,12 @@ import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
-import cc.noharry.agent.spi.reliability.RuntimeHandoff
 import cc.noharry.agent.spi.reliability.RuntimeResult
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import cc.noharry.agent.kernel.core.context.BootstrapPrompt
 import cc.noharry.agent.kernel.core.context.BootstrapPromptResolver
 import cc.noharry.agent.kernel.core.context.ConversationCompactor
 import cc.noharry.agent.kernel.core.context.HistoryCompactor
-import cc.noharry.agent.kernel.core.context.SessionHistoryStore
 import cc.noharry.agent.kernel.core.loop.LoopBudgetConfig
 import cc.noharry.agent.runtime.LoopSettings
 import cc.noharry.agent.runtime.ToolArguments
@@ -26,10 +24,10 @@ import cc.noharry.agent.kernel.core.loop.NativeLoopOutcome
 import cc.noharry.agent.kernel.core.loop.NativeLoopSummary
 import cc.noharry.agent.kernel.core.loop.NativeToolLoop
 import cc.noharry.agent.kernel.core.loop.PendingNativeToolUse
+import cc.noharry.agent.kernel.core.loop.RuntimeObligationLedger
 import cc.noharry.agent.kernel.core.loop.RuntimeSteeringQueue
 import cc.noharry.agent.kernel.core.loop.failed
 import cc.noharry.agent.kernel.core.loop.unconfirmedMessages
-import cc.noharry.agent.kernel.core.state.LoopHistoryStore
 import cc.noharry.agent.kernel.core.tools.BackendToolExposure
 import cc.noharry.agent.kernel.core.tools.NativeSubagentType
 import cc.noharry.agent.kernel.core.tools.RuntimeMcpDebugTraceSink
@@ -39,6 +37,17 @@ import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.runtime.TraceRedactor
 import cc.noharry.agent.runtime.NetworkToolBackend
 import cc.noharry.agent.runtime.Subagents
+import cc.noharry.agent.runtime.log.LogFailedException
+import cc.noharry.agent.runtime.log.records.LoopNoticeKind
+import cc.noharry.agent.runtime.log.records.LoopNoticeRecord
+import cc.noharry.agent.runtime.log.records.ObligationRecord
+import cc.noharry.agent.spi.RuntimeActionOutcome
+import cc.noharry.agent.spi.reliability.RuntimeBlocker
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import cc.noharry.agent.runtime.log.DetachedSpans
+import cc.noharry.agent.runtime.log.LoggingSessionRecorder
+import cc.noharry.agent.runtime.log.TurnLog
 import cc.noharry.agent.runtime.probe.ProbeRunAttachment
 import cc.noharry.agent.runtime.workspace.BackendToolSearch
 import cc.noharry.agent.runtime.workspace.ContextMaterializerRouter
@@ -64,15 +73,13 @@ internal class NativeLoopFactory(
     private val contextRouter: ContextMaterializerRouter?,
     private val loopBudget: LoopBudgetConfig,
     private val toolExecutionLimiter: ToolExecutionLimiter = ToolExecutionLimiter(),
-    private val loopHistoryStore: LoopHistoryStore,
     private val activationStore: ToolActivationStore,
     private val nowEpochMillis: () -> Long,
     private val mcpDebugTraceSink: RuntimeMcpDebugTraceSink = RuntimeMcpDebugTraceSink.None,
-    private val todoStore: TodoStore? = null,
+    private val todoStore: cc.noharry.agent.kernel.core.context.TodoStorePort? = null,
     private val memoryStore: RuntimeMemoryStore? = null,
     private val historyCompactor: HistoryCompactor? = null,
-    private val sessionRecorder: RuntimeSessionRecorder = RuntimeSessionRecorder(null, nowEpochMillis = nowEpochMillis),
-    private val handoffProvider: suspend (String) -> RuntimeHandoff? = { null },
+    private val sessionRecorder: cc.noharry.agent.kernel.core.trace.LoopSessionRecorder = ModelCallIds(),
     private val modelRetryConfig: ModelRetryConfig = ModelRetryConfig(),
     private val execEngine: ExecEngine? = null,
     private val networkToolBackend: NetworkToolBackend = NetworkToolBackend(),
@@ -84,7 +91,8 @@ internal class NativeLoopFactory(
     private val contextProviders: List<RuntimeContextProvider> = emptyList(),
     private val turnObservers: List<RuntimeTurnObserver> = emptyList(),
     private val runContext: String = "",
-    private val sessionHistory: SessionHistoryStore? = null,
+    /** Past it, at a run's start, the runs before it are trimmed (`HistoryTrim`). */
+    private val historyLimit: Int = cc.noharry.agent.kernel.core.loop.DEFAULT_HISTORY_LIMIT_BYTES,
     private val backendToolExposure: BackendToolExposure = BackendToolExposure.DIRECT,
     private val runContextAsSystem: Boolean = false,
     private val conversationCompactor: ConversationCompactor? = null,
@@ -92,7 +100,18 @@ internal class NativeLoopFactory(
     private val nativeWebSearchEnabled: Boolean = false,
     private val loopSettings: LoopSettings = LoopSettings(),
     private val toolArguments: ToolArguments = ToolArguments.AS_WRITTEN,
+    /** The span of its thread's log each run writes, by run id (`docs/design/log-as-source-detail.md` 2.3). */
+    private val runSpans: cc.noharry.agent.runtime.reliability.RunSpans = cc.noharry.agent.runtime.reliability.RunSpans(),
 ) {
+    /** Runs outside any thread whose status ended them before their result was saved: their span ends with it. */
+    private val endingDetached = ConcurrentHashMap<String, RuntimeRunStatus>()
+
+    init {
+        runSpans.onResult = ::resultSaved
+    }
+
+    /** The spans of the runs outside any thread, in a store of this runtime's own. */
+    private val detached = DetachedSpans(nowEpochMillis)
     /** Unique per runtime instance. */
     val runtimeInstanceId: String = UUID.randomUUID().toString()
 
@@ -124,11 +143,15 @@ internal class NativeLoopFactory(
         // Terminal probe finalize for successful control flow is owned by DefaultAgentRuntime
         // after observer notify. Unexpected throw/cancel must still release resources once.
         return try {
+            if (runSpans.span(runId) == null) openDetached(request, runId)
             loop(runId, workspaceFileSystem, probeAttachment = probe, childRun = subagents?.isSubagentSession(request.sessionId) == true)
                 .run(request, runId, emitPublicEvent)
         } catch (cancelled: CancellationException) {
             cleanupOnce("CANCELLED")
             throw cancelled
+        } catch (failure: LogFailedException) {
+            cleanupOnce("FAILED")
+            storageFailed(runId, failure)
         } catch (error: Exception) {
             cleanupOnce("FAILED")
             NativeLoopOutcome.Terminal(
@@ -147,9 +170,84 @@ internal class NativeLoopFactory(
         }
     }
 
-    /** A paused call the user never approved stays in the session's history with why it did not run. */
+    /**
+     * A paused call the user never approved stays in the session's history with why it did not run; in the run's span its
+     * placeholder gives way to that refusal (`history.edit REPLACE`, 2.3 "A paused round").
+     */
     fun recordUnconfirmed(pending: PendingNativeToolUse, code: String) {
-        sessionHistory?.record(pending.context.runId, pending.historyMessages + pending.unconfirmedMessages(code))
+        val unconfirmed = pending.unconfirmedMessages(code)
+        runSpans.span(pending.context.runId)?.let { log -> log.quietly { log.replacePlaceholder(pending.toolCallId, unconfirmed.last()) } }
+    }
+
+    /** What run [runId]'s steering queue records, as its span logs it (`input.*`, `question.*`); null without a span. */
+    fun interactionLog(runId: String): ((cc.noharry.agent.kernel.core.loop.InteractionFact, String?) -> Unit)? =
+        runSpans.span(runId)?.let { log -> log::interaction }
+
+    /**
+     * Run [result.runId] was ended with [result] (the run state saved it, which its span's `run.finished` carries): a run
+     * outside any thread whose status already ended it closes its span now, with its result.
+     */
+    private fun resultSaved(result: RuntimeResult) {
+        val status = endingDetached.remove(result.runId) ?: return
+        val log = runSpans.span(result.runId) ?: return
+        if (detached.ends(result.runId, status, log)) runSpans.detach(result.runId, log)
+    }
+
+    /** What run [runId]'s span records of its obligation ledger's changes made outside its loop (`obligation`). */
+    fun obligationLog(runId: String): (RuntimeActionOutcome) -> Unit {
+        val log = runSpans.span(runId) ?: return {}
+        return { outcome ->
+            log.quietly {
+                log.append(
+                    ObligationRecord(
+                        outcome.obligationId, outcome.actionName, outcome.status, outcome.commitStatus, outcome.safeCode, outcome.retryable,
+                    ),
+                )
+            }
+        }
+    }
+
+    /**
+     * Run [runId]'s obligation ledger as its span records it, its unresolved entries then cancelled, each change
+     * recorded (`obligation`).
+     */
+    fun cancelledLedger(runId: String): RuntimeObligationLedger {
+        val log = runSpans.span(runId)
+        val ledger = RuntimeObligationLedger(log?.ledgerSalt ?: UUID.randomUUID().toString(), obligationLog(runId))
+        log?.let { ledger.restore(it.obligations()) }
+        ledger.markCancelled()
+        return ledger
+    }
+
+    /**
+     * Run [runId] was cleaned up after its end: a run outside any thread whose result was never saved closes its span
+     * without one.
+     */
+    fun closeDetached(runId: String) {
+        val status = endingDetached.remove(runId) ?: return
+        val log = runSpans.span(runId) ?: return
+        if (detached.ends(runId, status, log)) runSpans.detach(runId, log)
+    }
+
+    /** Whether run [runId]'s loop took a round, or held one when it was cut: what it did then has a ledger to settle. */
+    fun tookARound(runId: String): Boolean = runSpans.span(runId)?.tookARound() == true
+
+    /** Run [runId] could not be admitted ([blocker]): `loop.notice BLOCKED`, then the event the runtime emits. */
+    fun blocked(runId: String, blocker: RuntimeBlocker): AgentEvent.RuntimeBlocked {
+        runSpans.span(runId)?.let { log ->
+            val details = buildJsonObject {
+                put("code", blocker.code)
+                put("message", blocker.message)
+            }
+            log.loopNotice(LoopNoticeKind.BLOCKED, details)
+        }
+        return AgentEvent.RuntimeBlocked(blocker)
+    }
+
+    /** Run [runId] moved to [workspaceId] (`loop.notice WORKSPACE_CHANGED`). */
+    fun workspaceChanged(runId: String, workspaceId: String) {
+        val log = runSpans.span(runId) ?: return
+        log.loopNotice(LoopNoticeKind.WORKSPACE_CHANGED, buildJsonObject { put("workspaceId", workspaceId) })
     }
 
     suspend fun resumeConfirmedToolUse(
@@ -158,12 +256,14 @@ internal class NativeLoopFactory(
     ): NativeLoopOutcome {
         val runId = pending.context.runId
         val probe = probeAttachments[runId] ?: ProbeRunAttachment.disabled(runId)
-        return loop(
-            runId,
-            workspaceFileSystem = workspaces[runId],
-            probeAttachment = probe,
-            childRun = subagents?.isSubagentSession(pending.context.sessionId) == true,
-        ).resumeConfirmedToolUse(pending, emitPublicEvent)
+        return logFailureEnds(runId) {
+            loop(
+                runId,
+                workspaceFileSystem = workspaces[runId],
+                probeAttachment = probe,
+                childRun = subagents?.isSubagentSession(pending.context.sessionId) == true,
+            ).resumeConfirmedToolUse(pending, emitPublicEvent)
+        }
     }
 
     suspend fun resumeDeniedToolUse(
@@ -172,37 +272,65 @@ internal class NativeLoopFactory(
         code: String = "CONFIRMATION_DENIED",
     ): NativeLoopOutcome {
         val runId = pending.context.runId
-        return loop(runId, workspaceFileSystem = workspaces[runId],
-            probeAttachment = probeAttachments[runId] ?: ProbeRunAttachment.disabled(runId),
-            childRun = subagents?.isSubagentSession(pending.context.sessionId) == true)
-            .resumeAfterApproval(pending, code, emitPublicEvent)
+        return logFailureEnds(runId) {
+            loop(runId, workspaceFileSystem = workspaces[runId],
+                probeAttachment = probeAttachments[runId] ?: ProbeRunAttachment.disabled(runId),
+                childRun = subagents?.isSubagentSession(pending.context.sessionId) == true)
+                .resumeAfterApproval(pending, code, emitPublicEvent)
+        }
     }
 
-    suspend fun resumeUserInput(
-        runId: String,
-        sessionId: String,
-        requestId: String,
-        answer: String,
-        scene: String?,
-        modelRef: cc.noharry.agent.spi.model.ModelRef?,
-        currentStateKeys: Set<String> = emptySet(),
-        workspaceId: String? = null,
-        workspaceFileSystem: VfsFileSystem? = null,
-        emitPublicEvent: suspend (AgentEvent) -> Unit = {},
-    ): NativeLoopOutcome {
-        val probe = probeAttachments[runId] ?: ProbeRunAttachment.disabled(runId)
-        return loop(runId, workspaceFileSystem, probeAttachment = probe)
-            .resumeUserInput(
-                runId,
-                sessionId,
-                requestId,
-                answer,
-                scene,
-                modelRef,
-                currentStateKeys,
-                workspaceId,
-                emitPublicEvent,
-            )
+    /**
+     * Runs [block] with [log] as the span run [runId] writes; nothing is logged for a run without one. The run's tool
+     * activations are logged as they change (`tools.activation`).
+     */
+    suspend fun <T> writing(runId: String, log: TurnLog?, block: suspend () -> T): T {
+        log?.let {
+            runSpans.attach(runId, it)
+            activationStore.listen(runId) { activated, unavailable -> it.activations(activated, unavailable) }
+        }
+        return try {
+            block()
+        } finally {
+            log?.let {
+                activationStore.listen(runId, null)
+                runSpans.detach(runId, it)
+            }
+        }
+    }
+
+    /**
+     * Run [runId] took [status] (its span records it as the run state saves it, `run.status`). A run outside any thread
+     * that waits for an answer nothing can give it there closes its span; one that ended closes it once its result is
+     * saved, which follows its status.
+     */
+    fun statusChanged(runId: String, status: RuntimeRunStatus, @Suppress("UNUSED_PARAMETER") previous: RuntimeRunStatus?) {
+        val log = runSpans.span(runId) ?: return
+        if (status == RuntimeRunStatus.COMPLETED || status == RuntimeRunStatus.FAILED || status == RuntimeRunStatus.CANCELLED) {
+            if (detached.owns(runId, log)) endingDetached[runId] = status
+            return
+        }
+        if (detached.ends(runId, status, log)) runSpans.detach(runId, log)
+    }
+
+    /** The span run [runId] writes; a run outside any thread opens one in its session's log in this runtime's store. */
+    fun span(request: AgentRequest, runId: String): TurnLog = runSpans.span(runId) ?: run {
+        openDetached(request, runId)
+        checkNotNull(runSpans.span(runId))
+    }
+
+    /** Run [runId], outside any thread, writes a span of its session's log in this runtime's own store. */
+    private fun openDetached(request: AgentRequest, runId: String) {
+        val log = detached.open(request, runId)
+        runSpans.attach(runId, log)
+        activationStore.listen(runId) { activated, unavailable -> log.activations(activated, unavailable) }
+    }
+
+    /** [resume], or the run failed with `STORAGE_FAILED` when its log did (docs/design/log-as-source-detail.md 1.7). */
+    private suspend fun logFailureEnds(runId: String, resume: suspend () -> NativeLoopOutcome): NativeLoopOutcome = try {
+        resume()
+    } catch (failure: LogFailedException) {
+        storageFailed(runId, failure)
     }
 
     /**
@@ -212,7 +340,7 @@ internal class NativeLoopFactory(
      * Call before [closeAll] drains Hub/maps so close evidence exists before resources go away.
      */
     fun persistRemainingProbes(status: String = RuntimeRunStatus.CANCELLED.name) {
-        val remaining = probeAttachments.keys.toList()
+        val remaining = ArrayList(probeAttachments.keys)
         for (runId in remaining) {
             runBlocking { finishProbeRun(runId, status) }
         }
@@ -228,6 +356,7 @@ internal class NativeLoopFactory(
      */
     fun closeAll() {
         persistRemainingProbes(RuntimeRunStatus.CANCELLED.name)
+        detached.close()
         probeAttachments.clear()
         workspaces.clear()
         discoveries.clear()
@@ -264,8 +393,9 @@ internal class NativeLoopFactory(
         workspaceFileSystem: VfsFileSystem? = null,
         probeAttachment: ProbeRunAttachment = ProbeRunAttachment.disabled(runId),
         childRun: Boolean = false,
-    ): NativeToolLoop =
-        NativeToolLoop(
+    ): NativeToolLoop {
+        val turnLog = checkNotNull(runSpans.span(runId)) { "Run $runId writes no span." }
+        return NativeToolLoop(
             modelClient = modelClient,
             mcpRegistry = mcpRegistry,
             workspace = workspaceFileSystem?.let {
@@ -295,15 +425,13 @@ internal class NativeLoopFactory(
             promptResolver = promptResolver,
             loopBudget = loopBudget,
             toolExecutionLimiter = toolExecutionLimiter,
-            loopHistoryStore = loopHistoryStore,
             nowEpochMillis = nowEpochMillis,
             activationStore = activationStore,
             mcpDebugTraceSink = mcpDebugTraceSink,
             todoStore = todoStore,
             memoryStore = memoryStore,
             historyCompactor = historyCompactor,
-            sessionRecorder = sessionRecorder,
-            handoffProvider = handoffProvider,
+            sessionRecorder = LoggingSessionRecorder(sessionRecorder, turnLog),
             modelRetryConfig = modelRetryConfig,
             execEngine = execEngine,
             networkToolBackend = networkToolBackend,
@@ -315,7 +443,7 @@ internal class NativeLoopFactory(
             turnObservers = turnObservers,
             runtimeInstanceId = runtimeInstanceId,
             runContext = runContext,
-            sessionHistory = sessionHistory,
+            historyLimit = historyLimit,
             backendToolExposure = backendToolExposure,
             runContextAsSystem = runContextAsSystem,
             conversationCompactor = conversationCompactor,
@@ -326,7 +454,9 @@ internal class NativeLoopFactory(
             nativeWebSearchEnabled = nativeWebSearchEnabled,
             loopSettings = loopSettings,
             toolArguments = toolArguments,
+            turnLog = turnLog,
         )
+    }
 
     private fun materializer(): VirtualFileMaterializer =
         VirtualFileMaterializer(
@@ -337,6 +467,22 @@ internal class NativeLoopFactory(
             contextRouter = contextRouter,
         )
 }
+
+/**
+ * The run's log failed (`docs/design/log-as-source-detail.md` 1.7, 1.10): the run stops without further appends and fails
+ * with the log's code, `STORAGE_FAILED` for a write that did not commit, which a later turn may get past.
+ */
+private fun storageFailed(runId: String, failure: LogFailedException): NativeLoopOutcome.Terminal = NativeLoopOutcome.Terminal(
+    RuntimeResult(
+        runId = runId,
+        status = RuntimeRunStatus.FAILED,
+        response = failure.message ?: "The conversation's log could not be written.",
+        errorCode = failure.code,
+        recoverable = true,
+        completion = RuntimeCompletionSummary(outcome = RuntimeCompletionOutcome.FAILED),
+    ),
+    NativeLoopSummary(),
+)
 
 /** An unexpected loop failure as "Type: message", on one line and at most [MAX_LOOP_FAILURE_CHARS], for the result. */
 private const val MAX_CAUSE_DEPTH = 16

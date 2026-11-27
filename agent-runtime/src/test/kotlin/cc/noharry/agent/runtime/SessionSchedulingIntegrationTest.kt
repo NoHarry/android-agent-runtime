@@ -7,15 +7,12 @@ import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.RespondResult
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.RuntimeEvidenceConfig
-import cc.noharry.agent.spi.SessionEventType
 import cc.noharry.agent.spi.SessionRunConflictPolicy
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import cc.noharry.agent.kernel.core.loop.failed
-import cc.noharry.agent.runtime.eventlog.InMemorySessionEventLog
-import cc.noharry.agent.runtime.eventlog.scalarFields
 import cc.noharry.agent.vfs.VfsFileSystem
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
@@ -151,9 +148,12 @@ class SessionSchedulingIntegrationTest {
             val thread = runtime.startThread()
             val active = async { thread.run("original", TurnOptions(turnId = RUN_A1)) }
             val pending = thread.awaitApproval(RUN_A1)
+            val beforeRefusal = runtime.diagnostics.querySessionEvents(cc.noharry.agent.spi.SessionEventQuery(thread.id))
             val busy = thread.run("busy", TurnOptions(turnId = RUN_A2, onConflict = SessionRunConflictPolicy.RESUME_CURRENT))
             assertEquals("THREAD_BUSY", busy.error?.code)
             assertNull(runtime.diagnostics.getRunState(thread.id, RUN_A2))
+            assertEquals("A rejected admission writes no records", beforeRefusal,
+                runtime.diagnostics.querySessionEvents(cc.noharry.agent.spi.SessionEventQuery(thread.id)))
             val queued = async { thread.run("queued", TurnOptions(turnId = RUN_A3)) }
             runtime.awaitQueued(1)
             queued.cancelAndJoin()
@@ -163,6 +163,9 @@ class SessionSchedulingIntegrationTest {
             assertEquals(TurnStatus.INTERRUPTED, active.await().status)
             assertEquals(RespondResult.NOT_FOUND, pending.approve())
             assertEquals(TurnStatus.COMPLETED, (replacement.last() as ThreadEvent.TurnCompleted).result.status)
+            val terminals = runtime.diagnostics.querySessionEvents(cc.noharry.agent.spi.SessionEventQuery(thread.id,
+                types = setOf(cc.noharry.agent.spi.SessionEventType.RUN_FINISHED)))
+            assertEquals("Each accepted turn finishes exactly once", listOf(RUN_A1, RUN_A5), terminals.map { it.turnId })
             assertIdle(runtime.engine)
         }
     }
@@ -231,35 +234,22 @@ class SessionSchedulingIntegrationTest {
     }
 
     @Test
-    fun queuedRecorderEmitsQueuedThenRunningThenTerminal() = runSchedulingTest {
-        val log = InMemorySessionEventLog()
+    fun aQueuedRunWaitsQueuedThenRunsToCompletion() = runSchedulingTest {
         val gate = CompletableDeferred<Unit>()
         val entered = CompletableDeferred<Unit>()
-        val runtime = runtime(SingleGateFinishModel(gate, entered), maxActive = 1, eventLog = log)
+        val runtime = runtime(SingleGateFinishModel(gate, entered), maxActive = 1)
         try {
             val first = launch { runtime.run(request(RUN_A1, SESSION_A)).toList() }
             entered.await()
             val second = launch { runtime.run(request(RUN_A2, SESSION_A)).toList() }
             awaitQueued(runtime, RUN_A2)
-            val parked = log.replay(SESSION_A, RUN_A2)
-            assertTrue(parked.any { it.type == SessionEventType.RUN_STARTED })
-            assertEquals(
-                listOf(RuntimeRunStatus.QUEUED.name),
-                parked.filter { it.type == SessionEventType.RUN_STATUS }
-                    .map { it.payload.scalarFields()["status"] },
-            )
+            assertEquals(RuntimeRunStatus.QUEUED, runtime.getRunState(RUN_A2)?.status)
             assertFalse(runtime.workspaceBoundForTest(RUN_A2))
 
             gate.complete(Unit)
             first.join()
             second.join()
-            val finished = log.replay(SESSION_A, RUN_A2)
-            assertEquals(
-                listOf(RuntimeRunStatus.QUEUED.name, RuntimeRunStatus.RUNNING.name, RuntimeRunStatus.COMPLETED.name),
-                finished.filter { it.type == SessionEventType.RUN_STATUS }
-                    .map { it.payload.scalarFields()["status"] },
-            )
-            assertTrue(finished.any { it.type == SessionEventType.RUN_FINISHED })
+            assertEquals(RuntimeRunStatus.COMPLETED, runtime.getRunState(RUN_A2)?.status)
         } finally {
             runtime.close()
         }
@@ -268,14 +258,12 @@ class SessionSchedulingIntegrationTest {
     @Test
     fun duplicateRunIdDoesNotMutateExistingActiveRun() = runSchedulingTest {
         val observer = CountingTerminalObserver()
-        val log = InMemorySessionEventLog()
         val gate = CompletableDeferred<Unit>()
         val entered = CompletableDeferred<Unit>()
         val runtime = runtime(
             SingleGateFinishModel(gate, entered),
             maxActive = 1,
             observer = observer,
-            eventLog = log,
         )
         try {
             val first = launch { runtime.run(request(RUN_A1, SESSION_A)).toList() }
@@ -285,7 +273,6 @@ class SessionSchedulingIntegrationTest {
             assertEquals(RuntimeErrorCode.DUPLICATE_RUN_ID.wireCode, failed.code)
             assertEquals(RuntimeRunStatus.RUNNING, runtime.getRunState(RUN_A1)?.status)
             assertNull(observer.counts[RUN_A1])
-            assertTrue(log.replay(SESSION_A, RUN_A1).none { it.type == SessionEventType.RUN_FINISHED })
 
             gate.complete(Unit)
             first.join()
@@ -325,15 +312,14 @@ class SessionSchedulingIntegrationTest {
     @Test
     fun hostCollectorThrowOnStartedPersistsFailedUnknownOnceAndAllowsNextRun() = runSchedulingTest {
         val observer = CountingTerminalObserver()
-        val log = InMemorySessionEventLog()
         val probeRoot = Files.createTempDirectory("runtime-collector-throw-").toFile()
         val boom = IllegalStateException("host collector boom")
-        val runtime = collectorThrowRuntime(observer, log, probeRoot)
+        val runtime = collectorThrowRuntime(observer, probeRoot)
         try {
             val hostEvents = CopyOnWriteArrayList<AgentEvent>()
             val failure = collectUntilStartedThrow(runtime, boom, hostEvents)
-            assertHostCollectorThrowPersistedOnce(failure, boom, hostEvents, runtime, observer, log, probeRoot)
-            assertNextRunAllowedAfterCollectorThrow(runtime, observer, log, probeRoot)
+            assertHostCollectorThrowPersistedOnce(failure, boom, hostEvents, runtime, observer, probeRoot)
+            assertNextRunAllowedAfterCollectorThrow(runtime, observer, probeRoot)
         } finally {
             runtime.close()
         }
@@ -342,8 +328,7 @@ class SessionSchedulingIntegrationTest {
     @Test
     fun unexpectedThrowBeforeRunCreationDoesNotCreateState() = runSchedulingTest {
         val observer = CountingTerminalObserver()
-        val log = InMemorySessionEventLog()
-        val runtime = runtime(finishModel(), observer = observer, eventLog = log)
+        val runtime = runtime(finishModel(), observer = observer)
         runtime.beforePersistQueuedForTest = { error("pre-create boom") }
         try {
             val failure = runCatching { runtime.run(request(RUN_A1, SESSION_A)).toList() }.exceptionOrNull()
@@ -352,7 +337,6 @@ class SessionSchedulingIntegrationTest {
             assertNull(runtime.getRunState(RUN_A1))
             assertNull(runtime.getRuntimeResult(RUN_A1))
             assertNull(observer.counts[RUN_A1])
-            assertTrue(log.replay(SESSION_A, RUN_A1).isEmpty())
             assertIdle(runtime)
         } finally {
             runtime.beforePersistQueuedForTest = null
@@ -380,14 +364,12 @@ class SessionSchedulingIntegrationTest {
 
 private fun collectorThrowRuntime(
     observer: CountingTerminalObserver,
-    log: InMemorySessionEventLog,
     probeRoot: java.io.File,
 ): DefaultAgentRuntime =
     AgentRuntimeBuilder.create()
         .modelClient(finishModel())
         .sessionConcurrency(maxActiveSessions = 1)
         .turnObserver(observer)
-        .sessionEventLog(log)
         .runtimeEvidence(
             RuntimeEvidenceConfig(
                 storageRoot = probeRoot,
@@ -416,7 +398,6 @@ private suspend fun assertHostCollectorThrowPersistedOnce(
     hostEvents: List<AgentEvent>,
     runtime: DefaultAgentRuntime,
     observer: CountingTerminalObserver,
-    log: InMemorySessionEventLog,
     probeRoot: java.io.File,
 ) {
     val original = generateSequence(failure) { it.cause }.firstOrNull { it === boom }
@@ -437,7 +418,6 @@ private suspend fun assertHostCollectorThrowPersistedOnce(
     assertEquals("Run failed unexpectedly.", first?.response)
     assertIdle(runtime)
     assertEquals(1, observer.counts[RUN_A1])
-    assertEquals(1, log.replay(SESSION_A, RUN_A1).count { it.type == SessionEventType.RUN_FINISHED })
     // Started throw is before loop/probe attach; finalize must not invent probe artifacts.
     assertEquals(0, countProbeTerminals(probeRoot, RUN_A1))
 }
@@ -445,7 +425,6 @@ private suspend fun assertHostCollectorThrowPersistedOnce(
 private suspend fun assertNextRunAllowedAfterCollectorThrow(
     runtime: DefaultAgentRuntime,
     observer: CountingTerminalObserver,
-    log: InMemorySessionEventLog,
     probeRoot: java.io.File,
 ) {
     val second = runtime.run(request(RUN_A2, SESSION_A)).toList()
@@ -454,8 +433,6 @@ private suspend fun assertNextRunAllowedAfterCollectorThrow(
     assertIdle(runtime)
     assertEquals(1, observer.counts[RUN_A1])
     assertEquals(1, observer.counts[RUN_A2])
-    assertEquals(1, log.replay(SESSION_A, RUN_A1).count { it.type == SessionEventType.RUN_FINISHED })
-    assertEquals(1, log.replay(SESSION_A, RUN_A2).count { it.type == SessionEventType.RUN_FINISHED })
     assertEquals(0, countProbeTerminals(probeRoot, RUN_A1))
     assertEquals(1, countProbeTerminals(probeRoot, RUN_A2))
 }

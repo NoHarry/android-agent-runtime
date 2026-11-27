@@ -13,7 +13,7 @@ import cc.noharry.agent.kernel.core.plugin.*
 import cc.noharry.agent.kernel.core.state.*
 import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.trace.*
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.RunLogFixture
 import cc.noharry.agent.runtime.workspace.sessionCurrentJson
 import java.nio.file.Files
 import kotlinx.serialization.json.Json
@@ -257,9 +257,8 @@ class RuntimeMemoryHintsTest {
 
     @Test
     fun sessionCurrentMarksCompletedOnlyOnFirstPartyPass() {
-        val storage = FileBackedReliabilityStorage(
-            Files.createTempDirectory("hints-session-json-").toFile(),
-        )
+        val runs = RunLogFixture()
+        val storage = runs.storage
         val outcomes = listOf(
             "run-succeeded" to RuntimeCompletionOutcome.SUCCEEDED,
             "run-partial" to RuntimeCompletionOutcome.PARTIAL,
@@ -267,8 +266,11 @@ class RuntimeMemoryHintsTest {
             "run-failed" to RuntimeCompletionOutcome.FAILED,
             "run-unknown" to RuntimeCompletionOutcome.UNKNOWN,
         )
+        // Each run ended with its result, which its span's end carries (P7).
         outcomes.forEach { (runId, outcome) ->
+            runs.start(runId, "session-1")
             storage.saveResult(completedResult(runId, outcome))
+            runs.finish(runId)
         }
         val snapshots = outcomes.mapIndexed { index, (runId, _) ->
             RuntimeRunSnapshot(

@@ -33,8 +33,13 @@ internal class RunStateController(
         storage = storage,
         locks = locks,
         retentionPolicy = retentionPolicy,
+        threadOf = { runId -> runs[runId]?.snapshot?.sessionId },
     )
     private val openConfusions = ConcurrentHashMap<String, OpenConfusion>()
+
+    /** Told each status a run takes and the one it had before (null for a new run), under the run's lock. */
+    @Volatile
+    var statusListener: ((runId: String, status: RuntimeRunStatus, previous: RuntimeRunStatus?) -> Unit)? = null
 
     fun startRun(request: AgentRequest, runId: String): RuntimeRunSnapshot =
         createRun(
@@ -87,6 +92,7 @@ internal class RunStateController(
                 runs[runId] = updated
                 persistLatestRun(runId, updated)
                 artifacts.recordStatusChanged(runId)
+                statusListener?.invoke(runId, updated.snapshot.status, current.snapshot.status)
                 updated.snapshot
             }
             else -> null
@@ -123,6 +129,7 @@ internal class RunStateController(
             val cached = CachedRunState(snapshot, envelope)
             runs[runId] = cached
             persistLatestRun(runId, cached)
+            statusListener?.invoke(runId, status, null)
             cached
         }
         artifacts.createWorkpad(runId, now)
@@ -163,13 +170,19 @@ internal class RunStateController(
     fun traceEvents(runId: String): List<RuntimeTraceEvent> =
         artifacts.traceEvents(runId)
 
+    /**
+     * The session's latest run with [status]: the runs in memory as they are, the others as the storage last recorded them
+     * (a run still in memory may be recorded behind it: its end is logged after its status changed).
+     */
     fun latestSnapshot(sessionId: String, status: RuntimeRunStatus): RuntimeRunSnapshot? =
         listOfNotNull(
             runs.values.asSequence()
                 .map(CachedRunState::snapshot)
                 .filter { it.sessionId == sessionId && it.status == status }
                 .maxWithOrNull(snapshotComparator),
-            storage?.latestSnapshot(sessionId, status),
+            storage?.recentRunsForSession(sessionId, STORED_RUNS_CHECKED)
+                ?.filter { it.status == status && !runs.containsKey(it.runId) }
+                ?.maxWithOrNull(snapshotComparator),
         ).maxWithOrNull(snapshotComparator)
 
     fun recordObservation(runId: String, name: String, details: Map<String, String>) {
@@ -296,6 +309,7 @@ internal class RunStateController(
                 runs[runId] = updated
                 persistLatestRun(runId, updated)
                 artifacts.recordStatusChanged(runId)
+                statusListener?.invoke(runId, updated.snapshot.status, current.snapshot.status)
                 updated.snapshot
             }
             else -> null
@@ -369,6 +383,7 @@ internal class RunStateController(
         runs[runId] = updated
         persistLatestRun(runId, updated)
         artifacts.recordStatusChanged(runId)
+        statusListener?.invoke(runId, updated.snapshot.status, current.snapshot.status)
         RunTransition(state = updated, applied = true)
     }
 
@@ -501,6 +516,9 @@ private fun NativeLoopSummary?.toStructuredHandoff(reason: String): StructuredHa
         doNotRepeat = summary?.toolRegistryFailures.orEmpty(),
     )
 }
+
+/** How many of a session's recorded runs [RunStateController.latestSnapshot] looks at: those P7 keeps. */
+private const val STORED_RUNS_CHECKED = 32
 
 internal fun RuntimeRunStatus.isTerminalRunStatus(): Boolean =
     this == RuntimeRunStatus.COMPLETED ||

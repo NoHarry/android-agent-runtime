@@ -16,19 +16,22 @@ installed (below).
 runs what CI runs:
 
 - **Source rules** (`checkSourceRules`): a file has at most 1000 lines, a function at most 50, and nothing prints to
-  stdout. Split a long function rather than raising a limit.
+  stdout. Split a long function rather than raising a limit. `ConversationFileRules` also rejects parallel conversation
+  file/database access in the runtime and app server; drivers, checked imports and workspace/cache code have reviewed
+  per-file exceptions. Conversation data goes through the log API.
 - **API compatibility** (`apiCheck`): the public API of every published module but the BOM is recorded in its
   `api/*.api` (the Android modules' from their release classes, Kotlin and Java).
   `agent-app-server`'s is also listed by who may use each declaration (a host, a plugin module, another module's tests)
   in `api/agent-app-server-levels.txt`, which `tools/app-server-api/api_dump.py` writes and checks (Python 3). When you
   change it on purpose, run `./gradlew apiDump`, commit the new dump, and note any breaking change in `CHANGELOG.md`.
-- **The app server's layering** (`checkAppServerLayering`): its core names no plugin's package (the first-party
-  plugins but three are source modules of the Bothy app) and no model service or its models
+- **The session log's record catalogue** (`logCatalogCheck`): the record codecs of `agent-runtime`, and the schema of
+  the session log's database, match `agent-runtime/log/log-catalog.txt`. Within a log format a record type only gains optional fields and new types are
+  added; after an intended change run `./gradlew logCatalogDump` and commit the file (`AGENTS.md` has the rule).
+- **The app server's layering** (`checkAppServerLayering`): its core names no plugin's package and no model service or its models
   (`checkCoreServiceNames`), and carries none of the modules only a plugin brings (`agent-a2a`, `agent-android-use`,
-  `agent-device-capabilities`, `agent-app-models`). The other way round, `agent-android-use` and
-  `agent-device-capabilities` carry a plugin each without carrying the server (`checkNoAppServerDependency`): only their
-  `appserver` package and their tests name it, and their tests but the plugin's run again without it
-  (`testWithoutAppServer`).
+  `agent-app-models`). Only the `agent-android-use` plugin package and its tests name the server. The module's
+  runtime classpaths exclude the server (`checkNoAppServerDependency`), and the module's other tests run again
+  without it (`testWithoutAppServer`).
 - **Android API level**: the JVM modules run on Android from API 23, so their main classes are checked against
   Android 23's API (`animalsnifferMain`; the kernel and the runtime may also use what `desugar_jdk_libs_nio` 2.1.5 adds
   but Android 26 has itself; so may `agent-a2a`'s official client, `animalsnifferOfficialClient`, as the SDK it runs on
@@ -39,7 +42,8 @@ runs what CI runs:
 
 CI also publishes every artifact to the local Maven repository, then builds, tests and runs `samples/extensions`
 against the published `agent-runtime` and the BOM, and builds the apps on the app server against the published
-`agent-app-server`, `agent-app-protocol`, `agent-app-models` and `agent-device-capabilities`, testing the two tested offline (`./gradlew publishToMavenLocal`, then the
+`agent-app-server`, `agent-app-protocol`, `agent-app-models` and `agent-exec-js`, including the two apps' offline tests
+(`./gradlew publishToMavenLocal`, then the
 same tasks with `-PsamplesFromMavenLocal`), so published dependency metadata that leaves out what a host needs fails
 there.
 
@@ -52,9 +56,8 @@ key is in the environment (`AGENT_E2E_<SERVICE>_KEY`; see the host guide's "Mode
 
 - `agent-api`, `agent-runtime` and `agent-a2a` are plain JVM modules. Android APIs go in
   `agent-runtime-android` or an Android optional module.
-- Optional modules depend at most on `agent-api`; the two with an app server plugin also compile against the server
-  (`compileOnly`), and `agent-a2a` against the official A2A Java SDK, never carrying them. The runtime depends on none
-  of them.
+- Optional modules depend at most on `agent-api`. `agent-android-use` compiles its plugin against the server and
+  `agent-a2a` compiles against the official A2A Java SDK via `compileOnly`. The runtime depends on neither module.
 - Every first-party `ToolProvider` and `ModelClient` declares its `providerConcurrency` explicitly, even where the
   default would do; a test checks it.
 - Messages a host may show its users have English defaults and a way to replace them (see `McpClientMessages`).
@@ -64,7 +67,8 @@ key is in the environment (`AGENT_E2E_<SERVICE>_KEY`; see the host guide's "Mode
 
 `tools/` holds Python helpers for working on the runtime: event-log reports (`session_latency.py`,
 `session_cache.py`), the probe analyzer (`bench_analyze`), A2A interop runners (`tools/a2a`), the app server's plugin
-package maker (`tools/agent-plugin`) and its API listing by level (`tools/app-server-api`). Only the listing is needed
+package maker (`tools/agent-plugin`), its API listing by level (`tools/app-server-api`) and the session log's power-cut
+test on a rooted emulator (`tools/power-loss`, by hand before a release). Only the listing is needed
 to build: `apiCheck` and `apiDump` run it with `python3`. Their tests: `cd tools && python -m unittest discover -s tests`.
 
 ## Releasing

@@ -4,23 +4,43 @@ package cc.noharry.agent.kernel.core.tools
 import cc.noharry.agent.spi.CompletionImpact
 import cc.noharry.agent.spi.RuntimeEffectKind
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.Json
 
+/**
+ * The tools each run can call, in the order it found them: a run's working set, which its span's log records as it
+ * changes (`tools.activation`). What a session's earlier runs found is not kept here: a run that inherits its session's
+ * tools is seeded from its thread's log ([inherit], P2 in `docs/design/log-as-source-detail.md` 3.3).
+ */
 internal class ToolActivationStore(
-    /**
-     * Most tools a session keeps for its next run. Past it the oldest go, down to half of it: one search_tools call
-     * activates 10 to 20 tools, so the room left lets the list stay put for a few runs instead of shifting (and
-     * breaking the prompt cache) on nearly every run.
-     */
-    private val maxSessionTools: Int = Int.MAX_VALUE,
     private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
 ) {
     private val runs = ConcurrentHashMap<String, RunActivations>()
+    private val listeners = ConcurrentHashMap<String, (List<ToolActivationRecord>, List<String>) -> Unit>()
 
+    /**
+     * [listener] hears each change of run [runId]'s tools, after it: the tools activated (again) and those that became
+     * unavailable (its log records it, `tools.activation`); null stops it.
+     */
+    fun listen(runId: String, listener: ((activated: List<ToolActivationRecord>, unavailable: List<String>) -> Unit)?) {
+        if (listener == null) listeners.remove(runKey(runId)) else listeners[runKey(runId)] = listener
+    }
+
+    private fun changed(runId: String, activated: List<ToolActivationRecord>, unavailable: Collection<String>) {
+        if (activated.isEmpty() && unavailable.isEmpty()) return
+        listeners[runKey(runId)]?.invoke(activated, unavailable.toList())
+    }
+
+    /**
+     * The run's catalog: the tools it can load. An inherited tool takes its descriptor from it, and its schema when the
+     * catalog's differs from the one its thread's log kept (its provider was updated): that change is logged
+     * (`tools.activation`), so the tool is offered as its provider takes it now.
+     */
     fun recordCatalog(runId: String, tools: List<McpToolRef>) {
         if (tools.isEmpty()) {
             return
         }
         val activations = run(runId)
+        val refreshed = ArrayList<ToolActivationRecord>()
         synchronized(activations) {
             tools.forEach { tool ->
                 activations.catalogTools[tool.qualifiedName] = CatalogToolRecord(
@@ -28,9 +48,28 @@ internal class ToolActivationStore(
                     serverId = tool.serverId,
                     originalToolName = tool.originalToolName,
                 )
+                if (activations.undescribed.remove(tool.qualifiedName)) {
+                    activations.activated[tool.qualifiedName]?.let { carried ->
+                        val schema = tool.descriptor.inputSchemaJson.takeIf { it.isNotBlank() && !sameJson(it, carried.schemaJson) }
+                        val described = carried.copy(
+                            serverId = tool.serverId,
+                            originalToolName = tool.originalToolName,
+                            schemaJson = schema ?: carried.schemaJson,
+                            effectKind = parseEffectKind(tool.descriptor.effectKind),
+                            completionImpact = parseCompletionImpact(tool.descriptor.completionImpact),
+                            description = tool.descriptor.description,
+                        )
+                        activations.activated[tool.qualifiedName] = described
+                        if (schema != null) refreshed += described
+                    }
+                }
             }
         }
+        changed(runId, refreshed, emptyList())
     }
+
+    /** Whether run [runId] inherited its session's tools ([inherit]): what it carries at its end is passed on. */
+    fun inherited(runId: String): Boolean = runs[runKey(runId)]?.let { synchronized(it) { it.inherits } } == true
 
     fun activate(
         runId: String,
@@ -42,16 +81,17 @@ internal class ToolActivationStore(
             return
         }
         val activations = run(runId)
-        synchronized(activations) {
+        val activated = synchronized(activations) {
             val normalizedMetadata = metadata.withDefaults(nowEpochMillis())
             val priorMetadata = activations.activated[tool.qualifiedName]?.metadata
             activations.unavailable -= tool.qualifiedName
+            activations.undescribed -= tool.qualifiedName
             activations.catalogTools[tool.qualifiedName] = CatalogToolRecord(
                 qualifiedName = tool.qualifiedName,
                 serverId = tool.serverId,
                 originalToolName = tool.originalToolName,
             )
-            activations.activated[tool.qualifiedName] = ToolActivationRecord(
+            ToolActivationRecord(
                 toolName = tool.qualifiedName,
                 serverId = tool.serverId,
                 originalToolName = tool.originalToolName,
@@ -62,8 +102,9 @@ internal class ToolActivationStore(
                 effectKind = parseEffectKind(tool.descriptor.effectKind),
                 completionImpact = parseCompletionImpact(tool.descriptor.completionImpact),
                 description = tool.descriptor.description,
-            )
+            ).also { activations.activated[tool.qualifiedName] = it }
         }
+        changed(runId, listOf(activated), emptyList())
     }
 
     /** The tools this run can call, in the order they were found; tools it carries but cannot reach are left out. */
@@ -113,76 +154,29 @@ internal class ToolActivationStore(
     }
 
     /**
-     * Copies activated tools from the session-level cache into a new run.
-     * Called at run start to provide session continuity.
+     * Run [runId] inherits its session's tools: [inherited], the tools its thread's last run carried (P2), in their
+     * order, but those it already has. Each takes its descriptor from the run's catalog once it is known
+     * ([recordCatalog]); one the catalog lacks is set aside as unavailable ([markUnavailableOutside]).
      */
-    fun inheritSessionActivations(runId: String, sessionId: String) {
+    fun inherit(runId: String, inherited: List<ToolActivationRecord>) {
         val runActivations = run(runId)
-        val sessionState = sessionActivationStates.computeIfAbsent(sessionId) { SessionActivationState() }
-        val (runStart, cached) = synchronized(sessionState) {
-            sessionState.latestStartedGeneration += 1
-            SessionRunStart(
-                sessionId = sessionId,
-                generation = sessionState.latestStartedGeneration,
-            ) to sessionState.cache
-        }
-        synchronized(runActivations) {
-            runActivations.sessionRunStart = runStart
-            cached?.activated.orEmpty().forEach { (name, record) ->
-                if (record.metadata.isMemorySupplied()) {
-                    return@forEach
-                }
-                if (name !in runActivations.activated) {
-                    runActivations.activated[name] = record.copy(
-                        metadata = record.metadata.copy(source = SESSION_INHERITED_ACTIVATION_SOURCE),
-                    )
-                    runActivations.catalogTools[name] = CatalogToolRecord(
-                        qualifiedName = name,
-                        serverId = record.serverId,
-                        originalToolName = record.originalToolName,
-                    )
-                }
+        val added = synchronized(runActivations) {
+            runActivations.inherits = true
+            inherited.mapNotNull { record ->
+                val name = record.toolName
+                if (record.metadata.isMemorySupplied() || name in runActivations.activated) return@mapNotNull null
+                val carried = record.copy(metadata = record.metadata.withDefaults(nowEpochMillis()).copy(source = SESSION_INHERITED_ACTIVATION_SOURCE))
+                runActivations.activated[name] = carried
+                runActivations.undescribed += name
+                runActivations.catalogTools[name] = CatalogToolRecord(
+                    qualifiedName = name,
+                    serverId = carried.serverId,
+                    originalToolName = carried.originalToolName,
+                )
+                carried
             }
         }
-    }
-
-    /**
-     * Snapshots the current run's activated tools to the session-level cache.
-     * Called at run terminal state so the next run in the same session can inherit.
-     */
-    fun snapshotSessionActivations(runId: String, sessionId: String) {
-        val runActivations = runs[runKey(runId)] ?: return
-        val terminalSnapshot = synchronized(runActivations) {
-            val runStart = runActivations.sessionRunStart
-                ?.takeIf { it.sessionId == sessionId }
-                ?: return
-            val inheritable = runActivations.activated
-                .filterValues { !it.metadata.isMemorySupplied() }
-                .let { kept ->
-                    if (kept.size <= maxSessionTools) kept else {
-                        kept.entries.toList().takeLast(maxSessionTools / 2).associateTo(linkedMapOf()) { it.key to it.value }
-                    }
-                }
-            SessionTerminalSnapshot(
-                generation = runStart.generation,
-                activated = inheritable,
-            )
-        }
-        val sessionState = sessionActivationStates[sessionId] ?: return
-        synchronized(sessionState) {
-            if (terminalSnapshot.generation != sessionState.latestStartedGeneration) {
-                return
-            }
-            sessionState.cache = terminalSnapshot.activated
-                .takeIf { it.isNotEmpty() }
-                ?.let { activated ->
-                    SessionActivationCache(
-                        activated = activated,
-                        snapshotAtEpochMillis = nowEpochMillis(),
-                        runStartGeneration = terminalSnapshot.generation,
-                    )
-                }
-        }
+        changed(runId, added, emptyList())
     }
 
     /**
@@ -192,59 +186,55 @@ internal class ToolActivationStore(
      */
     fun markUnavailableOutside(runId: String, catalogNames: Set<String>) {
         val activations = runs[runKey(runId)] ?: return
-        synchronized(activations) {
+        val unavailable = synchronized(activations) {
             activations.activated.values
                 .filter { it.metadata.source == SESSION_INHERITED_ACTIVATION_SOURCE && it.toolName !in catalogNames }
-                .mapTo(activations.unavailable) { it.toolName }
+                .map { it.toolName }.filter(activations.unavailable::add)
         }
+        changed(runId, emptyList(), unavailable)
     }
 
     /** [names], tools the conversation knows, have no provider in this run: calls to them are refused as unavailable. */
     fun markUnavailable(runId: String, names: Collection<String>) {
         if (names.isEmpty()) return
         val activations = run(runId)
-        synchronized(activations) { activations.unavailable += names }
+        val unavailable = synchronized(activations) { names.filter(activations.unavailable::add) }
+        changed(runId, emptyList(), unavailable)
     }
 
     /**
      * The tools whose schema the conversation's earlier runs show ([shown]) that this run does not carry: those [catalog]
-     * lacks are unavailable in this run. A run that inherits its session's tools carries the others again, as after a
-     * process restart, which empties the session's cache; inherited, they are not announced again.
+     * lacks are unavailable in this run. A run that inherits its session's tools carries the others again (its thread's
+     * last run may not have: a memory hint supplied them, or the cap on what a run passes on left them out); inherited,
+     * they are not announced again.
      */
     fun restoreShown(runId: String, shown: Collection<String>, catalog: List<McpToolRef>) {
         val activations = run(runId)
         val byName = catalog.associateBy { it.qualifiedName }
-        val restored = synchronized(activations) {
+        val (restored, unavailable) = synchronized(activations) {
             val missing = shown.filter { it !in activations.activated && it !in activations.unavailable }
-            activations.unavailable += missing.filter { it !in byName }
-            if (activations.sessionRunStart == null) return
-            missing.mapNotNull(byName::get)
+            val unavailable = missing.filter { it !in byName }.filter(activations.unavailable::add)
+            (if (!activations.inherits) emptyList() else missing.mapNotNull(byName::get)) to unavailable
         }
+        changed(runId, emptyList(), unavailable)
         for (tool in restored) {
             val schema = tool.descriptor.inputSchemaJson.takeIf { it.isNotBlank() } ?: continue
             activate(runId, tool, schema, ToolActivationMetadata(source = SESSION_INHERITED_ACTIVATION_SOURCE))
         }
     }
 
-    fun clearSession(sessionId: String) {
-        val sessionState = sessionActivationStates[sessionId] ?: return
-        synchronized(sessionState) {
-            sessionState.latestStartedGeneration += 1
-            sessionState.cache = null
-        }
-    }
-
-    fun clearAllSessions() {
-        sessionActivationStates.keys.toList().forEach(::clearSession)
-    }
-
-    private val sessionActivationStates = ConcurrentHashMap<String, SessionActivationState>()
-
     private fun run(runId: String): RunActivations =
         runs.getOrPut(runKey(runId)) { RunActivations() }
 
     private fun runKey(runId: String): String =
         runId.ifBlank { DEFAULT_RUN_KEY }
+}
+
+/** Whether [a] and [b] are the same JSON value, however written; text that is not JSON is compared as text. */
+private fun sameJson(a: String, b: String): Boolean = a == b || try {
+    Json.parseToJsonElement(a) == Json.parseToJsonElement(b)
+} catch (_: kotlinx.serialization.SerializationException) {
+    false
 }
 
 internal fun parseEffectKind(token: String): RuntimeEffectKind =
@@ -303,7 +293,10 @@ private class RunActivations {
     val activated: MutableMap<String, ToolActivationRecord> = linkedMapOf()
     /** Tools the run carries or the conversation was shown whose provider the run does not have. */
     val unavailable: MutableSet<String> = hashSetOf()
-    var sessionRunStart: SessionRunStart? = null
+    /** Inherited tools whose descriptor the run's catalog has not given yet. */
+    val undescribed: MutableSet<String> = hashSetOf()
+    /** Whether the run inherited its session's tools. */
+    var inherits: Boolean = false
 
     fun available(): Sequence<ToolActivationRecord> = activated.values.asSequence().filter { it.toolName !in unavailable }
 }
@@ -312,27 +305,6 @@ private data class CatalogToolRecord(
     val qualifiedName: String,
     val serverId: String,
     val originalToolName: String,
-)
-
-internal data class SessionActivationCache(
-    val activated: Map<String, ToolActivationRecord>,
-    val snapshotAtEpochMillis: Long,
-    val runStartGeneration: Long,
-)
-
-private class SessionActivationState {
-    var latestStartedGeneration: Long = 0
-    var cache: SessionActivationCache? = null
-}
-
-private data class SessionRunStart(
-    val sessionId: String,
-    val generation: Long,
-)
-
-private data class SessionTerminalSnapshot(
-    val generation: Long,
-    val activated: Map<String, ToolActivationRecord>,
 )
 
 private const val DEFAULT_RUN_KEY = "default"

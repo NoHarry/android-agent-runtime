@@ -97,7 +97,16 @@ internal fun pluginToolProviders(
     taken: Set<String>,
     gated: MutableMap<String, ToolProvider>,
 ): List<ToolProvider> {
-    val given = tools.map { registration -> registration.askBeforeActions to registration.provide(context, mounted) }
+    val given = tools.map { registration ->
+        val providers = try {
+            registration.provide(context, mounted)
+        } catch (failed: Throwable) {
+            if (!failed.isCallFailure()) throw failed
+            Log.w(LOG_TAG, "plugin tool provider failed", failed)
+            emptyList()
+        }
+        registration.askBeforeActions to providers
+    }
     val used = (taken + ownToolServerNames() + given.filterNot { it.first }.flatMap { it.second }.map { it.providerId }).toHashSet()
     return given.flatMap { (asks, providers) ->
         if (!asks) return@flatMap providers

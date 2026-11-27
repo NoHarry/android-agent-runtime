@@ -1,0 +1,72 @@
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(297) COMPLETED net=null by=null)
+  E Started Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null IN_PROGRESS net=null by=null)
+  E Started Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' PENDING IN_PROGRESS always=false exp=true cls=ThreadApproval)
+  E Updated Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null IN_PROGRESS net=null by=USER)
+  E Completed Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  E Completed Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+      User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+      Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(297) COMPLETED net=null by=null)
+      Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+      Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  -- after t1 status=IDLE
+  -- item User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(296) COMPLETED net=null by=null)
+  -- item Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+  -- item Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  -- list
+    th IDLE created<=updated=true upd=new
+== turn t2
+  E TurnStarted(t2)
+  E Started User(#5 turn=t2 [Text(did it open?)] steer=false COMPLETED req=null)
+  E Completed User(#5 turn=t2 [Text(did it open?)] steer=false COMPLETED req=null)
+  E Started Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#7 turn=t2 '' COMMENTARY IN_PROGRESS)
+  E Delta(#7 'Done 2.')
+  E Completed Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  E TurnCompleted Result(t2 COMPLETED 'Done 2.' usage=null pending=null error=null)
+      User(#5 turn=t2 [Text(did it open?)] steer=false COMPLETED req=null)
+      Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- after t2 status=IDLE
+  -- item User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(296) COMPLETED net=null by=null)
+  -- item Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+  -- item Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  -- item User(#5 turn=t2 [Text(did it open?)] steer=false COMPLETED req=null)
+  -- item Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=later
+== restart
+  -- restarted th status=IDLE
+  -- item User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(296) COMPLETED net=null by=null)
+  -- item Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+  -- item Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  -- item User(#5 turn=t2 [Text(did it open?)] steer=false COMPLETED req=null)
+  -- item Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=same
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(296) COMPLETED net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(296) COMPLETED net=null by=null)
+  E Started Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+  E Completed Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+  E Started Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  E Completed Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+      User(#1 turn=t1 [Text(open the window)] steer=false COMPLETED req=null)
+      Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"cabin state window"} out={"ok":true,"matches":[{"name":"mcp__default__open_window","originalName":"open_window","description":"cabin window","score":1.1725318147367336,"callable":true},…(296) COMPLETED net=null by=null)
+      Tool(#3 turn=t1 mcp__default__open_window BACKEND server=default args={"value":"open"} out=null FAILED net=null by=USER)
+      Approval(#4 turn=t1 mcp__default__open_window args={"value":"open"} mcp:default:open_window 'Open the window?' APPROVED COMPLETED always=false exp=true cls=StoredApproval)

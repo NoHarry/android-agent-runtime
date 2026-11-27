@@ -23,7 +23,7 @@ internal class LocalSocketServer(
     private val name: String,
     private val onError: (Throwable) -> Unit = {},
 ) {
-    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO + ServerFaults.handler("The protocol socket"))
     @Volatile private var socket: LocalServerSocket? = null
 
     /** Starts listening; false when the name is taken (another process of this app listens already). */

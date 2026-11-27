@@ -1,4 +1,4 @@
-@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class, cc.noharry.agent.spi.InternalAgentRuntimeApi::class)
 
 package cc.noharry.agent.appserver.skills
 import android.content.Context
@@ -12,7 +12,6 @@ import cc.noharry.agent.appserver.runtime.AppHost
 import cc.noharry.agent.appserver.runtime.BasicTool
 import cc.noharry.agent.appserver.runtime.append
 import cc.noharry.agent.appserver.runtime.modelText
-import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
 import cc.noharry.agent.appserver.usage.plus
 import cc.noharry.agent.appserver.usage.toUsageDelta
 import cc.noharry.agent.ThreadEvent
@@ -29,19 +28,16 @@ import cc.noharry.agent.runtime.SubagentReport
 import cc.noharry.agent.runtime.SubagentSpec
 import cc.noharry.agent.runtime.SubagentState
 import cc.noharry.agent.runtime.SubagentStatus
+import cc.noharry.agent.runtime.SubagentSnapshot
 import cc.noharry.agent.runtime.SubagentType
 import cc.noharry.agent.runtime.Subagents
-import java.io.File
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.update
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
 
 /**
  * Background subagents: the main agent decides when to hand parallel, time-consuming
@@ -53,19 +49,31 @@ import kotlinx.serialization.json.put
  */
 internal object AppSubagents {
     private val recipes = ConcurrentHashMap<String, ChildRuntimeRecipe>()
-    private val usage = ConcurrentHashMap<String, AtomicReference<TokenUsageState>>()
+    /** UI caches only: refreshed from the log's child projection, never accumulated from event callbacks. */
+    private val unfinished = ConcurrentHashMap<String, Boolean>()
     private val boardState = MutableStateFlow<Map<String, List<SubagentStatus>>>(emptyMap())
+    private val boardLock = Any()
+
+    /** The conversations whose board was read in this process. */
+    private val boardsRead: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val lastState = ConcurrentHashMap<String, SubagentState>()
     private val deliveryState = MutableStateFlow<Map<String, Long>>(emptyMap())
     private val settingsState = MutableStateFlow(SubagentSettings())
+    private val reportTurns = ConcurrentHashMap<String, SubagentReport>()
     @Volatile
     private var appContext: Context? = null
     @Volatile
     private var lifecycle: ((SubagentStatus, SubagentChange) -> Unit)? = null
     @Volatile
     private var types: List<SubagentType> = emptyList()
+    @Volatile
+    private var reportListener: ((SubagentReport) -> Unit)? = null
 
-    val instance = Subagents(SubagentConfig(), SubagentLauncher(::launch))
+    @Volatile
+    var instance = newInstance()
+        private set
+
+    private fun newInstance() = Subagents(SubagentConfig(), SubagentLauncher(::launch))
 
     /** The app's context, for the lines built here that the screen shows ([transcriptLine], a report's display). */
     internal val displayContext: Context get() = checkNotNull(appContext) { "AppSubagents is not installed." }
@@ -82,15 +90,65 @@ internal object AppSubagents {
     fun install(context: Context, deliver: (SubagentReport) -> Unit) {
         appContext = context.applicationContext
         apply(context)
-        instance.onStatus(::observe)
-        instance.onReport { report ->
-            markReport(report, REPORT_QUEUED)
-            deliver(report)
+        reportListener = deliver
+        connectListeners()
+    }
+
+    private fun connectListeners() {
+        val source = instance
+        source.onStatus { if (instance === source) observe(it) }
+        source.onReport { report ->
+            if (instance !== source) return@onReport
+            try {
+                reportTurns[source.reportTurnId(report)] = report
+                markReport(report, REPORT_QUEUED)
+                reportListener?.invoke(report)
+            } catch (failure: Exception) {
+                Log.w(TAG, "Deferred subagent report delivery for ${report.parentSessionId}: ${failure.message}")
+            }
         }
     }
 
-    /** [report]'s turn has started: the agent is telling the user now. */
-    internal fun reportDelivered(report: SubagentReport, now: Long = System.currentTimeMillis()) = markReport(report, now)
+    /** Called only once the report's turn start is durable (or its persisted turn was replayed). */
+    internal suspend fun reportTurnStarted(turnId: String) {
+        val report = reportTurns[turnId] ?: return
+        try {
+            instance.reportDelivered(report, turnId)
+        } catch (notStarted: IllegalStateException) {
+            if (notStarted.message?.startsWith("REPORT_NOT_STARTED: recorded non-model turn") == true) {
+                Log.w(TAG, "Subagent report turn $turnId replayed a recorded non-model failure; leaving report pending.")
+                return
+            }
+            throw notStarted
+        }
+        reportTurns.remove(turnId, report)
+        refresh(report.parentSessionId)
+    }
+
+    /** Recheck at delivery time: wait_agent may have collected a queued settlement, or a stalled child finished. */
+    internal fun pendingReport(report: SubagentReport): SubagentReport? {
+        val source = instance
+        val current = source.snapshot(report.parentSessionId).associateBy { it.status.sessionId }
+        val remaining = report.statuses.filter { status ->
+            val child = current[status.sessionId]
+            child != null && !child.delivered && (status.state.finished || !child.status.state.finished)
+        }
+        reportTurns.remove(source.reportTurnId(report), report)
+        refresh(report.parentSessionId)
+        return remaining.takeIf { it.isNotEmpty() }?.let {
+            report.copy(statuses = it).also { pending -> reportTurns[source.reportTurnId(pending)] = pending }
+        }
+    }
+
+    /** Build model input from raw child results and the displayed headline from the public credential view. */
+    internal fun reportTurn(report: SubagentReport): ReportTurn {
+        val source = instance
+        val view = source.snapshot(report.parentSessionId).associateBy { it.status.sessionId }
+        val shown = report.statuses.map { view[it.sessionId]?.status ?: it.copy(label = it.id) }
+        val ids = report.statuses.mapTo(hashSetOf()) { it.id }
+        val working = source.modelStatuses(report.parentSessionId).filter { !it.state.finished && it.id !in ids }
+        return report.toReport(working, shown = shown)
+    }
 
     private fun markReport(report: SubagentReport, at: Long) {
         deliveryState.update { marks -> (marks + report.statuses.associate { it.deliveryKey() to at }).entries.toList().takeLast(MAX_DELIVERY_MARKS).associate { it.toPair() } }
@@ -137,76 +195,120 @@ internal object AppSubagents {
 
     /** How to build a child of [sessionId]: the latest parent run's runtime recipe. */
     internal fun rememberChildRuntime(sessionId: String, recipe: (SubagentSpec) -> AgentRuntime) {
-        val parentUsage = usage.computeIfAbsent(sessionId) { AtomicReference(TokenUsageState()) }
-        recipes[sessionId] = ChildRuntimeRecipe(recipe, parentUsage)
+        recipes[sessionId] = ChildRuntimeRecipe(recipe)
     }
 
-    /** What [sessionId]'s children used this process, for the Board's session total. */
-    fun usage(sessionId: String): TokenUsageState = usage[sessionId]?.get() ?: TokenUsageState()
+    /** The wake path reads the background-refreshed P9 cache without storage I/O on the UI thread. */
+    fun hasUnfinished(sessionId: String): Boolean = unfinished[sessionId] == true
+
+    /**
+     * Called off the UI thread after import, before server admission opens, including when no model turn runs. With
+     * [parents], only those conversations' boards are read (the ones with a child not yet reported, from the list's
+     * stored rows): every other conversation's is read when it is opened ([ensureBoard]), so a start does not load every
+     * log. Null reads every conversation's.
+     */
+    internal fun attachAndRefresh(runtime: AgentRuntime, parents: Collection<String>? = null) {
+        var source = instance
+        try {
+            source.attach(runtime)
+        } catch (error: IllegalStateException) {
+            val replacement = instance
+            if (replacement === source) throw error
+            source = replacement
+            source.attach(runtime)
+        }
+        val snapshots = parents?.flatMap { source.snapshot(it) } ?: source.snapshot()
+        if (instance !== source) return
+        val byParent = snapshots.groupBy { it.status.parentSessionId }
+        unfinished.clear()
+        boardsRead.clear()
+        boardsRead += parents ?: byParent.keys
+        boardState.value = byParent.mapValues { (_, children) -> children.map { it.status }.takeLast(MAX_BOARD_ROWS) }
+        byParent.forEach { (parent, children) ->
+            unfinished[parent] = children.any { !it.delivered }
+        }
+        val restored = snapshots.mapNotNull { child ->
+            child.deliveredAtEpochMillis?.let { child.status.deliveryKey() to it }
+        }.toMap()
+        deliveryState.update { it + restored }
+    }
 
     fun forget(sessionId: String?) {
-        instance.cancelSession(sessionId)
+        val source = instance
+        source.cancelSession(sessionId)
         if (sessionId == null) {
-            recipes.clear()
-            usage.clear()
-            boardState.value = emptyMap()
-            deliveryState.value = emptyMap()
+            source.close()
+            reset(source)
         } else {
             recipes.remove(sessionId)
-            usage.remove(sessionId)
+            unfinished.remove(sessionId)
+            reportTurns.entries.removeIf { it.value.parentSessionId == sessionId }
+            lastState.keys.removeIf { it.startsWith("$sessionId/") }
             boardState.update { it - sessionId }
+            boardsRead -= sessionId
             deliveryState.update { marks -> marks.filterKeys { !it.startsWith("$sessionId/") } }
         }
     }
 
-    private fun observe(status: SubagentStatus) {
-        boardState.update { boards ->
-            val rows = boards[status.parentSessionId].orEmpty()
-            val updated = if (rows.any { it.id == status.id }) rows.map { if (it.id == status.id) status else it } else rows + status
-            boards + (status.parentSessionId to updated.takeLast(MAX_BOARD_ROWS))
+    /** Clearing the storage root must await children and this instance's store lease first. */
+    internal suspend fun forgetAndJoin() {
+        val source = instance
+        try {
+            runCatching { source.cancelSession(null) }
+            runCatching { source.closeAndJoin() }
+        } finally {
+            reset(source)
         }
+    }
+
+    @Synchronized
+    private fun reset(source: Subagents) {
+        if (instance !== source) return
+        instance = newInstance()
+        applySettings(settingsState.value)
+        connectListeners()
+        recipes.clear()
+        unfinished.clear()
+        reportTurns.clear()
+        lastState.clear()
+        boardState.value = emptyMap()
+        boardsRead.clear()
+        deliveryState.value = emptyMap()
+    }
+
+    private fun observe(status: SubagentStatus) {
+        refresh(status.parentSessionId)
         val before = lastState.put("${status.parentSessionId}/${status.id}", status.state)
         val change = subagentChange(before, status.state) ?: return
         val type = status.agentType.takeIf(String::isNotEmpty)?.let { " [$it]" }.orEmpty()
         Log.i(TAG, "${status.parentSessionId} ${status.id} 「${status.label}」$type ${change.name.lowercase()}: ${status.logLine()}")
-        if (change == SubagentChange.FINISHED) appContext?.let { record(it, status) }
         lifecycle?.invoke(status, change)
     }
 
-    /** One line per finished child in its conversation's log folder, for looking back after the fact. */
-    private fun record(context: Context, status: SubagentStatus) {
-        runCatching {
-            val line = buildJsonObject {
-                put("id", status.id)
-                put("label", status.label)
-                if (status.agentType.isNotEmpty()) put("agentType", status.agentType)
-                put("state", status.state.wireName)
-                put("sessionId", status.sessionId)
-                put("task", status.task)
-                put("startedAt", status.startedAtEpochMillis)
-                put("finishedAt", status.finishedAtEpochMillis)
-                put("toolCalls", status.toolCalls)
-                put("modelCalls", status.modelCalls)
-                put("inputTokens", status.inputTokens)
-                put("cachedTokens", status.cachedTokens)
-                put("outputTokens", status.outputTokens)
-                put("result", status.result)
-                put("error", status.error)
-            }.toString()
-            File(appSessionEventLogRoot(context, status.parentSessionId), SUBAGENT_RECORDS).apply {
-                parentFile?.mkdirs()
-                appendText(line + "\n")
-            }
-        }.onFailure { Log.w(TAG, "subagent record not written: ${it.message}") }
+    /** [parentSessionId]'s board read once, when the conversation is opened, unless it was read already. */
+    internal fun ensureBoard(parentSessionId: String) {
+        if (parentSessionId !in boardsRead) refresh(parentSessionId)
+    }
+
+    /**
+     * Reads on a callback's background thread; UI callers see only these rebuildable caches. One read at a time, so a
+     * board read when its conversation opens never lands over a newer one a sub-agent's change read meanwhile.
+     */
+    internal fun refresh(parentSessionId: String) = synchronized(boardLock) {
+        val source = instance
+        val snapshots = source.snapshot(parentSessionId)
+        if (instance !== source) return
+        val rows = snapshots.map { it.status }
+        boardState.update { it + (parentSessionId to rows.takeLast(MAX_BOARD_ROWS)) }
+        unfinished[parentSessionId] = snapshots.any { !it.delivered }
+        boardsRead += parentSessionId
+        val restored = snapshots.mapNotNull { child -> child.deliveredAtEpochMillis?.let { child.status.deliveryKey() to it } }.toMap()
+        deliveryState.update { marks -> marks + restored }
     }
 
     internal fun launch(spec: SubagentSpec): Flow<ThreadEvent> = flow {
         val recipe = recipes[spec.parentSessionId] ?: error("No runtime recipe for ${spec.parentSessionId}")
         val runtime = recipe.build(spec)
-        // Keep this session generation's bucket: forgotten children cannot recreate or alter a reopened session.
-        val parentUsage = recipe.usage
-        var latestUsage: cc.noharry.agent.Usage? = null
-        var usageUpdates = 0
         try {
             val kind = spec.agentType?.let { id -> appContext?.let { appSubagentKind(it, id) } }
             val instructions = kind?.let { appContext?.let { context -> subagentKindText(context, it) } }.orEmpty()
@@ -218,28 +320,20 @@ internal object AppSubagents {
                 approvalPolicy = spec.approvalPolicy,
             )
             request.thread(runtime).runStreamed(request.input, request.options()).collect { event ->
-                when (event) {
-                    is ThreadEvent.UsageUpdated -> { latestUsage = event.usage; usageUpdates += 1 }
-                    is ThreadEvent.TurnCompleted -> event.result.usage?.let { latestUsage = it }
-                    else -> Unit
-                }
                 emit(event)
             }
         } finally {
-            latestUsage?.let { snapshot ->
-                // UsageUpdated is cumulative. The count is observed usage updates, or one terminal-only report.
-                val total = TokenUsageState().plus(snapshot.toUsageDelta()).copy(requestCount = usageUpdates.coerceAtLeast(1))
-                parentUsage.updateAndGet { it + total }
-            }
-            runtime.close()
+            runtime.closeAndJoin()
         }
     }
 }
 
 private class ChildRuntimeRecipe(
     val build: (SubagentSpec) -> AgentRuntime,
-    val usage: AtomicReference<TokenUsageState>,
 )
+
+/** Aggregates each child's P6 once; its token fields retain reasoning and cache-write counts. */
+
 
 internal enum class SubagentChange { STARTED, STALLED, RESUMED, FINISHED }
 
@@ -407,11 +501,12 @@ internal fun SubagentReport.toReport(
     stillWorking: List<SubagentStatus> = emptyList(),
     now: Long = System.currentTimeMillis(),
     closingOf: (type: String) -> String? = { type -> AppHost.runs.subagentKinds().firstOrNull { it.id == type }?.reportClosing },
+    shown: List<SubagentStatus> = statuses,
 ): ReportTurn {
-    val labels = statuses.joinToString(modelText("", ", ")) { modelText("「${it.label}」", "\"${it.label}\"") }
+    val labels = shown.joinToString(modelText("", ", ")) { modelText("「${it.label}」", "\"${it.label}\"") }
     val display = when {
-        statuses.size == 1 -> statuses.single().reportHeadline()
-        statuses.all { it.state == SubagentState.COMPLETED } -> modelText("后台任务${labels}都完成了", "Background tasks $labels are all done")
+        shown.size == 1 -> shown.single().reportHeadline()
+        shown.all { it.state == SubagentState.COMPLETED } -> modelText("后台任务${labels}都完成了", "Background tasks $labels are all done")
         else -> modelText("后台任务${labels}有消息了", "Background tasks $labels have news")
     }
     val model = buildString {
@@ -571,8 +666,6 @@ internal fun pictureCardHint(): String = modelText(
 
 private const val TAG = "DebugSubagents"
 private const val MAX_BOARD_ROWS = 8
-/** In the parent conversation's event-log folder; the runtime repo's `tools/session_cache.py --children` reads it. */
-internal const val SUBAGENT_RECORDS = "subagents.jsonl"
 /** A late result waiting for its turn, in [AppSubagents.deliveries]. */
 internal const val REPORT_QUEUED = 0L
 private const val MAX_DELIVERY_MARKS = 64

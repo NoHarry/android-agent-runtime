@@ -53,7 +53,7 @@ internal class ServerConnection(
     private val peer = JsonRpcPeer(
         channel = channel,
         scope = hub.scope,
-        onRequest = ::handle,
+        onRequest = ::answer,
         onNotification = { notification -> withContext(hub.main) { hub.clientNotified(this@ServerConnection, notification) } },
         onClosed = ::closed,
         onError = onError,
@@ -116,6 +116,13 @@ internal class ServerConnection(
         }
     }
 
+    /** Every request's answer: what a handler throws becomes its error, a storage failure's with its own code (M2). */
+    private suspend fun answer(request: JsonRpcRequest): JsonElement? = try {
+        handle(request)
+    } catch (failure: Throwable) {
+        throw ServerFaults.answerOf(request.method, failure)
+    }
+
     private suspend fun handle(request: JsonRpcRequest): JsonElement? {
         if (request.method == ClientRequests.INITIALIZE.name) return initialize(request)
         if (capabilities == null) throw JsonRpcException(JsonRpcErrorCodes.NOT_INITIALIZED, "initialize first")
@@ -134,6 +141,7 @@ internal class ServerConnection(
 
     private suspend fun initialize(request: JsonRpcRequest): JsonElement {
         val params = request.paramsOf(ClientRequests.INITIALIZE)
+        hub.backend.ready()
         val snapshot = withContext(hub.main) {
             capabilities = params.capabilities
             hub.subscribe(this@ServerConnection, params.capabilities)

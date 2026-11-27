@@ -28,7 +28,7 @@ class NativeAskResumeTest {
                 })
             }
         }
-        val runtime = AgentRuntimeBuilder.create().modelClient(model).build()
+        val runtime = AgentRuntimeBuilder.create().inMemory().modelClient(model).build()
         try {
             val thread = runtime.startThread(ThreadOptions(threadId = "s"))
             val question = thread.run("设置音量", TurnOptions(turnId = "q"))
@@ -54,7 +54,7 @@ class NativeAskResumeTest {
             override fun complete(request: ModelRequest) =
                 flowOf(ModelEvent.ToolCall("ask-1", "ask", """{"question":"$question"}"""))
         }
-        val runtime = AgentRuntimeBuilder.create().modelClient(model).build()
+        val runtime = AgentRuntimeBuilder.create().inMemory().modelClient(model).build()
         try {
             val result = runtime.startThread().run("Count.")
             assertEquals(question, (result.pending as Question).text)
@@ -74,7 +74,7 @@ class NativeAskResumeTest {
                 else ModelEvent.ToolCall("end", "finish", """{"response":"已纠正"}"""),
             )
         }
-        val runtime = AgentRuntimeBuilder.create().modelClient(model).build()
+        val runtime = AgentRuntimeBuilder.create().inMemory().modelClient(model).build()
         try {
             val result = runtime.startThread().run("你好")
             assertEquals(TurnStatus.COMPLETED, result.status)

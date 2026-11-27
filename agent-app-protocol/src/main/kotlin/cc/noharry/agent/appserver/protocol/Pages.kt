@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class PageReadParams(val reference: String)
 
-/** The page's HTML, or null when it is gone: its session was deleted, or newer pages pushed it out. */
+/** The page's HTML, or null when its source is gone. Pruned cache files are restored from the conversation log. */
 @Serializable
 data class PageReadResult(val html: String? = null)
 

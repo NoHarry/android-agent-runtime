@@ -15,17 +15,21 @@ import cc.noharry.agent.appserver.protocol.view.*
 import cc.noharry.agent.appserver.server.*
 import cc.noharry.agent.appserver.session.*
 import cc.noharry.agent.appserver.skills.*
+import cc.noharry.agent.appserver.usage.UsageStore
 import cc.noharry.agent.appserver.trajectory.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.*
 
 /** Process singleton execution service; presentation and transports observe its asynchronous run topics. */
 internal object RuntimeSession {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val trajectoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + cc.noharry.agent.appserver.server.ServerFaults.handler("The runtime session"))
+    private val trajectoryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + cc.noharry.agent.appserver.server.ServerFaults.handler("The trajectory"))
     private val listeners = linkedSetOf<(UiState) -> Unit>()
+    private val unstartedListeners = java.util.concurrent.CopyOnWriteArrayList<(String, String, RunResult?) -> Unit>()
     private val trajectoryNotifications = UiObserverDispatcher(scope, ::notifyChanged)
     private val transcript = TranscriptStore()
+    private val recordedAdmission = RecordedTurnAdmission()
+    private val pendingRecordedThreads = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private var config: ProviderConfig? = null
     private var provider: ModelProvider = ModelProvider.OPENAI
     private var streamEnabled: Boolean = DEFAULT_STREAM_ENABLED
@@ -35,6 +39,9 @@ internal object RuntimeSession {
     private var trajectoryGateway: TrajectoryEventLogGateway? = null
     private var trajectoryRepository: DefaultTrajectoryRepository? = null
     private val sessionCoordinator = SessionCoordinator(transcript)
+    internal fun currentThread(): String? = sessionCoordinator.activeSessionId.takeIf { id ->
+        sessionCoordinator.isAdmitted(id) && !sessionCoordinator.isSessionDeleted(id)
+    }
     private var status: String = "Idle"
     private val modelOptions = ModelOptionsController(onChanged = ::notifyChanged)
     private val runner = RuntimeSessionRunner(
@@ -53,30 +60,42 @@ internal object RuntimeSession {
         confirmationMode = { ApprovalSettings.mode },
         notifyChanged = ::notifyChanged,
         trajectoryRepository = { trajectoryRepository },
+        endedUnstarted = { thread, requestId, result -> unstartedListeners.forEach { it(thread, requestId, result) } },
     )
     fun attach(context: Context, listener: (UiState) -> Unit): () -> Unit {
+        RuntimeSessionStoreReset.register(::forgetStoreForTests)
+        cc.noharry.agent.appserver.server.ServerFaults.shown = failureShower(scope, transcript, ::notifyChanged)
         ensureConfig(context.applicationContext)
         ensureMcpProviders(context.applicationContext)
         workspaceSelection = workspaceSelectionState(context.applicationContext)
+        sessionCoordinator.bindFeed(context.applicationContext, scope, ::notifyChanged)
         sessionCoordinator.ensure(context.applicationContext)
         refreshModelOptions(context.applicationContext)
         listeners += listener
         runner.refreshContextPanel(context.applicationContext)
         refreshTrajectory(context)
-        listener(state())
+        notifyChanged()
         return { listeners -= listener }
+    }
+
+    /**
+     * Tells [listener] of each turn that ended before it ran, its runtime not built: its thread, request id and how it
+     * ended. Such a turn never shows as running, so a protocol client would not hear it end otherwise.
+     */
+    fun onTurnEndedUnstarted(listener: (threadId: String, requestId: String, result: RunResult?) -> Unit): () -> Unit {
+        unstartedListeners += listener
+        return { unstartedListeners -= listener }
     }
     /**
      * A wake after [SessionPolicy.idleMinutes] without a turn, or every wake when so set ([SessionPolicy]), starts a
-     * new conversation, so the model sees a clean context; a wake within it
-     * carries on, so 「再高一点」 still follows the last turn. A session with no turns yet, or a run still going, stays. True
+     * new conversation, so the model sees a clean context; a wake within it carries on, so 「再高一点」 still follows the last turn. A session with no turns yet, or a run still going, stays. True
      * when a new session was started.
      */
     fun freshSessionForWake(context: Context, nowMillis: Long = System.currentTimeMillis()): Boolean {
         if (isRunning) return false
         sessionCoordinator.ensure(context.applicationContext)
         val active = sessionCoordinator.sessions.firstOrNull { it.sessionId == sessionCoordinator.activeSessionId }
-        val backgroundWork = active != null && AppSubagents.instance.hasUnfinished(active.sessionId)
+        val backgroundWork = active != null && AppSubagents.hasUnfinished(active.sessionId)
         if (!wakeStartsNewSession(active, nowMillis, backgroundWork)) return false
         newSession(context)
         return true
@@ -90,20 +109,34 @@ internal object RuntimeSession {
         pruneSessions(context)
     }
 
-    /** Deletes the sessions past [SessionPolicy.maxSessions], touched longest ago first; see [sessionsOverLimit]. */
-    internal fun pruneSessions(context: Context) {
+    /** Deletes abandoned 0-turn drafts (S-B13). */
+    internal fun pruneSessions(context: Context): Job {
         val appContext = context.applicationContext
         sessionCoordinator.ensure(appContext)
-        val protected = runner.activeRunSnapshots().map { it.sessionId }.toSet() + sessionCoordinator.activeSessionId +
-            sessionCoordinator.sessions.map { it.sessionId }.filter(AppSubagents.instance::hasUnfinished)
-        val over = sessionsOverLimit(sessionCoordinator.sessions, SessionSettings.policy.value.maxSessions, protected)
-        if (over.isEmpty()) return
-        scope.launch {
-            over.forEach { id -> runCatching { deleteSessionData(appContext, id) }; forgetSessionContinuity(id) }
-            android.util.Log.i("DebugSessions", "deleted ${over.size} session(s) over the limit of ${SessionSettings.policy.value.maxSessions}")
-            notifyChanged()
+        val protectedNow = pruneProtectedIds() // protected now stays protected through the wait below
+        return scope.launch {
+            sessionCoordinator.completeList(appContext)
+            launchPruneSessions(
+                scope = scope, appContext = appContext,
+                drafts = sessionCoordinator.ensure(appContext).emptyConversations().orEmpty(),
+                protectedIds = { protectedNow + pruneProtectedIds() },
+                markDraftDeleting = sessionCoordinator::markDraftDeleting,
+                draftDeleted = { id ->
+                    runner.forgetFinishedDraft(id)
+                    sessionCoordinator.draftDeleted(id)
+                },
+                draftDeleteFailed = { sessionCoordinator.draftDeleteFailed(appContext, it) },
+                deleteSession = { id -> deletePruned(appContext, id) },
+                onPruned = ::notifyChanged,
+            ).join()
         }
     }
+    /** The conversations no prune deletes: open, running, being submitted, held by ACP or by background work. */
+    private fun pruneProtectedIds(): Set<String> = runner.activeRunSnapshots().map { it.sessionId }.toSet() +
+        sessionCoordinator.activeSessionId + sessionCoordinator.submittingSessionIds() +
+        cc.noharry.agent.appserver.server.ActiveAcpThreads.activeIds() +
+        sessionCoordinator.sessions.map { it.sessionId }.filter(AppSubagents::hasUnfinished) + activePendingRecordedThreads()
+    private fun activePendingRecordedThreads(): Set<String> = pendingRecordedThreads.entries.mapNotNullTo(HashSet()) { (id, count) -> id.takeIf { count.get() > 0 } }
     internal fun selectSession(context: Context, sessionId: String) {
         sessionCoordinator.selectSession(context.applicationContext, sessionId)
         status = "Session resumed"
@@ -111,7 +144,6 @@ internal object RuntimeSession {
         refreshTrajectory(context)
         notifyChanged()
     }
-
     /** Background refresh: attach and session switches must never block on EventLog IO. */
     internal fun refreshTrajectory(context: Context) {
         trajectoryRepository(context.applicationContext)
@@ -122,10 +154,8 @@ internal object RuntimeSession {
         trajectoryRepository(context.applicationContext)
             .loadRunAsync(sessionCoordinator.activeSessionId, runId)
     }
-
-    internal fun trajectoryRaw(context: Context, sessionId: String, eventId: String): String? =
-        trajectoryRepository(context.applicationContext).rawText(sessionId, eventId)
-
+    internal suspend fun trajectoryRaw(context: Context, sessionId: String, eventId: String): String? =
+        trajectoryRepository(context.applicationContext).readRawText(sessionId, eventId)
     internal fun loadOlderTrajectoryRuns(context: Context) {
         trajectoryRepository(context.applicationContext)
             .loadOlderRuns(sessionCoordinator.activeSessionId)
@@ -155,22 +185,17 @@ internal object RuntimeSession {
         }
     }
 
-    private suspend fun deleteSessionData(appContext: Context, sessionId: String): SessionDeletionResult {
-        val repository = trajectoryRepository(appContext)
-        return deleteRuntimeSession(
-            sessionId = sessionId,
-            deleteActiveSession = runner::deleteActiveSession,
-            dropTrajectory = { repository.dropSession(it); !appSessionEventLogRoot(appContext, it).exists() },
-            deletePersistedSession = { sessionCoordinator.deleteSession(appContext, it) },
-            // Generated pictures and what the running plugins keep of it (drawn pages) are this session's artifacts too;
-            // `and` runs every deletion.
-            deleteArtifacts = {
-                ArtifactStore.deleteSessionArtifacts(appWorkspaceRoot(appContext), it) and
-                    deleteSessionGeneratedImages(appContext, it) and
-                    AppHost.additions.clearData(DataClearing(it))
-            },
-        )
+    internal fun draftWritten(app: Context, source: AppConversations, id: String) =
+        sessionCoordinator.draftWritten(app, source, id)
+
+    /** A pruned draft's deletion was already published together with the log deletion. */
+    private suspend fun deletePruned(app: Context, id: String) {
+        deletePrunedDraftData(app, id, trajectoryRepository(app))
+        forgetSessionContinuity(id)
     }
+
+    private suspend fun deleteSessionData(app: Context, id: String): SessionDeletionResult =
+        deleteConversationData(app, id, trajectoryRepository(app), runner::deleteActiveSession, sessionCoordinator::deleteSession)
 
     /**
      * Stops every active run, deletes sessions / memory workspace / evidence logs / EventLog
@@ -179,52 +204,87 @@ internal object RuntimeSession {
      * Deletion runs while run admission is still closed, so a new run cannot start writing
      * into a root that is about to be removed.
      */
-    fun clearRuntimeData(context: Context, also: Set<String> = emptySet(), onDone: (Boolean) -> Unit = {}) {
+    fun clearRuntimeData(
+        context: Context, also: Set<String> = emptySet(), onFailed: (Throwable) -> Unit = ::reportClear, onDone: (Boolean) -> Unit = {},
+    ) {
+        recordedAdmission.beginClear()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val outcome = try { clearOutcome { done -> clearRuntimeDataAndNotify(context, also, done) } }
+            finally { recordedAdmission.endClear() }
+            outcome?.fold(onDone, onFailed)
+        }
+    }
+
+    private suspend fun clearRuntimeDataAndNotify(context: Context, also: Set<String>, onDone: (Boolean) -> Unit) {
         val app = context.applicationContext
         val repository = trajectoryRepository(app)
         status = "Clearing runtime data"
         notifyChanged()
-        scope.launch {
+        coroutineScope {
             var result: RuntimeDataCleanupResult? = null
             var refusedForUnstoppedWriter = false
+            var stagingFailure: PreserveStagingResult.Failed? = null
+            var restoredPreservedData = false
             var pluginsCleared = true
-            runner.stopAllRunsThen { writersStopped ->
+            val deliveryRoot = appConversationRoot(app)
+            val preservedNamespaces = AppHost.additions.preservedHostNamespaces - also
+            AppDeliveryEngines.closeForClear(deliveryRoot)
+            try { runner.stopAllRunsThen { writersStopped ->
                 if (!writersStopped) {
                     refusedForUnstoppedWriter = true
                     return@stopAllRunsThen
                 }
+                val staging = when (val staged = stagePreservedHostData(app, preservedNamespaces)) {
+                    is PreserveStagingResult.Empty -> null
+                    is PreserveStagingResult.Staged -> staged.dir.also { restoredPreservedData = true }
+                    is PreserveStagingResult.Failed -> {
+                        stagingFailure = staged
+                        return@stopAllRunsThen
+                    }
+                }
                 // What the plugins keep for conversations (drawn pages), and what those named in [also] keep beyond them
                 // (what is remembered about the person), goes with the history once no run can write any of it back.
                 pluginsCleared = AppHost.additions.clearData(DataClearing(sessionId = null, also = also))
-                repository.clear()
-                forgetSessionContinuity()
-                result = sessionCoordinator.clearAllRuntimeData(app)
-            }.join()
-            if (refusedForUnstoppedWriter) {
-                onDone(false)
-                status = "Clear aborted: a run did not stop"
-                transcript.appendStatus(
-                    "Clear runtime data aborted: a run did not confirm cancellation, so nothing was deleted. Retry.",
-                )
-                notifyChanged()
-                return@launch
+                closeConversationOwners(app)
+                result = clearConversationData(app, repository, staging)
+            }.await() } finally {
+                AppDeliveryEngines.reopen(deliveryRoot)
+                if (refusedForUnstoppedWriter || stagingFailure != null || restoredPreservedData) restoreOrRetry({ restoreDeliveries(app) }, { restoreDeliveriesInBackground(app) })
             }
-            val cleanup = result ?: RuntimeDataCleanupResult(emptyList(), emptyList())
-            status = cleanup.summaryLine()
-            transcript.appendStatus(
-                buildString {
-                    append(cleanup.summaryLine())
-                    append(" (sessions, generated images, workspace memory, run evidence, logs, trajectory event log)")
-                    if (cleanup.failedPaths.isNotEmpty()) {
-                        append("; failed: ")
-                        append(cleanup.failedPaths.joinToString())
-                    }
-                },
+            finishClearRuntimeDataOutcome(
+                refusedForUnstoppedWriter = refusedForUnstoppedWriter,
+                stagingFailure = stagingFailure,
+                pluginsCleared = pluginsCleared,
+                result = result,
+                transcript = transcript,
+                setStatus = { status = it },
+                resetSession = { runner.resetForSession(app) },
+                notifyChanged = ::notifyChanged,
+                onDone = onDone,
             )
-            runner.resetForSession(app)
-            notifyChanged()
-            onDone(pluginsCleared && cleanup.failedPaths.isEmpty())
         }
+    }
+    private suspend fun closeConversationOwners(app: Context) = withContext(Dispatchers.IO) {
+        sessionCoordinator.closeFeed()
+        cc.noharry.agent.appserver.usage.PluginUsageBuffers.discardPending(app)
+        AppConversationStores.close(app)
+        AppSubagents.forgetAndJoin()
+    }
+
+    private suspend fun clearConversationData(
+        app: Context,
+        repository: DefaultTrajectoryRepository,
+        staging: java.io.File? = null,
+    ): RuntimeDataCleanupResult {
+        val result = try {
+            sessionCoordinator.closeFeed()
+            repository.clear()
+            forgetStoreForTests()
+            sessionCoordinator.clearAllRuntimeData(app).also { cleared -> finishClearStaging(app, staging, cleared) }
+        } finally { AppConversationStores.reopen(app) }
+        sessionCoordinator.bindFeed(app, scope, ::notifyChanged)
+        readyAfterClear { sessionCoordinator.openAfterClear(app) }
+        return result
     }
     internal fun reloadConfig(context: Context) {
         val loaded = ProviderConfig.load(context.applicationContext)
@@ -416,6 +476,7 @@ internal object RuntimeSession {
     internal val threads = SessionThreads(sessionCoordinator, runner, ::notifyChanged)
     internal fun stopAllRuns(): Job = runner.stopAllRuns()
     internal fun postSteeringText(rawText: String) = runner.postSteeringText(rawText)
+    internal fun postSteeringIn(threadId: String?, rawText: String) = runner.postSteeringIn(threadId, rawText)
     fun announceFirst(context: Context, text: String) = runner.announceFirst(context.applicationContext, text)
 
     /** 陪聊: the latest exchanges of the selected session (agent and companion alike), oldest first, for its context. */
@@ -429,11 +490,11 @@ internal object RuntimeSession {
         }
 
     /**
-     * A companion reply becomes a turn like the agent's (shown on the card, kept in the session so the agent sees it
-     * later) and is spoken in the assistant's voice unless [speak] is off (a voice service has already said it).
-     * [label] names the service for the status line.
+     * An external exchange becomes a turn like the agent's (shown on the card, kept in the session so the agent sees it
+     * later when [forModel] is non-null) and is announced unless [speak] is off. [label] names the source for the
+     * status line.
      */
-    fun recordCompanionTurn(
+    fun recordExternalTurn(
         context: Context,
         words: String,
         reply: String,
@@ -441,24 +502,67 @@ internal object RuntimeSession {
         speak: Boolean = true,
         scene: String = OUTSIDE_TURN_SCENE,
         statusText: String? = null,
-    ) {
+        forModel: String? = recordedExchangeContext(scene, words, reply),
+        usage: List<cc.noharry.agent.SideUsage> = emptyList(),
+        note: String? = null,
+        threadId: String? = null,
+        throwOnRefusal: Boolean = false,
+    ): Job? {
+        val ticket = recordedAdmission.ticket() ?: run {
+            check(!throwOnRefusal) { "The conversation was deleted." }
+            return null
+        }
         val app = context.applicationContext
         ensureConfig(app)
-        val now = System.currentTimeMillis()
-        val id = "$scene-$now"
-        transcript.openTurn(words)
-        transcript.appendFinalResponse(reply)
-        // A chat line while the assistant still runs a task must not take that run's card.
-        if (!runner.isRunning) runner.showOutsideRequest(id, words)
-        status = statusText ?: app.getString(R.string.runtime_status_chat, label)
-        notifyChanged()
-        val turn = SessionTurn(
-            turnId = id, requestId = id, runId = id, sessionId = sessionCoordinator.activeSessionId, scene = scene,
-            userText = words, startedAtEpochMillis = now, completedAtEpochMillis = now, finalStatus = "COMPLETED",
-            finalResponse = reply, tools = emptyList(), completionOutcome = "SUCCEEDED",
-        )
-        scope.launch(Dispatchers.IO) { runCatching { sessionCoordinator.appendTurn(turn) } }
-        if (speak) runner.announceReply(app, reply)
+        val id = RequestIds.next(scene)
+        val sessionId = threadId ?: sessionCoordinator.activeSessionId
+        fun admitted() = recordedAdmission.accepts(ticket) && !sessionCoordinator.isSessionDeleted(sessionId)
+        fun releasePendingRecord() {
+            pendingRecordedThreads[sessionId]?.let { counter ->
+                if (counter.decrementAndGet() <= 0) pendingRecordedThreads.remove(sessionId, counter)
+            }
+            trajectoryRepository?.releaseInactiveSoon()
+        }
+        pendingRecordedThreads.computeIfAbsent(sessionId) { java.util.concurrent.atomic.AtomicInteger(0) }.incrementAndGet()
+        if (throwOnRefusal && !admitted()) try {
+            if (recordedAdmission.accepts(ticket)) runBlocking(Dispatchers.IO) {
+                AppConversationStores.forContext(app).reconcileDraftWrite(sessionId)
+            }
+            check(admitted()) { "The conversation was deleted." }
+        } catch (failure: Throwable) {
+            releasePendingRecord()
+            throw failure
+        }
+        return scope.launch {
+            try {
+                if (!admitted()) return@launch reportUnrecorded(sessionId, IllegalStateException("The conversation was deleted."))
+                val failure = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val store = AppConversationStores.forContext(app)
+                        check(admitted()) { "The conversation was deleted." }
+                        store.record(sessionId,
+                            cc.noharry.agent.RecordedTurn(words, reply, scene, forModel = forModel, turnId = id, usage = usage),
+                            mayCreate = ::admitted)
+                    }
+                    if (!admitted()) return@launch
+                    sessionCoordinator.refreshTranscript(app, sessionId)
+                }.exceptionOrNull()
+                if (sessionCoordinator.activeSessionId != sessionId || !admitted()) return@launch reportUnrecorded(sessionId, failure)
+                if (failure != null) {
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    status = "Conversation recording failed"
+                    transcript.appendError("Conversation recording", redactToolPayload(failure.message ?: failure.javaClass.simpleName))
+                } else {
+                    note?.let { text -> transcript.appendMessage(TranscriptRole.NOTICE, redactToolPayload(text)) }
+                    if (!runner.isRunning) runner.showOutsideRequest(id, words)
+                    status = statusText ?: app.getString(R.string.runtime_status_chat, label)
+                    if (speak) runner.announceReply(app, reply)
+                }
+                notifyChanged()
+            } finally {
+                releasePendingRecord()
+            }
+        }
     }
 
     /** A voice preview: loads the configuration if nothing has run yet, then speaks [text]; false when TTS is off. */
@@ -481,10 +585,10 @@ internal object RuntimeSession {
             submitText(context.applicationContext, rawText, backend = null, spoken = true, modelText = modelText)
         }, title = context.getString(R.string.runtime_voice_steering_title), shown = rawText)
     }
-    /** A 连接应用 event (connected, tested, disconnected) as a visible line in the console, from any thread. */
-    fun noteConnection(text: String) {
+    /** A 连接应用 event (connected, tested, disconnected) as a live UI notice in the console; never persisted to log.db (D5). */
+    fun noteConnection(context: Context, text: String) {
         scope.launch {
-            transcript.appendMessage(TranscriptRole.NOTICE, text)
+            transcript.appendMessage(TranscriptRole.NOTICE, redactToolPayload(text))
             notifyChanged()
         }
     }
@@ -492,7 +596,12 @@ internal object RuntimeSession {
     /** A subagent started, stalled, moved again or finished: a status line in its conversation, when on screen. */
     internal fun noteSubagent(status: cc.noharry.agent.runtime.SubagentStatus, change: SubagentChange) {
         scope.launch {
+            if (change == SubagentChange.FINISHED) trajectoryRepository?.releaseInactiveSoon()
             if (status.parentSessionId != sessionCoordinator.activeSessionId) return@launch
+            if (change == SubagentChange.STARTED || change == SubagentChange.FINISHED) {
+                notifyChanged() // P11's parent-log record owns the durable lifecycle row.
+                return@launch
+            }
             // A runtime row, not a status line: the console never shows ambient status.
             val shown = AppSubagents.displayContext
             val detail = when (change) {
@@ -510,53 +619,87 @@ internal object RuntimeSession {
         val app = context.applicationContext
         scope.launch {
             val since = SystemClock.elapsedRealtime()
-            reportQueue.withLock {
-                awaitIdleDevice(holdForReading = false)
-                // Read now, not when the report came: siblings may have finished while it waited.
-                val working = AppSubagents.instance.statuses(report.parentSessionId).filter { !it.state.finished && it.id !in report.statuses.map { s -> s.id } }
-                val turn = report.toReport(working)
-                AppSubagents.reportDelivered(report)
-                val title = app.getString(R.string.runtime_subagent_report_title)
-                turnOrSteer(turn.model, turn.display, title, { submitText(app, turn.display, backend = null, spoken = true, modelText = turn.model) })
+            while (isActive) {
+                val retry = try { reportQueue.withLock { trySubagentReport(app, report) } }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (failure: Exception) {
+                    android.util.Log.w("AppSubagents", "The subagent report remains pending (${failure.javaClass.simpleName}).")
+                    true
+                }
+                if (!retry) break
+                // Release the shared report mutex during backoff, so another target can make progress.
+                delay(30_000)
             }
             followUpOnceSpoken(app, since)
         }
     }
 
-    /**
-     * What a plugin hands the conversation ([cc.noharry.agent.appserver.server.PluginContext.deliver]): once the device
-     * is idle (at most [DELEGATION_REPORT_WAIT_MS], in turn with the reports) the card opens when it asks. Words said
-     * without the model ([Delivery.said], a reminder) are shown and spoken as written; otherwise it is a spoken turn the
-     * agent runs. A device still busy then gets [Delivery.forModel] into the running turn, like a late report (a
-     * reminder for the agent to pass on, never just spoken over it, where the run's own answer would cut it), and as
-     * usual if that turn ends first.
-     */
-    internal fun deliver(context: Context, delivery: Delivery) {
-        val app = context.applicationContext
-        scope.launch {
-            val since = SystemClock.elapsedRealtime()
-            reportQueue.withLock {
-                awaitIdleDevice()
-                if (delivery.showCard) Presenter.card(OverlayCommand.SHOW)?.let { android.util.Log.w("AppServer", "card not shown for a delivery: $it") }
-                val said = delivery.said
-                val sayIt = { said?.let { recordCompanionTurn(app, delivery.shown, it, delivery.title, scene = SAID_TURN_SCENE, statusText = delivery.title) } }
-                val asTurn = {
-                    delivery.delivered()
-                    submitText(app, delivery.shown, backend = null, spoken = true, modelText = delivery.forModel)
-                }
-                when {
-                    said == null -> turnOrSteer(delivery.forModel, delivery.shown, delivery.title, { asTurn() }, beforeSteer = delivery.delivered)
-                    runner.isRunning -> {
-                        delivery.delivered()
-                        runner.postSteeringText(delivery.forModel, notLanded = { sayIt() }, title = delivery.title, shown = delivery.shown, fromPerson = false)
-                    }
-                    else -> { delivery.delivered(); sayIt() }
-                }
-            }
-            // A turn's answer is spoken like a report and may well be answered, so listening opens again after it (a
-            // plan's turn that asks something otherwise goes unheard). Words said as written only pop up and are spoken.
-            if (delivery.said == null) followUpOnceSpoken(app, since)
+    private suspend fun trySubagentReport(app: Context, report: cc.noharry.agent.runtime.SubagentReport): Boolean {
+        awaitIdleDevice(holdForReading = false)
+        prepareExecutionConfiguration(app)
+        if (sessionCoordinator.isSessionDeleted(report.parentSessionId)) return false
+        if (runner.activeRunSnapshots().any { it.sessionId == report.parentSessionId && it.isActive }) return true
+        val offeredTurn = withContext(Dispatchers.IO) { AppSubagents.instance.reportTurnId(report) }
+        if (acknowledgeStartedSubagentReport(app, report.parentSessionId, offeredTurn)) return false
+        val pending = withContext(Dispatchers.IO) { AppSubagents.pendingReport(report) } ?: return false
+        val turnId = withContext(Dispatchers.IO) { AppSubagents.instance.reportTurnId(pending) }
+        if (turnId != offeredTurn && acknowledgeStartedSubagentReport(app, pending.parentSessionId, turnId)) return false
+        val turn = withContext(Dispatchers.IO) { AppSubagents.reportTurn(pending) }
+        SpokenRuns.mark(turnId)
+        var busy = false
+        runner.start(app, turn.display, RunIntake(turnId, pending.parentSessionId, replaceActive = false,
+            reliableDelivery = true, tag = "report"), turn.model, onBusy = { busy = true }).join()
+        if (busy) return true
+        if (runner.activeRunSnapshots().any { it.requestId == turnId && it.isActive }) return false
+        return withContext(Dispatchers.IO) { AppSubagents.pendingReport(pending) != null }
+    }
+
+    private suspend fun acknowledgeStartedSubagentReport(app: Context, parent: String, turn: String): Boolean =
+        recoverStartedSubagentReport(AppConversationStores.forContext(app), parent, turn) {
+            withContext(Dispatchers.IO) { AppSubagents.reportTurnStarted(turn) }
         }
+
+    /** F7 before return, then P12 owns retry, targeting and durable acknowledgement across restarts. */
+    internal suspend fun deliver(context: Context, delivery: Delivery) {
+        val app = context.applicationContext
+        check(delivery.observerActive()) { "The delivery's plugin is stopped." }
+        val engine = deliveryEngine(app)
+        // F7 precedes return; waiting for a first open/import or the journal lock suspends the caller.
+        val receipt = engine.journal.enqueue(delivery.producer ?: "app", delivery)
+        val since = SystemClock.elapsedRealtime()
+        engine.queue.submit(receipt.key, delivery.observer ?: delivery, delivery.observerActive) {
+            if (delivery.said == null) scope.launch { followUpOnceSpoken(app, since) }
+            delivery.delivered()
+            trajectoryRepository?.releaseInactiveSoon()
+        }
+    }
+
+    internal suspend fun restoreDeliveries(context: Context) = withContext(Dispatchers.Main.immediate) {
+        deliveryEngine(context.applicationContext).queue.restore()
+    }
+
+    /** Protocol initialization shows discovery titles while the queue waits for the one-time import. */
+    internal suspend fun restoreDeliveriesInBackground(context: Context) = withContext(Dispatchers.Main.immediate) {
+        deliveryEngine(context.applicationContext).queue.restoreAsync()
+    }
+
+    private fun deliveryEngine(app: Context): AppDeliveryEngine = AppDeliveryEngines.forContext(app) { journal ->
+        val executor = RuntimeDeliveryExecutor(app, { AppConversationStores.forContext(app) }, runner, sessionCoordinator,
+            prepare = {
+                prepareExecutionConfiguration(app)
+                sessionCoordinator.ensureReady(app)
+                trajectoryRepository(app)
+            }, modelReady = { useSimulatedModel || config?.let { it.isReady(it.activeProfile) } == true },
+            recorded = { target, row, id ->
+                sessionCoordinator.refreshTranscript(app, target)
+                if (target == sessionCoordinator.activeSessionId) {
+                    runner.showOutsideRequest(id, row.shown)
+                    status = row.title
+                    notifyChanged()
+                }
+                runner.announceReply(app, requireNotNull(row.said))
+            })
+        DeliveryQueue(scope, journal, reportQueue, { awaitIdleDevice(); Unit }, executor)
     }
 
     /**
@@ -566,13 +709,16 @@ internal object RuntimeSession {
      * all when the card's X closed voice after [since].
      */
     private suspend fun followUpOnceSpoken(app: Context, since: Long) {
-        if (awaitIdleDevice(holdForReading = false) != null) RuntimeVoice.port.listenAfterReport(app, since)
+        if (awaitIdleDevice(holdForReading = false) != null) runCatching { RuntimeVoice.port.listenAfterReport(app, since) }
+            .onFailure { android.util.Log.w("AppServer", "voice listenAfterReport failed", it) }
     }
 
     /** The card's X: the run going on now finishes without speaking ([RunSpeech]). */
     fun silenceRunning() {
         val shown = sessionCoordinator.activeSessionId
-        runner.activeRunSnapshots().firstOrNull { it.sessionId == shown && it.isActive }?.let { RuntimeVoice.port.silence(it.requestId) }
+        runner.activeRunSnapshots().firstOrNull { it.sessionId == shown && it.isActive }?.let {
+            runCatching { RuntimeVoice.port.silence(it.requestId) }.onFailure { e -> android.util.Log.w("AppServer", "voice silence failed", e) }
+        }
     }
 
     /** One report at a time: the next one checks only after this one's turn has started. */
@@ -585,25 +731,11 @@ internal object RuntimeSession {
      * and holding it for the reading time would keep a report back long after that answer ended.
      */
     private suspend fun awaitIdleDevice(holdForReading: Boolean = true) = withTimeoutOrNull(DELEGATION_REPORT_WAIT_MS) {
-        val busy = { runner.isRunning || if (holdForReading) Presenter.reading() else RuntimeVoice.port.active.value }
+        val busy = { runner.isRunning || if (holdForReading) Presenter.reading() else runCatching { RuntimeVoice.port.active.value }.getOrDefault(false) }
         do {
             while (busy()) delay(DELEGATION_REPORT_POLL_MS)
             delay(RESULT_SETTLE_MS)
         } while (busy())
-    }
-
-    /**
-     * [asTurn] on an idle device, waiting until that turn runs, so the next one in [reportQueue] cannot replace it; on a
-     * busy device [model] goes into the running turn ([beforeSteer] first), and becomes a turn if that one ends first.
-     */
-    private suspend fun turnOrSteer(model: String, shown: String, title: String, asTurn: () -> Unit, beforeSteer: () -> Unit = {}) {
-        if (!runner.isRunning) {
-            asTurn()
-            withTimeoutOrNull(REPORT_START_WAIT_MS) { while (!runner.isRunning) delay(DELEGATION_REPORT_POLL_MS / 10) }
-        } else {
-            beforeSteer()
-            runner.postSteeringText(model, notLanded = { asTurn() }, title = title, shown = shown, fromPerson = false)
-        }
     }
 
     /** Late answers to an ended run become a new turn in the selected session; the ended run never revives. */
@@ -634,6 +766,7 @@ internal object RuntimeSession {
     }
     /** The MCP list read again: a plugin's tool servers came or went. */
     internal fun reloadMcpProviders(context: Context) { mcpProviders = loadMcpProviders(context.applicationContext); notifyChanged() }
+    internal fun invalidateMcpProviders() { mcpProviders = emptyList() }
     /** Deletes a configured MCP server and its stored token; a fixed provider is refused. */
     fun deleteMcpServer(context: Context, id: String) {
         val label = mcpProviders.firstOrNull { it.id == id }?.label ?: id
@@ -665,56 +798,32 @@ internal object RuntimeSession {
     fun submitText(context: Context, rawText: String) = submitText(context, rawText, backend = null, stream = null)
     /** Shared service intake for external adapters; never changes the selected UI session. */
     internal suspend fun submitExternal(context: Context, text: String, intake: RunIntake) = withContext(Dispatchers.Main.immediate) {
-        prepareExecutionConfiguration(context.applicationContext)
-        trajectoryRepository(context.applicationContext)
-        runner.start(context.applicationContext, text, intake).join()
+        val sessionId = intake.sessionId ?: sessionCoordinator.activeSessionId
+        sessionCoordinator.beginSubmitting(sessionId)
+        try {
+            prepareExecutionConfiguration(context.applicationContext)
+            trajectoryRepository(context.applicationContext)
+            runner.start(context.applicationContext, text, intake, targetSessionId = sessionId).join()
+        } finally {
+            sessionCoordinator.endSubmitting(sessionId)
+            trajectoryRepository?.releaseInactiveSoon()
+        }
     }
 
     internal suspend fun cancelExternal(sessionId: String, runId: String) = withContext(Dispatchers.Main.immediate) {
         runner.cancelRun(sessionId, runId).join()
     }
     fun validateHostedSearch(context: Context, rawText: String, stream: String? = null) {
-        val appContext = context.applicationContext
-        scope.launch {
-            val activeConfig = withContext(Dispatchers.IO) { ProviderConfig.load(appContext) }.also(::applyLoadedConfig)
-            val profile = activeConfig.activeProfile
-            if (!activeConfig.isReady(profile)) {
-                status = "Provider configuration incomplete"
-                transcript.appendMessage(TranscriptRole.ERROR, activeConfig.missingMessage(appContext, profile))
-                notifyChanged()
-                return@launch
-            }
-            val validationStream = stream?.toBooleanOverride() ?: false
-            val requestId = RequestIds.next("web-search")
-            val diagnostics = appDiagnostics(
-                context = appContext,
-                requestId = requestId,
-                onEntry = transcript::appendDiagnostics,
-                onTokenUsage = {},
-            )
-            diagnostics.recordSessionStart(profile.provider, if (validationStream) "stream" else "non-stream", activeConfig.summary(profile))
-            status = "Validating web_search"
-            transcript.appendRuntime(
-                "web_search validation",
-                "profile=${profile.displayLabel} capability=${profile.searchCapability} localTools=0 requestId=$requestId",
-            )
-            notifyChanged()
-            val result = withContext(Dispatchers.IO) { runHostedSearchValidation(
-                requestId = requestId,
-                profile = profile,
-                config = activeConfig,
-                client = activeConfig.client(profile, validationStream, diagnostics),
-                prompt = rawText.trim().ifBlank { DEFAULT_HOSTED_SEARCH_VALIDATION_PROMPT },
-            ) }
-            val evidence = withContext(Dispatchers.IO) { writeHostedSearchValidationEvidence(appContext, result) }
-            status = if (result.passed) "web_search passed" else "web_search failed"
-            transcript.appendRuntime(
-                "web_search validation result",
-                "passed=${result.passed} completed=${result.completed} searchEvents=${result.searchEventCount} " +
-                    "resultCount=${result.resultCount} toolCalls=${result.toolCallCount}\n${result.response}\n${evidence?.absolutePath.orEmpty()}",
-            )
-            notifyChanged()
-        }
+        launchHostedSearchValidation(
+            scope = scope,
+            appContext = context.applicationContext,
+            rawText = rawText,
+            stream = stream,
+            transcript = transcript,
+            applyLoadedConfig = ::applyLoadedConfig,
+            setStatus = { status = it },
+            notifyChanged = ::notifyChanged,
+        )
     }
 
     fun submitTextReplacingRun(context: Context, rawText: String, backend: String?, stream: String? = null) {
@@ -733,22 +842,30 @@ internal object RuntimeSession {
         stream: String? = null,
         spoken: Boolean = false,
         modelText: String? = null,
-    ) = scope.launch {
+    ): Job {
         val text = rawText.trim()
-        if (text.isEmpty()) return@launch
-        prepareExecutionConfiguration(context.applicationContext)
-        when (backend?.lowercase()) {
-            BACKEND_LIVE, LEGACY_BACKEND_LIVE_ALIAS -> selectBackend(simulated = false)
+        if (text.isEmpty()) return scope.launch {}
+        val targetSessionId = sessionCoordinator.activeSessionId
+        sessionCoordinator.beginSubmitting(targetSessionId)
+        return scope.launch {
+            try {
+                prepareExecutionConfiguration(context.applicationContext)
+                when (backend?.lowercase()) {
+                    BACKEND_LIVE, LEGACY_BACKEND_LIVE_ALIAS -> selectBackend(simulated = false)
+                }
+                when (stream?.lowercase()) {
+                    "1", "true" -> { streamEnabled = true; transcript.appendStatus("Stream forced on") }
+                    "0", "false" -> { streamEnabled = false; transcript.appendStatus("Stream forced off") }
+                }
+                // A run started on the device itself: the plugins hear it (one may take the focus back from another agent's task).
+                AppHost.additions.localTurnStarted()
+                val intake = if (spoken) RunIntake(SpokenRuns.next(), sessionId = targetSessionId) else null
+                runner.start(context.applicationContext, text, intake, modelText, targetSessionId = targetSessionId)
+            } finally {
+                sessionCoordinator.endSubmitting(targetSessionId)
+                trajectoryRepository?.releaseInactiveSoon()
+            }
         }
-        when (stream?.lowercase()) {
-            "1", "true" -> { streamEnabled = true; transcript.appendStatus("Stream forced on") }
-            "0", "false" -> { streamEnabled = false; transcript.appendStatus("Stream forced off") }
-        }
-        transcript.openTurn(text)
-        // A run started on the device itself: the plugins hear it (one may take the focus back from another agent's task).
-        AppHost.additions.localTurnStarted()
-        val intake = if (spoken) RunIntake(SpokenRuns.next()) else null
-        runner.start(context.applicationContext, text, intake, modelText)
     }
     private suspend fun prepareExecutionConfiguration(context: Context) {
         val needModel = config == null
@@ -758,36 +875,50 @@ internal object RuntimeSession {
         }
         if (config == null) loaded.first?.let(::applyLoadedConfig)
         if (mcpProviders.isEmpty()) loaded.second?.let { mcpProviders = it }
+        AppConversationStores.forContext(context).open()
     }
-
     private fun trajectoryGateway(context: Context): TrajectoryEventLogGateway {
         val app = context.applicationContext
-        return trajectoryGateway ?: TrajectoryEventLogGateway(
-            baseRoot = { sessionEventLogBaseRoot(app) },
-            rootForSession = { sessionId -> appSessionEventLogRoot(app, sessionId) },
-        ).also { trajectoryGateway = it }
+        return trajectoryGateway ?: TrajectoryEventLogGateway(AppConversationStores.forContext(app), closeStore = { AppConversationStores.close(app) })
+            .also {
+                trajectoryGateway = it
+                RuntimeSessionStoreReset.register(::forgetStoreForTests)
+            }
     }
-
+    /** Test reset and clear release the old root's gateway before another context or store is admitted. */
+    internal fun forgetStoreForTests() {
+        recordedAdmission.invalidate()
+        pendingRecordedThreads.clear()
+        sessionCoordinator.invalidate()
+        config = null
+        mcpProviders = emptyList()
+        trajectoryGateway = null
+        trajectoryRepository?.stopReleasing()
+        trajectoryRepository = null
+        trajectoryNotifications.resetPendingNotification()
+    }
     private fun trajectoryRepository(context: Context): DefaultTrajectoryRepository {
+        trajectoryRepository?.let { return it }
         val app = context.applicationContext
-        return trajectoryRepository ?: DefaultTrajectoryRepository(
+        val requestNotify = trajectoryNotifications.notificationRequest()
+        return DefaultTrajectoryRepository(
             gateway = trajectoryGateway(app),
             readTurns = { sessionId ->
                 runCatching { sessionCoordinator.ensure(app).readTurns(sessionId) }.getOrDefault(emptyList())
             },
-            readRunEvidence = { requestId -> readRunEvidenceFile(app, requestId) },
+            readRunEvidence = { sessionId, requestId -> readRunEvidence(app, sessionId, requestId) },
             activeRunSnapshots = runner::activeRunSnapshots,
             ioScope = trajectoryScope,
+            keepSession = { it == sessionCoordinator.activeSessionId || pendingRecordedThreads.containsKey(it) ||
+                it in sessionCoordinator.submittingSessionIds() || AppSubagents.hasUnfinished(it) ||
+                it in cc.noharry.agent.appserver.server.ActiveAcpThreads.activeIds() },
+            pendingWork = { AppConversationStores.forContext(app).pendingDeliveryThreads() },
             onChanged = { sessionId ->
-                // Background sessions keep building their own trajectory but must not
-                // repaint the currently selected page.
-                if (sessionId == sessionCoordinator.activeSessionId) {
-                    trajectoryNotifications.requestNotify()
-                }
+                // Only the selected session can repaint the current page.
+                if (sessionId == sessionCoordinator.activeSessionId) requestNotify()
             },
         ).also { trajectoryRepository = it }
     }
-
     /** The model profile and tool servers chosen now, for a runtime built outside a session's run (the ACP door). */
     internal fun chosen(context: Context): Pair<ProviderConfig, List<McpProviderState>> {
         ensureConfig(context.applicationContext); ensureMcpProviders(context.applicationContext)
@@ -820,27 +951,29 @@ internal object RuntimeSession {
     private fun state(): UiState {
         val activeConfig = config
         val profile = activeConfig?.activeProfile
-        val providerLabel = profile?.displayLabel ?: provider.label
         val items = transcript.snapshot()
+        val list = sessionCoordinator.list()
         return UiState(
-            providerLabel = providerLabel,
+            providerLabel = profile?.displayLabel ?: provider.label,
             stream = streamEnabled,
             simulated = useSimulatedModel,
             confirmationMode = ApprovalSettings.mode,
             isRunning = runner.isRunning,
             configSource = activeConfig?.sourcePath.orEmpty(),
             configEditor = appConfigEditor(profile, activeConfig, modelOptions),
-            sessions = runner.decorateSessions(sessionCoordinator.sessions),
+            sessions = runner.decorateSessions(list.rows),
+            sessionsLoading = list.loading,
             activeSessionCount = runner.activeRunCount,
             runningThreads = runner.activeRunSnapshots().filter { it.isActive }.associate { it.sessionId to it.requestId },
             maxActiveSessions = runner.maxActiveSessions,
             activeSessionId = sessionCoordinator.activeSessionId,
             items = items,
             threads = threads.items(),
+            threadHasOlder = sessionCoordinator.hasOlder(),
             folded = transcript.folded(),
             contextPanel = runner.contextPanelState,
             board = sessionCoordinator.board(),
-            tokenUsage = runner.tokenUsage,
+            tokenUsage = if (UsageStore.hasSource) UsageStore.sessionUsage(sessionCoordinator.activeSessionId) else runner.tokenUsage,
             runtimeDemo = runner.runtimeDemo,
             mcpProviders = mcpProviders,
             workspaceSelection = workspaceSelection,
@@ -856,7 +989,6 @@ internal object RuntimeSession {
     private fun refreshModelOptions(context: Context) {
         config?.let { modelOptions.refresh(context, it.activeProfile, it) }
     }
-
     private fun forceLiveBackend() {
         useSimulatedModel = false
     }
@@ -864,8 +996,5 @@ internal object RuntimeSession {
     private fun streamLabel(): String = if (streamEnabled) "stream" else "non-stream"
     private fun backendLabel(): String = if (useSimulatedModel) SIMULATED_MODEL_LABEL else LIVE_MODEL_LABEL
 }
-
-private const val DEFAULT_HOSTED_SEARCH_VALIDATION_PROMPT =
-    "Use hosted web search. Find the Model Context Protocol specification's home page. Return the page title and one cited URL."
 
 private const val SUBAGENT_DETAIL_CHARS = 600

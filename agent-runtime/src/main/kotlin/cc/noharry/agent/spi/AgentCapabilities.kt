@@ -25,9 +25,6 @@ internal object AgentCapabilities {
     val EXEC_ENGINE =
         CapabilityKey<ExecEngine>("exec_engine", CapabilityCardinality.SINGLE)
 
-    val SESSION_EVENT_LOG =
-        CapabilityKey<SessionEventLog>("session_event_log", CapabilityCardinality.SINGLE)
-
     val WORKSPACE =
         CapabilityKey<WorkspacePort>("workspace", CapabilityCardinality.SINGLE)
 }

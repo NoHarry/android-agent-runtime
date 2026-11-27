@@ -20,7 +20,7 @@ import kotlinx.coroutines.SupervisorJob
  * `readOnlyHint`, taken only from a server whose word is taken), for the gate on the others.
  */
 internal object PluginMcpServers {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + cc.noharry.agent.appserver.server.ServerFaults.handler("A plugin MCP server"))
     private val entries = HashMap<String, Entry>()
 
     /** [server]'s tools for one run, as `mcp__<name>__<tool>`. */

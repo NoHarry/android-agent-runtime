@@ -14,8 +14,8 @@
 ## 2. 当前实现与验证状态
 
 - owner 已确认全部按 9.3 实施；无需再次确认设计范围。Maven Central 发布仍未授权。
-- SDK 实现在 `~/project/android-agent-runtime-api`，分支 `codex/api-redesign`；原 main 工作区保持原状直到最终合并。
-- Bothy 本地迁移在 `~/project/bothy-api`；新 API 发布前不推送 Bothy。
+- SDK 实现在 `android-agent-runtime-api`，分支 `codex/api-redesign`；原 main 工作区保持原状直到最终合并。
+- Bothy 本地迁移在 `bothy-api`；新 API 发布前不推送 Bothy。
 - 已实现 Thread / Turn / Item、同轮批准、四种批准策略、图片及附件、历史持久化、builder 分组、SPI 改包、模块合并、诊断迁移及中性默认值。
 - SDK 最终完整 `ciCheck`、`publishToMavenLocal` 及使用 Maven 构件的 extensions sample 已通过；runtime 1,362 项、agent-api 8 项、Android unit 18 项测试无失败；Python helpers 84 项（1 跳过）通过。
 - 平板 SDK 测试通过：agent-exec-js 8 项、agent-runtime-android 8 项，包含真实 Thread API 并发/取消/关闭、批准/拒绝、问答/指定问题插话、图片和持久历史恢复。
@@ -29,13 +29,11 @@
 
 | 什么 | 在哪 |
 |---|---|
-| 运行时 SDK | `~/project/android-agent-runtime`，GitHub `NoHarry/android-agent-runtime`，main = `d2f1c49`，版本 `0.5.0-SNAPSHOT`。Maven Central 上最新的是 0.4.0 |
-| Bothy | `~/project/bothy-server`，GitHub `NoHarry/bothy`，main = `c6502c86`，工作区干净。Android 工程在 `workspace/apps/android/`。`~/project/bothy` 是旧克隆，不要用 |
-| Bothy 怎么用 SDK | `workspace/apps/android/settings.gradle.kts` 用 `includeBuild` 编 SDK 源码，默认路径是 `../../../../android-agent-runtime`（即 `~/project/android-agent-runtime`），可以用 `-PagentRuntimeDir=<路径>` 改。SDK 不在旁边时用 Maven 上的版本 |
-| Codex 参考源码 | `~/project/codex/codex`（`ce0323f2f2`，2026-10-17）。TS SDK 在 `sdk/typescript/src/`（`thread.ts`、`items.ts`、`events.ts`、`threadOptions.ts`）；app-server 协议在 `codex-rs/app-server-protocol/src/protocol/common.rs`；提问工具在 `codex-rs/core/src/tools/handlers/request_user_input*.rs` |
-| 交接用的脚本 | `~/.bothy/handoff/tools/`：`turn_probe.py`（走 app-server 协议跑一轮）、`repin4.py`（文章链接重新固定）、`article-brief-repin5.md`（上次更新文章时给子 agent 的说明，可当模板） |
-| Bothy 的老交接 | `~/.bothy/handoff/HANDOFF.md`。写于 10-21，路径有些过时，但规矩和平板操作还能参考 |
-| 知识体系文章 | `~/Documents/my_ob/Doc/AI/agent知识体系/`（Obsidian，00–29、03.1、06.1、27.1 和附录）。链接现在固定在运行时 `3944c51`、Bothy `c6502c86` |
+| 运行时 SDK | `android-agent-runtime`，GitHub `NoHarry/android-agent-runtime`，main = `d2f1c49`，版本 `0.5.0-SNAPSHOT`。Maven Central 上最新的是 0.4.0 |
+| Bothy | `bothy-server`，GitHub `NoHarry/bothy`，main = `c6502c86`，工作区干净。Android 工程在 `workspace/apps/android/`。`bothy` 是旧克隆，不要用 |
+| Bothy 怎么用 SDK | `workspace/apps/android/settings.gradle.kts` 用 `includeBuild` 编 SDK 源码，默认路径是 `../../../../android-agent-runtime`，可以用 `-PagentRuntimeDir=<路径>` 改。SDK 不在旁边时用 Maven 上的版本 |
+| Codex 参考源码 | `codex/codex`（`ce0323f2f2`，2026-10-17）。TS SDK 在 `sdk/typescript/src/`（`thread.ts`、`items.ts`、`events.ts`、`threadOptions.ts`）；app-server 协议在 `codex-rs/app-server-protocol/src/protocol/common.rs`；提问工具在 `codex-rs/core/src/tools/handlers/request_user_input*.rs` |
+| 知识体系文章 | Obsidian（00–29、03.1、06.1、27.1 和附录）。链接现在固定在运行时 `3944c51`、Bothy `c6502c86` |
 
 ## 4. 规矩（owner 定的，必须遵守）
 
@@ -44,7 +42,7 @@
 - **推送**：推送前先做一次独立评审（另起评审者，只给它代码、不给你的结论），评审过了再推。owner 对这个计划授权过「改完评审了直接推」。force push 要 owner 明确同意。
 - **发布**：发布到 Maven Central 必须 owner 点头。owner 说过先别发。
 - **Bothy 用新 API 的时机**：新 API 没发布到 Maven 之前，Bothy 不能推送用到它的代码。本地对着 SDK 源码编、在平板上验证可以。
-- **密钥**：`local.properties` 里的密钥和 `~/.claude.json` 里的 Stitch key 永远不打印、不提交。
+- **密钥**：`local.properties` 里的密钥和本地 Stitch key 永远不打印、不提交。
 - **平板**：
   - 往 owner 的平板装包前先说一声：装包会立刻杀掉 App，看着像崩溃，还会让无障碍服务掉线。
   - 装完要恢复无障碍服务和录音权限（命令见第 5 节）。
@@ -65,35 +63,35 @@
 
 GitHub CI（`.github/workflows/ci.yml`）有三个 job：`check`、`published`（`publishToMavenLocal` 之后，用 `-PsamplesFromMavenLocal` 跑 `:samples:extensions:test :samples:extensions:run`）和 `secrets`。推送后用 `gh run list` / `gh run watch` 看结果。
 
-**Bothy**：
+**Bothy**（将 `BOTHY_CHECKOUT` 设为 Bothy 仓库路径，在 Python 虚拟环境中运行）：
 
 ```bash
-cd ~/project/bothy-server && DEVELOPER_DIR=/Library/Developer/CommandLineTools PATH=$HOME/.bothy/venv/bin:$PATH python scripts/validate.py
+cd "$BOTHY_CHECKOUT" && DEVELOPER_DIR=/Library/Developer/CommandLineTools python scripts/validate.py
 ```
 
-本机的系统 Python 缺 PyYAML 和 jsonschema，所以要用 `~/.bothy/venv`。pre-push hook 会真跑一遍 validate。
+运行前在 Python 虚拟环境里安装 PyYAML 和 jsonschema。pre-push hook 会真跑一遍 validate。
 
-**平板**（设备 `HA2H3Y7F`，Bothy 包名 `cc.noharry.bothy`）：
+**平板**（Bothy 包名 `cc.noharry.bothy`）：
 
-- 装完包后恢复：
+- 先把目标设备的序列号设为 `ANDROID_SERIAL`。装完包后恢复：
 
   ```bash
-  adb -s HA2H3Y7F shell settings put secure enabled_accessibility_services cc.noharry.bothy/cc.noharry.agent.androiduse.AndroidUseAccessibilityService
-  adb -s HA2H3Y7F shell settings put secure accessibility_enabled 1
-  adb -s HA2H3Y7F shell pm grant cc.noharry.bothy android.permission.RECORD_AUDIO
+  adb -s "$ANDROID_SERIAL" shell settings put secure enabled_accessibility_services cc.noharry.bothy/cc.noharry.agent.androiduse.AndroidUseAccessibilityService
+  adb -s "$ANDROID_SERIAL" shell settings put secure accessibility_enabled 1
+  adb -s "$ANDROID_SERIAL" shell pm grant cc.noharry.bothy android.permission.RECORD_AUDIO
   ```
 
 - 走 app-server 协议跑一轮：
 
   ```bash
-  adb -s HA2H3Y7F forward tcp:8793 localabstract:bothy
-  python3 ~/.bothy/handoff/tools/turn_probe.py "现在几点" 120
+  adb -s "$ANDROID_SERIAL" forward tcp:8793 localabstract:bothy
+  python3 turn_probe.py "现在几点" 120
   ```
 
 - A2A：
 
   ```bash
-  adb -s HA2H3Y7F forward tcp:8766 tcp:8766
+  adb -s "$ANDROID_SERIAL" forward tcp:8766 tcp:8766
   curl --noproxy '*' -s -m 90 http://127.0.0.1:8766/a2a -H 'content-type: application/json' \
     -d '{"jsonrpc":"2.0","id":1,"method":"message/send","params":{"message":{"role":"user","kind":"message","messageId":"probe-1","parts":[{"kind":"text","text":"一句话告诉我今天星期几"}]},"configuration":{"blocking":true}}}'
   ```
@@ -116,7 +114,7 @@ SDK：
 - **协议请求**：唯一会产生它的是 `AgentRuntimeBuilder.kt` 里 internal 的 `protocolRequestOnRun`（约第 270 行）。
 - **依赖关系**：依赖 kernel-core 的只有 agent-runtime 和 `samples/minimal`（它用 `KernelRuntimeBuilder`）。kernel-core 有 38 个测试文件。`desugaringModules` 在根 `build.gradle.kts` 第 165 行，BOM 在 `agent-bom/build.gradle.kts`。
 
-Bothy（以下路径都在 `~/project/bothy-server/workspace/apps/android/` 下）：
+Bothy（以下路径都在 `bothy-server/workspace/apps/android/` 下）：
 
 - 协议定义：`agent-app-protocol/src/main/kotlin/cc/noharry/agent/appserver/protocol/Methods.kt` 和 `Conversation.kt`（`ConversationItem`）。
 - `agent-app-server/src/main/java/cc/noharry/agent/appserver/` 下要改的文件：
@@ -140,10 +138,11 @@ Bothy（以下路径都在 `~/project/bothy-server/workspace/apps/android/` 下�
 
 ## 7. 原开工顺序（已完成，不重复执行）
 
-1. **把设计稿放到新分支上，main 工作区保持干净。** Bothy 本地编的是 `~/project/android-agent-runtime` 里的源码，这个工作区要一直停在 main。
+1. **把设计稿放到新分支上，main 工作区保持干净。** Bothy 本地编的是 `android-agent-runtime` 里的源码，这个工作区要一直停在 main。
 
    ```bash
-   cd ~/project/android-agent-runtime
+   # SDK_CHECKOUT 指向 SDK 仓库
+   cd "$SDK_CHECKOUT"
    git switch -c api-redesign          # 未提交的改动会跟过来
    git add docs/design AGENTS.md && git commit -m "docs: design for the 0.5.0 public API"
    git switch main
@@ -153,9 +152,9 @@ Bothy（以下路径都在 `~/project/bothy-server/workspace/apps/android/` 下�
 2. **Bothy 也开一个 worktree**，编译时指向 SDK 分支：
 
    ```bash
-   git -C ~/project/bothy-server worktree add ../bothy-api -b api-redesign
-   # 在 ~/project/bothy-api/workspace/apps/android 下的 gradle 命令都带：
-   #   -PagentRuntimeDir=$HOME/project/android-agent-runtime-api
+   git -C "$BOTHY_CHECKOUT" worktree add ../bothy-api -b api-redesign
+   # 在 bothy-api/workspace/apps/android 下的 gradle 命令都带：
+   #   -PagentRuntimeDir=<SDK 工作树路径>
    ```
 
    validate.py 能不能把这个属性传下去，先看脚本。传不下去，就在这个 worktree 的 `gradle.properties` 里临时加一行 `agentRuntimeDir=...`，不要提交。
@@ -191,7 +190,7 @@ Bothy（以下路径都在 `~/project/bothy-server/workspace/apps/android/` 下�
 ## 10. 推送之后：更新知识体系文章
 
 1. 先备份 vault。
-2. 用 `~/.bothy/handoff/tools/repin4.py` 把链接重新固定到新的提交：
+2. 用 `repin4.py` 把链接重新固定到新的提交：
 
    ```bash
    python3 repin4.py <vault> <repo> <旧提交> <新提交> https://github.com/NoHarry/android-agent-runtime/blob/ [--write]

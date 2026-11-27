@@ -1,6 +1,8 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.appserver.usage
+import cc.noharry.agent.appserver.protocol.*
+import cc.noharry.agent.appserver.trajectory.sessionEvent
 import cc.noharry.agent.appserver.protocol.TrajectoryRunGroup
 import cc.noharry.agent.appserver.protocol.TrajectorySnapshot
 import cc.noharry.agent.appserver.protocol.formatContextTokens
@@ -59,8 +61,10 @@ class ContextUsageTest {
         repeat(TRAJECTORY_INITIAL_VISIBLE_RUNS) { index ->
             state.putGroup(TrajectoryRunGroup("session", "old-$index", startedAtEpochMillis = index.toLong()))
         }
-        events(request(), input(5215), finished()).forEach { event ->
-            val record = event.toTrajectoryRecord()
+        val run = snapshot(request(), input(5215), finished()).runGroups.single()
+        run.records.forEachIndexed { index, record ->
+            val event = sessionEvent(sessionId = "session", runId = "run", sequence = index.toLong() + 1,
+                type = if (index == 0) SessionEventType.RUN_STARTED else SessionEventType.RUN_STATUS)
             state.ensureAcceptedGroup(event, record)
         }
         val visible = state.toSnapshot(1L)
@@ -90,24 +94,19 @@ class ContextUsageTest {
         assertEquals("1,200,000", formatContextTokens(usage.inputTokens!!))
     }
 
-    private fun project(vararg payloads: SessionEventPayload) = contextUsage(snapshot(*payloads), MODEL, WINDOW)
-    private fun request() = SessionEventPayload.ModelRequest(modelRef = MODEL)
+    private fun project(vararg payloads: TrajectoryModelCall) = contextUsage(snapshot(*payloads), MODEL, WINDOW)
+    private fun request() = TrajectoryModelCall(ModelCallPhase.REQUEST, modelRef = MODEL)
     private fun input(value: Long, cached: Long = 0, output: Long = 0) =
-        SessionEventPayload.Usage(inputTokens = value, cacheReadTokens = cached, outputTokens = output)
-    private fun finished(source: String = "round") = SessionEventPayload.ModelCallFinished(source = source, modelRef = MODEL)
-    private fun events(vararg payloads: SessionEventPayload): List<SessionEvent> = payloads.mapIndexed { index, payload ->
-        val type = when (payload) {
-            is SessionEventPayload.ModelRequest -> SessionEventType.MODEL_REQUEST
-            is SessionEventPayload.Usage -> SessionEventType.USAGE
-            else -> SessionEventType.MODEL_CALL_FINISHED
+        TrajectoryModelCall(ModelCallPhase.USAGE, inputTokens = value)
+    private fun finished(source: String = "round") = TrajectoryModelCall(ModelCallPhase.FINISHED, modelRef = MODEL, source = source)
+    private fun snapshot(vararg payloads: TrajectoryModelCall): TrajectorySnapshot {
+        val records = payloads.mapIndexed { index, payload ->
+            sessionEvent(sessionId = "session", runId = "run", sequence = index.toLong() + 1).toTrajectoryRecord()
+                .copy(rich = TrajectoryRichDetails(modelCall = payload))
         }
-        SessionEvent(2, "e$index", "session", "run", "run", index.toLong() + 1, index.toLong(), type, payload, emptyList())
-    }
-
-    private fun snapshot(vararg payloads: SessionEventPayload): TrajectorySnapshot {
-        val records = events(*payloads).map { it.toTrajectoryRecord() }
         return TrajectorySnapshot("session", listOf(TrajectoryRunGroup("session", "run", startedAtEpochMillis = 1, records = records)))
     }
+
 }
 
 private const val MODEL = "openai:deepseek-flash"

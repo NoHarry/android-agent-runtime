@@ -134,7 +134,6 @@ class DeferredBackendToolsTest {
             .toolProvider(GoldenMcpProvider(schemas))
             .modelClient(model)
             .nativeDeferredTools()
-            .sessionHistory(SessionHistory())
             .buildEngine()
         runtime.run(goldenRequest("request-1")).toList()
         runtime.run(goldenRequest("request-2")).toList()

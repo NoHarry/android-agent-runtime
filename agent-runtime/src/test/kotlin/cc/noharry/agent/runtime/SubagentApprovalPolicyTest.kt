@@ -34,13 +34,14 @@ class SubagentApprovalPolicyTest {
         val finished = CompletableDeferred<List<ThreadEvent>>()
         val provider = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
         val model = ThreadScriptModel(childRounds(shared))
+        val root = threadRoot()
         lateinit var subagents: Subagents
         subagents = Subagents(launcher = { spec ->
             captured.complete(spec)
-            runChild(spec, if (shared) subagents else null, provider, model, finished, alwaysAsk)
+            runChild(spec, if (shared) subagents else null, provider, model, finished, alwaysAsk, if (shared) root else threadRoot())
         }, scope = scope)
         try {
-            runParent(subagents, policy)
+            runParent(subagents, policy, root)
             val events = withTimeout(5000) { finished.await() }
             assertEquals(policy, captured.await().approvalPolicy)
             assertTurnEvents(events)
@@ -56,15 +57,15 @@ class SubagentApprovalPolicyTest {
                 val unavailable = model.requests.last().messages.count { it.role == "tool" && "INTERACTION_UNAVAILABLE" in it.content }
                 assertEquals(2, unavailable)
             }
-        } finally { subagents.cancelSession(); scope.cancel() }
+        } finally { subagents.closeAndJoin(); scope.cancel(); root.deleteRecursively() }
     }
 
-    private suspend fun runParent(subagents: Subagents, policy: ApprovalPolicy) {
+    private suspend fun runParent(subagents: Subagents, policy: ApprovalPolicy, root: java.io.File) {
         val model = ThreadScriptModel(listOf(
             listOf(ModelEvent.ToolCall("spawn", "spawn_agent", """{"task":"set temperature"}"""), ModelEvent.Completed),
             finishEvents("delegated"),
         ))
-        threadBuilder(model).subagents(subagents).build().use { runtime ->
+        threadBuilder(model, root).subagents(subagents).build().use { runtime ->
             runtime.startThread(ThreadOptions(approvalPolicy = ApprovalPolicy.DENY_ALL))
                 .run("delegate", TurnOptions(approvalPolicy = policy))
         }
@@ -77,9 +78,10 @@ class SubagentApprovalPolicyTest {
         model: ThreadScriptModel,
         finished: CompletableDeferred<List<ThreadEvent>>,
         alwaysAsk: Boolean,
+        root: java.io.File,
     ): Flow<ThreadEvent> = flow {
         try {
-            threadBuilder(model).tools(provider).hook(if (alwaysAsk) confirmEveryTime() else confirmUntilApproved())
+            threadBuilder(model, root).tools(provider).hook(if (alwaysAsk) confirmEveryTime() else confirmUntilApproved())
                 .apply { shared?.let(::subagents) }.build().use { runtime ->
                     val events = mutableListOf<ThreadEvent>()
                     // The shared registry supplies defaults; a custom launcher intentionally exercises the fallback.

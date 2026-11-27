@@ -1,0 +1,62 @@
+  -- list
+    z IDLE created<=updated=true upd=new
+    y IDLE created<=updated=true upd=new
+    x IDLE created<=updated=true upd=new
+== turn x1
+  E TurnStarted(x1)
+  E Started User(#1 turn=x1 [Text(x first)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=x1 [Text(x first)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=x1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=x1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out={"response":"Done 0.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#3 turn=x1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#3 'Done 0.')
+  E Completed Agent(#3 turn=x1 'Done 0.' FINAL COMPLETED)
+  E TurnCompleted Result(x1 COMPLETED 'Done 0.' usage=null pending=null error=null)
+      User(#1 turn=x1 [Text(x first)] steer=false COMPLETED req=null)
+      Tool(#2 turn=x1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out={"response":"Done 0.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#3 turn=x1 'Done 0.' FINAL COMPLETED)
+  -- list
+    x IDLE created<=updated=true upd=later
+    z IDLE created<=updated=true upd=same
+    y IDLE created<=updated=true upd=same
+== turn z1
+  E TurnStarted(z1)
+  E Started User(#4 turn=z1 [Text(z first)] steer=false COMPLETED req=null)
+  E Completed User(#4 turn=z1 [Text(z first)] steer=false COMPLETED req=null)
+  E Started Tool(#5 turn=z1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#5 turn=z1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#6 turn=z1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#6 'Done 1.')
+  E Completed Agent(#6 turn=z1 'Done 1.' FINAL COMPLETED)
+  E TurnCompleted Result(z1 COMPLETED 'Done 1.' usage=null pending=null error=null)
+      User(#4 turn=z1 [Text(z first)] steer=false COMPLETED req=null)
+      Tool(#5 turn=z1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#6 turn=z1 'Done 1.' FINAL COMPLETED)
+  -- list
+    z IDLE created<=updated=true upd=later
+    x IDLE created<=updated=true upd=same
+    y IDLE created<=updated=true upd=same
+  -- list after delete
+    z IDLE created<=updated=true upd=same
+    x IDLE created<=updated=true upd=same
+== restart
+  -- restarted x status=IDLE
+  -- item User(#1 turn=x1 [Text(x first)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=x1 finish TERMINAL server=null args={"response":"Done 0.","outcome":"success"} out={"response":"Done 0.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#3 turn=x1 'Done 0.' FINAL COMPLETED)
+  -- list
+    z IDLE created<=updated=true upd=same
+    x IDLE created<=updated=true upd=same
+  -- restarted y status=IDLE
+  -- list
+    y IDLE created<=updated=true upd=later
+    z IDLE created<=updated=true upd=same
+    x IDLE created<=updated=true upd=same
+  -- restarted z status=IDLE
+  -- item User(#4 turn=z1 [Text(z first)] steer=false COMPLETED req=null)
+  -- item Tool(#5 turn=z1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#6 turn=z1 'Done 1.' FINAL COMPLETED)
+  -- list
+    y IDLE created<=updated=true upd=same
+    z IDLE created<=updated=true upd=same
+    x IDLE created<=updated=true upd=same

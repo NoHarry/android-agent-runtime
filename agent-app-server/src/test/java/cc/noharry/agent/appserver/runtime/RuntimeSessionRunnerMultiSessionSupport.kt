@@ -1,20 +1,24 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.appserver.runtime
-import cc.noharry.agent.appserver.evidence.RunEvidenceRecorder
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
 import cc.noharry.agent.appserver.protocol.SessionTurn
 import cc.noharry.agent.appserver.session.SessionCoordinator
-import cc.noharry.agent.appserver.session.SessionTurnRecorder
 import cc.noharry.agent.appserver.session.TranscriptStore
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertTrue
 
 /**
@@ -33,17 +37,7 @@ internal fun awaitUntil(timeoutSec: Long = 10, predicate: () -> Boolean): Boolea
 }
 
 internal fun multiSessionRecorders(request: RuntimeTurnRequest): RuntimeRunRecorders =
-    RuntimeRunRecorders(
-        evidenceRecorder = null,
-        runEvidenceRecorder = RunEvidenceRecorder(
-            evidenceDir = Files.createTempDirectory("sample-multi-session-").toFile(),
-            request = request,
-            providerLabel = "fake",
-            streamLabel = "non-stream",
-            backendLabel = "fake",
-        ),
-        turnRecorder = SessionTurnRecorder(request, request.input),
-    )
+    RuntimeRunRecorders(evidenceRecorder = null, request = request)
 
 
 internal fun multiSessionTurn(
@@ -93,27 +87,33 @@ internal class RuntimeMultiSessionHarness : AutoCloseable {
     val coordinator = SessionCoordinator(transcript)
     val statuses = CopyOnWriteArrayList<String>()
     private val job = SupervisorJob()
-    private val scope = CoroutineScope(job + Dispatchers.Default)
+    private val ui = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val backgroundFailure = AtomicReference<Throwable>()
+    private val scope = CoroutineScope(job + ui + CoroutineExceptionHandler { _, failure ->
+        backgroundFailure.compareAndSet(null, failure)
+    })
     val runner = multiSessionRunner(scope, transcript, coordinator, statuses)
 
-    suspend fun startHeld(fixture: RuntimeMultiSessionFixture): StartRunAdmission {
-        coordinator.adoptActiveSessionId(fixture.sessionId)
-        return startPrepared(fixture)
-    }
+    suspend fun <T> onUi(block: suspend () -> T): T = withContext(ui) { block() }
 
-    suspend fun startPrepared(fixture: RuntimeMultiSessionFixture): StartRunAdmission {
-        val admission = runner.startPreparedRun(
-            sessionId = fixture.sessionId,
-            request = fixture.request,
-            runtime = fixture.runtime,
-            resources = fixture.resources(),
-            recorders = multiSessionRecorders(fixture.request),
-            text = fixture.request.input,
-        )
+    suspend fun startHeld(fixture: RuntimeMultiSessionFixture): StartRunAdmission = start(fixture, select = true)
+
+    suspend fun startPrepared(fixture: RuntimeMultiSessionFixture): StartRunAdmission = start(fixture, select = false)
+
+    private suspend fun start(fixture: RuntimeMultiSessionFixture, select: Boolean): StartRunAdmission {
+        val admission = onUi {
+            if (select) coordinator.adoptActiveSessionId(fixture.sessionId)
+            runner.startPreparedRun(
+                sessionId = fixture.sessionId,
+                request = fixture.request,
+                runtime = fixture.runtime,
+                resources = fixture.resources(),
+                recorders = multiSessionRecorders(fixture.request),
+                text = fixture.request.input,
+            )
+        }
         if (admission != StartRunAdmission.BUSY_MAX_ACTIVE_SESSIONS) {
-            // Admission is deterministic; run entry is not, because the flow starts on a shared
-            // dispatcher. A tight bound here turned scheduler pressure into red publish gates, so
-            // the wait is generous: it only fails when the run genuinely never started.
+            // The runner still needs its UI thread to start the flow while this test waits.
             assertTrue(
                 "run ${fixture.runId} never entered its flow",
                 fixture.entered.await(RUN_ENTRY_TIMEOUT_SEC, TimeUnit.SECONDS),
@@ -131,6 +131,12 @@ internal class RuntimeMultiSessionHarness : AutoCloseable {
             runner.activeRunSnapshots().any { it.sessionId == sessionId && !it.isActive }
 
     override fun close() {
-        job.cancel()
+        // Finished snapshots precede ExecutionEvents.closeRun. Join teardown before another test can reuse its id.
+        try {
+            runBlocking { job.cancelAndJoin() }
+        } finally {
+            ui.close()
+        }
+        backgroundFailure.get()?.let { throw AssertionError("Multi-session fixture failed in the background", it) }
     }
 }

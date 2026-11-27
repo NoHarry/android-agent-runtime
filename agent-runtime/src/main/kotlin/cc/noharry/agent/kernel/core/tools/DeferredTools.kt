@@ -76,7 +76,7 @@ internal fun RoundOutcome.withWireCalls(wireCalls: Map<String, ModelEvent.ToolCa
         messages = messages.withWireCalls(wireCalls),
         pendingToolUse = pendingToolUse?.let { pending -> wireCalls[pending.toolCallId]?.let { pending.copy(written = it) } ?: pending },
     )
-    else -> this
+    is RoundOutcome.Failed -> copy(messages = messages.withWireCalls(wireCalls))
 }
 
 internal fun invalidCallToolResult(): String = buildJsonObject {

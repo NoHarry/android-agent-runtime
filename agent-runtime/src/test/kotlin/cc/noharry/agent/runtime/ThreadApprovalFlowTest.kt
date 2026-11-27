@@ -78,7 +78,7 @@ class ThreadApprovalFlowTest {
 
     @Test fun expiryRejectsLateResponsesAndTheTurnGoesOnWithoutTheCall() = runBlocking {
         val built = approvalBuilder().build() as DefaultThreadRuntime
-        DefaultThreadRuntime(built.engine, built.store, confirmationTimeoutMillis = 20).use { runtime ->
+        DefaultThreadRuntime(built.engine, built.coordination, confirmationTimeoutMillis = 20).use { runtime ->
             val events = runtime.startThread().runStreamed("set temperature").toList()
             assertTurnEvents(events)
             val pending = events.filterIsInstance<ThreadEvent.ItemStarted>().map { it.item }.filterIsInstance<Approval>().single()
@@ -123,7 +123,7 @@ class ThreadApprovalFlowTest {
     private suspend fun acceptedInputSurvivesApprovalEnd(action: String) {
         val requests = mutableListOf<cc.noharry.agent.spi.model.ModelRequest>()
         val built = approvalBuilder(requests = requests).build() as DefaultThreadRuntime
-        DefaultThreadRuntime(built.engine, built.store, confirmationTimeoutMillis = 100).use { runtime ->
+        DefaultThreadRuntime(built.engine, built.coordination, confirmationTimeoutMillis = 100).use { runtime ->
             val thread = runtime.startThread()
             val events = mutableListOf<ThreadEvent>()
             thread.runStreamed("set temperature").collect { event ->

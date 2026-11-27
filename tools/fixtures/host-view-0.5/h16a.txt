@@ -1,0 +1,56 @@
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Started Tool(#3 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#3 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  E TurnFailed(t1 TurnError(code=PROVIDER_TRANSPORT_FAILED, message=Bad gateway [REDACTED_SECRET], recoverable=false))
+  -- after t1 status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Tool(#3 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  -- list
+    th IDLE created<=updated=true upd=new
+== turn t2
+  E TurnStarted(t2)
+  E Started User(#4 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  E Completed User(#4 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  E Started Tool(#5 turn=t2 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#5 turn=t2 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out={"response":"Done 3.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#6 turn=t2 '' COMMENTARY IN_PROGRESS)
+  E Delta(#6 'Done 3.')
+  E Completed Agent(#6 turn=t2 'Done 3.' FINAL COMPLETED)
+  E TurnCompleted Result(t2 COMPLETED 'Done 3.' usage=null pending=null error=null)
+      User(#4 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+      Tool(#5 turn=t2 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out={"response":"Done 3.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#6 turn=t2 'Done 3.' FINAL COMPLETED)
+  -- after t2 status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Tool(#3 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  -- item User(#4 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  -- item Tool(#5 turn=t2 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out={"response":"Done 3.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#6 turn=t2 'Done 3.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=later
+== restart
+  -- restarted th status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Tool(#3 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  -- item User(#4 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  -- item Tool(#5 turn=t2 finish TERMINAL server=null args={"response":"Done 3.","outcome":"success"} out={"response":"Done 3.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#6 turn=t2 'Done 3.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=same
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Started Tool(#3 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  E Completed Tool(#3 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  E TurnFailed(t1 TurnError(code=PROVIDER_TRANSPORT_FAILED, message=Bad gateway [REDACTED_SECRET], recoverable=false))

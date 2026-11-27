@@ -18,8 +18,9 @@ internal suspend fun postRuntimeSteering(
     title: String = STEERING_TITLE,
     shown: String = text,
     requestId: String? = null,
+    showInput: Boolean = true,
 ): SteeringPostUiResult = try {
-    when (thread.steer(text, SteerOptions(requestId = requestId))) {
+    when (thread.steer(text, SteerOptions(requestId = requestId, shown = shown.takeIf { showInput }))) {
         SteerResult.ACCEPTED -> SteeringPostUiResult("Steering sent", SteeringTranscript.Runtime(title, shown.take(MAX_STEERING_PREVIEW_CHARS)))
         SteerResult.NOT_RUNNING -> SteeringPostUiResult("Steering inactive", SteeringTranscript.Status("The turn is no longer active."), runEnded = true)
         SteerResult.QUESTION_NOT_FOUND -> SteeringPostUiResult("Input rejected", SteeringTranscript.Error("Input", "QUESTION_NOT_FOUND"))

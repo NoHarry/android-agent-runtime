@@ -1,6 +1,8 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.modelHistory
+import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.AgentRequest
 import cc.noharry.agent.spi.model.ModelEvent
@@ -12,7 +14,6 @@ import cc.noharry.agent.kernel.core.plugin.*
 import cc.noharry.agent.kernel.core.state.*
 import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.trace.*
-import cc.noharry.agent.runtime.run.TodoStore
 import cc.noharry.agent.vfs.VfsFileSystem
 import cc.noharry.agent.vfs.VfsMemorySource
 import cc.noharry.agent.vfs.VfsSourceResolver
@@ -105,6 +106,7 @@ class ContextDrivenRuntimeTest {
             mcpRegistry = ToolProviderRegistry(),
             workspace = null,
             todoStore = ThrowingTodoStore(),
+            turnLog = spanFor(contextRequest()),
         )
 
         val outcome = loop.run(contextRequest(), contextRequest().requestId)
@@ -298,8 +300,10 @@ class ContextDrivenRuntimeTest {
     @Test
     fun todoReminderIsPersistedOnceAfterHistoryCompaction() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
-        val historyStore = InMemoryLoopHistoryStore()
-        val root = Files.createTempDirectory("context-runtime-compacted-todo-reminder-").toFile()
+        // The run's session is its log's thread, whose list the store reads (P8).
+        val request = contextRequest().copy(sessionId = "context-session-${java.util.UUID.randomUUID()}")
+        val span = spanFor(request, threadId = request.sessionId)
+        val spans = cc.noharry.agent.runtime.reliability.RunSpans().also { it.attach(request.requestId, span) }
         val longTodo = "Check current AC " + "carefully ".repeat(80)
         val loop = NativeToolLoop(
             modelClient = FakeModelClient(
@@ -323,17 +327,15 @@ class ContextDrivenRuntimeTest {
             ),
             mcpRegistry = ToolProviderRegistry(),
             workspace = null,
-            todoStore = TodoStore(root),
+            todoStore = cc.noharry.agent.runtime.run.LogTodoStore(spans),
             historyCompactor = HistoryCompactor(modelClient = null, budgetBytes = 300, minBatchMessages = 1),
-            loopHistoryStore = historyStore,
+            turnLog = span,
         )
 
-        loop.run(contextRequest(), contextRequest().requestId)
+        loop.run(request, request.requestId)
 
         val secondRequestText = seenRequests[1].messages.joinToString("\n") { it.content }
-        val historyText = requireNotNull(historyStore.read(contextRequest().requestId))
-            .messages
-            .joinToString("\n") { it.content }
+        val historyText = span.modelHistory().joinToString("\n") { it.content }
         assertTrue(secondRequestText.contains("Runtime todo reminder (after-compaction)"))
         assertTrue(secondRequestText.contains("Check current AC"))
         assertEquals(1, secondRequestText.split("Runtime todo reminder").size - 1)

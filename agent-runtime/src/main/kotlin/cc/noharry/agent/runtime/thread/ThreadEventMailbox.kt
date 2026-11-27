@@ -8,11 +8,16 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * Acknowledged delivery bounds ordinary production by the collector's buffer. Cleanup may enqueue the remaining
- * item completions without awaiting that collector: it may itself be waiting for interrupt/delete to finish.
+ * A turn's events on their way to its collector, in the order they were offered. [offer] never waits: the turn's log
+ * hands its records' events over while it appends ([LiveTurn]); the turn's own coroutine bounds what is queued by
+ * waiting for the collector's buffer to take the last one ([awaitDelivered]). Cleanup may queue the remaining item
+ * completions without waiting for that collector: it may itself be waiting for interrupt/delete to finish.
  */
 internal class ThreadEventMailbox(private val output: ProducerScope<ThreadEvent>) {
     private val events = Channel<Delivery>(Channel.UNLIMITED)
+
+    @Volatile
+    private var last: Delivery? = null
 
     init {
         output.launch {
@@ -22,10 +27,22 @@ internal class ThreadEventMailbox(private val output: ProducerScope<ThreadEvent>
         }
     }
 
-    suspend fun emit(event: ThreadEvent, awaitDelivery: Boolean = true) {
+    /** Queues [event] without waiting; nothing once the collector is gone. */
+    fun offer(event: ThreadEvent) {
         if (!output.isActive) return
         val delivery = Delivery(event)
-        if (events.trySend(delivery).isSuccess && awaitDelivery) delivery.accepted.await()
+        if (events.trySend(delivery).isSuccess) last = delivery
+    }
+
+    suspend fun emit(event: ThreadEvent, awaitDelivery: Boolean = true) {
+        offer(event)
+        if (awaitDelivery) awaitDelivered()
+    }
+
+    /** Waits until the collector's buffer took every event queued so far. */
+    suspend fun awaitDelivered() {
+        if (!output.isActive) return
+        last?.accepted?.await()
     }
 
     fun close() { events.close() }

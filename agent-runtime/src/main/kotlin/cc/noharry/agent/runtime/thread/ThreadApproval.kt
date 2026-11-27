@@ -4,17 +4,31 @@ package cc.noharry.agent.runtime.thread
 
 import cc.noharry.agent.*
 import cc.noharry.agent.spi.PendingConfirmation
+import cc.noharry.agent.runtime.log.records.DecidedBy
 import cc.noharry.agent.runtime.webFetchApprovalHost
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** Decision ownership is atomic; expiry and cancellation compete with responses on the same lock. */
+/**
+ * Decision ownership is atomic; expiry and cancellation compete with responses on the same lock. Its id is the seq of
+ * its `approval.asked` in the thread's log, given once the ask is appended ([bind]); a host is shown it only then.
+ */
 internal class ThreadApproval(
     pending: PendingConfirmation,
     override val expiresAt: Long,
     private val clock: () -> Long,
 ) : Approval() {
-    override val id = pending.pendingId
+    @Volatile override var id: String = ""
+        private set
+
+    /** The call the approval is for. */
+    val callId: String = pending.idempotencyKey
+
+    /** Names the approval by its `approval.asked` record's [seq]; the first name stays. */
+    fun bind(seq: Long) = synchronized(this) { if (id.isEmpty()) id = seq.toString() }
+
+    /** Whether its ask is in the log, so a host may be shown it. */
+    val bound: Boolean get() = id.isNotEmpty()
     override val turnId = pending.runId
     override val tool = pending.toolName.orEmpty()
     override val arguments = pending.argumentsJson ?: "{}"
@@ -28,6 +42,9 @@ internal class ThreadApproval(
         private set
     @Volatile var approvedBy: ApprovalSource? = null
         private set
+    /** Whether a policy decided the approval (`DENY_ALL` refused it, or `APPROVE_ALL` or a remembered area allowed it). */
+    @Volatile var byPolicy: Boolean = false
+        private set
     override val status: ItemStatus get() = when (state) {
         ApprovalState.PENDING -> ItemStatus.IN_PROGRESS
         ApprovalState.APPROVED -> ItemStatus.COMPLETED
@@ -37,7 +54,9 @@ internal class ThreadApproval(
     override suspend fun approve(scope: ApprovalScope): RespondResult = respond(ApprovalState.APPROVED, scope)
     override suspend fun deny(reason: String?): RespondResult = respond(ApprovalState.DENIED, ApprovalScope.ONCE)
 
-    private fun respond(value: ApprovalState, scope: ApprovalScope, source: ApprovalSource = ApprovalSource.USER): RespondResult = synchronized(this) {
+    private fun respond(
+        value: ApprovalState, scope: ApprovalScope, source: ApprovalSource = ApprovalSource.USER, policy: Boolean = false,
+    ): RespondResult = synchronized(this) {
         if (state == ApprovalState.PENDING && clock() >= expiresAt) complete(ApprovalState.EXPIRED)
         when (state) {
             ApprovalState.EXPIRED -> RespondResult.EXPIRED
@@ -45,6 +64,7 @@ internal class ThreadApproval(
             ApprovalState.PENDING -> {
                 this.scope = if (alwaysAsk) ApprovalScope.ONCE else scope
                 approvedBy = source.takeIf { value == ApprovalState.APPROVED }
+                byPolicy = policy
                 complete(value)
                 RespondResult.ACCEPTED
             }
@@ -56,9 +76,9 @@ internal class ThreadApproval(
     fun applyPolicy(policy: ApprovalPolicy, remembered: Boolean) {
         if (alwaysAsk && policy != ApprovalPolicy.DENY_ALL) return
         when (policy) {
-            ApprovalPolicy.APPROVE_ALL -> respond(ApprovalState.APPROVED, ApprovalScope.ONCE, ApprovalSource.AUTOMATIC)
-            ApprovalPolicy.DENY_ALL -> respond(ApprovalState.DENIED, ApprovalScope.ONCE)
-            ApprovalPolicy.REMEMBER -> if (remembered) respond(ApprovalState.APPROVED, ApprovalScope.THREAD, ApprovalSource.REMEMBERED)
+            ApprovalPolicy.APPROVE_ALL -> respond(ApprovalState.APPROVED, ApprovalScope.ONCE, ApprovalSource.AUTOMATIC, policy = true)
+            ApprovalPolicy.DENY_ALL -> respond(ApprovalState.DENIED, ApprovalScope.ONCE, policy = true)
+            ApprovalPolicy.REMEMBER -> if (remembered) respond(ApprovalState.APPROVED, ApprovalScope.THREAD, ApprovalSource.REMEMBERED, policy = true)
             ApprovalPolicy.ASK -> Unit
         }
     }
@@ -71,13 +91,28 @@ internal class ThreadApproval(
 
     fun cancel() = synchronized(this) { complete(ApprovalState.CANCELLED) }
 
-    fun snapshot(): Approval = StoredApproval(id, turnId, tool, arguments, domain, reason, expiresAt, status, state, alwaysAsk)
+    fun snapshot(): Approval = cc.noharry.agent.runtime.log.projections.LoggedApproval(id, turnId, tool, arguments, domain, reason, expiresAt, status, state, alwaysAsk)
 
     private fun complete(value: ApprovalState) {
         if (state != ApprovalState.PENDING) return
         state = value
         decision.complete(value)
     }
+}
+
+/** Who decided this approval, as the span's `approval.decided` names it. */
+internal fun ThreadApproval.decidedBy(): DecidedBy = when {
+    state == ApprovalState.EXPIRED -> DecidedBy.EXPIRY
+    state == ApprovalState.APPROVED -> approvedBy?.decidedBy() ?: DecidedBy.USER
+    byPolicy -> DecidedBy.POLICY
+    else -> DecidedBy.USER
+}
+
+/** An approval's source as the span's `approval.decided` names it. */
+internal fun ApprovalSource.decidedBy(): DecidedBy = when (this) {
+    ApprovalSource.USER -> DecidedBy.USER
+    ApprovalSource.REMEMBERED -> DecidedBy.REMEMBERED
+    ApprovalSource.AUTOMATIC -> DecidedBy.AUTOMATIC
 }
 
 /** A decision a policy makes without asking, and who made it (null for a denial). */

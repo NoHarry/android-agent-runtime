@@ -5,6 +5,7 @@ import cc.noharry.agent.appserver.protocol.SessionSummary
 import cc.noharry.agent.appserver.usage.TokenDelta
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import java.util.Collections
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -37,9 +38,17 @@ internal fun concurrentSameSessionDoubleStartLeavesOneOwnerAndClosesLoserCase() 
             val first = RuntimeMultiSessionFixture("session-race", "run-1")
             val second = RuntimeMultiSessionFixture("session-race", "run-2")
             val admissions = Collections.synchronizedList(mutableListOf<StartRunAdmission>())
+            val firstStarted = CompletableDeferred<Unit>()
             coroutineScope {
-                launch { admissions += harness.startPrepared(first) }
-                launch { admissions += harness.startPrepared(second) }
+                launch {
+                    admissions += harness.startPrepared(first)
+                    firstStarted.complete(Unit)
+                }
+                launch {
+                    // Replace a live run, after it has entered its flow and while it is still held.
+                    firstStarted.await()
+                    admissions += harness.startPrepared(second)
+                }
             }
             assertEquals(1, harness.runner.activeRunCount)
             assertEquals(1, harness.runner.registryForTest().records().count { it.sessionId == "session-race" })

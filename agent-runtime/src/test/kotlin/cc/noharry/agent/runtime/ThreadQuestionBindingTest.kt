@@ -6,6 +6,7 @@ import cc.noharry.agent.*
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.SessionEventPayload
 import cc.noharry.agent.spi.model.*
+import cc.noharry.agent.runtime.log.records.payload
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -85,10 +86,13 @@ class ThreadQuestionBindingTest {
             val completed = events.filterIsInstance<ThreadEvent.ItemCompleted>().map { it.item }.filterIsInstance<Question>()
             assertEquals(ItemStatus.COMPLETED, completed.single { it.id == first.id }.status)
             assertTrue(completed.filter { it.id != first.id }.all { it.status == ItemStatus.DECLINED })
-            val turnId = (events.first() as ThreadEvent.TurnStarted).turnId
-            val facts = runtime.diagnostics.replaySessionEvents(thread.id, turnId).mapNotNull { it.payload as? SessionEventPayload.UserInteraction }
-            val answered = facts.single { it.kind == "QUESTION" && it.state == "ANSWERED" }
-            assertEquals(first.id.substringAfter(":question:"), answered.questionId)
+            // The question's id is its record's place in the thread's log, and its answer closes that record.
+            val log = checkNotNull((runtime as cc.noharry.agent.runtime.thread.DefaultThreadRuntime).logs.logs.open(thread.id))
+            val records = log.records().toList()
+            val asked = records.single { it.seq.toString() == first.id }
+            assertEquals(cc.noharry.agent.runtime.log.RecordType.QUESTION_ASKED, asked.recordType)
+            val closed = records.mapNotNull { it.payload() as? cc.noharry.agent.runtime.log.records.QuestionClosedRecord }.single { it.question == asked.seq }
+            assertEquals(cc.noharry.agent.runtime.log.records.QuestionClosedBy.ANSWER, closed.by)
         }
     }
 
@@ -105,8 +109,8 @@ class ThreadQuestionBindingTest {
             val events = withTimeout(5000) { collected.await() }
             assertTurnEvents(events)
             val reply = model.requests.last().messages.single { it.role == "user" && it.content.contains("Suzhou") }
-            val questionId = first.id.removePrefix("$turnId:question:")
-            assertTrue(reply.content.contains("Answer to question $questionId (Destination?)"))
+            assertTrue(reply.content.contains("(Destination?)"))
+            assertTrue(reply.content.contains("Answer to question"))
             val completed = events.filterIsInstance<ThreadEvent.ItemCompleted>().map { it.item }.filterIsInstance<Question>()
             assertEquals(ItemStatus.COMPLETED, completed.single { it.id == first.id }.status)
         }
@@ -120,7 +124,8 @@ class ThreadQuestionBindingTest {
             model.waiting.await()
             val first = thread.pendingRequests().filterIsInstance<Question>().first()
             assertEquals(SteerResult.QUESTION_NOT_FOUND, thread.steer("unknown", "unknown"))
-            assertEquals(SteerResult.QUESTION_NOT_FOUND, thread.steer("truncated", first.id.substringAfter(":question:")))
+            assertEquals(SteerResult.QUESTION_NOT_FOUND, thread.steer("truncated", first.id.dropLast(1) + "x"))
+            assertEquals(SteerResult.QUESTION_NOT_FOUND, thread.steer("old form", "turn:question:${first.id}"))
             model.release.complete(Unit)
             collected.await()
             assertEquals(SteerResult.QUESTION_NOT_FOUND, thread.steer("stale", first.id))

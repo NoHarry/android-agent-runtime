@@ -137,7 +137,8 @@ class TranscriptTest {
         store.openTurn("still hot")
         val turns = store.snapshot().filterIsInstance<ConversationItem.TurnHeader>()
         assertEquals(listOf("hot", "still hot"), turns.map { it.fullText })
-        assertTrue(turns[0].id < turns[1].id)
+        assertTrue(turns.all { it.id < 0 })
+        assertEquals(2, turns.map { it.id }.distinct().size)
     }
 
     private companion object {

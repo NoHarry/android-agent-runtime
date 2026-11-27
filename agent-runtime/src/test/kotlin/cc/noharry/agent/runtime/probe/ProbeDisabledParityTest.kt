@@ -88,7 +88,6 @@ class ProbeDisabledParityTest {
             promptResolver = SimpleBootstrapPromptResolver(BootstrapPromptProvider.build()),
             contextRouter = null,
             loopBudget = LoopBudgetConfig(),
-            loopHistoryStore = InMemoryLoopHistoryStore(),
             activationStore = ToolActivationStore(),
             nowEpochMillis = { PARITY_EPOCH_MILLIS },
             probeAttachmentProvider = { _, runId ->

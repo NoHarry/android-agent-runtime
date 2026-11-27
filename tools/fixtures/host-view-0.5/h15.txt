@@ -1,0 +1,49 @@
+== turn t1
+  E TurnStarted(t1)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+  -- after t1 status=IDLE
+  -- list
+    th IDLE created<=updated=true upd=new
+== turn t2 (collector stops)
+  first=Started User(#1 turn=t2 [Text(stop early)] steer=false COMPLETED req=null)
+  -- after t2 status=IDLE
+  -- item User(#1 turn=t2 [Text(stop early)] steer=false COMPLETED req=null)
+  -- list
+    th IDLE created<=updated=true upd=later
+== turn t3
+  E TurnStarted(t3)
+  E Started User(#2 turn=t3 [Text(again)] steer=false COMPLETED req=null)
+  E Completed User(#2 turn=t3 [Text(again)] steer=false COMPLETED req=null)
+  E Started Tool(#3 turn=t3 finish TERMINAL server=null args={"response":"late","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#3 turn=t3 finish TERMINAL server=null args={"response":"late","outcome":"success"} out={"response":"late","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#4 turn=t3 '' COMMENTARY IN_PROGRESS)
+  E Delta(#4 'late')
+  E Completed Agent(#4 turn=t3 'late' FINAL COMPLETED)
+  E TurnCompleted Result(t3 COMPLETED 'late' usage=null pending=null error=null)
+      User(#2 turn=t3 [Text(again)] steer=false COMPLETED req=null)
+      Tool(#3 turn=t3 finish TERMINAL server=null args={"response":"late","outcome":"success"} out={"response":"late","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#4 turn=t3 'late' FINAL COMPLETED)
+  -- after t3 status=IDLE
+  -- item User(#1 turn=t2 [Text(stop early)] steer=false COMPLETED req=null)
+  -- item User(#2 turn=t3 [Text(again)] steer=false COMPLETED req=null)
+  -- item Tool(#3 turn=t3 finish TERMINAL server=null args={"response":"late","outcome":"success"} out={"response":"late","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#4 turn=t3 'late' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=later
+== restart
+  -- restarted th status=IDLE
+  -- item User(#1 turn=t2 [Text(stop early)] steer=false COMPLETED req=null)
+  -- item User(#2 turn=t3 [Text(again)] steer=false COMPLETED req=null)
+  -- item Tool(#3 turn=t3 finish TERMINAL server=null args={"response":"late","outcome":"success"} out={"response":"late","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#4 turn=t3 'late' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=same
+== turn t1
+  E TurnStarted(t1)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+== turn t2
+  E TurnStarted(t2)
+  E Started User(#1 turn=t2 [Text(stop early)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t2 [Text(stop early)] steer=false COMPLETED req=null)
+  E TurnCompleted Result(t2 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+      User(#1 turn=t2 [Text(stop early)] steer=false COMPLETED req=null)

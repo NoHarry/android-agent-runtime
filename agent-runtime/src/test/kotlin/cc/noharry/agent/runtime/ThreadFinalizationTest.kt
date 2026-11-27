@@ -7,9 +7,7 @@ import cc.noharry.agent.runtime.thread.DefaultThreadRuntime
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.SessionRunConflictPolicy
-import java.io.IOException
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.toList
@@ -62,7 +60,7 @@ class ThreadFinalizationTest {
     @Test fun earlyInterruptStillEmitsStartedAndExactlyOneTerminal() = runBlocking {
         val dispatcher = QueuedTurnDispatcher()
         val model = ThreadScriptModel(emptyList())
-        AgentRuntime.builder().model(model).build().use { runtime ->
+        AgentRuntime.builder().inMemory().model(model).build().use { runtime ->
             val thread = runtime.startThread()
             val result = async(dispatcher) { thread.runStreamed("interrupt before execution").toList() }
             dispatcher.until { thread.status() == ThreadStatus.RUNNING }
@@ -92,22 +90,23 @@ class ThreadFinalizationTest {
     }
 
     @Test fun resultIsSavedExactlyOnceAndSaveFailureBecomesOneTerminal() = runBlocking {
-        threadBuilder(ThreadScriptModel(emptyList())).build().use { runtime ->
-            val store = (runtime as DefaultThreadRuntime).store
-            val saves = AtomicInteger()
-            store.beforeSaveTurnForTest = { saves.incrementAndGet() }
+        val flaky = cc.noharry.agent.runtime.log.FlakyFactory(cc.noharry.agent.runtime.log.store.JdbcLogStorage.Factory())
+        threadBuilder(ThreadScriptModel(emptyList())).storageDriver(flaky).build().use { runtime ->
+            val logs = (runtime as DefaultThreadRuntime).logs.logs
             val thread = runtime.startThread()
             thread.run("save once")
-            assertEquals(1, saves.get())
-            store.beforeSaveTurnForTest = { saves.incrementAndGet(); throw IOException("simulated full storage") }
+            val log = checkNotNull(logs.open(thread.id))
+            fun ends() = log.records().toList().count { it.recordType == cc.noharry.agent.runtime.log.RecordType.RUN_FINISHED }
+            assertEquals(1, ends())
+            // The thread's log cannot commit (a full disk): each turn fails once, with the log's code, and is not kept.
+            flaky.failLog = log.logId
             val events = thread.runStreamed("cannot save").toList()
             assertTurnEvents(events)
             assertEquals("STORAGE_FAILED", (events.last() as ThreadEvent.TurnFailed).error.code)
-            assertEquals(2, saves.get())
             assertEquals("STORAGE_FAILED", thread.run("still cannot save").error?.code)
-            assertEquals(3, saves.get())
-            store.beforeSaveTurnForTest = null
+            flaky.failLog = null
             assertEquals(TurnStatus.COMPLETED, thread.run("storage available again").status)
+            assertEquals(2, ends())
         }
     }
 
@@ -142,7 +141,7 @@ private suspend fun CoroutineScope.assertGrantedTurnStopsNormally(closeRuntime: 
         override suspend fun onTurnFinished(result: TurnResult, context: HookContext) {
             if (result.turnId != "first") return
             val runtime = activeRuntime as DefaultThreadRuntime
-            grantedBeforeExecution.complete(runtime.admission.queuedCount() == 0 && runtime.store.executionSlot(context.sessionId).active == null)
+            grantedBeforeExecution.complete(runtime.admission.queuedCount() == 0 && runtime.coordination.slot(context.sessionId).active == null)
             if (closeRuntime) runtime.close() else runtime.deleteThread(context.sessionId)
         }
     }

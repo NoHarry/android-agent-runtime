@@ -8,6 +8,7 @@ import cc.noharry.agent.appserver.protocol.ClientRequests
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
 import cc.noharry.agent.appserver.protocol.ConfirmationStatus
 import cc.noharry.agent.appserver.protocol.ConversationItem
+import cc.noharry.agent.appserver.protocol.Empty
 import cc.noharry.agent.appserver.protocol.FeatureRequests
 import cc.noharry.agent.appserver.protocol.Finding
 import cc.noharry.agent.appserver.protocol.FindingCode
@@ -43,6 +44,9 @@ import cc.noharry.agent.appserver.protocol.SessionPolicy
 import cc.noharry.agent.appserver.protocol.SessionSummary
 import cc.noharry.agent.appserver.protocol.SettingsRequests
 import cc.noharry.agent.appserver.protocol.ThreadIdParams
+import cc.noharry.agent.appserver.protocol.ThreadSnapshot
+import cc.noharry.agent.appserver.protocol.ThreadReadOlderParams
+import cc.noharry.agent.appserver.protocol.TurnSteerParams
 import cc.noharry.agent.appserver.protocol.ToolCallStatus
 import cc.noharry.agent.appserver.protocol.TrajectorySnapshot
 import cc.noharry.agent.appserver.protocol.TranscriptRole
@@ -71,8 +75,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -89,36 +94,73 @@ import org.junit.Assert.fail
 import org.junit.Test
 
 class ServerHubTest {
-    private val mainThread = Executors.newSingleThreadExecutor()
-    private val main = mainThread.asCoroutineDispatcher()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val main = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val owner = SupervisorJob()
+    private val scope = CoroutineScope(owner + Dispatchers.Default)
     private val backend = FakeBackend()
     private val settings = FakeSettings()
     private val hub = ServerHub(backend, settings, main, scope, ServerInfo("test"))
 
     @After
-    fun tearDown() {
-        scope.cancel()
-        mainThread.shutdownNow()
+    fun tearDown(): Unit = runBlocking {
+        try {
+            hub.closeForTests()
+        } finally {
+            try {
+                owner.cancelAndJoin()
+            } finally {
+                main.close()
+            }
+        }
     }
 
     @Test
     fun aClientFollowsEveryChangeAndEndsWhereTheServerIs() = runBlocking {
-        backend.publish(start)
+        val initial = start.copy(items = start.items + ConversationItem.MessageItem(-1, TranscriptRole.STATUS, "ephemeral"))
+        backend.publish(initial)
         val client = connect()
         val notes = record(client)
-        backend.publish(start.copy(items = start.items + answer.copy(content = "路线"), isRunning = true, runtimeStatus = "Running"))
-        backend.publish(start.copy(items = start.items + answer.copy(content = "路线大约 42 分钟"), isRunning = true, runtimeStatus = "Running"))
+        backend.publish(initial.copy(items = initial.items + answer.copy(content = "路线"), isRunning = true, runtimeStatus = "Running"))
+        backend.publish(initial.copy(items = initial.items + answer.copy(content = "路线大约 42 分钟"), isRunning = true, runtimeStatus = "Running"))
         val tool = ConversationItem.ToolCallItem(3, "c1", "navigation_route", "{}", null, ToolCallStatus.RUNNING, startedAt = 1)
         backend.publish(backend.state.copy(items = backend.state.items + tool))
         backend.publish(backend.state.copy(items = backend.state.items.map { if (it.id == 3L) tool.copy(status = ToolCallStatus.DONE, resultJson = "{}") else it }))
-        val last = backend.state.copy(items = backend.state.items.filterNot { it.id == 1L }, isRunning = false, runtimeStatus = "Idle", lastRun = RunResult(RunOutcome.COMPLETED, 3_000))
+        val last = backend.state.copy(items = backend.state.items.filterNot { it.id == -1L }, isRunning = false, runtimeStatus = "Idle", lastRun = RunResult(RunOutcome.COMPLETED, 3_000))
         backend.publish(last)
         val state = withTimeout(TIMEOUT_MS) { client.state.first { it.lastRun != null } }
         assertEquals(last.forClient(), state.forClient())
         assertEquals(1, notes.count { it.method == ServerNotifications.ITEM_DELTA.name })
         assertTrue(notes.any { it.method == ServerNotifications.TURN_STARTED.name })
         assertTrue(notes.any { it.method == ServerNotifications.TURN_COMPLETED.name })
+    }
+
+    @Test fun olderPagesAndTargetedSteeringReachTheirThreadAndKeepTheSelection() = runBlocking {
+        backend.publish(start.copy(threadHasOlder = mapOf("t1" to true)))
+        val client = connect()
+        assertEquals(2, client.state.value.protocolVersion)
+        val read = client.request(ClientRequests.THREAD_READ, ThreadIdParams("t1"))
+        assertTrue(read.hasOlder)
+        val page = client.readOlder("t1", header.id, 2)
+        assertEquals(listOf("older", header.fullText), client.state.value.items.map {
+            when (it) { is ConversationItem.TurnHeader -> it.fullText; is ConversationItem.MessageItem -> it.content; else -> "" }
+        })
+        assertEquals(page.items.first(), client.state.value.items.first())
+        client.request(ClientRequests.TURN_STEER, TurnSteerParams("more", "t2"))
+        assertTrue(backend.calls.contains("steer t2 more"))
+        assertEquals("t1", client.state.value.activeSessionId)
+        assertRefused(JsonRpcErrorCodes.INVALID_PARAMS) {
+            client.request(ClientRequests.THREAD_READ_OLDER, ThreadReadOlderParams("t1", header.id, 0))
+        }
+    }
+
+    @Test fun trimmingADurableWindowDoesNotRemoveTheClientsLoadedHistory() = runBlocking {
+        backend.publish(start)
+        val client = connect()
+        val notes = record(client)
+        backend.publish(start.copy(items = listOf(answer.copy(content = "newest"))))
+        val state = withTimeout(TIMEOUT_MS) { client.state.first { it.items.any { item -> item.id == answer.id } } }
+        assertEquals(listOf(header.id, answer.id), state.items.map { it.id })
+        assertTrue(notes.none { it.method == ServerNotifications.ITEM_REMOVED.name })
     }
 
     @Test
@@ -139,6 +181,36 @@ class ServerHubTest {
         assertEquals(listOf("turn 去世界之窗", "interrupt"), backend.calls)
         assertRefused(JsonRpcErrorCodes.INVALID_PARAMS) { client.request(ClientRequests.TURN_START, TurnStartParams(" ")) }
         assertRefused(JsonRpcErrorCodes.INVALID_PARAMS) { client.request(ClientRequests.THREAD_SELECT, ThreadIdParams("nope")) }
+    }
+
+    @Test
+    fun aHandlerThatThrowsIsAnsweredWithItsErrorAStorageFailureWithItsCodeAndTheNextRequestWorks() = runBlocking {
+        backend.publish(start)
+        val client = connect()
+        backend.failStart = IllegalStateException(
+            "STORAGE_FAILED: the thread's log could not be written. The log could not be committed.",
+            java.sql.SQLException("[SQLITE_FULL] database or disk is full", null, 13),
+        )
+        assertRefused(JsonRpcErrorCodes.STORAGE_FAILED) { client.request(ClientRequests.THREAD_START, Empty) }
+        backend.failStart = RuntimeException("wrapped", java.io.IOException("write failed: ENOSPC (No space left on device)"))
+        assertRefused(JsonRpcErrorCodes.STORAGE_FAILED) { client.request(ClientRequests.THREAD_START, Empty) }
+        backend.failStart = AssertionError("a handler's bug")
+        assertRefused(JsonRpcErrorCodes.INTERNAL_ERROR) { client.request(ClientRequests.THREAD_START, Empty) }
+        backend.failStart = null
+        client.request(ClientRequests.THREAD_START, Empty)
+        assertEquals("new", withTimeout(TIMEOUT_MS) { client.state.first { it.activeSessionId == "new" } }.activeSessionId)
+    }
+
+    @Test
+    fun aNewThreadAnswersItsOwnIdThoughAnotherIsSelectedWhileItStarts() = runBlocking {
+        backend.publish(start)
+        val client = connect()
+        val gate = CompletableDeferred<Unit>().also { backend.startGate = it }
+        val started = async { client.request(ClientRequests.THREAD_START, Empty) }
+        withTimeout(TIMEOUT_MS) { client.state.first { it.activeSessionId == "new" } }
+        client.request(ClientRequests.THREAD_SELECT, ThreadIdParams("t2"))
+        gate.complete(Unit)
+        assertEquals("new", withTimeout(TIMEOUT_MS) { started.await() }.threadId)
     }
 
     @Test
@@ -363,7 +435,7 @@ class ServerHubTest {
     }
 
     /** What a client holds of [this]: no fold choices of the server's, connected. */
-    private fun ServerState.forClient() = copy(folded = emptyMap(), connected = true)
+    private fun ServerState.forClient() = copy(folded = emptyMap(), connected = true, protocolVersion = 2)
 
     private val header = ConversationItem.TurnHeader(1, "You", "去世界之窗", "去世界之窗")
     private val answer = ConversationItem.MessageItem(2, TranscriptRole.ASSISTANT, "", final = true)
@@ -391,7 +463,20 @@ class ServerHubTest {
 
         override fun clientJoined() = Unit
 
-        override fun startThread() = publishNow(state.copy(activeSessionId = "new", items = emptyList()))
+        /** What [startThread] throws, when set. */
+        @Volatile var failStart: Throwable? = null
+
+        /** What [awaitThreadStarted] waits for, when set. */
+        @Volatile var startGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun awaitThreadStarted(threadId: String) {
+            startGate?.await()
+        }
+
+        override fun startThread() {
+            failStart?.let { throw it }
+            publishNow(state.copy(activeSessionId = "new", items = emptyList()))
+        }
 
         override fun selectThread(threadId: String) =
             publishNow(state.copy(activeSessionId = threadId, items = if (threadId == "t2") listOf(other) else listOf(header)))
@@ -407,6 +492,9 @@ class ServerHubTest {
         override fun steer(text: String) {
             calls += "steer $text"
         }
+        override fun steerIn(threadId: String?, text: String) {
+            calls += listOfNotNull("steer", threadId, text).joinToString(" ")
+        }
 
         override fun interrupt(threadId: String?) {
             calls += listOfNotNull("interrupt", threadId).joinToString(" ")
@@ -415,6 +503,11 @@ class ServerHubTest {
         override fun readThread(threadId: String): List<ConversationItem> {
             calls += "read $threadId"
             return if (threadId == "t2") listOf(other) else state.items
+        }
+        override suspend fun readTranscript(threadId: String) = ThreadSnapshot(threadId, readThread(threadId), state.threadHasOlder[threadId] == true)
+        override suspend fun readOlder(threadId: String, beforeItemId: Long, limit: Int): ThreadSnapshot {
+            calls += "older $threadId $beforeItemId $limit"
+            return ThreadSnapshot(threadId, listOf(ConversationItem.MessageItem(7, TranscriptRole.ASSISTANT, "older")))
         }
 
         override fun followThread(threadId: String): List<ConversationItem> {

@@ -5,11 +5,6 @@ public final class cc/noharry/agent/runtime/android/AndroidAgentRuntime {
 	public static synthetic fun builder$default (Lcc/noharry/agent/runtime/android/AndroidAgentRuntime;Landroid/content/Context;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 }
 
-public final class cc/noharry/agent/runtime/android/AndroidRuntimeKt {
-	public static final fun androidSqliteSessions (Lcc/noharry/agent/runtime/AgentRuntimeBuilder;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
-	public static final fun appPrivateSessionEventLog (Landroid/content/Context;)Lcc/noharry/agent/spi/SessionEventLog;
-}
-
 public final class cc/noharry/agent/vfs/saf/SafVfsSource : cc/noharry/agent/vfs/VfsSource {
 	public static final field Companion Lcc/noharry/agent/vfs/saf/SafVfsSource$Companion;
 	public synthetic fun <init> (Landroid/content/ContentResolver;Landroidx/documentfile/provider/DocumentFile;Lkotlin/jvm/internal/DefaultConstructorMarker;)V

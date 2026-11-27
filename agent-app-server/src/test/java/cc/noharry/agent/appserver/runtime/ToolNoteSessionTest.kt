@@ -54,7 +54,6 @@ class ToolNoteSessionTest {
 
     @Before
     fun install() {
-        RuntimeHistories.clearCache()
         AppHost.install(
             runs = NoteRuns, tools = { listOf(car) }, hooks = listOf(Gate(gated)), unaskedTools = setOf(SET_CLIMATE),
         )
@@ -63,7 +62,6 @@ class ToolNoteSessionTest {
     @After
     fun reset() {
         AppHost.install(runs = RunAddOns.NONE, tools = { emptyList() }, hooks = emptyList(), unaskedTools = emptySet(), simulatedModel = null)
-        RuntimeHistories.clearCache()
     }
 
     @Test
@@ -82,9 +80,7 @@ class ToolNoteSessionTest {
 
         val next = Rounds(finish())
         turn(session, next, "Thanks.")
-        // The process ends: the conversation's history and the tools it found are gone from memory, its log is not.
-        RuntimeHistories.clearCache()
-        forgetSessionTools(session)
+        // Another turn, on a runtime of its own as after the process ended: history and tools come from the log.
         val restarted = Rounds(finish())
         turn(session, restarted, "And now?")
 
@@ -146,7 +142,7 @@ class ToolNoteSessionTest {
     private fun turn(session: String, model: ModelClient, input: String, onApproval: (Approval) -> Unit = {}): List<ThreadEvent> =
         runBlocking {
             AppHost.install(simulatedModel = { model })
-            buildRuntime(
+            buildIsolatedRuntime(
                 context, fixtureProviderConfig(), fixtureProfile(), false, true, appWorkspaceRoot(context),
                 appSessionEventLogRoot(context, session), "", null, noopDiagnostics(context), emptyList(), sessionId = session,
             ).use { runtime ->

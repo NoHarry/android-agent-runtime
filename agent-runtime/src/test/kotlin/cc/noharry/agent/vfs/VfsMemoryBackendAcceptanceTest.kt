@@ -1,5 +1,12 @@
 package cc.noharry.agent.vfs
 
+import java.lang.management.ManagementFactory
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,6 +16,48 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.startCoroutine
 
 class VfsMemoryBackendAcceptanceTest {
+    @Test
+    fun snapshotRemainsConsistentWhileAnotherThreadDeletesTheLastFile() {
+        val source = VfsMemorySource(mapOf("note.txt" to "body"))
+        val sizeRead = CountDownLatch(1)
+        val resumeSnapshot = CountDownLatch(1)
+        val pauseOnce = AtomicBoolean(true)
+        val files = object : LinkedHashMap<String, String>() {
+            override val size: Int
+                get() {
+                    val count = super.size
+                    if (pauseOnce.compareAndSet(true, false)) {
+                        sizeRead.countDown()
+                        check(resumeSnapshot.await(10, SECONDS))
+                    }
+                    return count
+                }
+        }.apply { put("note.txt", "body") }
+        VfsMemorySource::class.java.getDeclaredField("files").apply { isAccessible = true }.set(source, files)
+        val snapshot = FutureTask { source.snapshot() }
+        val delete = FutureTask { runBlocking { source.deleteTree("note.txt") } }
+        val reader = thread(isDaemon = true) { snapshot.run() }
+        try {
+            assertTrue(sizeRead.await(5, SECONDS))
+            val writer = thread(isDaemon = true) { delete.run() }
+            awaitDeletionOrReaderLock(delete, writer, reader)
+        } finally {
+            resumeSnapshot.countDown()
+        }
+        assertEquals(mapOf("note.txt" to "body"), snapshot.get(5, SECONDS))
+        assertTrue(delete.get(5, SECONDS))
+        assertEquals(emptyMap<String, String>(), source.snapshot())
+    }
+
+    private fun awaitDeletionOrReaderLock(delete: FutureTask<Boolean>, writer: Thread, reader: Thread) {
+        val threads = ManagementFactory.getThreadMXBean()
+        val deadline = System.nanoTime() + SECONDS.toNanos(5)
+        while (!delete.isDone && threads.getThreadInfo(writer.id)?.lockOwnerId != reader.id) {
+            check(System.nanoTime() < deadline) { "The writer did not finish or reach the reader's lock" }
+            Thread.sleep(1)
+        }
+    }
+
     @Test
     fun memoryBackendSupportsListReadWriteSearchAndQuotaEndToEnd() = runSuspend {
         val memory = VfsMemorySource(

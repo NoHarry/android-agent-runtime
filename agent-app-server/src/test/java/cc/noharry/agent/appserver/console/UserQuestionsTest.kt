@@ -13,9 +13,9 @@ import cc.noharry.agent.appserver.runtime.AnswerRoute
 import cc.noharry.agent.appserver.runtime.ModelWords
 import cc.noharry.agent.appserver.runtime.answerRoute
 import cc.noharry.agent.appserver.runtime.lateAnswerText
-import cc.noharry.agent.appserver.trajectory.sessionEvent
 import cc.noharry.agent.appserver.trajectory.toTrajectoryRecord
-import cc.noharry.agent.spi.SessionEventPayload.UserInteraction
+import cc.noharry.agent.spi.SessionEvent
+import cc.noharry.agent.spi.SessionEventPayload
 import cc.noharry.agent.spi.SessionEventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,12 +24,10 @@ import org.junit.Test
 /** The person's questions: recovered from the canonical log, shown while answerable, and answered late. */
 class UserQuestionsTest {
     @Test fun coldCanonicalRecordsRecoverLatestQuestionStateAndKeepSessionsBound() {
-        val pending = UserInteraction("QUESTION", "PENDING", questionId = "run/q/0", text = "去哪？", options = listOf("苏州"))
-        val answered = pending.copy(state = "ANSWERED", inputRequestId = "answer")
-        val records = listOf(pending, answered).mapIndexed { index, payload ->
-            sessionEvent(eventId = "q-$index", sequence = index + 1L, type = SessionEventType.USER_INTERACTION)
-                .copy(payload = payload).toTrajectoryRecord()
-        }
+        val records = listOf(
+            questionEvent(1, "run-1", SessionEventPayload.QuestionAsked(text = "去哪？", choices = listOf("苏州"), async = true)),
+            questionEvent(2, "run-1", SessionEventPayload.QuestionClosed(question = 1, by = "ANSWER")),
+        ).map { it.toTrajectoryRecord() }
         val snapshot = TrajectorySnapshot("s1", runGroups = listOf(
             TrajectoryRunGroup(sessionId = "s1", runId = "run-1", requestId = "req-1", records = records),
         ))
@@ -37,19 +35,22 @@ class UserQuestionsTest {
         assertEquals("ANSWERED", question.state)
         assertEquals("s1", question.sessionId)
         assertEquals(listOf("苏州"), question.options)
-        assertEquals("run/q/0", question.id)
+        assertEquals("1", question.id)
+        assertEquals("去哪？", question.title)
     }
 
     @Test fun cardsShowOnlyTheActiveRunOrTheLatestRunAndKeepEndedRunsAnswerableAsLateReplies() {
-        fun group(runId: String, state: String?, startedAt: Long) = TrajectoryRunGroup(sessionId = "s1", runId = runId, startedAtEpochMillis = startedAt, records = listOfNotNull(
-            state?.let {
-                sessionEvent(eventId = "$runId-q", sequence = 1L, type = SessionEventType.USER_INTERACTION)
-                    .copy(payload = UserInteraction("QUESTION", it, questionId = "$runId/q/0", text = "去哪？")).toTrajectoryRecord()
-            },
-        ))
+        fun group(runId: String, state: String?, startedAt: Long): TrajectoryRunGroup {
+            val seq = startedAt * 10
+            val records = if (state == null) emptyList() else buildList {
+                add(questionEvent(seq, runId, SessionEventPayload.QuestionAsked(text = "去哪？", choices = emptyList(), async = true)))
+                if (state != "PENDING") add(questionEvent(seq + 1, runId, SessionEventPayload.QuestionClosed(question = seq, by = if (state == "ANSWERED") "ANSWER" else state)))
+            }
+            return TrajectoryRunGroup(sessionId = "s1", runId = runId, startedAtEpochMillis = startedAt, records = records.map { it.toTrajectoryRecord() })
+        }
         val snapshot = TrajectorySnapshot("s1", runGroups = listOf(group("run-2", "PENDING", 2L), group("run-1", "EXPIRED", 1L)))
-        assertEquals(listOf("run-2/q/0" to QuestionAnswerMode.ACTIVE), snapshot.questionCards("run-2").map { it.first.id to it.second })
-        assertEquals(listOf("run-2/q/0" to QuestionAnswerMode.LATE), snapshot.questionCards(null).map { it.first.id to it.second })
+        assertEquals(listOf("20" to QuestionAnswerMode.ACTIVE), snapshot.questionCards("run-2").map { it.first.id to it.second })
+        assertEquals(listOf("20" to QuestionAnswerMode.LATE), snapshot.questionCards(null).map { it.first.id to it.second })
         assertTrue(snapshot.questionCards("run-3").isEmpty())
         val answered = TrajectorySnapshot("s1", runGroups = listOf(group("run-2", "ANSWERED", 2L), group("run-1", "EXPIRED", 1L)))
         assertEquals(listOf(QuestionAnswerMode.NONE), answered.questionCards(null).map { it.second })
@@ -65,3 +66,9 @@ class UserQuestionsTest {
         assertEquals(AnswerRoute.Failed("QUEUE_FULL"), answerRoute(SteerResult.QUEUE_FULL, selected = true, running = true, ownsRun = true))
     }
 }
+
+private fun questionEvent(seq: Long, turn: String, payload: SessionEventPayload) = SessionEvent(
+    threadId = "s1", seq = seq, recordedAtEpochMillis = seq, turnId = turn, spanId = "span-$turn",
+    type = if (payload is SessionEventPayload.QuestionAsked) SessionEventType.QUESTION_ASKED else SessionEventType.QUESTION_CLOSED,
+    payload = payload,
+)

@@ -1,0 +1,461 @@
+{
+  "scope": "synthetic quick checks; no day/week or physical power-cut evidence",
+  "measurements": [
+    {
+      "name": "M1-full-flush",
+      "n": 100,
+      "unit": "ns",
+      "p50": 801355,
+      "p95": 1275625,
+      "p99": 2177813,
+      "max": 2428281,
+      "payloadBytes": 1024
+    },
+    {
+      "name": "M2-producer-append-cpu",
+      "n": 100,
+      "unit": "ns",
+      "p50": 441771,
+      "p95": 1603436,
+      "p99": 1633854,
+      "max": 1696770,
+      "payloadBytes": 1024
+    },
+    {
+      "name": "M1-committed-data-bytes",
+      "n": 100,
+      "unit": "bytes",
+      "p50": 1078,
+      "p95": 1078,
+      "p99": 1078,
+      "max": 1078,
+      "payloadBytes": 1024
+    },
+    {
+      "name": "M1-full-flush",
+      "n": 100,
+      "unit": "ns",
+      "p50": 1332969,
+      "p95": 1948125,
+      "p99": 2009792,
+      "max": 2056197,
+      "payloadBytes": 8192
+    },
+    {
+      "name": "M2-producer-append-cpu",
+      "n": 100,
+      "unit": "ns",
+      "p50": 2045625,
+      "p95": 2813750,
+      "p99": 2906197,
+      "max": 3038906,
+      "payloadBytes": 8192
+    },
+    {
+      "name": "M1-committed-data-bytes",
+      "n": 100,
+      "unit": "bytes",
+      "p50": 8246,
+      "p95": 8246,
+      "p99": 8246,
+      "max": 8246,
+      "payloadBytes": 8192
+    },
+    {
+      "name": "M1-full-flush",
+      "n": 100,
+      "unit": "ns",
+      "p50": 1629687,
+      "p95": 1780677,
+      "p99": 1927968,
+      "max": 4287865,
+      "payloadBytes": 65536
+    },
+    {
+      "name": "M2-producer-append-cpu",
+      "n": 100,
+      "unit": "ns",
+      "p50": 8475990,
+      "p95": 9335208,
+      "p99": 9350782,
+      "max": 9486354,
+      "payloadBytes": 65536
+    },
+    {
+      "name": "M1-committed-data-bytes",
+      "n": 100,
+      "unit": "bytes",
+      "p50": 65674,
+      "p95": 65674,
+      "p99": 65674,
+      "max": 65674,
+      "payloadBytes": 65536
+    },
+    {
+      "name": "M1-raw-sqlite-commit-FULL",
+      "n": 100,
+      "unit": "ns",
+      "p50": 175833,
+      "p95": 238177,
+      "p99": 586615,
+      "max": 621770,
+      "payloadBytes": 1024
+    },
+    {
+      "name": "M1-raw-sqlite-commit-FULL",
+      "n": 100,
+      "unit": "ns",
+      "p50": 200521,
+      "p95": 295469,
+      "p99": 963229,
+      "max": 1017604,
+      "payloadBytes": 8192
+    },
+    {
+      "name": "M1-raw-sqlite-commit-FULL",
+      "n": 100,
+      "unit": "ns",
+      "p50": 351719,
+      "p95": 1765104,
+      "p99": 1882344,
+      "max": 2164843,
+      "payloadBytes": 65536
+    },
+    {
+      "name": "M1-raw-sqlite-commit-NORMAL",
+      "n": 100,
+      "unit": "ns",
+      "p50": 64688,
+      "p95": 84479,
+      "p99": 1389480,
+      "max": 1416041,
+      "payloadBytes": 1024
+    },
+    {
+      "name": "M1-raw-sqlite-commit-NORMAL",
+      "n": 100,
+      "unit": "ns",
+      "p50": 78958,
+      "p95": 142344,
+      "p99": 1777812,
+      "max": 12158959,
+      "payloadBytes": 8192
+    },
+    {
+      "name": "M1-raw-sqlite-commit-NORMAL",
+      "n": 100,
+      "unit": "ns",
+      "p50": 133229,
+      "p95": 2546771,
+      "p99": 2561770,
+      "max": 2574063,
+      "payloadBytes": 65536
+    },
+    {
+      "name": "M6-synthetic-size-only",
+      "records": 1000,
+      "databaseBytes": 286720,
+      "snapshotBytes": 93978,
+      "weekObservation": false
+    },
+    {
+      "name": "M3-store-open",
+      "n": 1,
+      "unit": "ns",
+      "p50": 1761458,
+      "p95": 1761458,
+      "p99": 1761458,
+      "max": 1761458,
+      "records": 1000
+    },
+    {
+      "name": "M3-thread-open-snapshots",
+      "n": 1,
+      "unit": "ns",
+      "p50": 116670000,
+      "p95": 116670000,
+      "p99": 116670000,
+      "max": 116670000,
+      "records": 1000
+    },
+    {
+      "name": "M5-managed-heap-delta",
+      "n": 1,
+      "unit": "bytes",
+      "p50": 1699984,
+      "p95": 1699984,
+      "p99": 1699984,
+      "max": 1699984,
+      "records": 1000
+    },
+    {
+      "name": "M8-populated-passive-checkpoint",
+      "n": 10,
+      "unit": "ns",
+      "p50": 682917,
+      "p95": 780521,
+      "p99": 780521,
+      "max": 834583,
+      "records": 1000,
+      "fillRows": 16
+    },
+    {
+      "name": "M8-wal-bytes-before-each",
+      "n": 10,
+      "unit": "bytes",
+      "p50": 156592,
+      "p95": 156592,
+      "p99": 156592,
+      "max": 156592,
+      "records": 1000
+    },
+    {
+      "name": "M8-observation-scope",
+      "records": 1000,
+      "waitedCommitQueueObservation": false
+    },
+    {
+      "name": "M3-quick-check",
+      "n": 1,
+      "unit": "ns",
+      "p50": 1961771,
+      "p95": 1961771,
+      "p99": 1961771,
+      "max": 1961771,
+      "records": 1000
+    },
+    {
+      "name": "M3-thread-open-without-snapshots",
+      "n": 1,
+      "unit": "ns",
+      "p50": 108915521,
+      "p95": 108915521,
+      "p99": 108915521,
+      "max": 108915521,
+      "records": 1000
+    },
+    {
+      "name": "M6-synthetic-size-only",
+      "records": 10000,
+      "databaseBytes": 2105344,
+      "snapshotBytes": 682319,
+      "weekObservation": false
+    },
+    {
+      "name": "M3-store-open",
+      "n": 1,
+      "unit": "ns",
+      "p50": 2413802,
+      "p95": 2413802,
+      "p99": 2413802,
+      "max": 2413802,
+      "records": 10000
+    },
+    {
+      "name": "M3-thread-open-snapshots",
+      "n": 1,
+      "unit": "ns",
+      "p50": 103800365,
+      "p95": 103800365,
+      "p99": 103800365,
+      "max": 103800365,
+      "records": 10000
+    },
+    {
+      "name": "M5-managed-heap-delta",
+      "n": 1,
+      "unit": "bytes",
+      "p50": 11030672,
+      "p95": 11030672,
+      "p99": 11030672,
+      "max": 11030672,
+      "records": 10000
+    },
+    {
+      "name": "M8-populated-passive-checkpoint",
+      "n": 10,
+      "unit": "ns",
+      "p50": 719115,
+      "p95": 787396,
+      "p99": 787396,
+      "max": 1080105,
+      "records": 10000,
+      "fillRows": 16
+    },
+    {
+      "name": "M8-wal-bytes-before-each",
+      "n": 10,
+      "unit": "bytes",
+      "p50": 156592,
+      "p95": 160712,
+      "p99": 160712,
+      "max": 164832,
+      "records": 10000
+    },
+    {
+      "name": "M8-observation-scope",
+      "records": 10000,
+      "waitedCommitQueueObservation": false
+    },
+    {
+      "name": "M3-quick-check",
+      "n": 1,
+      "unit": "ns",
+      "p50": 5318333,
+      "p95": 5318333,
+      "p99": 5318333,
+      "max": 5318333,
+      "records": 10000
+    },
+    {
+      "name": "M3-thread-open-without-snapshots",
+      "n": 1,
+      "unit": "ns",
+      "p50": 295272761,
+      "p95": 295272761,
+      "p99": 295272761,
+      "max": 295272761,
+      "records": 10000
+    },
+    {
+      "name": "M9-delete-mark",
+      "n": 1,
+      "unit": "ns",
+      "p50": 5835989,
+      "p95": 5835989,
+      "p99": 5835989,
+      "max": 5835989,
+      "records": 10000
+    },
+    {
+      "name": "M9-delete-whole",
+      "n": 1,
+      "unit": "ns",
+      "p50": 37141093,
+      "p95": 37141093,
+      "p99": 37141093,
+      "max": 37141093,
+      "records": 10000,
+      "databaseBytesBefore": 3514368
+    },
+    {
+      "name": "M9-purge-transactions",
+      "n": 11,
+      "unit": "ns",
+      "p50": 1456198,
+      "p95": 3010625,
+      "p99": 3010625,
+      "max": 3738281,
+      "records": 10000,
+      "batchRows": 1000
+    },
+    {
+      "name": "M9-space-after-one-vacuum",
+      "databaseBytesBefore": 3514368,
+      "databaseBytesAfter": 1454080
+    },
+    {
+      "name": "M6-synthetic-size-only",
+      "records": 50000,
+      "databaseBytes": 10264576,
+      "snapshotBytes": 3338707,
+      "weekObservation": false
+    },
+    {
+      "name": "M3-store-open",
+      "n": 1,
+      "unit": "ns",
+      "p50": 1711094,
+      "p95": 1711094,
+      "p99": 1711094,
+      "max": 1711094,
+      "records": 50000
+    },
+    {
+      "name": "M3-thread-open-snapshots",
+      "n": 1,
+      "unit": "ns",
+      "p50": 466990104,
+      "p95": 466990104,
+      "p99": 466990104,
+      "max": 466990104,
+      "records": 50000
+    },
+    {
+      "name": "M5-managed-heap-delta",
+      "n": 1,
+      "unit": "bytes",
+      "p50": 17024912,
+      "p95": 17024912,
+      "p99": 17024912,
+      "max": 17024912,
+      "records": 50000
+    },
+    {
+      "name": "M8-populated-passive-checkpoint",
+      "n": 10,
+      "unit": "ns",
+      "p50": 671718,
+      "p95": 709375,
+      "p99": 709375,
+      "max": 742292,
+      "records": 50000,
+      "fillRows": 16
+    },
+    {
+      "name": "M8-wal-bytes-before-each",
+      "n": 10,
+      "unit": "bytes",
+      "p50": 156592,
+      "p95": 156592,
+      "p99": 156592,
+      "max": 156592,
+      "records": 50000
+    },
+    {
+      "name": "M8-observation-scope",
+      "records": 50000,
+      "waitedCommitQueueObservation": false
+    },
+    {
+      "name": "M3-quick-check",
+      "n": 1,
+      "unit": "ns",
+      "p50": 16116510,
+      "p95": 16116510,
+      "p99": 16116510,
+      "max": 16116510,
+      "records": 50000
+    },
+    {
+      "name": "M3-thread-open-without-snapshots",
+      "n": 1,
+      "unit": "ns",
+      "p50": 1024729531,
+      "p95": 1024729531,
+      "p99": 1024729531,
+      "max": 1024729531,
+      "records": 50000
+    },
+    {
+      "name": "M4-list-warm",
+      "n": 100,
+      "unit": "ns",
+      "p50": 6929167,
+      "p95": 15278750,
+      "p99": 21999115,
+      "max": 31370625,
+      "threads": 200
+    },
+    {
+      "name": "M4-list-cold-including-open",
+      "n": 1,
+      "unit": "ns",
+      "p50": 8684114,
+      "p95": 8684114,
+      "p99": 8684114,
+      "max": 8684114,
+      "threads": 200
+    }
+  ]
+}

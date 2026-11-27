@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.appserver.runtime
 
 import android.content.Context
@@ -30,6 +32,20 @@ fun generatedImageFile(context: Context, reference: String): File? {
     val root = File(context.filesDir, GENERATED_IMAGES_DIR).canonicalFile
     val file = File(context.filesDir, reference).canonicalFile
     return file.takeIf { it.parentFile?.parentFile == root && it.isFile }
+}
+
+/** Original saved picture bytes: new hash references come only from their thread's blobs, older names from files. */
+@AppServerPluginApi
+suspend fun generatedImageBytes(context: Context, reference: String): ByteArray? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    if (!cc.noharry.agent.appserver.protocol.view.SAVED_PICTURE.matches(reference)) return@withContext null
+    val parts = reference.split('/')
+    val hash = parts.last().substringBeforeLast('.')
+    if (!Regex("[a-f0-9]{64}").matches(hash)) return@withContext generatedImageFile(context, reference)?.readBytes()
+    if (parts[1] == "_host") return@withContext cc.noharry.agent.appserver.session.AppConversationStores.forContext(context).hostLog.readBlob(hash)
+    val id = runCatching { java.util.Base64.getUrlDecoder().decode(parts[1]).toString(Charsets.UTF_8) }.getOrNull()
+        ?: return@withContext null
+    if (id.isBlank() || encodeSessionId(id) != parts[1]) return@withContext null
+    cc.noharry.agent.appserver.session.AppConversationStores.forContext(context).readBlob(id, hash)
 }
 
 /** The extension a picture's bytes say it has: png, webp, or jpg for anything else. */

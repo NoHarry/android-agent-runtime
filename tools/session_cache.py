@@ -1,25 +1,28 @@
-"""Prompt-cache and tool-discovery report for one canonical SessionEventLog session.
+"""Prompt-cache and tool-discovery report for a thread in its v3 log.db.
 
-Reads the v2 run streams of a session (pulled from a device with --pull, or already on disk) and reports, per run and
+Reads a database (pulled from a device with --pull, or already on disk) and reports, per run and
 in total: model calls, input tokens, provider cache reads, search_tools calls, and how each model request differs from
-the previous one in the same session. Usage frames are summed per call: the first frame carries the input estimate and
-the closing frame the cache reads; a call without a closing frame (output 0) is counted separately, because its cache
-reads are unknown rather than zero.
+the previous one in the same session. Each model.response supplies the usage once, including a completed response with
+no output tokens. A request without a response is counted separately; its cache reads are unknown rather than zero.
+Archived v2 segment directories remain readable.
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
 import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
+import shutil
+import sqlite3
+import tempfile
+from session_log import children, database_path, load_records, open_database, runs as log_runs
 
 # The app whose logs --pull reads, and where it keeps them (AndroidAgentRuntime.builder's default); see --package.
 PACKAGE = ""
-LOG_ROOT = "no_backup/agent-runtime/event-log"
+LOG_ROOT = "no_backup/app-server"
 SEARCH_TOOL = "search_tools"
 CALL_TOOL = "call_tool"
 # MCP tools that show things rather than do them (an app's card or option tools), set with --display-tool-prefix: a
@@ -29,43 +32,53 @@ COMPACTION_INSTRUCTION_START = "You are now compacting this conversation."
 NON_BUSINESS_TOOLS = {SEARCH_TOOL, "read_file", "list_dir", "grep", "update_todo", "finish", "ask", "ask_async"}
 
 
-def b64(text):
-    return base64.urlsafe_b64encode(text.encode()).decode().rstrip("=")
-
-
-def unb64(text):
-    return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4)).decode()
-
-
 def adb(serial, *args, binary=False):
     command = ["adb"] + (["-s", serial] if serial else []) + list(args)
     output = subprocess.run(command, check=True, capture_output=True).stdout
     return output if binary else output.decode().replace("\r", "")
 
 
-def run_as(serial, shell):
-    return adb(serial, "shell", f"run-as {PACKAGE} sh -c '{shell}'")
-
-
-def pull(serial, session, out):
-    """Copies a session's run streams (segments and blobs) from the device into out/<run>/."""
-    sessions = run_as(serial, f"ls -t {LOG_ROOT}").split()
-    if session == "latest":
-        # A background subagent logs under "<conversation>-sub-N"; latest means the newest conversation.
-        session_dir = next(s for s in sessions if not re.search(r"-sub-\d+$", unb64(s)))
-    else:
-        session_dir = b64(session)
-        if session_dir not in sessions:
-            raise SystemExit(f"No event log for session {session}; known: {[unb64(s) for s in sessions[:10]]}")
-    streams = f"{LOG_ROOT}/{session_dir}/session-events/v2/streams/{session_dir}"
-    for run in run_as(serial, f"ls {streams}").split():
-        for kind in ("segments", "blobs"):
-            names = run_as(serial, f"ls {streams}/{run}/{kind} 2>/dev/null; true").split()
-            target = Path(out) / run / kind
-            for name in names:
-                target.mkdir(parents=True, exist_ok=True)
-                (target / name).write_bytes(adb(serial, "exec-out", "run-as", PACKAGE, "cat", f"{streams}/{run}/{kind}/{name}", binary=True))
-    return unb64(session_dir)
+def pull(serial, session, out, stop=False):
+    """Copy the database and WAL; retry a live copy until SQLite verifies the pair. Never uninstall the app."""
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_.]*", PACKAGE):
+        raise ValueError("Invalid Android package")
+    if not re.fullmatch(r"[A-Za-z0-9_./-]+", LOG_ROOT) or ".." in LOG_ROOT.split("/"):
+        raise ValueError("The database root must be an app-relative path")
+    if LOG_ROOT.startswith("/"):
+        raise ValueError("The database root must be app-relative")
+    if stop:
+        adb(serial, "shell", "am", "force-stop", PACKAGE)
+    target = Path(out)
+    target.mkdir(parents=True, exist_ok=True)
+    for attempt in range(5):
+        with tempfile.TemporaryDirectory(prefix="log-copy-", dir=target) as temporary:
+            copied = Path(temporary)
+            for name in ("log.db", "log.db-wal"):
+                try:
+                    raw = adb(serial, "exec-out", "run-as", PACKAGE, "cat", f"{LOG_ROOT}/{name}", binary=True)
+                except subprocess.CalledProcessError:
+                    if name == "log.db":
+                        raise
+                    continue  # A checkpointed/closed database may have no WAL.
+                (copied / name).write_bytes(raw)
+            try:
+                connection = open_database(copied)
+                try:
+                    if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+                        raise ValueError("The copied log failed quick_check")
+                finally:
+                    connection.close()
+                selected = load_records(copied, None if session == "latest" else session)[0]["thread"]
+            except (ValueError, OSError, sqlite3.Error):
+                if attempt == 4:
+                    raise
+                continue
+            for name in ("log.db-shm", "log.db-wal"):
+                (target / name).unlink(missing_ok=True)
+            for name in ("log.db", "log.db-wal"):
+                if (copied / name).exists():
+                    shutil.copyfile(copied / name, target / name)
+            return selected
 
 
 def read_event(line, segment):
@@ -81,7 +94,9 @@ def read_event(line, segment):
     return json.loads(raw)
 
 
-def load_runs(root):
+def load_runs(root, thread=None):
+    if database_path(root).name == "log.db" and database_path(root).is_file():
+        return log_runs(load_records(root, thread))
     runs = []
     for run_dir in sorted(Path(root).iterdir()):
         segments = sorted((run_dir / "segments").glob("[0-9]*.jsonl"))
@@ -104,6 +119,8 @@ def first_difference(a, b):
 
 
 def summarize(events):
+    if events and "seq" in events[0]:
+        return summarize_records(events)
     calls, current = [], None
     search_calls = business_calls = 0
     first_business_call = None
@@ -152,6 +169,50 @@ def summarize(events):
     }
 
 
+def summarize_records(records):
+    calls, requests = [], {}
+    search_calls = business_calls = 0
+    first_business_call = None
+    user_text = ""
+    for record in records:
+        kind, data = record["type"], record["data"]
+        if kind == "user.message" and not user_text:
+            user_text = data.get("text", "")
+        elif kind == "model.request":
+            header = record.get("header", {})
+            compaction = data.get("purpose") == "COMPACTION"
+            current = dict(system="<compaction request>" if compaction else "\n\n".join(header.get("system", [])),
+                           tools=[] if compaction else tool_names(header.get("tools", [])),
+                           messages=data.get("messages", 0), input=0, cache=0, output=0, closed=False,
+                           compaction=compaction)
+            requests[record["seq"]] = current
+            calls.append(current)
+        elif kind == "model.response" and data["request"] in requests:
+            usage = data.get("usage", {})
+            requests[data["request"]].update(input=usage.get("in", 0), cache=usage.get("cacheRead", 0),
+                                               output=usage.get("out", 0), closed=data.get("status") == "COMPLETED" or any(usage.values()))
+        elif kind == "tool.call":
+            name = data.get("name", "")
+            if name == CALL_TOOL:
+                try:
+                    arguments = json.loads(data.get("arguments", "{}"))
+                    name = arguments.get("name", "") if isinstance(arguments, dict) else ""
+                except ValueError:
+                    name = ""
+            if name == SEARCH_TOOL:
+                search_calls += 1
+            elif name.startswith("mcp__") and not name.startswith(DISPLAY_TOOL_PREFIXES):
+                business_calls += 1
+                if first_business_call is None:
+                    first_business_call = len(calls)
+    return dict(user=user_text, calls=calls, search=search_calls, business=business_calls,
+                firstBusinessCall=first_business_call, seconds=(records[-1]["t"] - records[0]["t"]) / 1000)
+
+
+def is_closed(call):
+    return call.get("closed", call["output"] > 0)
+
+
 def report(runs):
     previous = None
     totals = {"input": 0, "cache": 0, "firstInput": 0, "firstCache": 0, "calls": 0, "unclosed": 0,
@@ -162,13 +223,13 @@ def report(runs):
         calls = run["calls"]
         if not calls:
             continue
-        closed = [c for c in calls if c["output"] > 0]
+        closed = [c for c in calls if is_closed(c)]
         totals["unclosed"] += len(calls) - len(closed)
         totals["input"] += sum(c["input"] for c in closed)
         totals["cache"] += sum(c["cache"] for c in closed)
         totals["calls"] += len(calls)
         first = calls[0]
-        if first["output"] > 0:
+        if is_closed(first):
             totals["firstInput"] += first["input"]
             totals["firstCache"] += first["cache"]
         totals["search"] += run["search"]
@@ -178,13 +239,15 @@ def report(runs):
             if run["firstBusinessCall"] == 1:
                 totals["directBusiness"] += 1
         prefix = ""
-        if previous is not None:
+        if previous is not None and (first["compaction"] or previous["compaction"]):
+            prefix = "compaction prefix not compared"
+        elif previous is not None:
             system_at = first_difference(previous["system"].encode(), first["system"].encode())
             tools_at = first_difference(previous["tools"], first["tools"])
             prefix = (f"system same {system_at}/{len(first['system'].encode())}B, "
                       f"tools same {tools_at}/{len(first['tools'])}")
         rate = sum(c["cache"] for c in closed) * 100 // max(sum(c["input"] for c in closed), 1)
-        first_rate = first["cache"] * 100 // max(first["input"], 1) if first["output"] > 0 else -1
+        first_rate = first["cache"] * 100 // max(first["input"], 1) if is_closed(first) else -1
         print(f"{index:>3} {len(calls):>5} {run['search']:>6} {run['seconds']:>6.1f} {rate:>6}% {first_rate:>6}%  {prefix:<46} | {run['user'][:40]}")
         previous = calls[-1]
     count = len(runs)
@@ -206,7 +269,7 @@ def miss_breakdown(runs):
     for events in runs:
         previous = None
         for index, call in enumerate(summarize(events)["calls"]):
-            if call["output"] > 0:
+            if is_closed(call):
                 kind = "first call" if index == 0 else ("tools changed" if call["tools"] != previous["tools"] else "tools unchanged")
                 buckets[kind][0] += call["input"] - call["cache"]
                 buckets[kind][1] += 1
@@ -226,22 +289,21 @@ def compaction_report(runs):
 
 
 def children_report(serial, session, root):
-    """The conversation's background subagents from its subagents.jsonl; each child's log is pulled under root/children."""
-    records = run_as(serial, f"cat {LOG_ROOT}/{b64(session)}/subagents.jsonl 2>/dev/null; true").splitlines()
+    """The conversation's children and their tools from the same copied database."""
+    records = children(root, session)
     lines = [f"subagents: {len(records)}"]
-    for record in (json.loads(line) for line in records if line.strip()):
-        seconds = (record["finishedAt"] - record["startedAt"]) / 1000
-        cache = f"{record['cachedTokens'] * 100 / record['inputTokens']:.0f}%" if record["inputTokens"] else "-"
+    for record in records:
+        seconds = (record.get("finishedAt", record["startedAt"]) - record["startedAt"]) / 1000
+        usage = record.get("usage", {})
+        cache = f"{usage.get('cacheRead', 0) * 100 / usage['in']:.0f}%" if usage.get("in") else "-"
         lines.append(
-            f"  {record['id']} 「{record['label']}」 {record['state']} {seconds:.1f}s, tools {record['toolCalls']}, "
-            f"model calls {record['modelCalls']}, input {record['inputTokens']} (cache {cache}), output {record['outputTokens']}"
+            f"  {record['child']} 「{record['label']}」 {record['state']} {seconds:.1f}s, "
+            f"input {usage.get('in', 0)} (cache {cache}), output {usage.get('out', 0)}"
         )
         if record.get("error"):
             lines.append(f"     error: {record['error']}")
-        child_root = Path(root) / "children" / record["id"]
-        pull(serial, record["sessionId"], child_root)
-        for events in load_runs(child_root):
-            names = [e["payload"].get("name") for e in events if e["type"] == "MODEL_TOOL_CALL"]
+        for events in load_runs(root, record["child"]):
+            names = [e["data"].get("name") for e in events if e["type"] == "tool.call"]
             lines.append(f"     run tools: {', '.join(n for n in names if n) or '-'}")
     return "\n".join(lines)
 
@@ -249,13 +311,16 @@ def children_report(serial, session, root):
 def main():
     global PACKAGE, LOG_ROOT, DISPLAY_TOOL_PREFIXES
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("root", help="Directory holding <run>/segments (filled by --pull when given)")
-    parser.add_argument("--pull", metavar="SESSION", help="Pull this session id from the device first, or 'latest'")
+    parser.add_argument("path", help="log.db or a directory holding it (filled by --pull)")
+    parser.add_argument("--pull", nargs="?", const="latest", metavar="SESSION", help="Copy the device database first; optionally select a session")
+    parser.add_argument("--thread", help="Thread id in the database (default: latest parent conversation)")
     parser.add_argument("--serial", help="adb device serial")
     parser.add_argument("--package", help="With --pull: the app's package (it must be debuggable for run-as)")
-    parser.add_argument("--log-root", default=LOG_ROOT, help="With --pull: the event log root inside the app's data dir")
+    parser.add_argument("--root", "--log-root", dest="log_root", default=LOG_ROOT,
+                        help="With --pull: database root in app data (default no_backup/app-server; SDK: no_backup/agent-runtime/conversations)")
+    parser.add_argument("--stop", action="store_true", help="With --pull: force-stop the app before copying")
     parser.add_argument("--sizes", action="store_true", help="Also list every request's input tokens, marking compaction")
-    parser.add_argument("--children", action="store_true", help="With --pull: also report the session's background subagents")
+    parser.add_argument("--children", action="store_true", help="Also report this thread's children from subagent.spawned")
     parser.add_argument("--display-tool-prefix", action="append", default=[], metavar="PREFIX",
                         help="Qualified MCP tool prefix (e.g. mcp__app_ui__) of tools that only show things; repeatable")
     args = parser.parse_args()
@@ -263,18 +328,21 @@ def main():
     DISPLAY_TOOL_PREFIXES = tuple(args.display_tool_prefix)
     if args.pull and not PACKAGE:
         parser.error("--pull needs --package")
-    session = None
+    if args.stop and not args.pull:
+        parser.error("--stop needs --pull")
+    session = args.thread
     if args.pull:
-        session = pull(args.serial, args.pull, args.root)
+        session = pull(args.serial, args.thread or args.pull, args.path, stop=args.stop)
         print(f"session {session}")
-    runs = load_runs(args.root)
+    runs = load_runs(args.path, session)
     report(runs)
     if args.sizes:
         print()
         print(compaction_report(runs))
-    if args.children and session:
+    if args.children:
+        session = session or load_records(args.path)[0]["thread"]
         print()
-        print(children_report(args.serial, session, args.root))
+        print(children_report(args.serial, session, args.path))
 
 
 if __name__ == "__main__":

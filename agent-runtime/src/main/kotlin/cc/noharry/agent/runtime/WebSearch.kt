@@ -1,4 +1,5 @@
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.takeWhole
 import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import kotlinx.coroutines.CancellationException
@@ -98,7 +99,7 @@ internal suspend fun runWebSearch(provider: WebSearchProvider, argumentsJson: St
                     put("url", result.url)
                     result.site?.takeIf(String::isNotBlank)?.let { put("site", it) }
                     result.date?.takeIf(String::isNotBlank)?.let { put("date", it) }
-                    put("summary", result.summary.take(MAX_SUMMARY_CHARS))
+                    put("summary", result.summary.takeWhole(MAX_SUMMARY_CHARS))
                 })
             }
         }

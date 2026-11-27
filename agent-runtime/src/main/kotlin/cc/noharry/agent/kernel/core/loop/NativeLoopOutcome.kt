@@ -35,8 +35,13 @@ internal data class PendingNativeToolUse(
     val context: MaterializerContext,
     val backendToolName: String? = null,
     val toolCallId: String,
-    val historyMessages: List<ModelMessage> = emptyList(),
+    /** The paused loop's budget, which the loop that resumes it goes on with (in memory: `docs/design/log-as-source-detail.md` 4.2). */
     val budgetSnapshot: LoopBudgetSnapshot = LoopBudgetSnapshot(),
+    /**
+     * The context the paused loop joined to its system prompt, which the loop that resumes it keeps: the header's parts
+     * do not tell it once a client's `prepare` rewrote the prompt, which the header then logs as one part.
+     */
+    val contextSuffix: String = "",
     val reasoningContent: String? = null,
     /** The round's thinking signature; Claude checks it when the thinking comes back with this call. */
     val thinkingSignature: String? = null,

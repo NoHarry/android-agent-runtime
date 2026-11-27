@@ -54,14 +54,36 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** The backend over [RuntimeSession]: each request as the console's buttons do it. */
 internal class RuntimeBackend(private val app: Context) : ServerBackend, SettingsBackend {
+    override suspend fun ready() {
+        val store = cc.noharry.agent.appserver.session.AppConversationStores.forContext(app)
+        store.begin()
+        RuntimeSession.restoreDeliveriesInBackground(app)
+    }
+
     /** What attaching a screen to the runtime refreshes, as it did when each screen attached by itself. */
     override fun clientJoined() = RuntimeSession.attach(app) {}.invoke()
 
     override fun startThread() = RuntimeSession.newSession(app)
+    override suspend fun awaitThreadStarted(threadId: String) = RuntimeSession.threads.awaitStarted(threadId)
 
     override fun readThread(threadId: String) = RuntimeSession.threads.read(app, threadId)
+    // One conversation's own log, not every conversation's.
+    override suspend fun threadReadable(threadId: String) =
+        cc.noharry.agent.appserver.session.AppConversationStores.forContext(app).isVisible(threadId)
+    override suspend fun readTranscript(threadId: String) = RuntimeSession.threads.snapshot(app, threadId)
+    override suspend fun readOlder(threadId: String, beforeItemId: Long, limit: Int) =
+        RuntimeSession.threads.readOlder(app, threadId, beforeItemId, limit)
+
+    override suspend fun readPicture(reference: String): cc.noharry.agent.appserver.protocol.PictureReadResult {
+        val bytes = cc.noharry.agent.appserver.runtime.generatedImageBytes(app, reference)
+            ?: return cc.noharry.agent.appserver.protocol.PictureReadResult()
+        val extension = cc.noharry.agent.appserver.runtime.imageExtension(bytes)
+        return cc.noharry.agent.appserver.protocol.PictureReadResult(java.util.Base64.getEncoder().encodeToString(bytes),
+            if (extension == "jpg") "image/jpeg" else "image/$extension")
+    }
 
     override fun followThread(threadId: String) = RuntimeSession.threads.load(app, threadId)
+    override suspend fun followTranscript(threadId: String) = RuntimeSession.threads.snapshot(app, threadId, follow = true)
 
     override fun unfollowThread(threadId: String) = RuntimeSession.threads.release(threadId)
 
@@ -80,6 +102,7 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
     override fun steer(text: String) {
         RuntimeSession.postSteeringText(text)
     }
+    override fun steerIn(threadId: String?, text: String) = RuntimeSession.postSteeringIn(threadId, text)
 
     override fun interrupt(threadId: String?) {
         if (threadId == null) RuntimeSession.stopRun() else RuntimeSession.threads.stop(threadId)
@@ -151,7 +174,7 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
         RuntimeSession.reportSafWorkspaceUnavailable(safPickerUnavailableMessage(message))
 
     override suspend fun clearData(also: Set<String>): Boolean = suspendCancellableCoroutine { waiting ->
-        RuntimeSession.clearRuntimeData(app, also) { cleared -> waiting.resume(cleared) }
+        RuntimeSession.clearRuntimeData(app, also, onFailed = { waiting.resumeWith(Result.failure(it)) }) { waiting.resume(it) }
     }
 
     override fun refreshTrajectory() = RuntimeSession.refreshTrajectory(app)
@@ -160,7 +183,7 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
 
     override fun loadTrajectoryRun(runId: String) = RuntimeSession.loadTrajectoryRun(app, runId)
 
-    override fun trajectoryRaw(sessionId: String, eventId: String): String? = RuntimeSession.trajectoryRaw(app, sessionId, eventId)
+    override suspend fun trajectoryRaw(sessionId: String, eventId: String): String? = RuntimeSession.trajectoryRaw(app, sessionId, eventId)
 
     override fun answerQuestion(question: UserQuestion, text: String) {
         RuntimeSession.answerQuestion(app, question, text)
@@ -216,5 +239,5 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
         PreferencesSource.changed()
     }
 
-    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO + ServerFaults.handler("A setting"))
 }

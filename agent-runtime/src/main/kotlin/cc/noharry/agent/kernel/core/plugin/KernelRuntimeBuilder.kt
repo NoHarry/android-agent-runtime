@@ -90,7 +90,6 @@ internal class KernelRuntimeBuilder {
 private fun rejectUnsupportedInstalledCapabilities(blueprint: RuntimeBlueprint) {
     val unsupported = listOf(
         AgentCapabilities.RUNTIME_HOOK,
-        AgentCapabilities.SESSION_EVENT_LOG,
     )
     blueprint.providedKeys().forEach { key ->
         if (unsupported.any { it === key }) {

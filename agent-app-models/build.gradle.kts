@@ -47,6 +47,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.robolectric:robolectric:4.12.2")
     testImplementation("androidx.test:core:1.5.0")
@@ -59,6 +60,21 @@ tasks.withType<Test>().configureEach { inputs.file("../agent-app-server/README.m
 // Its tests check how the server uses the adapters, through names the server keeps public only for tests.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>().matching { "UnitTest" in it.name }.configureEach {
     compilerOptions.optIn.add("cc.noharry.agent.appserver.InternalAppServerApi")
+}
+
+// AppRequestRebuildTest reaches the internal note adapter and raw request reconstruction, without adding public APIs.
+val rebuildRuntime = project(":agent-runtime")
+val rebuildServer = project(":agent-app-server")
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if ("UnitTest" in name) {
+        friendPaths.from(
+            rebuildRuntime.layout.buildDirectory.dir("classes/kotlin/main"),
+            rebuildRuntime.tasks.named<Jar>("jar").flatMap { it.archiveFile },
+            rebuildServer.layout.buildDirectory.dir("tmp/kotlin-classes/debug"),
+            rebuildServer.layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"),
+            rebuildServer.layout.buildDirectory.file("intermediates/compile_library_classes_jar/debug/bundleLibCompileToJarDebug/classes.jar"),
+        )
+    }
 }
 
 // The services themselves, with the keys a person gives in the environment (AGENT_E2E_<SERVICE>_KEY, and optionally

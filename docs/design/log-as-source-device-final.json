@@ -1,0 +1,258 @@
+{
+  "date": "2026-11-17",
+  "productionRef": "97cf14e",
+  "recheckTestRef": "a8679b7",
+  "scope": "Controlled quick tablet measurements. Repeated opens use warm OS page cache; no day/week observations or physical power cuts. No private contents or identifiers are included.",
+  "recheck": {
+    "scope": "synthetic post-change recheck; existing workload; no day/week or power-loss evidence",
+    "measurements": [
+      {
+        "name": "M1-full-flush",
+        "n": 100,
+        "unit": "ns",
+        "p50": 1364322,
+        "p95": 2370416,
+        "p99": 4780573,
+        "max": 4996354,
+        "payloadBytes": 1024
+      },
+      {
+        "name": "M2-producer-append-cpu",
+        "n": 100,
+        "unit": "ns",
+        "p50": 768854,
+        "p95": 1901823,
+        "p99": 2110365,
+        "max": 2213385,
+        "payloadBytes": 1024
+      },
+      {
+        "name": "M1-committed-data-bytes",
+        "n": 100,
+        "unit": "bytes",
+        "p50": 1078,
+        "p95": 1078,
+        "p99": 1078,
+        "max": 1078,
+        "payloadBytes": 1024
+      },
+      {
+        "name": "M1-full-flush",
+        "n": 100,
+        "unit": "ns",
+        "p50": 1053698,
+        "p95": 1741354,
+        "p99": 3457708,
+        "max": 9583230,
+        "payloadBytes": 8192
+      },
+      {
+        "name": "M2-producer-append-cpu",
+        "n": 100,
+        "unit": "ns",
+        "p50": 1454324,
+        "p95": 2534896,
+        "p99": 2799738,
+        "max": 4827240,
+        "payloadBytes": 8192
+      },
+      {
+        "name": "M1-committed-data-bytes",
+        "n": 100,
+        "unit": "bytes",
+        "p50": 8246,
+        "p95": 8246,
+        "p99": 8246,
+        "max": 8521,
+        "payloadBytes": 8192
+      },
+      {
+        "name": "M1-full-flush",
+        "n": 100,
+        "unit": "ns",
+        "p50": 2401719,
+        "p95": 3389635,
+        "p99": 4085573,
+        "max": 6127396,
+        "payloadBytes": 65536
+      },
+      {
+        "name": "M2-producer-append-cpu",
+        "n": 100,
+        "unit": "ns",
+        "p50": 9173329,
+        "p95": 12136042,
+        "p99": 13389686,
+        "max": 13452396,
+        "payloadBytes": 65536
+      },
+      {
+        "name": "M1-committed-data-bytes",
+        "n": 100,
+        "unit": "bytes",
+        "p50": 65674,
+        "p95": 65674,
+        "p99": 65674,
+        "max": 65949,
+        "payloadBytes": 65536
+      },
+      {
+        "name": "M1-raw-sqlite-commit-FULL",
+        "n": 100,
+        "unit": "ns",
+        "p50": 190677,
+        "p95": 267448,
+        "p99": 659167,
+        "max": 709948,
+        "payloadBytes": 1024
+      },
+      {
+        "name": "M1-raw-sqlite-commit-FULL",
+        "n": 100,
+        "unit": "ns",
+        "p50": 220729,
+        "p95": 329063,
+        "p99": 1129739,
+        "max": 1260000,
+        "payloadBytes": 8192
+      },
+      {
+        "name": "M1-raw-sqlite-commit-FULL",
+        "n": 100,
+        "unit": "ns",
+        "p50": 444740,
+        "p95": 2138438,
+        "p99": 2567292,
+        "max": 2692448,
+        "payloadBytes": 65536
+      },
+      {
+        "name": "M1-raw-sqlite-commit-NORMAL",
+        "n": 100,
+        "unit": "ns",
+        "p50": 67031,
+        "p95": 90937,
+        "p99": 1390208,
+        "max": 1449323,
+        "payloadBytes": 1024
+      },
+      {
+        "name": "M1-raw-sqlite-commit-NORMAL",
+        "n": 100,
+        "unit": "ns",
+        "p50": 79583,
+        "p95": 204531,
+        "p99": 1818020,
+        "max": 1828802,
+        "payloadBytes": 8192
+      },
+      {
+        "name": "M1-raw-sqlite-commit-NORMAL",
+        "n": 100,
+        "unit": "ns",
+        "p50": 143125,
+        "p95": 2532969,
+        "p99": 2782344,
+        "max": 2789948,
+        "payloadBytes": 65536
+      },
+      {
+        "name": "M3-recheck-store-open",
+        "n": 5,
+        "unit": "ns",
+        "p50": 205365,
+        "p95": 243490,
+        "p99": 243490,
+        "max": 243594,
+        "records": 1000
+      },
+      {
+        "name": "M3-recheck-thread-open",
+        "n": 5,
+        "unit": "ns",
+        "p50": 26497500,
+        "p95": 28562656,
+        "p99": 28562656,
+        "max": 42039375,
+        "records": 1000
+      },
+      {
+        "name": "M3-recheck-store-open",
+        "n": 5,
+        "unit": "ns",
+        "p50": 272604,
+        "p95": 305416,
+        "p99": 305416,
+        "max": 408437,
+        "records": 50000
+      },
+      {
+        "name": "M3-recheck-thread-open",
+        "n": 5,
+        "unit": "ns",
+        "p50": 364470364,
+        "p95": 373779219,
+        "p99": 373779219,
+        "max": 381705833,
+        "records": 50000
+      }
+    ]
+  },
+  "onDemandImport": {
+    "imported": 96,
+    "native": 0,
+    "already": 0,
+    "failed": 0,
+    "turns": 46,
+    "messages": 1372,
+    "images": 55,
+    "complete": true,
+    "listedThreads": 96,
+    "databaseBytes": 21733376,
+    "prepareMillis": 50.788073,
+    "initialListMillis": 5.690208,
+    "initialReadyMillis": 56.478280999999996,
+    "firstEnsureMillis": 100.108906,
+    "firstOpenMillis": 7.319948,
+    "firstOpenPathMillis": 163.907135,
+    "remainingDrainMillis": 9576.608226,
+    "totalImporterMillis": 9727.505205,
+    "totalMeasuredPathMillis": 9740.515361
+  },
+  "walSigkill": {
+    "acknowledgement": {
+      "phase": "awaiting-external-sigkill",
+      "pid": 12865,
+      "durableSeq": 1024,
+      "recordCount": 1025,
+      "sha256": "9c9ca28b64817a802155d56f984a4ee049cc3fa0716054222261260cac5cd89c",
+      "walBytes": 9134072,
+      "uncheckpointedPages": 2198,
+      "payloadBytes": 8192,
+      "checkpointThresholdPages": 1000,
+      "readerSnapshotHeld": true,
+      "synchronous": "FULL",
+      "waitSeconds": 60
+    },
+    "externalSignal": {
+      "signal": "SIGKILL",
+      "pid": 12865,
+      "commandExitCode": 0
+    },
+    "writerOutcome": "instrumentation process crashed after the acknowledged SIGKILL; not a passing writer test",
+    "reopen": {
+      "scope": "synthetic SIGKILL process recovery; not power loss or cold OS page cache",
+      "writerPid": 12865,
+      "readerPid": 13783,
+      "walBytesBeforeOpen": 9134072,
+      "uncheckpointedPagesAtAck": 2198,
+      "durableSeq": 1024,
+      "recordCount": 1025,
+      "sha256": "9c9ca28b64817a802155d56f984a4ee049cc3fa0716054222261260cac5cd89c",
+      "quickCheck": "ok",
+      "storeOpenNs": 54315833,
+      "threadOpenNs": 14642083,
+      "contentVerified": true
+    }
+  }
+}

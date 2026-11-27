@@ -1,0 +1,64 @@
+  -- times fx-corrupt-history 1794748042214 1794748042512 IDLE
+  -- times fx-compacted 1794748041345 1794748042197 IDLE
+  -- times fx-subagent 1794748039812 1794748041330 IDLE
+  -- times fx-subagent-sub-2 1794748040400 1794748041035 IDLE
+  -- times fx-subagent-sub-1 1794748039875 1794748040139 IDLE
+  -- times fx-failed 1794748039348 1794748039795 IDLE
+  -- times fx-cancelled 1794748038968 1794748039334 IDLE
+  -- times fx-question-answered 1794748038473 1794748038955 IDLE
+  -- times fx-question-pending 1794748037998 1794748038458 WAITING_FOR_ANSWER
+  -- times fx-images 1794748036361 1794748037981 IDLE
+  -- times fx-v1-record 1794748035983 1794748036322 IDLE
+  -- times fx-approvals 1794748035465 1794748035969 IDLE
+  -- times fx-backend 1794748034767 1794748035444 IDLE
+  -- broken fx-backend status=IDLE
+  -- items THREW JsonDecodingException: Expected end of the object '}', but had 'EOF' instead at path: $
+JSON input: {
+  -- list
+    fx-corrupt-history IDLE created<=updated=true upd=new
+    fx-compacted IDLE created<=updated=true upd=new
+    fx-subagent IDLE created<=updated=true upd=new
+    fx-subagent-sub-2 IDLE created<=updated=true upd=new
+    fx-subagent-sub-1 IDLE created<=updated=true upd=new
+    fx-failed IDLE created<=updated=true upd=new
+    fx-cancelled IDLE created<=updated=true upd=new
+    fx-question-answered IDLE created<=updated=true upd=new
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=new
+    fx-images IDLE created<=updated=true upd=new
+    fx-v1-record IDLE created<=updated=true upd=new
+    fx-approvals IDLE created<=updated=true upd=new
+    fx-backend IDLE created<=updated=true upd=new
+== turn b1
+  E TurnStarted(b1)
+  E Started User(#1 turn=b1 [Text(hello)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=b1 [Text(hello)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=b1 finish TERMINAL server=null args={"response":"Ok.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=b1 finish TERMINAL server=null args={"response":"Ok.","outcome":"success"} out={"response":"Ok.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#3 turn=b1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#3 'Ok.')
+  E Completed Agent(#3 turn=b1 'Ok.' FINAL COMPLETED)
+  E TurnCompleted Result(b1 COMPLETED 'Ok.' usage=null pending=null error=null)
+      User(#1 turn=b1 [Text(hello)] steer=false COMPLETED req=null)
+      Tool(#2 turn=b1 finish TERMINAL server=null args={"response":"Ok.","outcome":"success"} out={"response":"Ok.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#3 turn=b1 'Ok.' FINAL COMPLETED)
+  -- after b1 status=IDLE
+  -- items THREW JsonDecodingException: Expected end of the object '}', but had 'EOF' instead at path: $
+JSON input: {
+  -- list
+    fx-backend IDLE created<=updated=true upd=later
+    fx-corrupt-history IDLE created<=updated=true upd=same
+    fx-compacted IDLE created<=updated=true upd=same
+    fx-subagent IDLE created<=updated=true upd=same
+    fx-subagent-sub-2 IDLE created<=updated=true upd=same
+    fx-subagent-sub-1 IDLE created<=updated=true upd=same
+    fx-failed IDLE created<=updated=true upd=same
+    fx-cancelled IDLE created<=updated=true upd=same
+    fx-question-answered IDLE created<=updated=true upd=same
+    fx-question-pending WAITING_FOR_ANSWER created<=updated=true upd=same
+    fx-images IDLE created<=updated=true upd=same
+    fx-v1-record IDLE created<=updated=true upd=same
+    fx-approvals IDLE created<=updated=true upd=same
+  start same id: ok
+  after delete: fx-corrupt-history:IDLE, fx-compacted:IDLE, fx-subagent:IDLE, fx-subagent-sub-2:IDLE, fx-subagent-sub-1:IDLE, fx-failed:IDLE, fx-cancelled:IDLE, fx-question-answered:IDLE, fx-question-pending:WAITING_FOR_ANSWER, fx-images:IDLE, fx-v1-record:IDLE, fx-approvals:IDLE
+  start after delete: 0
+  files: [00d91f744ccc850f886ad909733f70ed580413bc6af7e1ce39be6808628e44e6.thread.json]

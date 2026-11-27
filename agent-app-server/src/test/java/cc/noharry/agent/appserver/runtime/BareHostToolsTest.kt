@@ -93,7 +93,7 @@ class BareHostToolsTest {
         AppHost.install(builtIns = features, simulatedModel = { model })
         val sessionId = "bare-host"
         appSessionEventLogRoot(context, sessionId).deleteRecursively()
-        val runtime = buildRuntime(
+        val runtime = buildIsolatedRuntime(
             context, fixtureProviderConfig(), fixtureProfile(), false, true, appWorkspaceRoot(context),
             appSessionEventLogRoot(context, sessionId), "", null, noopDiagnostics(context), loadMcpProviders(context),
             sessionId = sessionId,

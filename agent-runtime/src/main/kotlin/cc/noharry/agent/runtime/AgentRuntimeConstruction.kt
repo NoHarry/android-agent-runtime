@@ -12,7 +12,6 @@ import cc.noharry.agent.spi.RuntimeEvidenceConfig
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.RuntimeHookRegistration
 import cc.noharry.agent.spi.RuntimeTurnObserver
-import cc.noharry.agent.spi.SessionEventLog
 import cc.noharry.agent.spi.ToolMatcher
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.model.ModelClient
@@ -43,14 +42,9 @@ import cc.noharry.agent.kernel.core.plugin.RuntimeCompositionMessages
 import cc.noharry.agent.kernel.core.state.DEFAULT_MAX_ACTIVE_SESSIONS
 import cc.noharry.agent.kernel.core.state.DEFAULT_MAX_QUEUED_RUNS_GLOBAL
 import cc.noharry.agent.kernel.core.state.DEFAULT_MAX_QUEUED_RUNS_PER_SESSION
-import cc.noharry.agent.kernel.core.state.FileBackedLoopHistoryStore
-import cc.noharry.agent.kernel.core.state.InMemoryLoopHistoryStore
-import cc.noharry.agent.kernel.core.state.LoopHistoryStore
-import cc.noharry.agent.kernel.core.state.MAX_LOOP_HISTORY_BYTES
 import cc.noharry.agent.kernel.core.state.ReliabilityRetentionPolicy
 import cc.noharry.agent.kernel.core.state.ReliabilityStorage
 import cc.noharry.agent.kernel.core.state.SessionRunSchedulerConfig
-import cc.noharry.agent.kernel.core.state.SessionStore
 import cc.noharry.agent.kernel.core.state.defaultSessionRunSchedulerConfig
 import cc.noharry.agent.kernel.core.tools.BackendToolExposure
 import cc.noharry.agent.kernel.core.tools.ConcurrencyLimitedExecEngine
@@ -70,9 +64,9 @@ import cc.noharry.agent.runtime.TraceRedactor
 import cc.noharry.agent.runtime.TraceVisibilityConfig
 import cc.noharry.agent.policy.PolicyEngine
 import cc.noharry.agent.policy.PolicyRule
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.LogBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.RunSpans
 import cc.noharry.agent.runtime.reliability.InternalRuntimeEvidenceConfig
-import cc.noharry.agent.runtime.reliability.ReliabilityStorageHardeningPolicy
 import cc.noharry.agent.runtime.reliability.validateRuntimeEvidenceConfig
 import cc.noharry.agent.runtime.run.BlueprintCapabilities
 import cc.noharry.agent.runtime.run.DEFAULT_HOOK_TIMEOUT_MILLIS
@@ -82,7 +76,8 @@ import cc.noharry.agent.runtime.run.PolicyHookAdapter
 import cc.noharry.agent.runtime.run.RuntimeHookChain
 import cc.noharry.agent.runtime.run.RuntimeMemoryStore
 import cc.noharry.agent.runtime.run.RuntimeProfileAdapter
-import cc.noharry.agent.runtime.run.TodoStore
+import cc.noharry.agent.kernel.core.context.TodoStorePort
+import cc.noharry.agent.runtime.run.LogTodoStore
 import cc.noharry.agent.runtime.workspace.ContextMaterializerRouter
 import cc.noharry.agent.runtime.workspace.FileBackedMaterializerSchemaCache
 import cc.noharry.agent.runtime.workspace.MaterializerSchemaCacheStore
@@ -118,7 +113,7 @@ internal fun AgentRuntimeBuilder.buildRuntimeInfrastructure(
         workspaceRegistry = RuntimeWorkspaceRegistry(runtimeWorkspaces.values.toList(), defaultWorkspaceId),
         hookChain = buildHookChain(policyEngine, capabilities.hooks),
         storage = storage,
-        context = buildContextInfrastructure(storage.reliabilityStorage, mcpRegistry),
+        context = buildContextInfrastructure(storage, mcpRegistry),
     )
 }
 
@@ -149,6 +144,7 @@ internal fun AgentRuntimeBuilder.createRuntime(
         hookChain = infrastructure.hookChain,
         traceVisibilityConfig = traceVisibilityConfig,
         traceRedactor = traceRedactor,
+        runSpans = infrastructure.storage.runSpans,
         reliabilityStorage = infrastructure.storage.reliabilityStorage,
         materializerSchemaCache = infrastructure.storage.schemaCache,
         bootstrapPrompt = BootstrapPromptProvider.build(hostSystemPrompt, tools = protocolTools(), protocolRules = protocolRules),
@@ -162,13 +158,11 @@ internal fun AgentRuntimeBuilder.createRuntime(
         maxConcurrentToolCalls = maxConcurrentToolCalls,
         modelRetryConfig = modelRetryConfig,
         execEngine = limitedExec,
-        loopHistoryStore = infrastructure.storage.loopHistoryStore,
-        sessionStore = infrastructure.storage.sessionStore,
-        sessionEventLog = capabilities.eventLog,
         networkConfirmationPolicy = networkConfirmationPolicy,
         nativeWebFetchEnabled = nativeWebFetchEnabled,
         disabledNativeTools = offeredNativeToolsExcluded(),
         reliabilityStorageRoot = reliabilityStorageRoot,
+        reliabilityRetentionPolicy = reliabilityRetentionPolicy,
         // Packs come only from validated evidence allowlist (string ids), never host-supplied ProbePack.
         probePacks = evidenceConfig?.takeIf { it.probesEnabled }?.resolvePacks() ?: emptyList(),
         evidenceConfig = evidenceConfig,
@@ -176,9 +170,9 @@ internal fun AgentRuntimeBuilder.createRuntime(
         turnObservers = capabilities.turnObservers,
         blueprint = blueprint,
         sessionRunSchedulerConfig = sessionRunSchedulerConfig,
-        activationStore = sessionToolActivations?.store ?: ToolActivationStore(nowEpochMillis = nowEpochMillis),
+        activationStore = ToolActivationStore(nowEpochMillis = nowEpochMillis),
         runContext = runContext,
-        sessionHistory = sessionHistory?.store,
+        historyLimit = historyLimit,
         backendToolExposure = when {
             nativeDeferredTools -> BackendToolExposure.NATIVE_DEFERRED
             deferredBackendTools -> BackendToolExposure.CALL_TOOL
@@ -195,27 +189,29 @@ internal fun AgentRuntimeBuilder.createRuntime(
 }
 
 /**
- * With session history and a context window, the session's oldest runs are summarized when a request reaches the
- * compaction threshold; the newest 16% of the window (as dsh keeps) stays as it was.
+ * With a context window, a thread's oldest runs are summarized when a request reaches the compaction threshold; the
+ * newest 16% of the window (as dsh keeps) stays as it was.
  */
 internal fun AgentRuntimeBuilder.conversationCompactor(model: ModelClient?): ConversationCompactor? {
     val threshold = contextInputTokenThreshold ?: return null
     val window = contextWindowTokens ?: return null
-    if (sessionHistory == null) return null
     val retain = (window * CONVERSATION_RETAIN_RATIO).toLong().coerceAtMost(threshold - 1)
     return ConversationCompactor(model, threshold, retain, nowEpochMillis)
 }
 
-internal fun AgentRuntimeBuilder.buildStorageInfrastructure(): StorageInfrastructure =
-    StorageInfrastructure(
-        reliabilityStorage = reliabilityStorageRoot?.let {
-            FileBackedReliabilityStorage(it, reliabilityRetentionPolicy, reliabilityStorageHardeningPolicy)
-        },
-        schemaCache = reliabilityStorageRoot?.let(::FileBackedMaterializerSchemaCache),
-        loopHistoryStore = reliabilityStorageRoot?.let { FileBackedLoopHistoryStore(it, historyByteBudget) }
-            ?: InMemoryLoopHistoryStore(historyByteBudget),
-        sessionStore = workspaceRoot?.let { root -> sessionStoreFactory?.invoke(root) },
+/**
+ * The runs' state is kept in their threads' logs (P7, `docs/design/log-as-source-detail.md` 3.3), found through the
+ * runtime's [RunSpans]. The tool schema cache, which the log does not hold (it is rebuildable, not conversation
+ * information), is a host's evidence root's when it gives one, as 0.5 kept it, else the storage root's `cache/` (1.2).
+ */
+internal fun AgentRuntimeBuilder.buildStorageInfrastructure(): StorageInfrastructure {
+    val runSpans = RunSpans()
+    return StorageInfrastructure(
+        runSpans = runSpans,
+        reliabilityStorage = LogBackedReliabilityStorage(runSpans),
+        schemaCache = (reliabilityStorageRoot ?: threadStorageRoot?.let { File(it, CACHE_DIR) })?.let(::FileBackedMaterializerSchemaCache),
     )
+}
 
 internal fun AgentRuntimeBuilder.buildHookChain(
     policyEngine: PolicyEngine,
@@ -240,11 +236,12 @@ internal fun AgentRuntimeBuilder.buildHookChain(
     )
 
 internal fun AgentRuntimeBuilder.buildContextInfrastructure(
-    reliabilityStorage: ReliabilityStorage?,
+    storage: StorageInfrastructure,
     mcpRegistry: ToolProviderRegistry,
 ): ContextInfrastructure {
     val memoryDir = workspaceRoot?.let { File(it, MEMORY_WORKSPACE_DIR) }
-    val todoStore = memoryDir?.let(::TodoStore)
+    // A runtime with a workspace root keeps each thread's todo list, in its log (P8); without one a run keeps its own.
+    val todoStore = workspaceRoot?.let { LogTodoStore(storage.runSpans) }
     val memoryStore = if (lessons) {
         memoryDir?.let { RuntimeMemoryStore(it, nowEpochMillis) } ?: virtualWorkspace?.let { RuntimeMemoryStore(it, nowEpochMillis) }
     } else {
@@ -252,7 +249,7 @@ internal fun AgentRuntimeBuilder.buildContextInfrastructure(
     }
     val skillRegistry = SkillRegistry(hostSkills.toList(), virtualWorkspace)
     val contextRouter = ContextMaterializerRouter(
-        storage = reliabilityStorage,
+        storage = storage.reliabilityStorage,
         memoryStore = memoryStore,
         todoStore = todoStore,
         skillRegistry = skillRegistry,
@@ -263,7 +260,7 @@ internal fun AgentRuntimeBuilder.buildContextInfrastructure(
 }
 
 internal fun AgentRuntimeBuilder.promptResolver(
-    todoStore: TodoStore?,
+    todoStore: TodoStorePort?,
     skillRegistry: SkillRegistry,
     mcpRegistry: ToolProviderRegistry,
 ): BootstrapPromptResolver {
@@ -304,7 +301,7 @@ internal fun AgentRuntimeBuilder.protocolTools() = ProtocolTools(
     disabled = offeredNativeToolsExcluded(),
 )
 
-internal fun AgentRuntimeBuilder.shouldUseContextPrompt(todoStore: TodoStore?): Boolean =
+internal fun AgentRuntimeBuilder.shouldUseContextPrompt(todoStore: TodoStorePort?): Boolean =
     todoStore != null ||
         virtualWorkspace != null ||
         agentsMdContent != null ||
@@ -329,18 +326,20 @@ internal fun AgentRuntimeBuilder.offeredNativeToolsExcluded(): Set<String> =
     if (runtimeWorkspaces.isEmpty()) disabledNativeTools + (WORKSPACE_TOOL_NAMES - "search_tools") else disabledNativeTools
 
 
+/** Under a storage root, the runtime's rebuildable caches (1.2): deleting it loses nothing but time. */
+internal const val CACHE_DIR = "cache"
+
 internal data class ContextInfrastructure(
-    val todoStore: TodoStore?,
+    val todoStore: TodoStorePort?,
     val memoryStore: RuntimeMemoryStore?,
     val contextRouter: ContextMaterializerRouter,
     val promptResolver: BootstrapPromptResolver,
 )
 
 internal data class StorageInfrastructure(
-    val reliabilityStorage: ReliabilityStorage?,
+    val runSpans: RunSpans,
+    val reliabilityStorage: ReliabilityStorage,
     val schemaCache: MaterializerSchemaCacheStore?,
-    val loopHistoryStore: LoopHistoryStore,
-    val sessionStore: SessionStore?,
 )
 
 internal data class RuntimeInfrastructure(

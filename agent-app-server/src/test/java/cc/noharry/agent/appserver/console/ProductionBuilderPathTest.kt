@@ -19,14 +19,13 @@ import cc.noharry.agent.appserver.runtime.DEBUG_SESSION_ID
 import cc.noharry.agent.appserver.runtime.PreviousExchange
 import cc.noharry.agent.appserver.runtime.agentRequest
 import cc.noharry.agent.appserver.runtime.appWorkspaceRoot
-import cc.noharry.agent.appserver.runtime.buildRuntime
+import cc.noharry.agent.appserver.runtime.buildIsolatedRuntime
 import cc.noharry.agent.appserver.runtime.previousExchange
 import cc.noharry.agent.appserver.session.SessionCoordinator
 import cc.noharry.agent.appserver.session.TranscriptStore
 import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
 import cc.noharry.agent.AgentRuntime
-import cc.noharry.agent.spi.SessionEventLogDurability
 import cc.noharry.agent.spi.SessionEventPayload
 import cc.noharry.agent.spi.SessionEventQuery
 import cc.noharry.agent.spi.SessionEventType
@@ -117,7 +116,7 @@ class ProductionBuilderPathTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         try {
             // Fail-closed: builder with caseBound=true still requires exact prompt bytes.
-            buildRuntime(
+            buildIsolatedRuntime(
                 context = context,
                 config = fixtureProviderConfig(),
                 requestedProfile = fixtureProfile(),
@@ -149,13 +148,15 @@ class ProductionBuilderPathTest {
         val runtime = productionBuildRuntime(context, text, sessionId)
         runtime.runRequest(productionRequest(text, "durable-1", sessionId)).toList()
 
-        val health = runtime.diagnostics.getSessionEventLogHealth(sessionId, "durable-1")
-        assertTrue(runtime.diagnostics.querySessionEvents(SessionEventQuery(sessionId, requestId = "durable-1")).isNotEmpty())
-        assertTrue("expected DURABLE backend, got ${health.backendDurability}", health.backendDurability == SessionEventLogDurability.DURABLE)
+        val health = runtime.diagnostics.logStatus(sessionId)
+        assertTrue(runtime.diagnostics.querySessionEvents(SessionEventQuery(sessionId, turnId = "durable-1")).isNotEmpty())
+        assertTrue("expected a durable log, got $health", health.durable)
+        assertEquals("the ended turn is committed", health.lastSeq, health.durableSeq)
         assertTrue(
-            "expected event files under the configured root",
-            root.walkTopDown().any { it.name.endsWith(".jsonl") && it.path.contains("session-events") },
+            "expected the log database under the configured root",
+            File(root, "log.db").isFile,
         )
+        assertFalse("v3 writes no second event stream", root.walkTopDown().any { it.name.endsWith(".jsonl") })
         // Semantic VFS must not shadow the EventLog: business workspace keeps no /sessions stream.
         assertFalse(
             appWorkspaceRoot(context).walkTopDown().any { it.name == "events.jsonl" },
@@ -173,7 +174,7 @@ class ProductionBuilderPathTest {
             "- user=还是有点热 | assistant=需要我为您打开空调设置页面吗？ | " +
                 "runStatus=COMPLETED | completion=PARTIAL"
         val previous = PreviousExchange(sessionId, "music-offer", "有什么新歌", "要播放新歌吗？", "COMPLETED", "SUCCEEDED")
-        val runtime = buildRuntime(
+        val runtime = buildIsolatedRuntime(
             context = context,
             config = fixtureProviderConfig(),
             requestedProfile = fixtureProfile(),
@@ -191,18 +192,17 @@ class ProductionBuilderPathTest {
 
         runtime.runRequest(productionRequest("可以", runId, sessionId)).toList()
 
-        val payload = runtime.diagnostics.replaySessionEvents(sessionId, runId)
-            .single { it.type == SessionEventType.MODEL_REQUEST }
-            .payload as SessionEventPayload.ModelRequest
+        val records = runtime.diagnostics.replaySessionEvents(sessionId, runId)
+        val request = records.single { it.type == SessionEventType.MODEL_REQUEST }
+        val header = records.mapNotNull { it.payload as? SessionEventPayload.RequestHeader }.first()
+        val systemPrompt = header.system.joinToString("\n") { it.text.orEmpty() }
         // The system prompt holds only what is the same every run, so the provider's prompt cache keeps it.
-        assertTrue(payload.systemPrompt.contains(AppHost.persona.identity))
-        assertFalse(payload.systemPrompt.contains("需要我为您打开空调设置页面吗？"))
-        assertFalse(payload.systemPrompt.contains(previous.assistantText))
+        assertTrue(systemPrompt.contains(AppHost.persona.identity))
+        assertFalse(systemPrompt.contains("需要我为您打开空调设置页面吗？"))
+        assertFalse(systemPrompt.contains(previous.assistantText))
         // The input comes first, exactly as sent; the session context and previous exchange follow it as one message.
-        val messages = payload.messages as cc.noharry.agent.spi.SessionJson.Array
-        val contents = messages.values.map {
-            ((it as cc.noharry.agent.spi.SessionJson.Object).values["content"] as cc.noharry.agent.spi.SessionJson.Text).value
-        }
+        val contents = records.takeWhile { it.seq < request.seq }
+            .mapNotNull { it.payload as? SessionEventPayload.Message }.map { it.m.content.value }
         assertEquals(2, contents.size)
         assertEquals("可以", contents[0])
         assertTrue(contents[1].startsWith(RUN_CONTEXT_HEADER))
@@ -248,6 +248,11 @@ class ClearDataProductionPathTest {
     private suspend fun runProductionBench(context: Context, requestId: String) {
         val text = SAMPLE_DEBUG_CASE_PACK_PROMPT
         val runtime = productionBuildRuntime(context, text)
-        runtime.runRequest(productionRequest(text, requestId)).toList()
+        try {
+            runtime.runRequest(productionRequest(text, requestId)).toList()
+        } finally {
+            // Closed as a run's runtime is: a store left open would keep its root from being cleared (5.6).
+            runtime.closeAndJoin()
+        }
     }
 }

@@ -127,6 +127,12 @@ data class ServerState(
     val folded: Map<Long, Boolean> = emptyMap(),
     /** Whether a client's connection is up; a state the server builds for itself is always connected. */
     val connected: Boolean = true,
+    /** Negotiated version; older servers do not support transcript paging. */
+    val protocolVersion: Int = 1,
+    /** Whether each loaded thread has rows preceding its loaded window. */
+    val threadHasOlder: Map<String, Boolean> = emptyMap(),
+    /** Whether [sessions] is still filling after the server started: it reads the conversations newest first. */
+    val sessionsLoading: Boolean = false,
 ) {
     fun isFolded(item: ConversationItem): Boolean = folded[item.id] ?: item.foldedByDefault
 
@@ -197,8 +203,9 @@ data class ServerState(
     /** What the server sends a client to start from. */
     fun snapshot(): ServerSnapshot = ServerSnapshot(
         threads = sessions,
+        threadsLoading = sessionsLoading,
         activeThreadId = activeSessionId,
-        thread = ThreadSnapshot(activeSessionId, items),
+        thread = ThreadSnapshot(activeSessionId, items, threadHasOlder[activeSessionId] == true),
         sections = sections(),
     )
 
@@ -206,8 +213,10 @@ data class ServerState(
         fun from(snapshot: ServerSnapshot): ServerState = snapshot.sections.fold(
             ServerState(
                 sessions = snapshot.threads,
+                sessionsLoading = snapshot.threadsLoading,
                 activeSessionId = snapshot.activeThreadId,
                 items = snapshot.thread.items.takeIf { snapshot.thread.threadId == snapshot.activeThreadId }.orEmpty(),
+                threadHasOlder = if (snapshot.thread.hasOlder) mapOf(snapshot.thread.threadId to true) else emptyMap(),
             ),
         ) { state, section -> state.with(section) }
     }
@@ -243,6 +252,7 @@ fun JsonRpcNotification.threadOf(): String? = when (method) {
     ServerNotifications.ITEM_STARTED.name, ServerNotifications.ITEM_UPDATED.name -> paramsOf(ServerNotifications.ITEM_STARTED).threadId
     ServerNotifications.ITEM_DELTA.name -> paramsOf(ServerNotifications.ITEM_DELTA).threadId
     ServerNotifications.ITEM_REMOVED.name -> paramsOf(ServerNotifications.ITEM_REMOVED).threadId
+    ServerNotifications.ITEM_MOVED.name -> paramsOf(ServerNotifications.ITEM_MOVED).threadId
     else -> null
 }
 
@@ -263,6 +273,7 @@ private fun List<ConversationItem>.after(notification: JsonRpcNotification): Lis
     ServerNotifications.ITEM_UPDATED.name -> withItem(notification.paramsOf(ServerNotifications.ITEM_UPDATED).item)
     ServerNotifications.ITEM_DELTA.name -> notification.paramsOf(ServerNotifications.ITEM_DELTA).let { withDelta(it.itemId, it.delta) }
     ServerNotifications.ITEM_REMOVED.name -> notification.paramsOf(ServerNotifications.ITEM_REMOVED).let { removed -> filterNot { it.id == removed.itemId } }
+    ServerNotifications.ITEM_MOVED.name -> notification.paramsOf(ServerNotifications.ITEM_MOVED).let { moved -> withMoved(moved.itemId, moved.beforeItemId) }
     else -> this
 }
 
@@ -277,6 +288,7 @@ private fun ServerState.withThreads(changed: ThreadListChanged): ServerState {
     val switched = changed.activeThreadId != activeSessionId
     return copy(
         sessions = changed.threads,
+        sessionsLoading = changed.loading,
         activeSessionId = changed.activeThreadId,
         // Another thread's items never show under this one; `thread/selected` brings the new thread's.
         items = if (switched) emptyList() else items,
@@ -288,14 +300,51 @@ private fun ServerState.withThreads(changed: ThreadListChanged): ServerState {
 private fun ServerState.withThread(thread: ThreadSnapshot): ServerState = copy(
     activeSessionId = thread.threadId,
     items = thread.items,
-    folded = emptyMap(),
+    folded = if (thread.threadId == activeSessionId) folded else emptyMap(),
     threads = if (thread.threadId in threads) threads + (thread.threadId to thread.items) else threads,
+    threadHasOlder = threadHasOlder + (thread.threadId to thread.hasOlder),
 )
+
+/** Prepend a page in server order, retaining live rows and notifications received during its request. */
+internal fun ServerState.withOlderPage(page: ThreadSnapshot, missed: List<JsonRpcNotification>): ServerState {
+    val current = if (page.threadId == activeSessionId) items else threads[page.threadId] ?: return this
+    val pageIds = page.items.mapTo(hashSetOf()) { it.id }
+    var older = page.items
+    for (notification in missed) {
+        if (notification.threadOf() != page.threadId) continue
+        val id = when (notification.method) {
+            ServerNotifications.ITEM_STARTED.name, ServerNotifications.ITEM_UPDATED.name -> notification.paramsOf(ServerNotifications.ITEM_STARTED).item.id
+            ServerNotifications.ITEM_DELTA.name -> notification.paramsOf(ServerNotifications.ITEM_DELTA).itemId
+            ServerNotifications.ITEM_REMOVED.name -> notification.paramsOf(ServerNotifications.ITEM_REMOVED).itemId
+            else -> continue
+        }
+        if (id in pageIds) older = older.after(notification)
+    }
+    val live = current.associateBy { it.id }
+    val merged = older.map { live[it.id] ?: it } + current.filterNot { it.id in pageIds }
+    // A move may cross the page boundary; apply it once its older row and newer neighbor are both present.
+    val positioned = missed.filter { it.method == ServerNotifications.ITEM_MOVED.name && it.threadOf() == page.threadId }
+        .fold(merged) { rows, notification -> rows.after(notification) }
+    return copy(
+        items = if (page.threadId == activeSessionId) positioned else items,
+        threads = if (page.threadId in threads) threads + (page.threadId to positioned) else threads,
+        threadHasOlder = threadHasOlder + (page.threadId to page.hasOlder),
+    )
+}
 
 /** An item started or changed: it takes its old place, or goes last when it is new. */
 private fun List<ConversationItem>.withItem(item: ConversationItem): List<ConversationItem> {
     val at = indexOfFirst { it.id == item.id }
     return if (at < 0) this + item else toMutableList().apply { set(at, item) }
+}
+
+private fun List<ConversationItem>.withMoved(itemId: Long, beforeItemId: Long?): List<ConversationItem> {
+    val row = firstOrNull { it.id == itemId } ?: return this
+    if (beforeItemId == itemId || beforeItemId != null && none { it.id == beforeItemId }) return this
+    return filterNot { it.id == itemId }.toMutableList().apply {
+        val at = beforeItemId?.let { id -> indexOfFirst { it.id == id } } ?: size
+        add(at, row)
+    }
 }
 
 private fun List<ConversationItem>.withDelta(itemId: Long, delta: String): List<ConversationItem> {

@@ -23,10 +23,6 @@ import cc.noharry.agent.spi.PostUserInputRequest
 import cc.noharry.agent.spi.PostUserInputResult
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.RuntimeHook
-import cc.noharry.agent.spi.SessionEvent
-import cc.noharry.agent.spi.SessionEventAppend
-import cc.noharry.agent.spi.SessionEventLog
-import cc.noharry.agent.spi.SessionEventQuery
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
@@ -226,26 +222,6 @@ class KernelRuntimeBuilderTest {
     }
 
     @Test
-    fun unsupportedEventLogIsRejectedAfterCompileAndClosedOnce() {
-        val closed = AtomicInteger(0)
-        val error = assertThrows(IllegalStateException::class.java) {
-            KernelRuntimeBuilder()
-                .model(finishModel())
-                .workspace(InMemoryWorkspace())
-                .plugin(
-                    ownedCapabilityPlugin(
-                        "event-log",
-                        AgentCapabilities.SESSION_EVENT_LOG,
-                        UnusedEventLog,
-                    ) { closed.incrementAndGet() },
-                )
-                .build()
-        }
-        assertTrue(error.message.orEmpty().contains(RuntimeCompositionMessages.UNSUPPORTED_INSTALLED_CAPABILITY))
-        assertEquals(1, closed.get())
-    }
-
-    @Test
     fun configuredWorkspaceIdDefaultsToDefaultAndRejectsOtherIds() = runBlocking {
         val runtime = KernelRuntimeBuilder()
             .model(finishModel())
@@ -292,7 +268,6 @@ class KernelRuntimeBuilderTest {
             assertNull(runtime.getRuntimeResult("missing"))
             assertNull(runtime.getRuntimeHandoff("missing"))
             assertNull(runtime.getOpenConfusion("missing"))
-            assertNull(runtime.resumeUserInput(request("resume").copy(resumeRunId = "missing")))
             assertEquals(
                 PostUserInputResult.NotFound,
                 runtime.postUserInput(PostUserInputRequest("missing", "request", "steer")),
@@ -428,10 +403,3 @@ private fun <T : Any> ownedCapabilityPlugin(
 
 private object UnusedHook : RuntimeHook
 
-private object UnusedEventLog : SessionEventLog {
-    override fun append(event: SessionEventAppend): SessionEvent = error("unused")
-
-    override fun query(query: SessionEventQuery): List<SessionEvent> = emptyList()
-
-    override fun replay(sessionId: String, runId: String): List<SessionEvent> = emptyList()
-}

@@ -20,14 +20,13 @@ import cc.noharry.agent.appserver.runtime.PreviousExchange
 import cc.noharry.agent.appserver.runtime.agentRequest
 import cc.noharry.agent.appserver.runtime.appWorkspaceRoot
 import cc.noharry.agent.appserver.runtime.beforeThinkingLine
-import cc.noharry.agent.appserver.runtime.buildRuntime
+import cc.noharry.agent.appserver.runtime.buildIsolatedRuntime
 import cc.noharry.agent.appserver.runtime.previousExchange
 import cc.noharry.agent.appserver.session.SessionCoordinator
 import cc.noharry.agent.appserver.session.TranscriptStore
 import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
 import cc.noharry.agent.AgentRuntime
-import cc.noharry.agent.spi.SessionEventLogDurability
 import cc.noharry.agent.spi.SessionEventPayload
 import cc.noharry.agent.spi.SessionEventQuery
 import cc.noharry.agent.spi.SessionEventType
@@ -50,7 +49,7 @@ internal fun productionBuildRuntime(
     sessionId: String = DEBUG_SESSION_ID,
 ): AgentRuntime {
     val caseBound = productionCaseBoundDecision(userInput)
-    return buildRuntime(
+    return buildIsolatedRuntime(
         context = context,
         config = fixtureProviderConfig(),
         requestedProfile = fixtureProfile(),

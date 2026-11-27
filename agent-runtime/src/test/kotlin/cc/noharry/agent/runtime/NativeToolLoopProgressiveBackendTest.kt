@@ -594,7 +594,7 @@ private class ConcurrentProgressiveModel : ModelClient {
     private val requestsByInput = ConcurrentHashMap<String, MutableList<ModelRequest>>()
 
     override fun complete(request: ModelRequest): kotlinx.coroutines.flow.Flow<ModelEvent> {
-        val input = request.messages.first { it.role == "user" }.content
+        val input = request.messages.last { it.role == "user" }.content // The run's input: earlier runs of its session come first.
         requestsByInput.getOrPut(input) { mutableListOf() } += request
         val round = roundByInput.merge(input, 1, Int::plus) ?: 1
         val events = when {

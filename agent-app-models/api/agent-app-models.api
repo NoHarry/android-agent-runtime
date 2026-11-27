@@ -4,6 +4,7 @@ public final class cc/noharry/agent/appserver/models/ModelsPlugin : cc/noharry/a
 	public fun clearWhileOff (Landroid/app/Application;Lcc/noharry/agent/appserver/server/DataClearing;)Z
 	public fun getId ()Ljava/lang/String;
 	public fun getNeeds ()Ljava/util/Set;
+	public fun getPreserveHostDataOnClear ()Z
 	public fun getRequired ()Z
 }
 

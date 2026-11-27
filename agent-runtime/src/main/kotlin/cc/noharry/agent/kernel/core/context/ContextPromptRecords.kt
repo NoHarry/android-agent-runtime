@@ -1,5 +1,6 @@
 package cc.noharry.agent.kernel.core.context
 
+import cc.noharry.agent.runtime.log.takeWhole
 import cc.noharry.agent.kernel.core.loop.completed
 /**
  * Compact catalog of context paths injected into the L1 system prompt section.
@@ -44,7 +45,7 @@ internal data class SkillsCatalog(
                 separator = "\n",
                 postfix = "\nRead /.agents/skills/{name}/SKILL.md only when the catalog description is insufficient; do not use a standalone skill-read round when useful backend or search_tools calls can run.",
             ) { entry ->
-                val description = entry.description.takeIf { it.length <= maxDescriptionChars } ?: "${entry.description.take(maxDescriptionChars)}…"
+                val description = entry.description.takeIf { it.length <= maxDescriptionChars } ?: "${entry.description.takeWhole(maxDescriptionChars)}…"
                 "- ${entry.name}: $description"
             }
         }

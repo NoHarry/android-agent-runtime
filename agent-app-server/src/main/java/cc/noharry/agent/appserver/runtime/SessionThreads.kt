@@ -2,6 +2,7 @@ package cc.noharry.agent.appserver.runtime
 
 import android.content.Context
 import cc.noharry.agent.appserver.protocol.ConversationItem
+import cc.noharry.agent.appserver.protocol.ThreadSnapshot
 import cc.noharry.agent.appserver.session.SessionCoordinator
 import kotlinx.coroutines.Job
 
@@ -33,14 +34,22 @@ internal class SessionThreads(
         return sessions.transcriptOf(sessionId)?.snapshot() ?: sessions.storedItems(sessionId)
     }
 
+    suspend fun snapshot(context: Context, sessionId: String, follow: Boolean = false): ThreadSnapshot =
+        sessions.readTranscript(context, sessionId, follow)
+    suspend fun readOlder(context: Context, sessionId: String, beforeItemId: Long, limit: Int): ThreadSnapshot =
+        sessions.readOlder(context, sessionId, beforeItemId, limit)
+
     /** No client follows [sessionId] any more: it is let go unless it is selected or a run goes on in it. */
     fun release(sessionId: String) {
         if (sessionId == sessions.activeSessionId) return
-        sessions.transcripts.release(sessionId)
+        sessions.releaseTranscript(sessionId)
         changed()
     }
 
     fun stop(sessionId: String): Job = runner.stopRun(sessionId)
+
+    /** Waits until [sessionId], just started, has its conversation; throws what kept it from having one. */
+    suspend fun awaitStarted(sessionId: String) = sessions.awaitStarted(sessionId)
 
     /** Every loaded session's items but the selected one's. */
     fun items(): Map<String, List<ConversationItem>> = sessions.transcripts.snapshots()

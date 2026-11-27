@@ -103,7 +103,7 @@ internal class PluginRegistry : AutoCloseable {
 
     fun installedIds(): List<String> = installed.keys.toList()
 
-    fun providedKeys(): Set<CapabilityKey<*>> = capabilities.keys.toSet()
+    fun providedKeys(): Set<CapabilityKey<*>> = synchronized(this) { capabilities.keys.toSet() }
 
     fun requireAvailablePluginId(plugin: AgentPlugin): String {
         checkOpen()

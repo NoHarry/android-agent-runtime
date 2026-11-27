@@ -1,0 +1,29 @@
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  E Started Agent(#2 turn=t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#2 'Working')
+  E Completed Agent(#2 turn=t1 'Working' COMMENTARY FAILED)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+      User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+      Agent(#2 turn=t1 'Working' COMMENTARY FAILED)
+  -- after close status=IDLE
+  -- item User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  -- item Agent(#2 turn=t1 'Working' COMMENTARY FAILED)
+  -- list THREW IllegalStateException: Runtime is closed
+== restart
+  -- restarted th status=IDLE
+  -- item User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  -- item Agent(#2 turn=t1 'Working' COMMENTARY FAILED)
+  -- list
+    th IDLE created<=updated=true upd=new
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  E Started Agent(#2 turn=t1 'Working' COMMENTARY FAILED)
+  E Completed Agent(#2 turn=t1 'Working' COMMENTARY FAILED)
+  E TurnCompleted Result(t1 INTERRUPTED '' usage=null pending=null error=TurnError(code=INTERRUPTED, message=The turn was interrupted., recoverable=false))
+      User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+      Agent(#2 turn=t1 'Working' COMMENTARY FAILED)

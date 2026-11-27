@@ -7,8 +7,6 @@ import cc.noharry.agent.spi.reliability.RuntimeRunEnvelope
 import cc.noharry.agent.spi.reliability.RuntimeRunPhase
 import cc.noharry.agent.spi.reliability.RuntimeRunSnapshot
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
-import cc.noharry.agent.kernel.core.context.TodoItem
-import cc.noharry.agent.kernel.core.context.TodoState
 import cc.noharry.agent.kernel.core.context.TodoStatus
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.trace.RUNTIME_COUNTER_MATERIALIZER_BYTE_ENCODES
@@ -18,9 +16,12 @@ import cc.noharry.agent.kernel.core.trace.RUNTIME_COUNTER_MATERIALIZER_READ_CACH
 import cc.noharry.agent.kernel.core.trace.RuntimeVfsPerformanceCounters
 import cc.noharry.agent.runtime.HostSkill
 import cc.noharry.agent.runtime.SkillRegistry
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
+import cc.noharry.agent.runtime.log.records.TodoJson
+import cc.noharry.agent.runtime.log.records.TodoReason
+import cc.noharry.agent.runtime.log.records.TodoSetRecord
+import cc.noharry.agent.runtime.reliability.RunLogFixture
+import cc.noharry.agent.runtime.run.LogTodoStore
 import cc.noharry.agent.runtime.run.RuntimeMemoryStore
-import cc.noharry.agent.runtime.run.TodoStore
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -124,8 +125,7 @@ class ContextMaterializerRouterTest {
         )
 
         val first = fixture.workspace.readMaterialized("/context/session/current.json", context)
-        fixture.storage.saveRun(storageSnapshot("run-3", "session-1", 5L))
-        fixture.storage.saveResult(RuntimeResult("run-3", RuntimeRunStatus.COMPLETED, "set to 23"))
+        fixture.runs.completed("run-3", "session-1", "set to 23")
         val refreshed = fixture.workspace.readMaterialized("/context/session/current.json", context)
         val cached = fixture.workspace.readMaterialized("/context/session/current.json", context)
         val otherSession = fixture.workspace.readMaterialized(
@@ -213,11 +213,13 @@ class ContextMaterializerRouterTest {
 
     private suspend fun contextFixture(): ContextFixture {
         val workspaceRoot = Files.createTempDirectory("context-router-workspace-").toFile()
-        val storage = FileBackedReliabilityStorage(Files.createTempDirectory("context-router-storage-").toFile())
-        storage.saveRun(storageSnapshot("run-1", "session-1", 1L))
-        storage.saveResult(RuntimeResult("run-1", RuntimeRunStatus.COMPLETED, "set to 22"))
-        storage.saveRun(storageSnapshot("run-other", "session-other", 2L))
-        storage.saveResult(RuntimeResult("run-other", RuntimeRunStatus.COMPLETED, "private other session"))
+        // The runs of the two sessions as their logs hold them (P7).
+        val runs = RunLogFixture()
+        // The session's todo list as its log holds it (P8): run-1 set it.
+        runs.completed("run-1", "session-1", "set to 22") { span ->
+            span.append(TodoSetRecord(listOf(TodoJson("Tune AC", TodoStatus.in_progress)), TodoReason.TOOL))
+        }
+        runs.completed("run-other", "session-other", "private other session")
         val memoryRoot = workspaceRoot.resolve("memory")
         val memoryStore = RuntimeMemoryStore(memoryRoot, nowEpochMillis = { 2L })
         val memoryCandidate = memoryCandidate()
@@ -244,10 +246,9 @@ class ContextMaterializerRouterTest {
             globalCandidate.copy(candidateId = "global-candidate-3", runId = "global-run-3"),
             scene = null,
         )
-        val todoStore = TodoStore(memoryRoot)
-        todoStore.save("session-1", TodoState("session-1", listOf(TodoItem("Tune AC", TodoStatus.in_progress)), 3L))
+        val todoStore = LogTodoStore(runs.spans)
         val router = ContextMaterializerRouter(
-            storage = storage,
+            storage = runs.storage,
             memoryStore = memoryStore,
             todoStore = todoStore,
             skillRegistry = skillRegistry(),
@@ -258,7 +259,7 @@ class ContextMaterializerRouterTest {
                 root = workspaceRoot,
                 materializer = VirtualFileMaterializer(contextRouter = router),
             ),
-            storage = storage,
+            runs = runs,
         )
     }
 
@@ -287,32 +288,6 @@ class ContextMaterializerRouterTest {
         confidence = "high",
     )
 
-    private fun storageSnapshot(
-        runId: String,
-        sessionId: String,
-        updatedAtEpochMillis: Long,
-    ): Pair<RuntimeRunSnapshot, RuntimeRunEnvelope> =
-        RuntimeRunSnapshot(
-            runId = runId,
-            sessionId = sessionId,
-            status = RuntimeRunStatus.COMPLETED,
-            updatedAtEpochMillis = updatedAtEpochMillis,
-        ) to RuntimeRunEnvelope(
-            runId = runId,
-            requestId = "$runId-request",
-            sessionId = sessionId,
-            status = RuntimeRunStatus.COMPLETED,
-            phase = RuntimeRunPhase.TERMINAL,
-            createdAtEpochMillis = updatedAtEpochMillis,
-            updatedAtEpochMillis = updatedAtEpochMillis,
-        )
-
-    private fun FileBackedReliabilityStorage.saveRun(
-        runState: Pair<RuntimeRunSnapshot, RuntimeRunEnvelope>,
-    ) {
-        saveRun(runState.first, runState.second)
-    }
-
     private suspend fun VirtualWorkspace.readMaterialized(
         path: String,
         context: MaterializerContext,
@@ -320,8 +295,22 @@ class ContextMaterializerRouterTest {
 
     private data class ContextFixture(
         val workspace: VirtualWorkspace,
-        val storage: FileBackedReliabilityStorage,
+        val runs: RunLogFixture,
     )
+
+    /** Run [runId] of [sessionId] ran and completed with [response], as a thread's turn logs it. */
+    private fun RunLogFixture.completed(
+        runId: String, sessionId: String, response: String, during: (cc.noharry.agent.runtime.log.TurnLog) -> Unit = {},
+    ) {
+        val span = start(runId, sessionId)
+        during(span)
+        storage.saveRun(RuntimeRunSnapshot(runId, sessionId, RuntimeRunStatus.RUNNING, 1L), RuntimeRunEnvelope(
+            runId, runId, sessionId, RuntimeRunStatus.RUNNING, RuntimeRunPhase.MODEL_RUNNING, 1L, 1L,
+        ))
+        storage.saveResult(RuntimeResult(runId, RuntimeRunStatus.COMPLETED, response))
+        check(span.result != null)
+        finish(runId)
+    }
 
     private fun counter(name: String): Long =
         RuntimeVfsPerformanceCounters.snapshot().getOrDefault(name, 0L)

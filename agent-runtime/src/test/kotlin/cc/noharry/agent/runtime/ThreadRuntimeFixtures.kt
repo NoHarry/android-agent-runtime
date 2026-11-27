@@ -13,6 +13,12 @@ import org.junit.Assert.*
 
 internal fun threadRoot(): File = Files.createTempDirectory("thread-runtime-").toFile()
 
+/** The thread as its log's state (P3) has it. */
+internal fun cc.noharry.agent.AgentRuntime.saved(threadId: String): cc.noharry.agent.runtime.thread.ThreadRecord =
+    (this as cc.noharry.agent.runtime.thread.DefaultThreadRuntime).let { runtime ->
+        runtime.reads.record(checkNotNull(runtime.logs.logs.open(threadId)) { "No log of $threadId." })
+    }
+
 internal fun threadBuilder(model: ModelClient, root: File = threadRoot()): AgentRuntimeBuilder =
     AgentRuntimeBuilder.create().model(model).storage(File(root, "storage")).workspaceRoot(File(root, "workspace"))
 

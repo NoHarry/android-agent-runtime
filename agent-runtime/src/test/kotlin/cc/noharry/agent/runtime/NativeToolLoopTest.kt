@@ -20,7 +20,6 @@ import cc.noharry.agent.kernel.core.plugin.*
 import cc.noharry.agent.kernel.core.state.*
 import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.trace.*
-import cc.noharry.agent.runtime.run.TodoStore
 import cc.noharry.agent.vfs.VfsFileSystem
 import java.io.File
 import java.nio.file.Files
@@ -150,7 +149,7 @@ class NativeToolLoopTest {
             .buildEngine()
 
         val events = runtime.run(agentRequest()).toList()
-        val state = TodoStore(workspace.resolve("memory")).load("session-1")
+        val state = (runtime as DefaultAgentRuntime).todoListForTest("session-1")
         val result = events.filterIsInstance<AgentEvent.ResultAvailable>().single().result
         val text = events.filterIsInstance<AgentEvent.TextDelta>().single()
         val finishEvent = events.filterIsInstance<AgentEvent.NativeToolCallFinished>()
@@ -185,7 +184,7 @@ class NativeToolLoopTest {
             )
             val runtime = AgentRuntimeBuilder.create().workspaceRoot(workspace).modelClient(model).buildEngine()
             runtime.run(agentRequest()).toList()
-            val state = TodoStore(workspace.resolve("memory")).load("session-1")
+            val state = (runtime as DefaultAgentRuntime).todoListForTest("session-1")
             assertEquals(outcome, listOf(TodoStatus.completed, expected), state?.items?.map { it.status })
             assertEquals(outcome, listOf("Find parking", "Start navigation"), state?.items?.map { it.content })
         }
@@ -314,7 +313,7 @@ class NativeToolLoopTest {
 
         val events = runtime.run(agentRequest()).toList()
         val result = events.filterIsInstance<AgentEvent.ResultAvailable>().single().result
-        val state = TodoStore(workspace.resolve("memory")).load("session-1")
+        val state = (runtime as DefaultAgentRuntime).todoListForTest("session-1")
 
         assertEquals(RuntimeRunStatus.FAILED, result.status)
         assertEquals(listOf(TodoStatus.in_progress), state?.items?.map { it.status })

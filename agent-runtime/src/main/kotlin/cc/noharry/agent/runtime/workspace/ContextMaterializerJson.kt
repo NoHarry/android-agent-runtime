@@ -1,4 +1,5 @@
 package cc.noharry.agent.runtime.workspace
+import cc.noharry.agent.runtime.log.takeWhole
 import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
 import cc.noharry.agent.spi.reliability.RuntimeResult
 import cc.noharry.agent.spi.reliability.RuntimeRunSnapshot
@@ -60,7 +61,7 @@ internal fun sessionCurrentJson(
                 put("status", run.status.name)
                 put("turnIndex", index + 1)
                 storage?.readResult(run.runId)?.let { runResult ->
-                    put("response", runResult.response.take(MAX_SESSION_RESPONSE_PREVIEW_CHARS))
+                    put("response", runResult.response.takeWhole(MAX_SESSION_RESPONSE_PREVIEW_CHARS))
                     put(
                         "completed",
                         RuntimeCompletionSummary.firstPartyPass(runResult.status, runResult.completion),

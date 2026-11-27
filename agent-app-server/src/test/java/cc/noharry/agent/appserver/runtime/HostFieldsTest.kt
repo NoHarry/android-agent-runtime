@@ -109,8 +109,7 @@ class HostFieldsTest {
     private fun run(text: String): String = runBlocking {
         val session = "host-fields"
         appSessionEventLogRoot(context, session).deleteRecursively()
-        RuntimeHistories.clearCache()
-        buildRuntime(
+        buildIsolatedRuntime(
             context, fixtureProviderConfig(), fixtureProfile(), false, true, appWorkspaceRoot(context),
             appSessionEventLogRoot(context, session), "", null, noopDiagnostics(context), emptyList(), sessionId = session,
         ).use { it.resumeThread(session).run(text).finalResponse }

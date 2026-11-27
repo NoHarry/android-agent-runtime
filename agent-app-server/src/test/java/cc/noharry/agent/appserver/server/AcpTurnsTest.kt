@@ -14,7 +14,7 @@ import cc.noharry.agent.appserver.console.noopDiagnostics
 import cc.noharry.agent.appserver.model.ScriptedModel
 import cc.noharry.agent.appserver.runtime.AppHost
 import cc.noharry.agent.appserver.runtime.appWorkspaceRoot
-import cc.noharry.agent.appserver.runtime.buildRuntime
+import cc.noharry.agent.appserver.runtime.buildIsolatedRuntime
 import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
@@ -86,7 +86,7 @@ class AcpTurnsTest {
         }
     }
 
-    private fun build(): AgentRuntime = buildRuntime(
+    private fun build(): AgentRuntime = buildIsolatedRuntime(
         context, fixtureProviderConfig(), fixtureProfile(), false, true, appWorkspaceRoot(context),
         appSessionEventLogRoot(context, SESSIONS), "", null, noopDiagnostics(context), emptyList(),
     )

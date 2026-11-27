@@ -24,7 +24,6 @@ import cc.noharry.agent.policy.PolicyContext
 import cc.noharry.agent.policy.PolicyDecision
 import cc.noharry.agent.policy.PolicyRule
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
-import cc.noharry.agent.runtime.eventlog.InMemorySessionEventLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -95,7 +94,6 @@ internal fun runtime(
     maxQueuedPerSession: Int = 16,
     maxQueuedGlobal: Int = 64,
     observer: RuntimeTurnObserver? = null,
-    eventLog: InMemorySessionEventLog? = null,
 ): DefaultAgentRuntime {
     val builder = AgentRuntimeBuilder.create()
         .modelClient(model)
@@ -107,9 +105,6 @@ internal fun runtime(
         )
     if (observer != null) {
         builder.turnObserver(observer)
-    }
-    if (eventLog != null) {
-        builder.sessionEventLog(eventLog)
     }
     return builder.buildEngine() as DefaultAgentRuntime
 }
@@ -194,7 +189,7 @@ internal class KeyedGateFinishModel(
         ProviderConcurrencyDeclaration.threadSafe()
 
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
-        val name = request.messages.first { it.role == "user" }.content
+        val name = request.messages.last { it.role == "user" }.content // The run's input: earlier runs of its session come first.
         entered[name]?.complete(Unit)
         gates[name]?.await()
         emitFinish(request)
@@ -225,7 +220,7 @@ internal class FirstHoldFinishModel(
     private val count = AtomicInteger(0)
 
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
-        val name = request.messages.first { it.role == "user" }.content
+        val name = request.messages.last { it.role == "user" }.content // The run's input: earlier runs of its session come first.
         val index = count.getAndIncrement()
         started += name
         if (index == 0) {
@@ -244,7 +239,7 @@ internal class MixedWaitingAndHoldModel(
         ProviderConcurrencyDeclaration.threadSafe()
 
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
-        val name = request.messages.first { it.role == "user" }.content
+        val name = request.messages.last { it.role == "user" }.content // The run's input: earlier runs of its session come first.
         if (name == RUN_B1) {
             if (request.messages.none { it.role == "tool" }) {
                 emit(schemaRead("set_temperature"))

@@ -19,7 +19,7 @@ import kotlinx.coroutines.SupervisorJob
 internal object McpHttpClients {
     private val clients = mutableMapOf<String, Pair<String, McpHttpClient>>()
     /** Where a server nobody could reach is tried again, out of every run's way. */
-    private val retries = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val retries = CoroutineScope(SupervisorJob() + Dispatchers.IO + cc.noharry.agent.appserver.server.ServerFaults.handler("An MCP retry"))
 
     fun get(context: Context, server: McpServer): McpHttpClient {
         val app = context.applicationContext

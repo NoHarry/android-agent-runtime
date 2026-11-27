@@ -21,18 +21,16 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * Confirmation, user-input, and protocol resume/close-loop helpers.
+ * Confirmation and protocol resume/close-loop helpers.
  * Ports keep process-restart-unsupported, closed, and stale-lease semantics.
  */
 internal class RuntimeControlResumeCoordinator(
     private val confirmationStore: InMemoryConfirmationStore,
     private val pendingToolUseController: PendingToolUseController,
     private val nativeLoopFactory: NativeLoopFactory,
-    private val userInputResumeController: UserInputResumeController,
     private val sessionAdmission: RuntimeSessionAdmissionCoordinator,
     private val terminal: RuntimeTerminalCoordinator,
     private val runStateController: RunStateController,
-    private val sessionRecorder: RuntimeSessionRecorder,
     private val traceRedactor: TraceRedactor,
     private val closed: AtomicBoolean,
     private val runtimeIoDispatcher: CoroutineDispatcher,
@@ -59,23 +57,6 @@ internal class RuntimeControlResumeCoordinator(
                 sessionAdmission.terminalizeCancelledRun(runId, lease)
             }
             throw cancelled
-        }
-    }
-
-    suspend fun resumeAdmittedUserInput(
-        request: AgentRequest,
-        runId: String,
-        onLease: (SessionRunLease) -> Unit,
-    ): RuntimeResult? {
-        return when (val outcome = sessionAdmission.admitResume(runId)) {
-            is ResumeAdmission.Granted -> {
-                onLease(outcome.lease)
-                resumeGrantedUserInput(request, runId, outcome.lease)
-            }
-            is ResumeAdmission.ProcessRestartUnsupported,
-            is ResumeAdmission.Closed,
-            -> runtimeIo { runStateController.result(runId) }
-            is ResumeAdmission.Rejected -> runtimeIo { runStateController.result(runId) }
         }
     }
 
@@ -119,35 +100,6 @@ internal class RuntimeControlResumeCoordinator(
         }
     }
 
-    private suspend fun resumeGrantedUserInput(
-        request: AgentRequest,
-        runId: String,
-        lease: SessionRunLease,
-    ): RuntimeResult? {
-        if (!sessionAdmission.persistRunningAfterResumeGrant(runId, lease)) {
-            return runtimeIo { runStateController.result(runId) }
-        }
-        terminal.indexRunRequest(request, request.requestId)
-        terminal.indexRunRequest(request, runId)
-        val result = userInputResumeController.resume(request)
-        if (result == null) {
-            return keepWaitingUserInput(runId)
-        }
-        sessionAdmission.markFinalizingIfExecuting(runId, lease)
-        runtimeIo { sessionRecorder.finishRun(result) }
-        finalizeControlRun(result.runId, result.status.name, lease)
-        return result
-    }
-
-    private suspend fun keepWaitingUserInput(runId: String): RuntimeResult? {
-        val waiting = runtimeIo { runStateController.snapshot(runId) }
-        if (waiting != null && !waiting.status.isTerminalStatus()) {
-            runtimeIo { sessionRecorder.updateRunStatus(runId, waiting.status) }
-            sessionAdmission.markWaitingAfterPersist(runId)
-        }
-        return null
-    }
-
     private suspend fun persistConfirmationTerminal(
         runId: String?,
         status: RuntimeRunStatus?,
@@ -160,9 +112,6 @@ internal class RuntimeControlResumeCoordinator(
                 RuntimeCompletionSummary.unknown()
             }
             runStateController.applyTerminalState(runId, status, response, completion)
-            if (runId != null && status != null) {
-                sessionRecorder.updateRunStatus(runId, status, response.orEmpty())
-            }
         }
     }
 

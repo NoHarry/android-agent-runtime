@@ -69,6 +69,16 @@ internal class ThreadAdmission(
         if (threadId == null) queued.size else queued.count { it.threadId == threadId }
     }
 
+    /** True iff any runtime on this root has an active or queued turn for [threadId]. */
+    fun hasActiveOrQueued(threadId: String): Boolean = synchronized(coordination.lock) {
+        threadId in active || queued.any { it.threadId == threadId }
+    }
+
+    /** Must be called while holding [ThreadCoordination.lock]. */
+    internal fun drainLocked() {
+        drain()
+    }
+
     private fun rejectQueued(ticket: ThreadTicket, code: String, message: String) {
         queued.remove(ticket)
         ticket.result.complete(rejected(code, message))
@@ -82,8 +92,10 @@ internal class ThreadAdmission(
         }
     }
 
-    private fun canStart(ticket: ThreadTicket): Boolean =
-        ticket.threadId !in active && active.size < activeLimit() && !coordination.slot(ticket.threadId).deleting
+    private fun canStart(ticket: ThreadTicket): Boolean {
+        val slot = coordination.slot(ticket.threadId)
+        return ticket.threadId !in active && active.size < activeLimit() && !slot.deleting && !slot.idleDeletePending
+    }
 
     private fun grant(ticket: ThreadTicket) {
         active[ticket.threadId] = ticket

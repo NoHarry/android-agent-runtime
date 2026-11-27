@@ -32,6 +32,8 @@ internal data class RuntimeActionDescriptor(
 
 internal class RuntimeObligationLedger(
     private var runSecret: String = UUID.randomUUID().toString(),
+    /** Hears every entry the ledger declares or changes, after the change (the run's log records it, `obligation`). */
+    private val onChange: (RuntimeActionOutcome) -> Unit = {},
 ) {
     private val lock = Any()
     private val obligations = linkedMapOf<String, RuntimeActionOutcome>()
@@ -44,7 +46,8 @@ internal class RuntimeObligationLedger(
         if (descriptor.effectKind != RuntimeEffectKind.MUTATING) return null
         if (descriptor.impact != CompletionImpact.REQUIRED_ON_CALL) return null
         val id = obligationId(runId, descriptor, argumentsJson)
-        return synchronized(lock) {
+        var changed = false
+        val declared = synchronized(lock) {
             val existing = obligations[id]
             if (existing != null && existing.isSatisfied()) {
                 return@synchronized existing
@@ -54,32 +57,39 @@ internal class RuntimeObligationLedger(
                 actionName = boundedToken(descriptor.actionName, MAX_ACTION_NAME_CHARS),
                 status = RuntimeActionStatus.DECLARED,
                 commitStatus = RuntimeCommitStatus.NOT_COMMITTED,
-            ).also { obligations[id] = it }
+            ).also { changed = obligations.put(id, it) != it }
         }
+        if (changed) onChange(declared)
+        return declared
     }
 
-    fun recordOutcome(outcome: RuntimeActionOutcome): RuntimeActionOutcome = synchronized(lock) {
-        val prior = obligations[outcome.obligationId]
-        if (prior != null && prior.isSatisfied()) {
-            return@synchronized prior
+    fun recordOutcome(outcome: RuntimeActionOutcome): RuntimeActionOutcome {
+        var changed = false
+        val recorded = synchronized(lock) {
+            val prior = obligations[outcome.obligationId]
+            if (prior != null && prior.isSatisfied()) {
+                return@synchronized prior
+            }
+            val merged = outcome.copy(
+                obligationId = boundedToken(outcome.obligationId, MAX_OBLIGATION_ID_CHARS),
+                actionName = boundedToken(outcome.actionName.ifBlank { prior?.actionName.orEmpty() }, MAX_ACTION_NAME_CHARS),
+                safeCode = outcome.safeCode?.let { boundedToken(it, MAX_SAFE_CODE_CHARS) },
+            )
+            changed = obligations.put(merged.obligationId, merged) != merged
+            merged
         }
-        val merged = outcome.copy(
-            obligationId = boundedToken(outcome.obligationId, MAX_OBLIGATION_ID_CHARS),
-            actionName = boundedToken(outcome.actionName.ifBlank { prior?.actionName.orEmpty() }, MAX_ACTION_NAME_CHARS),
-            safeCode = outcome.safeCode?.let { boundedToken(it, MAX_SAFE_CODE_CHARS) },
-        )
-        obligations[merged.obligationId] = merged
-        merged
+        if (changed) onChange(recorded)
+        return recorded
     }
 
-    fun markCancelled() = synchronized(lock) {
-        obligations.replaceAll { _, value ->
-            if (value.isRequiredUnresolved()) {
-                value.copy(status = RuntimeActionStatus.CANCELLED, commitStatus = RuntimeCommitStatus.NOT_COMMITTED)
-            } else {
-                value
+    fun markCancelled() {
+        val cancelled = synchronized(lock) {
+            obligations.entries.filter { it.value.isRequiredUnresolved() }.map { entry ->
+                entry.value.copy(status = RuntimeActionStatus.CANCELLED, commitStatus = RuntimeCommitStatus.NOT_COMMITTED)
+                    .also { entry.setValue(it) }
             }
         }
+        cancelled.forEach(onChange)
     }
 
     fun snapshot(): List<RuntimeActionOutcome> = synchronized(lock) { obligations.values.toList() }
@@ -125,6 +135,17 @@ internal class RuntimeObligationLedger(
         }
     }
 
+    /**
+     * Takes [outcomes] as its entries: the ledger of the run as its span records it (`obligation` records, 4.2), whose
+     * ids were made with this ledger's salt. They are not heard again.
+     */
+    fun restore(outcomes: List<RuntimeActionOutcome>) {
+        synchronized(lock) {
+            obligations.clear()
+            outcomes.forEach { obligations[it.obligationId] = it }
+        }
+    }
+
     fun obligationId(
         runId: String,
         descriptor: RuntimeActionDescriptor,
@@ -137,9 +158,10 @@ internal class RuntimeObligationLedger(
     }
 
     companion object {
-        fun decode(encoded: String?): RuntimeObligationLedger {
-            if (encoded.isNullOrBlank()) return RuntimeObligationLedger()
-            val ledger = RuntimeObligationLedger()
+        /** The ledger [encoded] holds; [onChange] hears its later changes. */
+        fun decode(encoded: String?, onChange: (RuntimeActionOutcome) -> Unit = {}): RuntimeObligationLedger {
+            val ledger = RuntimeObligationLedger(onChange = onChange)
+            if (encoded.isNullOrBlank()) return ledger
             ledger.restore(encoded)
             return ledger
         }

@@ -211,4 +211,6 @@ data class ServerSnapshot(
     val activeThreadId: String = "",
     val thread: ThreadSnapshot = ThreadSnapshot(threadId = "", items = emptyList()),
     val sections: List<StateSection> = emptyList(),
+    /** Whether [threads] is still filling after the server started (newest first); a client may say it is loading. */
+    val threadsLoading: Boolean = false,
 )

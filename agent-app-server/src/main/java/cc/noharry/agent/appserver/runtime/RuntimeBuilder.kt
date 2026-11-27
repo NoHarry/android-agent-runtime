@@ -1,4 +1,4 @@
-@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class, cc.noharry.agent.spi.InternalAgentRuntimeApi::class)
 
 package cc.noharry.agent.appserver.runtime
 import android.content.Context
@@ -45,12 +45,11 @@ import cc.noharry.agent.spi.ToolCatalogCacheIdentity
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.model.ServerSideSearchCapability
 import cc.noharry.agent.runtime.AgentRuntimeBuilder
+import cc.noharry.agent.appserver.session.ConversationInputsCache
 import cc.noharry.agent.runtime.LoopSettings
 import cc.noharry.agent.runtime.LoopLimits
 import cc.noharry.agent.runtime.BackendTools
 import cc.noharry.agent.runtime.NetworkToolConfirmationPolicy
-import cc.noharry.agent.runtime.SessionHistory
-import cc.noharry.agent.runtime.SessionToolActivations
 import java.io.File
 
 /**
@@ -61,35 +60,15 @@ import java.io.File
  * @param caseBound production flag; default **false**. When **true**, enables experimental
  *   [runtimeEvidence] for sample.debug.v1 using a hash of **[userInput]** (must be the bench
  *   prompt). Ordinary runs leave this false and do not call [runtimeEvidence].
- * @param sessionId the production session; when set, the run carries the session's earlier runs (see
- *   [RuntimeHistories]) and the run context no longer restates them. Blank keeps each run on its own.
+ * @param sessionId the production session; the run carries the session's earlier runs (its thread's log) and the
+ *   run context no longer restates them.
  */
 /**
- * One per process. The server builds a runtime per run, so the tools a session's runs found are kept here, and the next
- * run of that session starts with them: the model calls them without searching again, and the tool list stays the same
- * from run to run, so the provider's prompt cache over it holds.
+ * When a session is deleted; with no session id, when all runtime data is cleared. The tools a session's runs found go
+ * with its log (P2): each run starts with those its thread's last run carried ([runtimeAssembly]'s inheritance).
  */
-private val appSessionToolActivations = SessionToolActivations(maxToolsPerSession = 64)
-
-/**
- * One per process, like the tools: each session's earlier runs as the model saw them. A run's requests start with them
- * and the run is appended when it ends, so the conversation grows like one chat and the prompt cache covers it.
- * Compaction at 80% of the context window keeps it short; the default byte cap only guards memory.
- */
-
-/** Forgets the tools [sessionId]'s runs found and keeps its history, as the process ending does. For tests. */
-internal fun forgetSessionTools(sessionId: String) = appSessionToolActivations.clearSession(sessionId)
-
-/** When a session is deleted; with no session id, when all runtime data is cleared. */
 internal fun forgetSessionContinuity(sessionId: String? = null) {
     AppSubagents.forget(sessionId)
-    if (sessionId == null) {
-        appSessionToolActivations.clearAll()
-        RuntimeHistories.forget(null)
-    } else {
-        appSessionToolActivations.clearSession(sessionId)
-        RuntimeHistories.forget(sessionId)
-    }
 }
 
 internal fun buildRuntime(
@@ -121,6 +100,9 @@ internal fun buildRuntime(
     approvalMode: (() -> cc.noharry.agent.appserver.protocol.ConfirmationMode)? = null,
     /** In another agent's task, which nobody can be asked in: the person's mode, answering the tools that act there. */
     outsideAnswer: cc.noharry.agent.appserver.protocol.ConfirmationMode? = null,
+    /** A test of this builder may own a separate child service; the server shares its process instance. */
+    subagents: cc.noharry.agent.runtime.Subagents = AppSubagents.instance,
+    carried: Set<String> = ConversationInputsCache.forContext(context).carriedSkills(sessionId),
 ): AgentRuntime {
     // A service's search API ([ProviderAdapter.lookup]) in place of the provider's server-side search, when the profile (or, for a subagent, the
     // subagent settings) say so.
@@ -138,11 +120,8 @@ internal fun buildRuntime(
     val basicTools = loadBasicTools(context).withSubagentSwitch(loadSubagentSettings(context).enabled)
     val skills = loadRuntimeSkills(context).filterNot { subagentChild && it.mainAgentOnly }
     val workflows = selectedWorkflowSkills(context, skills, userInput)
-    val history = RuntimeHistories.forRoot(sessionEventLogRoot)
-    val carried = if (sessionId.isBlank()) emptyList() else history.messages(sessionId)
+    // What the session's history already carries, as its log holds it (the run's runtime is built after).
     val nativeUpdates = config.nativeUpdates(context, profile)
-    // SDK history owns agent turns. Only the latest companion/reminder turn needs explicit context;
-    // it is the same previousExchange that supplies the host action gate below.
     // The time, the app in front and where delegations stand, all per run (the run context, never the cached system prompt).
     val spawns = !subagentChild && basicTools.any { it.name == "spawn_agent" && it.enabled }
     val imageInput = loadModelImageInput(context, config.editState(profile))
@@ -159,14 +138,15 @@ internal fun buildRuntime(
         hostModel = AppHost.models.owns(profile.id),
         // The server sets the mode for the app's own turns and their subagents; an editor's session over ACP sets its own.
         editor = approvalMode == null,
+        threadId = sessionId,
     )
     // The running plugins' tools that depend on what the run is (operating the screen), mounted after all the others.
-    val runTools = plugins.runTools.flatMap { it(facts) }
+    val runTools = plugins.runTools.flatMap { provide -> isolatePluginList("runTools") { provide(facts) } }
     // A skill that describes a plugin's tools (operating the screen) is read only in a run that has them.
     val runToolServers = runTools.mapTo(hashSetOf()) { it.providerId }
     // The host's lines, then the running plugins' (where delegations stand, whether a page may be drawn now).
     val clock = (listOf(clockLine(System.currentTimeMillis()), appForegroundLine(context)) + AppHost.runs.contextLines(facts) +
-        plugins.contextLines.flatMap { it(facts) })
+        plugins.contextLines.flatMap { lines -> isolatePluginList("contextLines") { lines(facts) } })
         .filter(String::isNotBlank).joinToString("\n")
     // The host's own rules first, then those that depend on what the run can do, then the plugins' behind their marker.
     val hostRules = AppHost.rules + AppHost.runs.systemRules(facts) + pluginRuleLines(plugins)
@@ -177,12 +157,12 @@ internal fun buildRuntime(
     val systemSkills = skills.systemPromptIds()
     val prompt = if (carried.isEmpty()) {
         runtimePrompt(
-            "", basicTools, preloadedSkillBodies(context, skills, userInput, runToolServers), previousExchange, nativeUpdates, clock,
+            basicTools, preloadedSkillBodies(context, skills, userInput, runToolServers), nativeUpdates, clock,
             hostRules, systemSkills,
         )
     } else {
-        val bodies = preloadedSkillBodies(context, skills, userInput, runToolServers).filterNot { (id, _) -> carried.carriesSkill(id) }
-        runtimePrompt("", basicTools, bodies, previousExchange, nativeTools = nativeUpdates, clock = clock, hostRules = hostRules, systemSkills = systemSkills)
+        val bodies = preloadedSkillBodies(context, skills, userInput, runToolServers).filterNot { (id, _) -> id in carried }
+        runtimePrompt(basicTools, bodies, nativeTools = nativeUpdates, clock = clock, hostRules = hostRules, systemSkills = systemSkills)
     }
     val wrapTools = AppHost.runs.toolWrapper(context, sessionContext, useSimulatedModel)
     // Every tool provider the run mounts, as the run has it, for the gate on the tools that act.
@@ -214,9 +194,9 @@ internal fun buildRuntime(
     .applyMcpProviders(context, mcpProviders, wrapTools, workflows, pluginServers, hostTools, gatedPluginTools, servers)
     .register(servers, runTools)
     // The running plugins' gates that read the run (a hand-off only when the person named the agent), before the host's.
-    .apply { plugins.runHooks.flatMap { it(facts) }.forEach(::hook) }
+    .apply { plugins.runHooks.flatMap { provide -> isolatePluginList("runHooks") { provide(facts) } }.forEach(::hook) }
     // What the running plugins give each round (today's date and the plans going, what is remembered about the person).
-    .apply { plugins.contextProviders.flatMap { it(facts) }.forEach(::contextProvider) }
+    .apply { plugins.contextProviders.flatMap { provide -> isolatePluginList("contextProviders") { provide(facts) } }.forEach(::contextProvider) }
     // Semantic VFS stays the workspace; the EventLog gets its own no-backup root so the
     // sample keeps a durable lossless v2 stream instead of falling back to in-memory.
     // Hide web_fetch only when the provider exposes a model-visible web_search server tool and no fetch fallback is on
@@ -234,17 +214,19 @@ internal fun buildRuntime(
     .protocolRules(AppHost.runs.protocolRules())
     // The host's note on tool calls ([RunAddOns.toolNote]) stays on the calls the session keeps; tools get them without it.
     .toolArguments(model)
+    // The model service's key is a credential: the conversation's log keeps it as [redacted] wherever it shows up. A
+    // local server's placeholder (LM Studio's `lm-studio`) is a word people also write: it is not named.
+    .redact { listOf(profile.apiKey).filter(::looksLikeACredential) }
+    .let { cc.noharry.agent.appserver.server.PluginLogBindings.configure(it, plugins.credentialSources) }
     .webSearch(webSearch)
     .webFetchFallback(fetchFallback)
-    .sessionToolActivations(appSessionToolActivations)
     // Backend tools through call_tool: the tool list stays the same all session, so the history stays cached. A service
     // with native updates ([ProviderAdapter.nativeUpdates]: a service's own endpoint that takes them, or a relay its
     // check found passing them on) loads deferred tools natively instead (schema-checked calls) and takes the context as a system
     // update; gateways drop those fields, so they keep call_tool and a user-role context.
     .runContext(prompt.runContext)
-    .apply { if (sessionId.isNotBlank()) sessionHistory(history) }
     // A child's runtime gets the same instance, so its tool list matches its parent's; depth 1 refuses its spawns.
-    .subagents(AppSubagents.instance)
+    .subagents(subagents)
     .apply {
         hostHook?.let(::hook)
         // The host's gates: its own on every call, then those that read the run (an order waiting for the user's yes).
@@ -290,7 +272,10 @@ private fun AgentRuntimeBuilder.applyMcpProviders(
     // Outermost, so a picked option's tool is offered first; a cache-identified catalog keeps its identity.
     val mount: (ToolProvider) -> Unit = { provider ->
         mounted += provider
-        register(servers, listOf(if (provider is ToolCatalogCacheIdentity) provider else AppHost.additions.toolWrappers.fold(provider) { wrapped, wrap -> wrap(wrapped) }))
+        val wrappedProvider = if (provider is ToolCatalogCacheIdentity) provider else AppHost.additions.toolWrappers.fold(provider) { wrapped, wrap ->
+            try { wrap(wrapped) } catch (failure: Exception) { android.util.Log.w("AppServer", "plugin wrapTools failed", failure); wrapped }
+        }
+        register(servers, listOf(wrappedProvider))
     }
     // The host's bundled tools.json catalog (assets/mcp/tools.json), if any; it may hold it back ([RunAddOns.mountsBundledTools]).
     if (providers.isProviderEnabled(DEBUG_MCP_PROVIDER_TOOLS_JSON) && AppHost.runs.mountsBundledTools()) {
@@ -307,7 +292,12 @@ private fun AgentRuntimeBuilder.applyMcpProviders(
         mount(if (workflows.isEmpty()) provider else SkillToolProvider(provider, workflows))
     }
     // The running plugins' tool servers the person switched on (the device's calendar, say), after the servers.
-    AppHost.additions.toolServers.filter { pluginToolServerOn(context, providers, it) }.forEach { mount(it.provider(context, configure)) }
+    AppHost.additions.toolServers.filter { pluginToolServerOn(context, providers, it) }.forEach { server ->
+        val provider = try { server.provider(context, configure) } catch (failure: Exception) {
+            android.util.Log.w("AppServer", "plugin toolServer ${server.id} failed", failure); null
+        }
+        provider?.let(mount)
+    }
     val taken = providers.mapTo(hashSetOf()) { it.id } + pluginServers.map { it.first } + hostTools.map { it.providerId } + mounted.map { it.providerId }
     register(servers, pluginToolProviders(AppHost.additions.tools, context, mounted, taken, gatedPluginTools))
     register(servers, hostTools)
@@ -329,3 +319,18 @@ private fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits =
             retryMaxBackoffMillis = retry.maxBackoffMillis,
         )
     }
+
+/**
+ * Whether [key] reads as a credential rather than a word: a digit in it, or 20 characters or more. Keys services issue
+ * have both; the placeholders local servers take (`lm-studio`, `not-needed`, `ollama`) have neither.
+ */
+internal fun looksLikeACredential(key: String): Boolean = key.any(Char::isDigit) || key.length >= CREDENTIAL_LENGTH
+
+private inline fun <T> isolatePluginList(kind: String, read: () -> List<T>): List<T> = try {
+    read()
+} catch (failure: Exception) {
+    android.util.Log.w("AppServer", "plugin $kind failed", failure)
+    emptyList()
+}
+
+private const val CREDENTIAL_LENGTH = 20

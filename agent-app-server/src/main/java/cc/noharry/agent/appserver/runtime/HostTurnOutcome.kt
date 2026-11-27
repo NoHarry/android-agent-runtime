@@ -3,8 +3,20 @@ package cc.noharry.agent.appserver.runtime
 
 import cc.noharry.agent.*
 import cc.noharry.agent.appserver.AppServerPluginApi
+import cc.noharry.agent.appserver.protocol.ConversationItem
+import cc.noharry.agent.appserver.protocol.TranscriptRole
 import cc.noharry.agent.appserver.protocol.view.displayChoiceReply
+import cc.noharry.agent.appserver.server.ServerFaults
+import cc.noharry.agent.appserver.session.TranscriptProjection
+import cc.noharry.agent.appserver.session.failedTurnRow
+import cc.noharry.agent.appserver.session.turnErrorText
+import cc.noharry.agent.spi.InternalAgentRuntimeApi
+import cc.noharry.agent.spi.SessionEventPayload
+import cc.noharry.agent.spi.SessionEventQuery
+import cc.noharry.agent.spi.SessionEventType
 import cc.noharry.agent.spi.reliability.*
+import cc.noharry.agent.runtime.AppServerTranscriptAccess
+import kotlinx.coroutines.CancellationException
 
 /**
  * The code a turn's result carries ([TurnResult.error], its message the reply) when the model answered that part of what
@@ -62,6 +74,41 @@ internal suspend fun AgentRuntime.hostEvent(event: ThreadEvent, sessionId: Strin
     if (event !is ThreadEvent.TurnCompleted) return event
     val result = runCatching { diagnostics.getRuntimeResult(sessionId, event.result.turnId) }.getOrNull()
     return hostTurnOutcome(event, result)
+}
+
+/** TurnFailed follows the durable run.finished, except when the turn could not be written. */
+@OptIn(InternalAgentRuntimeApi::class)
+internal suspend fun AgentRuntime.readFailedTurnRow(
+    threadId: String,
+    event: ThreadEvent.TurnFailed,
+): ConversationItem.MessageItem? = try {
+    val view = AppServerTranscriptAccess.view(this)
+    val row = try {
+        queryFailedTurnRow(threadId, event)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        ServerFaults.logOnly("Reading the turn's finish record", failure)
+        val expected = view(turnErrorText(event.error.code, event.error.message))
+        resumeThread(threadId).read(TranscriptProjection).extraRows.filterIsInstance<ConversationItem.MessageItem>()
+            .lastOrNull { it.role == TranscriptRole.ERROR && it.turnId == event.turnId && view(it.content) == expected }
+    }
+    row?.copy(content = view(row.content))
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    ServerFaults.logOnly("Reading the turn's error", failure)
+    null
+}
+
+private suspend fun AgentRuntime.queryFailedTurnRow(
+    threadId: String,
+    event: ThreadEvent.TurnFailed,
+): ConversationItem.MessageItem? {
+    val query = SessionEventQuery(threadId, turnId = event.turnId, types = setOf(SessionEventType.RUN_FINISHED))
+    val finished = diagnostics.querySessionEvents(query).lastOrNull()
+    val error = (finished?.payload as? SessionEventPayload.RunFinished)?.error
+    return finished?.failedTurnRow()?.takeIf { error?.code == event.error.code }
 }
 
 /** Whether a reply asks the person something: a question in what is spoken, or choices to pick from. */

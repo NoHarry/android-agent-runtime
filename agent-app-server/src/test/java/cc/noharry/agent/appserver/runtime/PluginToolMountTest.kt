@@ -97,7 +97,7 @@ class PluginToolMountTest {
                 }
             }
         })
-        val runtime = buildRuntime(
+        val runtime = buildIsolatedRuntime(
             context, fixtureProviderConfig(), fixtureProfile(), false, true, appWorkspaceRoot(context),
             appSessionEventLogRoot(context, "plugin-tools"), "", null, noopDiagnostics(context), mcpProviders,
         )

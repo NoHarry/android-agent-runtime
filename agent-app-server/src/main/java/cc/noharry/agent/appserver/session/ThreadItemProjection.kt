@@ -23,15 +23,15 @@ internal fun projectSdkItem(
         else ConversationItem.TurnHeader(id, turnLabel(text), text.take(60), text)
     }
     is ThreadItem.ToolCall -> projectTool(item, id, previous as? ConversationItem.ToolCallItem)
-    is ThreadItem.WebSearch -> ConversationItem.ToolCallItem(id, item.id, "web_search", buildJsonObject { put("query", item.query) }.toString(), buildJsonObject { put("provider", item.provider); item.resultCount?.let { put("resultCount", it) } }.toString(), ToolCallStatus.DONE, System.currentTimeMillis(), System.currentTimeMillis())
-    is ThreadItem.FileChange -> ConversationItem.ToolCallItem(id, item.id, item.tool, item.path, "+${item.added} -${item.removed}", ToolCallStatus.DONE, System.currentTimeMillis(), System.currentTimeMillis())
+    is ThreadItem.WebSearch -> ConversationItem.ToolCallItem(id, item.id, "web_search", buildJsonObject { put("query", item.query) }.toString(), buildJsonObject { put("provider", item.provider); item.resultCount?.let { put("resultCount", it) } }.toString(), ToolCallStatus.DONE, 0, 0)
+    is ThreadItem.FileChange -> ConversationItem.ToolCallItem(id, item.id, item.tool, item.path, "+${item.added} -${item.removed}", ToolCallStatus.DONE, 0, 0)
     is ThreadItem.Notice -> ConversationItem.MessageItem(id, TranscriptRole.STATUS, item.message)
-    is ThreadItem.Error -> ConversationItem.MessageItem(id, TranscriptRole.ERROR, "${item.code}: ${item.message}")
+    is ThreadItem.Error -> ConversationItem.MessageItem(id, TranscriptRole.ERROR, turnErrorText(item.code, item.message))
     is Question -> ConversationItem.MessageItem(id, TranscriptRole.ASSISTANT, item.text)
     is Approval -> ConversationItem.ConfirmationItem(
         id, item.id, approvalSite(item.domain), mode, approvalStatus(item.state),
-        (previous as? ConversationItem.ConfirmationItem)?.createdAt ?: System.currentTimeMillis(),
-        if (item.state == ApprovalState.PENDING) null else System.currentTimeMillis(),
+        (previous as? ConversationItem.ConfirmationItem)?.createdAt ?: 0,
+        if (item.state == ApprovalState.PENDING) null else 0,
         alwaysAsk = item.alwaysAsk,
     )
 }
@@ -45,8 +45,8 @@ private fun projectTool(item: ThreadItem.ToolCall, id: Long, previous: Conversat
             ItemStatus.COMPLETED -> ToolCallStatus.DONE
             ItemStatus.FAILED, ItemStatus.DECLINED -> ToolCallStatus.FAILED
         },
-        startedAt = previous?.startedAt ?: System.currentTimeMillis(),
-        finishedAt = if (item.status == ItemStatus.IN_PROGRESS) null else System.currentTimeMillis(),
+        startedAt = previous?.startedAt ?: 0,
+        finishedAt = if (item.status == ItemStatus.IN_PROGRESS) null else previous?.finishedAt ?: 0,
     )
 
 private fun approvalStatus(state: ApprovalState): ConfirmationStatus = when (state) {

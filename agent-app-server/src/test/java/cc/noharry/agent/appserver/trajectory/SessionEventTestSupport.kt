@@ -36,61 +36,26 @@ internal fun sessionEvent(
     @Suppress("UNUSED_PARAMETER") contentHashes: Map<String, String> = emptyMap(),
     sourceEventSequences: List<Long> = emptyList(),
 ): SessionEvent = SessionEvent(
-    schemaVersion = 2,
-    eventId = eventId,
-    sessionId = sessionId,
-    runId = runId,
-    requestId = requestId,
-    sequence = sequence,
-    recordedAtEpochMillis = recordedAtEpochMillis,
-    type = type,
-    payload = payloadFor(type, safeMetadata),
-    sourceEventSequences = sourceEventSequences,
+    threadId = sessionId, seq = sequence, spanId = runId, turnId = requestId,
+    recordedAtEpochMillis = recordedAtEpochMillis, type = type,
+    payload = payloadFor(type, safeMetadata), causes = sourceEventSequences,
 )
 
-internal fun payloadFor(
-    type: SessionEventType,
-    metadata: Map<String, String>,
-): SessionEventPayload = when (type) {
-    SessionEventType.USER_MESSAGE -> SessionEventPayload.UserMessage(text = metadata["text"].orEmpty())
-    SessionEventType.USER_INTERACTION -> SessionEventPayload.UserInteraction("INPUT", "RECEIVED", text = metadata["text"].orEmpty())
-    SessionEventType.ASSISTANT_CHUNK -> SessionEventPayload.AssistantChunk(
-        kind = metadata["kind"] ?: "text",
-        text = metadata["text"].orEmpty(),
-    )
-    SessionEventType.ASSISTANT_MESSAGE -> SessionEventPayload.AssistantMessage(
-        text = metadata["text"].orEmpty(),
-        finishReason = metadata["finishReason"].orEmpty(),
-    )
-    SessionEventType.MODEL_TOOL_CALL,
-    SessionEventType.TOOL_STARTED,
-    -> SessionEventPayload.ToolCall(
-        toolCallId = metadata["callId"].orEmpty(),
-        name = metadata["toolName"].orEmpty(),
-        source = metadata["source"].orEmpty(),
-    )
-    SessionEventType.TOOL_RESULT -> SessionEventPayload.ToolResult(
-        toolCallId = metadata["callId"].orEmpty(),
-        name = metadata["toolName"].orEmpty(),
-        source = metadata["source"].orEmpty(),
-        status = metadata["status"].orEmpty(),
-    )
-    SessionEventType.USAGE -> SessionEventPayload.Usage()
-    SessionEventType.MODEL_CALL_FINISHED -> SessionEventPayload.ModelCallFinished(
-        callId = metadata["callId"].orEmpty(),
-        status = metadata["status"].orEmpty(),
-        modelRef = metadata["modelRef"].orEmpty(),
-    )
-    SessionEventType.MODEL_REQUEST -> SessionEventPayload.ModelRequest(
-        modelRef = metadata["modelRef"].orEmpty(),
-    )
-    SessionEventType.MODEL_RESPONSE_METADATA -> SessionEventPayload.ModelResponseMetadata()
-    else -> SessionEventPayload.RunLifecycle(
-        phase = metadata["phase"].orEmpty(),
-        status = metadata["status"].orEmpty(),
-        modelRef = metadata["modelRef"].orEmpty(),
-        scene = metadata["scene"].orEmpty(),
-        errorCode = metadata["errorCode"].orEmpty(),
-        todoCompletion = metadata["todoCompletion"].orEmpty(),
-    )
+internal fun payloadFor(type: SessionEventType, metadata: Map<String, String>): SessionEventPayload = when (type) {
+    SessionEventType.FACT -> SessionEventPayload.Fact("test", "fact", body = SessionJson.Object(emptyMap()))
+    SessionEventType.RUN_STARTED -> SessionEventPayload.RunStarted("MODEL", 1, scene = metadata["scene"], approvalPolicy = "ASK")
+    SessionEventType.RUN_STATUS -> SessionEventPayload.RunStatus(metadata["status"].orEmpty())
+    SessionEventType.RUN_FINISHED -> SessionEventPayload.RunFinished(metadata["status"].orEmpty(), "", rounds = 1, toolCalls = 0, usage = SessionEventPayload.Tokens())
+    SessionEventType.USER_MESSAGE -> SessionEventPayload.UserMessage(metadata["text"].orEmpty(), parts = emptyList(), origin = "USER")
+    SessionEventType.INPUT_RECEIVED -> SessionEventPayload.InputReceived("input-1", metadata["text"].orEmpty())
+    SessionEventType.MODEL_BLOCK -> SessionEventPayload.ModelBlock(0, 0, metadata["kind"] ?: "text", metadata["text"].orEmpty())
+    SessionEventType.MESSAGE -> SessionEventPayload.Message("MODEL", SessionEventPayload.MessageBody("assistant", SessionEventPayload.Text(metadata["text"].orEmpty())))
+    SessionEventType.TOOL_CALL -> SessionEventPayload.ToolCall(0, 0, metadata["callId"].orEmpty(), name = metadata["toolName"].orEmpty(), arguments = "{}")
+    SessionEventType.TOOL_STARTED -> SessionEventPayload.ToolStarted(metadata["callId"].orEmpty(), metadata["toolName"].orEmpty(), "{}", metadata["source"].orEmpty(), readOnly = true)
+    SessionEventType.TOOL_RESULT -> SessionEventPayload.ToolResult(metadata["callId"].orEmpty(), metadata["toolName"].orEmpty(), "", ok = true, status = metadata["status"], durationMs = 0)
+    SessionEventType.USAGE_RECORDED -> SessionEventPayload.UsageRecorded("test", "test/model", SessionEventPayload.Tokens(), 1)
+    SessionEventType.MODEL_RESPONSE -> SessionEventPayload.ModelResponse(0, metadata["status"].orEmpty(), 0, usage = SessionEventPayload.Tokens(), model = metadata["modelRef"], durationMs = 0)
+    SessionEventType.MODEL_REQUEST -> SessionEventPayload.ModelRequest("TURN", 1, 1, "digest", 1, 10)
+    SessionEventType.REQUEST_HEADER -> SessionEventPayload.RequestHeader("test", emptyList(), emptyList(), imageView = SessionEventPayload.ImageView(false, 0), wire = "default")
+    else -> SessionEventPayload.Unknown(type.wireName, SessionJson.Null)
 }

@@ -4,6 +4,7 @@ package cc.noharry.agent.appserver.runtime
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import cc.noharry.agent.*
+import cc.noharry.agent.AgentRuntime
 import cc.noharry.agent.appserver.console.*
 import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
 import cc.noharry.agent.spi.*
@@ -28,7 +29,6 @@ class ProductionHistoryIsolationTest {
         AppHost.install(simulatedModel = { models.removeFirst() })
         val ids = listOf("history-a", "history-b")
         ids.forEach { appSessionEventLogRoot(context, it).deleteRecursively() }
-        RuntimeHistories.clearCache()
         try {
             val first = build(context, ids[0])
             val firstRun = async(Dispatchers.Default) { first.resumeThread(ids[0]).run("only-in-a") }
@@ -41,7 +41,6 @@ class ProductionHistoryIsolationTest {
             assertEquals(TurnStatus.COMPLETED, firstRun.await().status)
             assertEquals(TurnStatus.COMPLETED, secondRun.await().status)
             first.close(); second.close()
-            RuntimeHistories.clearCache()
             val resumed = build(context, ids[0])
             resumed.resumeThread(ids[0]).run("follow-up")
             val history = resumedModel.requests.single().messages.joinToString("\n") { it.content }
@@ -51,12 +50,11 @@ class ProductionHistoryIsolationTest {
             resumed.close()
         } finally {
             firstModel.release.complete(Unit); secondModel.release.complete(Unit)
-            RuntimeHistories.clearCache()
             AppHost.install(simulatedModel = null)
         }
     }
 
-    private fun build(context: Context, id: String): AgentRuntime = buildRuntime(context, fixtureProviderConfig(), fixtureProfile(),
+    private fun build(context: Context, id: String): AgentRuntime = buildIsolatedRuntime(context, fixtureProviderConfig(), fixtureProfile(),
         false, true, appWorkspaceRoot(context), appSessionEventLogRoot(context, id), "", null, noopDiagnostics(context),
         emptyList(), sessionId = id)
 }

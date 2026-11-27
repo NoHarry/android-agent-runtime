@@ -49,13 +49,33 @@ internal fun openAiResponsesRequest(
         request.promptCacheKey?.trim()?.takeIf { it.isNotBlank() }?.let { key ->
             put("prompt_cache_key", key)
         }
-        options.reasoningEffort?.let { effort ->
-            put("reasoning", buildJsonObject { put("effort", effort) })
-        }
+        putResponsesVariant(options)
         putOpenAiResponsesInput(request)
         putOpenAiResponsesTools(request.tools, serverSideSearch, searchCapability)
     },
 )
+
+/** What [openAiResponsesRequest] sends that its request does not show, in one line (`ModelClient.wireProfile`). */
+internal fun openAiResponsesWireProfile(
+    model: String,
+    request: ModelRequest,
+    stream: Boolean,
+    serverSideSearch: Boolean,
+    searchCapability: ServerSideSearchCapability,
+    maxOutputTokens: Int?,
+): String {
+    val limit = (maxOutputTokens ?: modelOutputTokenLimit(model))?.toString() ?: "none"
+    val variant = buildJsonObject { putResponsesVariant(request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model)) }
+    return "openai-responses model=$model max_output_tokens=$limit search=${wireSearch(serverSideSearch, searchCapability)} " +
+        "stream=$stream variant=$variant"
+}
+
+/** What the request's variant sends, as the registry maps it for this SDK: `reasoning.effort`. */
+private fun JsonObjectBuilder.putResponsesVariant(options: ProviderRequestOptions) {
+    options.reasoningEffort?.let { effort ->
+        put("reasoning", buildJsonObject { put("effort", effort) })
+    }
+}
 
 internal fun openAiResponsesEvents(response: HttpResponse): List<ModelEvent> {
     requireProviderSuccess(OPENAI_PROVIDER_NAME, response)

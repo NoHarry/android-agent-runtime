@@ -94,16 +94,18 @@ class TodoBoardIsolationTest {
                 },
             )
 
-            harness.coordinator.adoptActiveSessionId(planned.sessionId)
-            harness.runner.startPreparedRun(
-                sessionId = planned.sessionId,
-                request = planned.request,
-                runtime = planned.runtime,
-                resources = planned.resources(),
-                recorders = multiSessionRecorders(planned.request),
-                context = context,
-                text = planned.request.input,
-            )
+            harness.onUi {
+                harness.coordinator.adoptActiveSessionId(planned.sessionId)
+                harness.runner.startPreparedRun(
+                    sessionId = planned.sessionId,
+                    request = planned.request,
+                    runtime = planned.runtime,
+                    resources = planned.resources(),
+                    recorders = multiSessionRecorders(planned.request),
+                    context = context,
+                    text = planned.request.input,
+                )
+            }
             assertTrue(planned.entered.await(2, TimeUnit.SECONDS))
             assertTrue(awaitUntil { harness.runner.contextPanelState.todo.isNotEmpty() })
 

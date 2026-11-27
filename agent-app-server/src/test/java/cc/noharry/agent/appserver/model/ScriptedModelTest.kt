@@ -12,9 +12,8 @@ import cc.noharry.agent.appserver.console.fixtureProfile
 import cc.noharry.agent.appserver.console.fixtureProviderConfig
 import cc.noharry.agent.appserver.console.noopDiagnostics
 import cc.noharry.agent.appserver.runtime.AppHost
-import cc.noharry.agent.appserver.runtime.RuntimeHistories
 import cc.noharry.agent.appserver.runtime.appWorkspaceRoot
-import cc.noharry.agent.appserver.runtime.buildRuntime
+import cc.noharry.agent.appserver.runtime.buildIsolatedRuntime
 import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
@@ -56,7 +55,6 @@ class ScriptedModelTest {
     @After
     fun bare() {
         AppHost.install(tools = { emptyList() }, simulatedModel = null)
-        RuntimeHistories.clearCache()
     }
 
     @Test
@@ -87,7 +85,7 @@ class ScriptedModelTest {
         assertTrue(result.finalResponse, result.finalResponse.contains("mcp__shelf__put_away is not among the tools"))
     }
 
-    private fun runtime(session: String): AgentRuntime = buildRuntime(
+    private fun runtime(session: String): AgentRuntime = buildIsolatedRuntime(
         context, fixtureProviderConfig(), fixtureProfile(), false, true, appWorkspaceRoot(context),
         appSessionEventLogRoot(context, session), "", null, noopDiagnostics(context), emptyList(), sessionId = session,
     )

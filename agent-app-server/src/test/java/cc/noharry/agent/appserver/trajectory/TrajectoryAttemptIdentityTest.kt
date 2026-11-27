@@ -42,12 +42,20 @@ class TrajectoryAttemptIdentityTest {
         assertEquals("New destination?", live.questionCards(TURN).single().first.title)
         assertEquals(TURN, live.questionCards(TURN).single().first.runId)
         assertEquals(25L, contextUsage(live, MODEL, 1_000, TURN).inputTokens)
-        assertTrue(requireNotNull(repository.rawText(SESSION, current.first().eventId)).contains("runId=execution-new"))
-        assertTrue(requireNotNull(repository.rawText(SESSION, old.first().eventId)).contains("runId=execution-old"))
+        assertTrue(requireNotNull(repository.rawText(SESSION, current.first().eventId)).contains("spanId=execution-new"))
+        assertTrue(requireNotNull(repository.rawText(SESSION, old.first().eventId)).contains("spanId=execution-old"))
         repository.reconcile(reader, RuntimeRunScope(TURN, SESSION))
         assertEquals(group.records.map { it.id }, repository.snapshot(SESSION).runGroups.single().records.map { it.id })
         assertFalse(repository.snapshot(SESSION).runGroups.single().health.hasSequenceGap)
-        assertTrue(current.all { it.runId == "execution-new" && it.requestId == TURN })
+        assertTrue(current.all { it.runId == "execution-new" && it.turnId == TURN })
+    }
+
+    @Test fun aNewSpanReplacesTheOldOneWhenTheDeviceClockMovedBackwards() {
+        val state = TrajectorySessionState(SESSION)
+        val old = attempt("execution-old", 200, "Old?", 10)
+        val current = attempt("execution-new", 100, "New?", 25)
+        (old + current).forEach { state.ensureAcceptedGroup(it, it.toTrajectoryRecord()) }
+        assertEquals(current.map { it.eventId }, state.toSnapshot(1).runGroups.single().records.map { it.eventId })
     }
 
     @Test fun coldCatalogUsesThePublicRequestEvenWhenSavedRunIdIsPhysical() = runBlocking {
@@ -77,7 +85,7 @@ class TrajectoryAttemptIdentityTest {
         val projection = projectCanonicalRecords(SESSION, TURN, old + current)
         assertEquals(current.map { it.eventId }, projection.records.map { it.eventId })
         assertFalse(projection.hasSequenceConflict)
-        val foreign = projectCanonicalRecords(SESSION, TURN, old + current + current.first().copy(sessionId = "other"))
+        val foreign = projectCanonicalRecords(SESSION, TURN, old + current + current.first().copy(threadId = "other"))
         assertTrue(foreign.hasSequenceConflict)
         assertEquals(current.map { it.eventId }, foreign.records.map { it.eventId })
     }
@@ -116,6 +124,7 @@ class TrajectoryAttemptIdentityTest {
     }
 
     private fun reader(events: List<SessionEvent>) = object : RuntimeMultiSessionRuntimeStub() {
+        override suspend fun querySessionEvents(query: cc.noharry.agent.spi.SessionEventQuery): List<SessionEvent> = events
         override suspend fun replaySessionEvents(sessionId: String, runId: String): List<SessionEvent> {
             assertEquals(SESSION, sessionId)
             assertEquals(TURN, runId)
@@ -124,15 +133,16 @@ class TrajectoryAttemptIdentityTest {
     }
 
     private fun attempt(execution: String, startedAt: Long, question: String, input: Long): List<SessionEvent> {
+        val base = if (execution == "execution-old") 10L else 30L
         val payloads = listOf(
-            SessionEventType.RUN_STARTED to SessionEventPayload.RunLifecycle(status = "RUNNING"),
-            SessionEventType.MODEL_REQUEST to SessionEventPayload.ModelRequest(modelRef = MODEL),
-            SessionEventType.USAGE to SessionEventPayload.Usage(inputTokens = input),
-            SessionEventType.MODEL_CALL_FINISHED to SessionEventPayload.ModelCallFinished(source = "round", modelRef = MODEL),
-            SessionEventType.USER_INTERACTION to SessionEventPayload.UserInteraction("QUESTION", "PENDING", questionId = "$execution-question", text = question),
+            SessionEventType.RUN_STARTED to SessionEventPayload.RunStarted("MODEL", 1, approvalPolicy = "ASK"),
+            SessionEventType.REQUEST_HEADER to SessionEventPayload.RequestHeader("test", emptyList(), emptyList(), model = SessionEventPayload.ModelId("openai", "test-model"), imageView = SessionEventPayload.ImageView(false, 0), wire = "default"),
+            SessionEventType.MODEL_REQUEST to SessionEventPayload.ModelRequest("TURN", 1, 1, "digest", 1, 10),
+            SessionEventType.MODEL_RESPONSE to SessionEventPayload.ModelResponse(base + 2, "COMPLETED", 0, usage = SessionEventPayload.Tokens(input = input), durationMs = 0),
+            SessionEventType.QUESTION_ASKED to SessionEventPayload.QuestionAsked(text = question, choices = emptyList(), async = true, item = "$execution-question"),
         )
         return payloads.mapIndexed { index, (type, payload) ->
-            SessionEvent(2, "$execution-$index", SESSION, execution, TURN, index + 1L, startedAt + index, type, payload, emptyList())
+            SessionEvent(threadId = SESSION, spanId = execution, turnId = TURN, seq = base + index, recordedAtEpochMillis = startedAt + index, type = type, payload = payload)
         }
     }
 }

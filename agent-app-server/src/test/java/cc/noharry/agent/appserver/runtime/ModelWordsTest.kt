@@ -35,7 +35,7 @@ class ModelWordsTest {
         }
         assertTrue(words.lateAnswer("Where to?", "home").startsWith("About your earlier question"))
         assertSame(McpClientMessages.Default, words.mcp)
-        val prompt = runtimePrompt("", emptyList(), emptyList(), words = words)
+        val prompt = runtimePrompt(emptyList(), emptyList(), words = words)
         assertFalse(prompt.runContext.contains(THINK_IN_CHINESE))
     }
 
@@ -45,7 +45,7 @@ class ModelWordsTest {
 
         assertTrue(appSystemPrompt("", words = words).contains("in German"))
         assertEquals("Think through this turn in German.", words.thinkLine)
-        assertTrue(runtimePrompt("", emptyList(), emptyList(), words = words).runContext.endsWith(words.thinkLine))
+        assertTrue(runtimePrompt(emptyList(), emptyList(), words = words).runContext.endsWith(words.thinkLine))
     }
 
     @Test

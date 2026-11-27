@@ -20,6 +20,7 @@ import cc.noharry.agent.appserver.protocol.TurnStartParams
 import cc.noharry.agent.appserver.protocol.client.ServerClient
 import cc.noharry.agent.appserver.protocol.client.ServerState
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
+import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelRequest
@@ -29,16 +30,18 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,20 +51,32 @@ import org.robolectric.annotation.Config
 /**
  * What a plugin reaches of the server through its context, as a client would see it: requests answered by the
  * server's routes and another plugin's, turns started and recorded, words heard, the assistant on screen when no
- * client presents it, and lines of each run's context the model reads. (Its own SDK level: the server's singletons are
- * fresh. Its methods share one server.)
+ * client presents it, and lines of each run's context the model reads.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], application = Application::class)
 class PluginServicesTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val scope = CoroutineScope(Dispatchers.Main)
+    private val probe = Probe()
+    private val model = Recording()
     private lateinit var client: ServerClient
+
+    @Before fun resetServer() = AppServerTesting.reset()
+
+    @After fun stopServer() {
+        try {
+            if (::client.isInitialized) onMain { RuntimeSession.stopAllRuns().join(); client.close() }
+        } finally {
+            scope.cancel()
+            AppServerTesting.reset()
+        }
+    }
 
     @Test
     fun aPluginReachesTheConversationThroughItsContext() {
         start()
-        val ctx = Probe.ctx
+        val ctx = probe.ctx
         // A setting through the server's own route, and a request another plugin answers.
         onMain { ctx.request(SettingsRequests.RUN_SET, RunSettingsParams(confirmationMode = ConfirmationMode.DENY_ALL)) }
         onMain { client.state.first { it.confirmationMode == ConfirmationMode.DENY_ALL } }
@@ -98,8 +113,8 @@ class PluginServicesTest {
     @Test
     fun aPluginsContextLinesReachTheModelAfterThePersonsWordsEveryRun() {
         start()
-        turn { scope.launch { client.request(ClientRequests.TURN_START, TurnStartParams("what is noted")) } }
-        val messages = Recording.requests.last().messages
+        turn { client.request(ClientRequests.TURN_START, TurnStartParams("what is noted")) }
+        val messages = model.requests.last().messages
         val said = messages.indexOfLast { it.role == "user" && it.content == "what is noted" }
         // The next message is the run's context, marked as the app's: the time, the app in front, the host's lines,
         // then the running plugins' lines.
@@ -108,7 +123,7 @@ class PluginServicesTest {
         assertTrue(context.content, context.content.startsWith("From the app, not typed by the user: context for the request above.\n"))
         assertTrue(context.content, context.content.lines().contains("Noted: 3 things."))
         // Never in the system prompt, which stays the same from run to run.
-        assertFalse(Recording.requests.last().system.orEmpty().contains("Noted: 3 things."))
+        assertFalse(model.requests.last().system.orEmpty().contains("Noted: 3 things."))
     }
 
     /** With no client presenting the assistant, its requests answer at once. */
@@ -123,14 +138,14 @@ class PluginServicesTest {
     private fun start() {
         AppServer.install(
             app,
-            AppServerConfig(name = "services-test", plugins = listOf(Probe, Echo, Lines), simulatedModel = { Recording }, simulatedBackend = true),
+            AppServerConfig(name = "services-test", plugins = listOf(probe, Echo, Lines), simulatedModel = { model }, simulatedBackend = true),
         )
         client = ServerClient(AppServer.connect(app), ClientInfo("services-test"), scope = scope)
         onMain { client.connect() }
     }
 
     /** [block] starts a turn; returns once it completed. */
-    private fun turn(block: () -> Unit) = onMain {
+    private fun turn(block: suspend () -> Unit) = onMain {
         val ended = scope.async(start = CoroutineStart.UNDISPATCHED) {
             client.notifications.first { it.method == ServerNotifications.TURN_COMPLETED.name }
         }
@@ -154,7 +169,7 @@ class PluginServicesTest {
     }
 
     /** Keeps the context the server gave it. */
-    private object Probe : AppServerPlugin {
+    private class Probe : AppServerPlugin {
         override val id = "probe"
         lateinit var ctx: PluginContext
 
@@ -178,7 +193,7 @@ class PluginServicesTest {
     }
 
     /** The script, keeping each request it was given. */
-    private object Recording : ModelClient {
+    private class Recording : ModelClient {
         val requests = mutableListOf<ModelRequest>()
 
         override fun complete(request: ModelRequest): Flow<ModelEvent> {

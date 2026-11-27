@@ -44,6 +44,13 @@ interface AppServerPlugin {
      * leaves none of it behind. Returns false when something of it is left. Nothing to delete by default.
      */
     fun clearWhileOff(app: Application, clearing: DataClearing): Boolean = true
+
+    /**
+     * Whether this plugin's host-stream facts and deliveries (under its [id] namespace) survive "Clear runtime data"
+     * unless the clearing explicitly names this plugin in [DataClearing.also]. Evaluated even while the plugin is
+     * switched off, so turning a plugin off does not cause a runtime-data clear to drop its durable host state.
+     */
+    val preserveHostDataOnClear: Boolean get() = false
 }
 
 /**
@@ -52,8 +59,32 @@ interface AppServerPlugin {
 interface PluginContext {
     val app: Application
 
-    /** For what the plugin runs beside its additions (main thread); cancelled when it stops. */
+    /** Usage of calls made beside a model turn, committed to the conversation log or the host stream. */
+    @AppServerPluginApi
+    val usage: PluginUsage
+
+    /** This plugin's durable facts and attachments, namespaced by its id. */
+    @AppServerPluginApi
+    val facts: PluginFacts
+
+    /** Credentials the plugin holds, consulted whenever a log record is stored. */
+    @AppServerPluginApi
+    fun redact(values: () -> Collection<String>)
+
+    /** The conversation on screen, or null before one is selected. Safe from any thread. */
+    @AppServerPluginApi
+    fun currentThread(): String?
+
+    /** For what the plugin runs beside its additions (main thread); cancelled when it stops. What fails in it is reported. */
     val scope: CoroutineScope
+
+    /**
+     * Work the plugin runs in the background, which no one waits for, failed with [error]: it is logged, and a storage
+     * failure is also shown on the conversation on screen, as one a client words as such. Failures in [scope] are
+     * reported so already.
+     */
+    @AppServerPluginApi
+    fun reportFailure(where: String, error: Throwable) = ServerFaults.report(where, error, showAll = false)
 
     /** Runs when the plugin stops, last registered first: what it must give back that the server does not know of. */
     fun onStop(block: () -> Unit)
@@ -172,9 +203,15 @@ interface PluginContext {
 
     /**
      * Hands the conversation on screen something that did not come from the person ([Delivery]): a turn the agent runs,
-     * or words said without the model. Any thread.
+     * or words said without the model. Any coroutine; validates the delivery synchronously, preserves issue order, and
+     * suspends until the queued record is durable (F7) without waiting on background pre-0.6 legacy cleanup.
+     *
+     * Calling this from a coroutine launched on [scope] suspends off the main thread. Calling it synchronously via
+     * blocking from inside [AppServerPlugin.apply] executes on the startup path so the delivery is durable before
+     * returning, which may block the main thread once during first store open (~1 s or less; D17 prioritizes F7
+     * durability, ordering, and synchronous validation over non-blocking startup).
      */
-    fun deliver(delivery: Delivery)
+    suspend fun deliver(delivery: Delivery)
 
     /** Turns for a client outside the app, such as another agent's task ([OutsideTurns]). */
     @AppServerPluginApi
@@ -245,7 +282,7 @@ interface PluginContext {
      * for), or null to leave it. Called for every turn, so this is also where what its last reply showed ends.
      */
     @AppServerPluginApi
-    fun prepareInput(prepare: (sessionId: String, text: String, previous: PreviousExchange?) -> String?)
+    fun prepareInput(prepare: suspend (sessionId: String, text: String, previous: PreviousExchange?) -> String?)
 
     /**
      * What it publishes beside the runtime's state: [block] runs once the server publishes state (at once when it
@@ -277,10 +314,12 @@ interface PluginContext {
  * What a plugin hands the conversation on screen ([PluginContext.deliver]): a turn the agent runs reading [forModel], or
  * with [said], words said as written without the model (a reminder). [shown] is what the transcript and the card show,
  * [title] its name on the card and in the status line. It waits its turn with the server's own reports (a subagent's,
- * say), until no run is going and the person has read the last result, a minute at most; a device still busy then gets
+ * say), until no run is going and the person has read the last result, for a bounded wait; a device still busy then gets
  * [forModel] into the running turn, which becomes a turn of its own (or [said], spoken) if that turn ends first.
- * [showCard] brings the assistant's card up first; [delivered] runs once it reached the conversation. After a turn the
- * agent ran, listening opens again once its answer was spoken, so the person may answer it.
+ * [showCard] brings the assistant's card up first. The handoff returns after its queue record is durable;
+ * [delivered] runs after its target turn, steering input or recorded exchange and its completion record are durable.
+ * A repeated [key] does not repeat the effect. After a turn the agent ran, listening opens again once its answer was
+ * spoken, so the person may answer it.
  */
 class Delivery(
     val shown: String,
@@ -288,8 +327,24 @@ class Delivery(
     val forModel: String,
     val said: String? = null,
     val showCard: Boolean = false,
+    /** Stable across retries and restarts; null assigns a new key owned by this plugin. */
+    val key: String? = null,
+    /** Its own conversation when it exists; otherwise the conversation on screen when claimed. */
+    val threadId: String? = null,
     val delivered: () -> Unit = {},
-)
+) {
+    internal var producer: String? = null
+        private set
+    internal var observer: Any? = null
+        private set
+    internal var observerActive: () -> Boolean = { true }
+        private set
+
+    internal fun ownedBy(plugin: String, owner: Any, active: () -> Boolean): Delivery =
+        Delivery(shown, title, forModel, said, showCard, key, threadId, delivered).also {
+            it.producer = plugin; it.observer = owner; it.observerActive = active
+        }
+}
 
 /**
  * Turns the server runs for a client outside the app ([PluginContext.outsideTurns]; another agent's task, over A2A), each
@@ -368,3 +423,11 @@ class PluginToolServer(
     val notificationAccess: ((Context) -> Boolean)? = null,
     val provider: (context: Context, wrap: (ToolProvider) -> ToolProvider) -> ToolProvider,
 )
+
+/**
+ * Whether [error], or a cause of it, is the device's storage refusing a write (full, most often). A request handler
+ * that lets it go on up is answered with [cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes.STORAGE_FAILED],
+ * which a client words as a storage problem, instead of a plugin's own generic refusal.
+ */
+@AppServerPluginApi
+fun isStorageFailure(error: Throwable): Boolean = ServerFaults.isStorage(error)

@@ -477,6 +477,26 @@ private val DSML_PARAMETER_REGEX = Regex(
 private val DSML_JSON = Json { ignoreUnknownKeys = true }
 
 /**
+ * What [anthropicRequest] sends that its request does not show, in one line (`ModelClient.wireProfile`): the model id,
+ * `max_tokens` for this request, the server-side search setting, prompt caching and streaming.
+ */
+internal fun anthropicWireProfile(
+    model: String,
+    request: ModelRequest,
+    stream: Boolean,
+    serverSideSearch: Boolean,
+    searchCapability: ServerSideSearchCapability,
+    promptCaching: Boolean,
+    maxOutputTokens: Int?,
+): String {
+    val options = request.modelRef.providerOptions(ANTHROPIC_PROVIDER_NAME, model)
+    val limit = outputTokens(model, options, maxOutputTokens)
+    val variant = buildJsonObject { putAnthropicThinking(options) }
+    return "anthropic model=$model max_tokens=$limit search=${wireSearch(serverSideSearch, searchCapability)} " +
+        "cache=$promptCaching stream=$stream variant=$variant"
+}
+
+/**
  * `max_tokens`, which the Messages API requires. The host's [maxOutputTokens] is sent as it is, raised only to leave a
  * thinking budget room for an answer. Without it: the model's own limit where the runtime knows one, else
  * [DEFAULT_MAX_TOKENS], with a thinking budget on top. An adaptive Claude's thinking counts against it as well.

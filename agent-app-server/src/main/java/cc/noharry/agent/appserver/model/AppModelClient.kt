@@ -17,8 +17,10 @@ import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.spi.model.ModelRequest
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -50,8 +52,14 @@ internal class AppModelClient(
 
     private var recordedFirstRound = false
 
-    /** The note the latest request offered the model; the calls it answers with are read with it, not a later one. */
-    @Volatile private var requestNote: ToolNote? = null
+    /** The note each request [prepare] gave offered the model, until that request's [complete] takes it. */
+    private val offered = OfferedNotes()
+
+    /**
+     * The note of each call a running [complete] emits, by the call as the model wrote it, while the runtime takes the
+     * call up ([forTool]): the calls are read with the note of the request they answer, whatever other requests offer.
+     */
+    private val callNotes = ConcurrentHashMap<WrittenCall, ToolNote>()
 
     /**
      * What a tool receives of a call: its arguments without the note, which goes to [ToolNotes] for the host under the
@@ -60,7 +68,7 @@ internal class AppModelClient(
      * that name keeps it as its input.
      */
     override fun forTool(call: ModelEvent.ToolCall, written: ModelEvent.ToolCall, schemaJson: String?): String {
-        val note = requestNote ?: return call.argumentsJson
+        val note = callNotes[WrittenCall(written.name, written.argumentsJson)] ?: return call.argumentsJson
         val owns = schemaJson?.let(note::isOwnedBy) == true
         val arguments = if (owns) call.argumentsJson else note.without(call.argumentsJson)
         val onCall = if (owns) null else note.of(call.argumentsJson)
@@ -69,6 +77,18 @@ internal class AppModelClient(
         return arguments
     }
 
+    /**
+     * The request with the note field on the tools that take it, read from the host now; the calls the model answers
+     * with are read with this note ([forTool]).
+     */
+    override fun prepare(request: ModelRequest): ModelRequest {
+        val note = AppHost.runs.toolNote()
+        return delegate.prepare(if (note == null) request else request.withToolNote(note)).also { offered.put(it, note) }
+    }
+
+    override fun wireProfile(request: ModelRequest): String = delegate.wireProfile(request)
+
+    /** Sends [request] as [prepare] gave it, unchanged. */
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
         if (!recordedFirstRound) {
             recordedFirstRound = true
@@ -76,14 +96,13 @@ internal class AppModelClient(
         }
         onPromptPrefix?.invoke(PromptPrefix.compare(request))
         val round = ModelRoundRecovery(request)
-        val note = AppHost.runs.toolNote()
-        requestNote = note
-        val events = delegate.complete(if (note == null) request else request.withToolNote(note))
+        val note = offered.take(request)
+        val events = delegate.complete(request)
         (firstEventMillis?.let(events::withFirstEventTimeout) ?: events).collect { event ->
             when (event) {
                 is ModelEvent.ToolCall -> {
                     round.recordToolCall(event.name, note?.without(event.argumentsJson) ?: event.argumentsJson)
-                    emit(event)
+                    emitCall(event, note)
                 }
                 is ModelEvent.ThinkingDelta -> {
                     emit(event)
@@ -93,13 +112,56 @@ internal class AppModelClient(
                     emit(event)
                 }
                 ModelEvent.Completed -> {
-                    round.recoveredFinishCall()?.let { emit(it) }
+                    round.recoveredFinishCall()?.let { emitCall(it, note) }
                     emit(event)
                 }
                 is ModelEvent.UsageDelta -> emit(event)
                 else -> emit(event)
             }
         }
+    }
+
+    /** Emits [call], the runtime taking it up meanwhile ([forTool]) with [note]. */
+    private suspend fun FlowCollector<ModelEvent>.emitCall(call: ModelEvent.ToolCall, note: ToolNote?) {
+        if (note == null) return emit(call)
+        val key = WrittenCall(call.name, call.argumentsJson)
+        callNotes[key] = note
+        try {
+            emit(call)
+        } finally {
+            callNotes.remove(key, note)
+        }
+    }
+}
+
+/** A call as the model wrote it, but its id, which the runtime may change to make it unique in its response. */
+private data class WrittenCall(val name: String, val argumentsJson: String)
+
+/**
+ * The notes requests offered, each kept from [put] until [take]: by the request [AppModelClient.prepare] returned, or by
+ * its messages list, which the runtime passes on unchanged whatever else it makes of the request. A request never sent
+ * (its run cut before) is dropped once [MAX] newer ones wait.
+ */
+private class OfferedNotes {
+    private val waiting = ArrayDeque<Pair<ModelRequest, ToolNote?>>()
+
+    @Synchronized
+    fun put(request: ModelRequest, note: ToolNote?) {
+        waiting.addLast(request to note)
+        while (waiting.size > MAX) waiting.removeFirst()
+    }
+
+    /** The note [request] offered, or null when it was not prepared here. */
+    @Synchronized
+    fun take(request: ModelRequest): ToolNote? {
+        val index = waiting.indexOfLast { (offered, _) -> offered === request }
+            .takeIf { it >= 0 } ?: waiting.indexOfLast { (offered, _) -> offered.messages === request.messages }
+        if (index < 0) return null
+        return waiting.removeAt(index).second
+    }
+
+    private companion object {
+        const val MAX = 16
     }
 }
 

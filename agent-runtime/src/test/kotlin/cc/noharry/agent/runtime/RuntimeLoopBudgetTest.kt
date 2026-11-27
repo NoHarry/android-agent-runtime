@@ -146,7 +146,7 @@ class RuntimeLoopBudgetTest {
     fun confirmedToolResumeContinuesWithSavedLoopHistory() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("set_temperature")))
-        val runtime = AgentRuntimeBuilder.create()
+        val runtime = AgentRuntimeBuilder.create().inMemory()
             .toolProvider(backend)
             .workspaceRoot(workspace())
             .hook(confirmUntilApproved())

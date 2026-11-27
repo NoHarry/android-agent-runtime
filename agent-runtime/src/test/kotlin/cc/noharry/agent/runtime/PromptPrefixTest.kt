@@ -43,8 +43,7 @@ class PromptPrefixTest {
             .modelClient(model)
             .toolProvider(car)
             .workspaceRoot(Files.createTempDirectory("prompt-prefix").toFile())
-            .sessionHistory(SessionHistory())
-            .sessionToolActivations(SessionToolActivations())
+            .sessionActivationInheritance()
             .runContext("当前时间 08:00")
             .buildEngine()
         runtime.run(AgentRequest("r1", "s1", "空调多少度")).toList()
@@ -55,24 +54,23 @@ class PromptPrefixTest {
 
     @Test
     fun aRuntimePerRunWithItsOwnContextKeepsThePrefixToo() = runBlocking {
-        // Bothy builds a runtime for each run, shares the history, and gives each run the time it starts at.
+        // Bothy builds a runtime for each run on one storage, which holds the history, and gives each run its time.
         val model = Model()
-        val history = SessionHistory()
-        val activations = SessionToolActivations()
         val workspace = Files.createTempDirectory("prompt-prefix-per-run").toFile()
+        val storage = Files.createTempDirectory("prompt-prefix-storage").toFile()
         for ((run, input, now) in listOf(Triple("r1", "空调多少度", "08:00"), Triple("r2", "现在呢", "08:05"))) {
             val car = functionTools("car") { tool("get_climate", "读空调。", readOnly = true) { """{"temperature":24}""" } }
             val runtime = AgentRuntimeBuilder.create()
                 .modelClient(model)
                 .toolProvider(car)
                 .workspaceRoot(workspace)
-                .sessionHistory(history)
-                .sessionToolActivations(activations)
+                .storage(storage)
+                .sessionActivationInheritance()
                 .deferredBackendTools()
                 .runContext("当前时间 $now")
-                .buildEngine()
-            runtime.run(AgentRequest(run, "s1", input)).toList()
-            runtime.close()
+                .build()
+            runtime.resumeThread("s1").run(input, cc.noharry.agent.TurnOptions(turnId = run))
+            runtime.closeAndJoin()
         }
 
         assertEachStartsWithThePrevious(model.seen)

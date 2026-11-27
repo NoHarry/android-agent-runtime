@@ -21,6 +21,26 @@ android {
     }
 }
 
+// The session log store's suites, which agent-runtime runs on its memory and JDBC drivers, run here on the platform's
+// SQLite (docs/design/log-as-source-detail.md 10.1).
+androidComponents {
+    onVariants { variant ->
+        variant.deviceTests.values.forEach { it.sources.kotlin?.addStaticSourceDirectory("../agent-runtime/src/storeTest/kotlin") }
+    }
+}
+
+// Those suites reach the store's internal classes, as agent-runtime's own tests do: its classes are friends of the
+// instrumented tests' compilation.
+val runtimeProject = project(":agent-runtime")
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (name.endsWith("AndroidTestKotlin")) {
+        friendPaths.from(
+            runtimeProject.layout.buildDirectory.dir("classes/kotlin/main"),
+            runtimeProject.tasks.named<Jar>("jar").flatMap { it.archiveFile },
+        )
+    }
+}
+
 kotlin {
     jvmToolchain(17)
 }

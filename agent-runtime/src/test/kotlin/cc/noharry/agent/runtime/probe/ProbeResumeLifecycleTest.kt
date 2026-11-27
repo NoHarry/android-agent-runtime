@@ -126,7 +126,6 @@ class ProbeResumeLifecycleTest {
             promptResolver = SimpleBootstrapPromptResolver(BootstrapPromptProvider.build()),
             contextRouter = null,
             loopBudget = LoopBudgetConfig(),
-            loopHistoryStore = InMemoryLoopHistoryStore(),
             activationStore = activationStore,
             nowEpochMillis = { RESUME_EPOCH_MILLIS },
             networkToolBackend = networkToolBackend,

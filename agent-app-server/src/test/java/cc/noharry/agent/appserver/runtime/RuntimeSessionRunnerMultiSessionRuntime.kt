@@ -3,6 +3,7 @@
 package cc.noharry.agent.appserver.runtime
 
 import cc.noharry.agent.*
+import cc.noharry.agent.AgentRuntime
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
 import cc.noharry.agent.spi.*
 import cc.noharry.agent.spi.reliability.*
@@ -23,7 +24,7 @@ internal abstract class RuntimeMultiSessionRuntimeStub : AgentRuntime {
     open suspend fun getRuntimeTraceEvents(runId: String): List<RuntimeTraceEvent> = emptyList()
     open suspend fun querySessionEvents(query: SessionEventQuery): List<SessionEvent> = emptyList()
     open suspend fun replaySessionEvents(sessionId: String, runId: String): List<SessionEvent> = emptyList()
-    open suspend fun getSessionEventLogHealth(sessionId: String, runId: String): SessionEventLogHealth = SessionEventLogHealth.unknown()
+    open suspend fun logStatus(threadId: String): ThreadLogStatus = ThreadLogStatus(threadId, false, false, false)
     open fun subscribeSessionEvents(sessionId: String, listener: (SessionEvent) -> Unit): AutoCloseable = AutoCloseable {}
     override fun close() = Unit
     override suspend fun listThreads(): List<ThreadInfo> = emptyList()
@@ -34,7 +35,8 @@ internal abstract class RuntimeMultiSessionRuntimeStub : AgentRuntime {
         override suspend fun run(input: TurnInput, options: TurnOptions): TurnResult =
             runStreamed(input, options).toList().filterIsInstance<ThreadEvent.TurnCompleted>().last().result
         override fun runStreamed(input: TurnInput, options: TurnOptions): Flow<ThreadEvent> = this@RuntimeMultiSessionRuntimeStub.run(
-            RuntimeTurnRequest(options.turnId ?: "run-1", threadId, input.parts.filterIsInstance<InputPart.Text>().joinToString("") { it.text }),
+            RuntimeTurnRequest(options.turnId ?: "run-1", threadId, input.parts.filterIsInstance<InputPart.Text>().joinToString("") { it.text },
+                shown = input.shown, tag = options.tag),
         )
         override suspend fun steer(text: String, options: SteerOptions) = postSteering(threadId, text)
         override suspend fun interrupt() = Unit
@@ -53,7 +55,7 @@ private class StubDiagnostics(private val owner: RuntimeMultiSessionRuntimeStub)
     override suspend fun getRuntimeTraceEvents(threadId: String, turnId: String) = owner.getRuntimeTraceEvents(turnId)
     override suspend fun querySessionEvents(query: SessionEventQuery) = owner.querySessionEvents(query)
     override suspend fun replaySessionEvents(threadId: String, turnId: String) = owner.replaySessionEvents(threadId, turnId)
-    override suspend fun getSessionEventLogHealth(threadId: String, turnId: String) = owner.getSessionEventLogHealth(threadId, turnId)
+    override suspend fun logStatus(threadId: String) = owner.logStatus(threadId)
     override fun subscribeSessionEvents(threadId: String, listener: (SessionEvent) -> Unit) = owner.subscribeSessionEvents(threadId, listener)
 }
 
@@ -75,7 +77,7 @@ internal class RuntimeMultiSessionBarrierRuntime(
         signals.steeringPosted.countDown()
         return SteerResult.ACCEPTED
     }
-    override suspend fun getSessionEventLogHealth(sessionId: String, runId: String): SessionEventLogHealth {
+    override suspend fun logStatus(threadId: String): ThreadLogStatus {
         signals.onFinalizing?.invoke()
         return completeSessionEventLogHealth()
     }

@@ -10,6 +10,7 @@ import cc.noharry.agent.appserver.packages.TestPackages
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcRequest
+import cc.noharry.agent.appserver.usage.PluginUsageBuffers
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -20,6 +21,7 @@ import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -38,17 +40,25 @@ class PluginRoutesTest {
     val temp = TemporaryFolder()
 
     private val app: Application = ApplicationProvider.getApplicationContext()
+    private val host = lazy { PluginHost(app, listOf(cards), Switches(), Dispatchers.Unconfined).apply { startAll() } }
     private val routes by lazy {
-        val host = PluginHost(app, listOf(cards), Switches(), Dispatchers.Unconfined).apply { startAll() }
         val installer = PackageInstaller(
-            host, PackageStore(temp.newFolder("plugins")), PackageSecrets(temp.newFolder("secrets")), PackageTrust(),
+            host.value, PackageStore(temp.newFolder("plugins")), PackageSecrets(temp.newFolder("secrets")), PackageTrust(),
             Dispatchers.Unconfined, Dispatchers.Unconfined,
         )
-        RouteMap().apply { with(PluginRoutes(app, { host }, { installer })) { install() } }
+        RouteMap().apply { with(PluginRoutes(app, { host.value }, { installer })) { install() } }
     }
     private val cards = object : AppServerPlugin {
         override val id = "cards"
         override fun apply(ctx: PluginContext) = Unit
+    }
+
+    @After fun closeHost() {
+        try {
+            if (host.isInitialized()) host.value.closeForTests()
+        } finally {
+            runBlocking(Dispatchers.IO) { PluginUsageBuffers.closeAll() }
+        }
     }
 
     @Test

@@ -1,6 +1,7 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
@@ -76,6 +77,7 @@ class NativeToolLoopNoModelTest {
         modelClient = null,
         mcpRegistry = ToolProviderRegistry(),
         workspace = null,
+        turnLog = spanFor(agentRequest()),
     )
 
     private fun assertNoModelFailure(outcome: NativeLoopOutcome.Terminal) {

@@ -9,7 +9,7 @@ dependencies {
     constraints {
         listOf(
             ":agent-api", ":agent-runtime", ":agent-runtime-android",
-            ":agent-exec-js", ":agent-device-capabilities", ":agent-android-use", ":agent-a2a", ":agent-acp",
+            ":agent-exec-js", ":agent-android-use", ":agent-a2a", ":agent-acp",
             ":agent-app-protocol", ":agent-app-server", ":agent-app-models",
         ).forEach { api(project(it)) }
     }

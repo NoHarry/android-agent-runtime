@@ -1,10 +1,8 @@
 package cc.noharry.agent.appserver.runtime
 import cc.noharry.agent.appserver.evidence.DiagnosticWrites
-import cc.noharry.agent.appserver.evidence.RunEvidenceRecorder
 import cc.noharry.agent.appserver.evidence.RuntimeEventDispatchEvidence
 import cc.noharry.agent.appserver.mcp.McpProgressiveEvidenceCollector
 import cc.noharry.agent.appserver.mcp.McpProgressiveEvidenceRecorder
-import cc.noharry.agent.appserver.session.SessionTurnRecorder
 import cc.noharry.agent.appserver.tools.failureText
 import cc.noharry.agent.appserver.tools.isCallFailure
 import cc.noharry.agent.ThreadEvent
@@ -28,17 +26,15 @@ internal fun CoroutineScope.launchRuntime(
     runtime: AgentRuntime,
     request: RuntimeTurnRequest,
     evidenceRecorder: McpProgressiveEvidenceRecorder?,
-    runEvidenceRecorder: RunEvidenceRecorder,
-    turnRecorder: SessionTurnRecorder,
-    onEvent: (ThreadEvent) -> Unit,
+    onEvent: suspend (ThreadEvent) -> Unit,
     onStopped: () -> Unit,
     onFailure: (String?) -> Unit,
-    onFinally: suspend (RunEvidenceRecorder, SessionTurnRecorder) -> Unit,
+    onFinally: suspend (RuntimeEventDispatchEvidence) -> Unit,
     onCompleted: (Job) -> Unit,
 ): Job {
     val job = launch {
         collectRuntime(
-            runtime, request, evidenceRecorder, runEvidenceRecorder, turnRecorder,
+            runtime, request, evidenceRecorder,
             onEvent, onStopped, onFailure, onFinally,
         )
     }
@@ -50,28 +46,33 @@ internal suspend fun collectRuntime(
     runtime: AgentRuntime,
     request: RuntimeTurnRequest,
     evidenceRecorder: McpProgressiveEvidenceRecorder?,
-    runEvidenceRecorder: RunEvidenceRecorder,
-    turnRecorder: SessionTurnRecorder,
-    onEvent: (ThreadEvent) -> Unit,
+    onEvent: suspend (ThreadEvent) -> Unit,
     onStopped: () -> Unit,
     onFailure: (String?) -> Unit,
-    onFinally: suspend (RunEvidenceRecorder, SessionTurnRecorder) -> Unit,
+    onFinally: suspend (RuntimeEventDispatchEvidence) -> Unit,
 ) = coroutineScope {
     val eventProbe = RuntimeEventDispatchProbe()
     val eventDispatcher = RuntimeEventDispatcher(this, onEvent, eventProbe)
     val observers = ExecutionObservers(this, request.requestId, eventDispatcher::dispatch) {
-        recordExecutionMessage(it, evidenceRecorder, runEvidenceRecorder, turnRecorder)
+        (it as? ExecutionMessage.Runtime)?.let { message -> McpProgressiveEvidenceCollector.record(message.event, evidenceRecorder) }
     }
     var drainUiEvents = true
     try {
         withContext(Dispatchers.IO) {
-            val speech = RuntimeVoice.port.textAnnouncer(this) { text, final ->
-                ExecutionEvents.publish(request.requestId, ExecutionMessage.Speech(text, final))
+            val speechBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+            val speech = invokeTextAnnouncerBounded("voice textAnnouncer", speechBusy) {
+                RuntimeVoice.port.textAnnouncer(this) { text, final ->
+                    ExecutionEvents.publish(request.requestId, ExecutionMessage.Speech(text, final))
+                }
             }
-            request.thread(runtime).runStreamed(TurnInput.text(request.input), request.options()).collect { sdkEvent ->
+            request.thread(runtime).runStreamed(TurnInput.text(request.input).copy(shown = request.shown), request.options()).collect { sdkEvent ->
                 val event = runtime.hostEvent(sdkEvent, request.sessionId)
                 ExecutionEvents.publish(request.requestId, ExecutionMessage.Runtime(event))
-                speech?.observe(RuntimeRunScope(request.requestId, request.sessionId), event) { true }
+                if (speech != null) {
+                    invokeTextAnnouncerBounded("voice textAnnouncer observe", speechBusy) {
+                        speech.observe(RuntimeRunScope(request.requestId, request.sessionId), event) { true }
+                    }
+                }
             }
         }
     } catch (error: CancellationException) {
@@ -87,20 +88,17 @@ internal suspend fun collectRuntime(
     } finally {
         withContext(NonCancellable) {
             val observerFailure = observers.closeAndJoin(drainUiEvents)
-            try { DiagnosticWrites.flush(request.requestId + ".log") } catch (error: Exception) {
+            try { DiagnosticWrites.flush(request.requestId) } catch (error: Exception) {
                 ExecutionEvents.publish(request.requestId, ExecutionMessage.Failure("Diagnostic log write failed"))
                 onFailure(error.message)
             }
             val dispatchFailure = eventDispatcher.closeAndJoin(drainUiEvents)
             if (dispatchFailure != null) ExecutionEvents.publish(request.requestId, ExecutionMessage.ObserverIssue("ui"))
-            runEvidenceRecorder.recordEventDispatch(eventProbe.snapshot())
             observerFailure?.let { error ->
-                runEvidenceRecorder.recordRuntimeFailure()
-                turnRecorder.recordRuntimeFailure(error.message)
                 ExecutionEvents.publish(request.requestId, ExecutionMessage.Failure("Execution observer failed"))
                 onFailure(error.message)
             }
-            try { onFinally(runEvidenceRecorder, turnRecorder) } finally {
+            try { onFinally(eventProbe.snapshot()) } finally {
                 ExecutionEvents.publish(request.requestId, ExecutionMessage.Ended)
                 ExecutionEvents.closeRun(request.requestId)
             }
@@ -110,7 +108,7 @@ internal suspend fun collectRuntime(
 
 private class RuntimeEventDispatcher(
     scope: CoroutineScope,
-    private val onEvent: (ThreadEvent) -> Unit,
+    private val onEvent: suspend (ThreadEvent) -> Unit,
     private val probe: RuntimeEventDispatchProbe,
 ) {
     private val events = Channel<ThreadEvent>(512)
@@ -147,10 +145,12 @@ private class RuntimeEventDispatcher(
         return failure
     }
 
-    private fun dispatchOne(event: ThreadEvent) {
+    private suspend fun dispatchOne(event: ThreadEvent) {
         val startedAt = probe.mark()
         try {
             onEvent(event)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: Throwable) {
             failure = error
         } finally {
@@ -201,22 +201,3 @@ private class RuntimeEventDispatchProbe(
 }
 
 private fun Long.toMillis(): Long = this / 1_000_000L
-
-
-private fun recordExecutionMessage(
-    message: ExecutionMessage,
-    evidence: McpProgressiveEvidenceRecorder?,
-    run: RunEvidenceRecorder,
-    turn: SessionTurnRecorder,
-) {
-    when (message) {
-        is ExecutionMessage.Runtime -> {
-            run.recordEvent(message.event)
-            turn.recordEvent(message.event)
-            McpProgressiveEvidenceCollector.record(message.event, evidence)
-        }
-        ExecutionMessage.Stopped -> { run.recordCancelled(); turn.recordCancelled() }
-        is ExecutionMessage.Failure -> { run.recordRuntimeFailure(); turn.recordRuntimeFailure(message.message) }
-        else -> Unit
-    }
-}

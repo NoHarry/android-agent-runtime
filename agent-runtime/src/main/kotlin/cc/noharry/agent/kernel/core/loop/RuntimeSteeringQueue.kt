@@ -3,7 +3,6 @@
 package cc.noharry.agent.kernel.core.loop
 import cc.noharry.agent.spi.PostUserInputRequest
 import cc.noharry.agent.spi.PostUserInputResult
-import cc.noharry.agent.spi.SessionEventPayload.UserInteraction
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 
@@ -19,16 +18,21 @@ internal class RuntimeSteeringQueue(
 ) {
     private val runs = linkedMapOf<String, InputRun>()
 
-    /** Admits a run before its loop attaches a recorder; facts are buffered until [open]. */
-    fun admit(runId: String, sessionId: String) {
-        synchronized(runs) { runs.getOrPut(runId) { InputRun(sessionId) } }
+    /**
+     * Admits a run before its loop attaches a recorder; facts are buffered until [open]. [log], the run's log, hears
+     * each fact at once, with the call that asked a question, in the order the queue takes them.
+     */
+    fun admit(runId: String, sessionId: String, log: ((InteractionFact, String?) -> Unit)? = null) {
+        val run = synchronized(runs) { runs.getOrPut(runId) { InputRun(sessionId) } }
+        if (log != null) synchronized(run) { run.log = log }
     }
 
     fun open(context: MaterializerContext, recorder: LoopSessionRecorder) {
         val run = synchronized(runs) { runs.getOrPut(context.runId) { InputRun(context.sessionId) } }
         synchronized(run) {
-            run.recorder = { recorder.recordInteraction(context, it) }
-            run.buffered.forEach { run.record(it, public = false) }
+            val record: (InteractionFact) -> Unit = { recorder.recordInteraction(context, it) }
+            run.recorder = record
+            run.buffered.forEach(record)
             run.buffered.clear()
             run.open = true
         }
@@ -82,7 +86,8 @@ internal class RuntimeSteeringQueue(
 
     fun inFlight(runId: String): List<RuntimeSteeringInput> = withRun(runId) { inFlight.toList() } ?: emptyList()
 
-    fun questions(runId: String, questions: List<UserInteraction>): List<UserInteraction> {
+    /** Registers the run's async [questions], which the call [callId] asked. */
+    fun questions(runId: String, questions: List<InteractionFact>, callId: String? = null): List<InteractionFact> {
         val run = checkNotNull(find(runId)) { "Run is not active" }
         return synchronized(run) {
             check(run.open) { "Run is not active" }
@@ -90,7 +95,7 @@ internal class RuntimeSteeringQueue(
             val batch = ++run.questionBatch
             val identified = questions.mapIndexed { index, question -> question.copy(questionId = "$runId/questions/$batch/$index") }
             identified.forEach {
-                run.record(it)
+                run.record(it, callId = callId)
                 run.questions[it.questionId] = it
             }
             identified
@@ -118,7 +123,7 @@ internal class RuntimeSteeringQueue(
     } ?: Unit
 
     /** Facts recorded since the last take, in canonical order, for the loop's public projection. */
-    fun takePublicFacts(runId: String): List<UserInteraction> = withRun(runId) {
+    fun takePublicFacts(runId: String): List<InteractionFact> = withRun(runId) {
         publicPending.toList().also { publicPending.clear() }
     } ?: emptyList()
 
@@ -137,16 +142,18 @@ internal class RuntimeSteeringQueue(
 
     private class InputRun(val sessionId: String) {
         var open = true
-        var recorder: ((UserInteraction) -> Unit)? = null
-        val buffered = mutableListOf<UserInteraction>()
-        val publicPending = mutableListOf<UserInteraction>()
+        var recorder: ((InteractionFact) -> Unit)? = null
+        var log: ((InteractionFact, String?) -> Unit)? = null
+        val buffered = mutableListOf<InteractionFact>()
+        val publicPending = mutableListOf<InteractionFact>()
         val accepted = linkedMapOf<String, RuntimeSteeringInput>()
         val pending = ArrayDeque<RuntimeSteeringInput>()
         val inFlight = mutableListOf<RuntimeSteeringInput>()
-        val questions = linkedMapOf<String, UserInteraction>()
+        val questions = linkedMapOf<String, InteractionFact>()
         var questionBatch = 0
 
-        fun record(fact: UserInteraction, public: Boolean = true) {
+        fun record(fact: InteractionFact, public: Boolean = true, callId: String? = null) {
+            log?.invoke(fact, callId)
             recorder?.invoke(fact) ?: buffered.add(fact)
             if (public) publicPending += fact
         }
@@ -170,7 +177,7 @@ internal data class RuntimeSteeringInput(
     val questionId: String? = null,
     val questionText: String? = null,
 ) {
-    fun fact(state: String, reason: String = "") = UserInteraction(
+    fun fact(state: String, reason: String = "") = InteractionFact(
         kind = "INPUT", state = state, inputRequestId = requestId,
         questionId = questionId.orEmpty(), text = text, reason = reason,
     )

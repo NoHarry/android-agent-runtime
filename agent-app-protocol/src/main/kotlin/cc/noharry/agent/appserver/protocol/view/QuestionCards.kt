@@ -11,9 +11,13 @@ fun TrajectorySnapshot.userQuestions(): List<UserQuestion> = runGroups.flatMap {
     val questions = linkedMapOf<String, UserQuestion>()
     group.records.sortedBy { it.sequence }.forEach { record ->
         val fact = record.rich?.question ?: return@forEach
-        if (fact.kind == "QUESTION") questions[fact.questionId] = UserQuestion(
-            fact.questionId, group.runId, group.sessionId, fact.text, fact.options, fact.state,
-        )
+        if (fact.kind == "QUESTION") {
+            val previous = questions[fact.questionId]
+            questions[fact.questionId] = UserQuestion(
+                fact.questionId, group.runId, group.sessionId, fact.text.ifEmpty { previous?.title.orEmpty() },
+                fact.options.ifEmpty { previous?.options.orEmpty() }, fact.state,
+            )
+        }
     }
     questions.values.toList()
 }

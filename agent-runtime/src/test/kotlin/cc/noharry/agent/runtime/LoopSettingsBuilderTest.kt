@@ -96,8 +96,8 @@ class LoopSettingsBuilderTest {
 
     @Test
     fun limitsMustBePositive() {
-        SessionHistory(maxSessions = 200, maxRunsInFlight = 500)
-        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { SessionHistory(maxSessions = 0) }
+        AgentRuntimeBuilder.create().historyLimit(1)
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { AgentRuntimeBuilder.create().historyLimit(0) }
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) { LoopSettings(contextTimeoutMillis = 0) }
     }
 

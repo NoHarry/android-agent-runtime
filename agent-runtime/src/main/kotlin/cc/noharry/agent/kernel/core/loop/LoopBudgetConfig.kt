@@ -38,7 +38,9 @@ internal class LoopBudgetTracker(
     private val nowEpochMillis: () -> Long,
     snapshot: LoopBudgetSnapshot = LoopBudgetSnapshot(),
 ) {
-    private var roundsStarted = snapshot.roundsStarted
+    /** The model rounds this run has started, those before a pause included. */
+    var roundsStarted = snapshot.roundsStarted
+        private set
     private var toolCallsUsed = snapshot.toolCallsUsed
     private var latestUsageTokens = snapshot.latestUsageTokens
     private val startedAt = snapshot.startedAtEpochMillis ?: nowEpochMillis()

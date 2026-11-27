@@ -1,0 +1,23 @@
+{
+  "thread": "fixture-parent",
+  "records": [
+    [0, "thread.created", null, {"id":"fixture-parent","createdAt":0,"origin":"USER","options":{"approvalPolicy":"ASK"}}],
+    [1, "run.started", "first", {"kind":"MODEL","attempt":1,"approvalPolicy":"ASK"}],
+    [2, "user.message", "first", {"text":"fixture input"}],
+    [3, "request.header", "first", {"reason":"INITIAL","system":[{"text":"fixture instructions"}],"tools":[{"name":"search_tools","schema":"{}"}],"imageView":{"enabled":false,"keepNewest":0},"wire":"fixture"}],
+    [4, "model.request", "first", {"purpose":"TURN","round":1,"attempt":1,"messages":1,"bytes":1}],
+    [5, "tool.call", "first", {"request":4,"index":0,"callId":"lookup","name":"search_tools","arguments":"{}"}],
+    [6, "model.response", "first", {"request":4,"status":"COMPLETED","blocks":1,"firstEventMs":3,"durationMs":10,"flushMs":2,"usage":{"in":100,"out":0,"reasoning":0,"cacheRead":60,"cacheWrite":0}}],
+    [7, "tool.started", "first", {"callId":"lookup","name":"search_tools","readOnly":true}],
+    [8, "tool.result", "first", {"callId":"lookup","name":"search_tools","content":"fixture result","ok":true,"durationMs":10}],
+    [9, "message", "first", {"origin":"ROUND","m":{"role":"tool","content":{"$ref":8},"toolCallId":"lookup","toolName":"search_tools"}}],
+    [10, "subagent.spawned", "first", {"child":"fixture-child","label":"Fixture child","task":"Check a fixture","callId":"spawn"}],
+    [11, "subagent.settled", "first", {"child":"fixture-child","state":"COMPLETED","result":"done","childSeq":0,"usage":{"in":12,"out":2,"reasoning":0,"cacheRead":4,"cacheWrite":0}}],
+    [12, "run.finished", "first", {"status":"COMPLETED","finalResponse":"done","rounds":1,"toolCalls":1,"usage":{"in":100,"out":0,"reasoning":0,"cacheRead":60,"cacheWrite":0}}],
+    [13, "run.started", "second", {"kind":"MODEL","attempt":1,"approvalPolicy":"ASK"}],
+    [14, "request.header", "second", {"reason":"CHANGE","system":[{"same":0}],"tools":[{"name":"search_tools","schema":"{}"}],"imageView":{"enabled":false,"keepNewest":0},"wire":"fixture"}],
+    [15, "request.tools", "second", {"added":[{"name":"mcp__fixture__query","schema":"{}"}],"removed":["search_tools"]}],
+    [16, "model.request", "second", {"purpose":"TURN","round":1,"attempt":1,"messages":3,"bytes":1}],
+    [17, "tool.call", "second", {"request":16,"index":0,"callId":"query","name":"mcp__fixture__query","arguments":"{}"}]
+  ]
+}

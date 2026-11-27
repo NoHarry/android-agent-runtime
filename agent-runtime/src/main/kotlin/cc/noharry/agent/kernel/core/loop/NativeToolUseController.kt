@@ -10,7 +10,10 @@ import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.tools.answers
 import cc.noharry.agent.kernel.core.trace.*
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -26,6 +29,10 @@ internal class NativeToolUseController(
     private val failureBreaker: ToolCallFailureBreaker = ToolCallFailureBreaker(),
     private val obligationLedger: RuntimeObligationLedger = RuntimeObligationLedger(),
     private val serviceAnswer: ServiceAnswerCheck = ServiceAnswerCheck.NONE,
+    /** A call's body is about to run: the log appends its start, durable first when the tool acts (F3); the body's context. */
+    private val beforeToolBody: suspend (callId: String) -> CoroutineContext = { EmptyCoroutineContext },
+    /** An approved call is about to run in the form its gate let through: the log starts it with who approved it. */
+    private val confirmedStart: (ModelEvent.ToolCall, DynamicToolSource?) -> Unit = { _, _ -> },
 ) {
     private val toolResultImages = ToolResultImageStash()
 
@@ -249,8 +256,9 @@ internal class NativeToolUseController(
         )
         val request = execRequest(context.runId, toolUse.argumentsJson)
         val bridge = RuntimeExecToolBridge(context, summaryBuilder, publicEvents, toolSet, budgetTracker)
+        val body = beforeToolBody(event.id)
         val resultJson = try {
-            val result = toolExecutionLimiter.withPermit { engine.run(request, bridge) }
+            val result = toolExecutionLimiter.withPermit { publicEvents.inToolContext(body) { engine.run(request, bridge) } }
             if (result.ok) {
                 execSucceededResult(result.output)
             } else {
@@ -438,6 +446,7 @@ internal class NativeToolUseController(
             )
         }
         val confirmedEvent = pending.toToolCallEvent(confirmedToolUse)
+        confirmedStart(confirmedEvent, confirmedToolUse.source.toDynamicToolSource())
         publicEvents.recordStarted(confirmedEvent.id, confirmedEvent.name, confirmedEvent.argumentsJson)
         val execution = when (confirmedToolUse.source) {
             ToolSource.BACKEND -> executeBackendToolUse(confirmedToolUse, context, pending.backendToolName)
@@ -523,8 +532,9 @@ internal class NativeToolUseController(
         permitAlreadyHeld: Boolean = false,
     ): WorkspaceExecutionResult {
         val configuredWorkspace = workspace ?: return WorkspaceExecutionResult(workspaceMissingResult())
+        val body = beforeToolBody(toolUse.toolCallId)
         val execute = suspend {
-            configuredWorkspace.execute(toolUse.toolName, toolUse.argumentsJson, context.toWorkspaceCallContext())
+            withContext(body) { configuredWorkspace.execute(toolUse.toolName, toolUse.argumentsJson, context.toWorkspaceCallContext()) }
         }
         return if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
     }
@@ -533,8 +543,9 @@ internal class NativeToolUseController(
         toolUse: ToolUse,
         permitAlreadyHeld: Boolean = false,
     ): WorkspaceExecutionResult {
+        val body = beforeToolBody(toolUse.toolCallId)
         val execute = suspend {
-            WorkspaceExecutionResult(networkToolBackend.execute(toolUse.toolName, toolUse.argumentsJson))
+            withContext(body) { WorkspaceExecutionResult(networkToolBackend.execute(toolUse.toolName, toolUse.argumentsJson)) }
         }
         return if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
     }
@@ -600,7 +611,8 @@ internal class NativeToolUseController(
         failureBreaker.trippedFailure(context.runId, qualifiedName, toolUse.argumentsJson)?.let { tripped ->
             return backendRepeatedFailureResult(qualifiedName, tripped)
         }
-        val execute = suspend { executeRoutedBackendTool(toolUse, context, qualifiedName) }
+        val body = beforeToolBody(toolUse.toolCallId)
+        val execute = suspend { withContext(body) { executeRoutedBackendTool(toolUse, context, qualifiedName) } }
         val outcome = try {
             if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
         } catch (error: CancellationException) {
@@ -935,17 +947,6 @@ private fun PendingNativeToolUse.toToolCallEvent(toolUse: ToolUse): ModelEvent.T
         name = toolUse.toolName,
         argumentsJson = toolUse.argumentsJson,
     )
-
-internal fun ToolSource.toDynamicToolSource(): DynamicToolSource? = when (this) {
-    ToolSource.NATIVE_READ -> DynamicToolSource.NATIVE_READ
-    ToolSource.NATIVE_WRITE -> DynamicToolSource.NATIVE_WRITE
-    ToolSource.NETWORK -> DynamicToolSource.NETWORK
-    ToolSource.EXEC -> DynamicToolSource.EXEC
-    ToolSource.NATIVE_TODO -> DynamicToolSource.NATIVE_TODO
-    ToolSource.BACKEND -> DynamicToolSource.BACKEND
-    ToolSource.TERMINAL -> DynamicToolSource.TERMINAL
-    ToolSource.INTERACTION -> DynamicToolSource.INTERACTION
-}
 
 private fun mcpToolsCallJson(id: String, toolName: String, argumentsJson: String): String =
     """{"jsonrpc":"2.0","id":"${id.escapeJson()}","method":"tools/call","params":{"name":"${toolName.escapeJson()}","arguments":${argumentsJson.asJsonObjectLiteral()}}}"""

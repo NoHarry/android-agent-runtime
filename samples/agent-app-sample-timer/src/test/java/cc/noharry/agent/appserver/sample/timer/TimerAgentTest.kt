@@ -1,8 +1,9 @@
 package cc.noharry.agent.appserver.sample.timer
 
-import android.content.Context
+import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import cc.noharry.agent.appserver.server.AppServer
 import cc.noharry.agent.appserver.protocol.PluginInstallParams
 import java.time.Duration
 import java.util.Base64
@@ -13,19 +14,24 @@ import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.Before
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 // guide:start test
 /**
- * Pip's turns, offline: the app's own [TimerApplication] installs the server with its script, and each turn goes in
+ * Pip's turns, offline: the same [timerConfig] as [TimerApplication] installs the server with its script, and each turn goes in
  * and comes out through the protocol, as the broadcast's do on a device; a plugin package it installs the same way,
- * whose tool is a script. The methods share one server (one per process), each with what no other uses.
+ * whose tool is a script. The methods share one server and its first Application (one per process), each with what no other uses.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class TimerAgentTest {
-    private val app: Context = ApplicationProvider.getApplicationContext()
+    private val app: Application get() = sharedApp ?: ApplicationProvider.getApplicationContext<Application>().also { sharedApp = it }
+
+    @Before fun installSameHost() { AppServer.install(app, timerConfig()) }
 
     @Test
     fun convertsCupsWithThePluginPackageItInstalls() {
@@ -68,6 +74,7 @@ class TimerAgentTest {
     }
 
     private companion object {
+        var sharedApp: Application? = null
         const val TURN_MS = 20_000L
         const val IDLE_MS = 5L
     }

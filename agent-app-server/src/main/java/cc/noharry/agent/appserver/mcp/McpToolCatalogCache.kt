@@ -117,7 +117,7 @@ class McpToolCatalogCache(
  */
 @cc.noharry.agent.appserver.AppServerPluginApi
 object McpToolCatalogs {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + cc.noharry.agent.appserver.server.ServerFaults.handler("The MCP tool catalog"))
     private val caches = java.util.concurrent.ConcurrentHashMap<String, McpToolCatalogCache>()
 
     fun cache(serverId: String): McpToolCatalogCache = caches.getOrPut(serverId) { McpToolCatalogCache(scope) }

@@ -20,6 +20,7 @@ import cc.noharry.agent.appserver.runtime.otherToolServerNames
 import cc.noharry.agent.appserver.server.PluginHost
 import cc.noharry.agent.appserver.server.PluginMcpServer
 import cc.noharry.agent.appserver.server.PluginSwitches
+import cc.noharry.agent.appserver.usage.PluginUsageBuffers
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
@@ -27,6 +28,7 @@ import cc.noharry.agent.spi.ToolProvider
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -48,6 +50,7 @@ class PackageInstallerTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val switches = MemorySwitches()
+    private val hosts = mutableListOf<PluginHost>()
     private var clock = 0L
     private val plugins by lazy { temp.newFolder("plugins") }
     private val secretsDir by lazy { temp.newFolder("secrets") }
@@ -55,6 +58,14 @@ class PackageInstallerTest {
     private val builtIn = object : AppServerPlugin {
         override val id = "cards"
         override fun apply(ctx: PluginContext) = Unit
+    }
+
+    @After fun closeHosts() {
+        try {
+            hosts.forEach(PluginHost::closeForTests)
+        } finally {
+            runBlocking(Dispatchers.IO) { PluginUsageBuffers.closeAll() }
+        }
     }
 
     @Test
@@ -317,7 +328,8 @@ class PackageInstallerTest {
                     ctx.mcpServers(listOf(PluginMcpServer("Pantry Stock", "Pantry", "https://pantry.example.com/mcp")))
                 }
             }
-            val host = PluginHost(app, listOf(pantry), switches, Dispatchers.Unconfined).apply { startAll() }
+            val host = PluginHost(app, listOf(pantry), switches, Dispatchers.Unconfined).also(hosts::add)
+            host.startAll()
             val installer = PackageInstaller(host, PackageStore(plugins), secrets, PackageTrust(), Dispatchers.Unconfined, Dispatchers.Unconfined)
             install(installer, build(scriptFiles()))
             val names = otherToolServerNames(app, host)
@@ -353,7 +365,7 @@ class PackageInstallerTest {
         scriptsAvailable: Boolean = true,
         otherToolServers: Set<String> = emptySet(),
     ): Pair<PluginHost, PackageInstaller> {
-        val host = PluginHost(app, listOf(builtIn), switches, Dispatchers.Unconfined)
+        val host = PluginHost(app, listOf(builtIn), switches, Dispatchers.Unconfined).also(hosts::add)
         host.startAll()
         val installer = PackageInstaller(
             host, PackageStore(plugins), secrets, trust, Dispatchers.Unconfined, Dispatchers.Unconfined,

@@ -12,7 +12,6 @@ import cc.noharry.agent.spi.RuntimeEvidenceConfig
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.RuntimeHookRegistration
 import cc.noharry.agent.spi.RuntimeTurnObserver
-import cc.noharry.agent.spi.SessionEventLog
 import cc.noharry.agent.spi.ToolMatcher
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.model.ModelClient
@@ -43,14 +42,9 @@ import cc.noharry.agent.kernel.core.plugin.RuntimeCompositionMessages
 import cc.noharry.agent.kernel.core.state.DEFAULT_MAX_ACTIVE_SESSIONS
 import cc.noharry.agent.kernel.core.state.DEFAULT_MAX_QUEUED_RUNS_GLOBAL
 import cc.noharry.agent.kernel.core.state.DEFAULT_MAX_QUEUED_RUNS_PER_SESSION
-import cc.noharry.agent.kernel.core.state.FileBackedLoopHistoryStore
-import cc.noharry.agent.kernel.core.state.InMemoryLoopHistoryStore
-import cc.noharry.agent.kernel.core.state.LoopHistoryStore
-import cc.noharry.agent.kernel.core.state.MAX_LOOP_HISTORY_BYTES
 import cc.noharry.agent.kernel.core.state.ReliabilityRetentionPolicy
 import cc.noharry.agent.kernel.core.state.ReliabilityStorage
 import cc.noharry.agent.kernel.core.state.SessionRunSchedulerConfig
-import cc.noharry.agent.kernel.core.state.SessionStore
 import cc.noharry.agent.kernel.core.state.defaultSessionRunSchedulerConfig
 import cc.noharry.agent.kernel.core.tools.BackendToolExposure
 import cc.noharry.agent.kernel.core.tools.ConcurrencyLimitedExecEngine
@@ -70,9 +64,7 @@ import cc.noharry.agent.runtime.TraceRedactor
 import cc.noharry.agent.runtime.TraceVisibilityConfig
 import cc.noharry.agent.policy.PolicyEngine
 import cc.noharry.agent.policy.PolicyRule
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
 import cc.noharry.agent.runtime.reliability.InternalRuntimeEvidenceConfig
-import cc.noharry.agent.runtime.reliability.ReliabilityStorageHardeningPolicy
 import cc.noharry.agent.runtime.reliability.validateRuntimeEvidenceConfig
 import cc.noharry.agent.runtime.run.BlueprintCapabilities
 import cc.noharry.agent.runtime.run.DEFAULT_HOOK_TIMEOUT_MILLIS
@@ -82,7 +74,6 @@ import cc.noharry.agent.runtime.run.PolicyHookAdapter
 import cc.noharry.agent.runtime.run.RuntimeHookChain
 import cc.noharry.agent.runtime.run.RuntimeMemoryStore
 import cc.noharry.agent.runtime.run.RuntimeProfileAdapter
-import cc.noharry.agent.runtime.run.TodoStore
 import cc.noharry.agent.runtime.workspace.ContextMaterializerRouter
 import cc.noharry.agent.runtime.workspace.FileBackedMaterializerSchemaCache
 import cc.noharry.agent.runtime.workspace.MaterializerSchemaCacheStore
@@ -109,16 +100,15 @@ class AgentRuntimeBuilder {
     internal var profile: AgentProfile? = null
     internal var configuredModel: ModelClient? = null
     internal var threadStorageRoot: File? = null
+    internal var inMemoryStorage: Boolean = false
+    private var logStorageFactory: cc.noharry.agent.runtime.log.store.LogStorageFactory? = null
     internal var workspaceRoot: File? = null
-    internal var sessionStoreFactory: ((File) -> SessionStore)? = null
     internal var virtualWorkspace: VfsFileSystem? = null
     internal val runtimeWorkspaces = linkedMapOf<String, RuntimeWorkspaceRef>()
     internal var defaultWorkspaceId: String? = null
     internal var confirmationTemplate: ConfirmationTemplate? = null
     internal var reliabilityStorageRoot: File? = null
     internal var reliabilityRetentionPolicy: ReliabilityRetentionPolicy = ReliabilityRetentionPolicy()
-    internal var reliabilityStorageHardeningPolicy: ReliabilityStorageHardeningPolicy =
-        ReliabilityStorageHardeningPolicy()
     /** Validated host evidence config from experimental [runtimeEvidence]; null = disabled. */
     internal var evidenceConfig: InternalRuntimeEvidenceConfig? = null
     internal var traceVisibilityConfig: TraceVisibilityConfig = TraceVisibilityConfig()
@@ -135,18 +125,22 @@ class AgentRuntimeBuilder {
     internal var loopBudget: LoopBudgetConfig = LoopBudgetConfig()
     internal var contextInputTokenThreshold: Long? = null
     internal var contextWindowTokens: Long? = null
-    internal val historyByteBudget: Int get() = if (contextInputTokenThreshold == null) MAX_LOOP_HISTORY_BYTES else Int.MAX_VALUE
     internal var maxConcurrentToolCalls: Int = DEFAULT_MAX_CONCURRENT_TOOL_CALLS
     internal var maxConcurrentModelCalls: Int = DEFAULT_MAX_CONCURRENT_MODEL_CALLS
     internal var sessionRunSchedulerConfig: SessionRunSchedulerConfig = defaultSessionRunSchedulerConfig()
     internal var modelRetryConfig: ModelRetryConfig = ModelRetryConfig()
-    internal var sessionEventLogRoot: File? = null
+    /** Pre-0.6 conversation paths outside the storage root to delete once on upgrade ([legacyCleanup]). */
+    internal val legacyCleanupTargets = mutableListOf<cc.noharry.agent.runtime.log.LegacyDataCleanup.Target>()
     internal var agentsMdContent: String? = null
     internal val sceneRules = mutableMapOf<String, String>()
     internal val hostSkills = mutableListOf<HostSkill>()
     internal var sessionActivationInheritance: Boolean = false
-    internal var sessionToolActivations: SessionToolActivations? = null
-    internal var sessionHistory: SessionHistory? = null
+    internal var historyLimit: Int = cc.noharry.agent.kernel.core.loop.DEFAULT_HISTORY_LIMIT_BYTES
+    internal val secretSources = mutableListOf<() -> Collection<String>>()
+    internal val hostProjections = mutableListOf<cc.noharry.agent.runtime.log.HostRegistration>()
+
+    /** The settings of the log store this build opens anew: a test's (a writer that commits only at flush points). */
+    internal var logSettings: cc.noharry.agent.runtime.log.LogSettings = cc.noharry.agent.runtime.log.LogSettings()
     internal var subagents: Subagents? = null
     internal var webSearchProvider: WebSearchProvider? = null
     internal var webFetchFallback: WebFetchFallback? = null
@@ -177,14 +171,27 @@ class AgentRuntimeBuilder {
     fun skills(vararg skills: HostSkill): AgentRuntimeBuilder = apply { hostSkills += skills }
 
     /**
-     * Persists conversation items and model history independently of the optional workspace. An explicitly configured
-     * event-log location is preserved. Use a storage directory from only one process; runtimes in that process coordinate.
-     * Provider history contains original messages, reasoning and images, including any secrets in those messages.
+     * Keeps the threads' session logs in one database in [directory] (`log.db`), independently of the optional
+     * workspace. [directory] is owned exclusively by the SDK's log store (`log.db`, WAL/SHM files, `writer.lock`,
+     * salvage backups, and operational markers) — do not mix unrelated host files into it. Strict pre-0.6 SDK
+     * conversation files there are cleaned up automatically on open (including after downgrade-then-upgrade). Use a
+     * storage directory from only one process to write; runtimes in that process share it. The log holds original
+     * messages, reasoning and images, with the credentials named by [redact] replaced.
      */
     fun storage(directory: File): AgentRuntimeBuilder = apply {
         threadStorageRoot = directory
-        if (sessionEventLogRoot == null) sessionEventLogRoot = File(directory, "events")
-        if (reliabilityStorageRoot == null) reliabilityStorageRoot = File(directory, "runtime")
+        inMemoryStorage = false
+    }
+
+    /**
+     * Keeps the threads' session logs in memory instead of on disk (D1). Intended for tests and pure JVM hosts that
+     * explicitly opt out of persistence; Android apps should use `AndroidAgentRuntime.builder(context)` (which persists
+     * under `noBackupFilesDir/agent-runtime/conversations`). At most 16 idle threads are retained in memory; oldest
+     * idle conversations are evicted when the thread count or byte budget is exceeded.
+     */
+    fun inMemory(): AgentRuntimeBuilder = apply {
+        threadStorageRoot = null
+        inMemoryStorage = true
     }
 
     /** The round, tool, time, context and retry budgets for turns. */
@@ -207,20 +214,6 @@ class AgentRuntimeBuilder {
     @ExperimentalAgentRuntimeApi
     internal fun plugin(plugin: AgentPlugin): AgentRuntimeBuilder = apply {
         plugins += plugin
-    }
-
-    /** Uses a host-supplied append-only event authority instead of the Kernel default. */
-    fun sessionEventLog(log: SessionEventLog): AgentRuntimeBuilder = apply {
-        declarations.sessionEventLog(log)
-    }
-
-    /**
-     * Configures the official kernel-owned durable EventLog root. Used only when the host does
-     * not supply [sessionEventLog] and no packaged [AgentCapabilities.SESSION_EVENT_LOG] exists.
-     * Business [virtualWorkspace] is never selected as the EventLog writer.
-     */
-    fun sessionEventLogRoot(root: File): AgentRuntimeBuilder = apply {
-        sessionEventLogRoot = root
     }
 
     /** Registers a generic [ToolProvider]. Canonical capability is [cc.noharry.agent.spi.AgentCapabilities.TOOL_PROVIDER]. */
@@ -251,14 +244,27 @@ class AgentRuntimeBuilder {
     }
 
     /**
-     * Keeps sessions, runs, messages and usage in the store [factory] opens under the [workspaceRoot]; without a
-     * workspace root there is no session store. `agent-runtime-android` supplies an SQLite store.
+     * The driver the session log uses for [storage] (`docs/design/log-as-source-detail.md` 1.2);
+     * `AndroidAgentRuntime.builder` sets the platform's SQLite.
      */
     /** @suppress */
     @cc.noharry.agent.spi.InternalAgentRuntimeApi
-    fun sessionStore(factory: (workspaceRoot: File) -> SessionStore): AgentRuntimeBuilder = apply {
-        sessionStoreFactory = factory
+    fun storageDriver(factory: cc.noharry.agent.runtime.log.store.LogStorageFactory): AgentRuntimeBuilder = apply {
+        logStorageFactory = factory
     }
+
+    /**
+     * Pre-0.6 conversation paths outside this [storage] root (`docs/design/log-as-source-detail.md` section 8, D2) to
+     * delete once when the store opens, each paired with its allowed ancestor base for symlink safety.
+     */
+    /** @suppress */
+    @cc.noharry.agent.spi.InternalAgentRuntimeApi
+    fun legacyCleanup(targets: List<Pair<File, File>>): AgentRuntimeBuilder = apply {
+        targets.forEach { (path, base) -> legacyCleanupTargets += cc.noharry.agent.runtime.log.LegacyDataCleanup.Target(path, base) }
+    }
+
+    internal fun logStorageDriver(): cc.noharry.agent.runtime.log.store.LogStorageFactory =
+        cc.noharry.agent.runtime.log.store.LogStorageDrivers.choose(threadStorageRoot, logStorageFactory)
 
     fun workspaceRoot(root: File): AgentRuntimeBuilder = apply {
         workspaceRoot = root
@@ -371,33 +377,64 @@ class AgentRuntimeBuilder {
         hostSkills += hostSkill
     }
 
-    /** Enables session-level tool activation inheritance. */
+    /**
+     * A thread's run starts with the backend tools its thread's last run carried as it ended with its result, as the
+     * thread's log records them, so the model can call one again without searching and the tool list (and the
+     * provider's prompt cache over it) carries over, across runtimes on one storage root and across restarts. Tools found
+     * by memory hints are not carried; past 64 tools the newest 32 are. A carried tool whose provider a run does not have
+     * is refused as unavailable and keeps its place for later runs; one whose provider changed its schema is offered
+     * with the new schema.
+     */
     fun sessionActivationInheritance(enabled: Boolean = true): AgentRuntimeBuilder = apply {
         sessionActivationInheritance = enabled
     }
 
     /**
-     * Keeps tool activations in [activations], which the host shares across the runtimes it builds for one session,
-     * and turns on session inheritance.
+     * Names values that are credentials (model service keys, MCP and A2A tokens): every occurrence of one in a
+     * conversation's log, in any form a request or a tool could carry it (as given, JSON-escaped, percent-encoded or in
+     * base64), is kept as `[redacted]`, model-visible text included, so it is never stored and never sent to the model
+     * again. [values] is read when the runtime is built and then off the turn's path, at most once a second while the
+     * runtime writes; a value it gives that is shorter than 8 characters is ignored, and one that throws keeps what it
+     * gave last.
      */
-    @ExperimentalAgentRuntimeApi
-    fun sessionToolActivations(activations: SessionToolActivations): AgentRuntimeBuilder = apply {
-        sessionToolActivations = activations
-        sessionActivationInheritance = true
+    fun redact(values: () -> Collection<String>): AgentRuntimeBuilder = apply {
+        secretSources += values
     }
 
     /**
-     * Starts each run's requests with its session's earlier runs from [history], which the host shares across the
-     * runtimes it builds for one session, and adds the run to it when it ends.
+     * Keeps [projection]'s state over every thread's log ([threads]) and the storage's host log ([hostStream]), read with
+     * `AgentThread.read` and `HostLog.read`. Runtimes on one storage root registering one id, version and class on the
+     * same logs share its state; another version, class or set of logs under its id fails [build].
      */
-    fun sessionHistory(history: SessionHistory): AgentRuntimeBuilder = apply {
-        sessionHistory = history
+    @ExperimentalAgentRuntimeApi
+    @JvmOverloads
+    fun projection(
+        projection: cc.noharry.agent.spi.LogProjection<*>,
+        threads: Boolean = true,
+        hostStream: Boolean = false,
+    ): AgentRuntimeBuilder = apply {
+        require(threads || hostStream) { "A projection reads the thread logs, the host log or both." }
+        hostProjections += cc.noharry.agent.runtime.log.HostRegistration.of(projection, threads, hostStream)
+    }
+
+    /**
+     * A memory guard on each thread's history, not the working limit (4 MiB unless set): when a turn starts and the
+     * history is past [maxBytes], the earlier turns lose their images, then the oldest go, down to half of it, and the
+     * model no longer sees them. Images, reasoning, thinking signatures and other replayable fields count. Keep it well
+     * above what the context window holds before compaction ([LoopLimits.contextWindowTokens]), which summarises the
+     * oldest turns instead of dropping them.
+     */
+    fun historyLimit(maxBytes: Int): AgentRuntimeBuilder = apply {
+        require(maxBytes > 0) { "maxBytes must be positive" }
+        historyLimit = maxBytes
     }
 
     /**
      * Offers spawn_agent / wait_agent / cancel_agent, backed by [subagents], which the host shares across the runtimes
      * it builds (children outlive runs). Needs a workspace. A child's own runtime gets the same instance, so its tool
-     * list matches its parent's; [SubagentConfig.maxDepth] refuses a child's spawn.
+     * list matches its parent's; [SubagentConfig.maxDepth] refuses a child's spawn. Stored runtimes use the same root;
+     * runtimes without storage sharing this instance share one memory store and its thread admission. The instance
+     * keeps a lease while children finish and reports await delivery; close it when the host service stops.
      */
     fun subagents(subagents: Subagents): AgentRuntimeBuilder = apply {
         this.subagents = subagents
@@ -526,7 +563,7 @@ class AgentRuntimeBuilder {
 
     /**
      * Whether the model accepts image input (default true). When false, every image in a
-     * request, such as a tool screenshot, becomes a text placeholder; the EventLog still keeps it.
+     * request, such as a tool screenshot, becomes a text placeholder; the session log still keeps it.
      */
     internal fun imageInput(enabled: Boolean): AgentRuntimeBuilder = apply {
         loopBudget = loopBudget.copy(imageInputEnabled = enabled)
@@ -692,24 +729,61 @@ class AgentRuntimeBuilder {
         reliabilityRetentionPolicy = policy
     }
 
-    internal fun reliabilityStorageHardeningPolicy(
-        policy: ReliabilityStorageHardeningPolicy,
-    ): AgentRuntimeBuilder = apply {
-        reliabilityStorageHardeningPolicy = policy
+
+    /**
+     * Builds the runtime synchronously; call from a worker thread when storage or files are configured. With [storage]
+     * the first build on a root in a process opens its database and imports a 0.5 runtime's conversations there, which
+     * can take seconds: on Android's main thread that build throws [IllegalStateException]; use [buildAsync].
+     */
+    fun build(): cc.noharry.agent.AgentRuntime = build(requireModel = true)
+
+    /**
+     * Builds the app server's long-lived store runtime, for reads, recorded turns, facts and usage without a model.
+     * A model turn still fails closed when none is configured. Call off the main thread, as with [build].
+     */
+    @cc.noharry.agent.spi.InternalAgentRuntimeApi
+    fun buildStore(): cc.noharry.agent.AgentRuntime = build(requireModel = false)
+
+    private fun build(requireModel: Boolean): cc.noharry.agent.AgentRuntime {
+        val model = configuredModel
+        require(!requireModel || model != null) { "Configure a model with model(...) before building a runtime." }
+        check(threadStorageRoot != null || inMemoryStorage) { STORAGE_REQUIRED }
+        val driver = logStorageDriver()
+        threadStorageRoot?.let { root ->
+            check(!driver.onMainThread() || cc.noharry.agent.runtime.log.ThreadLogs.isRootOpened(root)) { MAIN_THREAD_BUILD }
+        }
+        // 0.5 kept each thread's todo list in files under the workspace root; its log keeps it now (P8).
+        // Only clean workspace memory/todo when genuine pre-0.6 SDK files exist in the storage root (V1 / R6).
+        val todoTargets = listOfNotNull(workspaceRoot?.let { ws ->
+            cc.noharry.agent.runtime.log.LegacyDataCleanup.Target(
+                File(File(ws, MEMORY_WORKSPACE_DIR), "todo"),
+                ws,
+                requireSdkSignature = true,
+            )
+        })
+        val logs = if (threadStorageRoot == null && subagents != null) {
+            checkNotNull(subagents).memoryRuntimeLogs(secretSources.toList(), hostProjections.toList())
+        } else cc.noharry.agent.runtime.log.RuntimeLogs.open(
+            threadStorageRoot, driver, todoTargets + legacyCleanupTargets, secretSources.toList(), logSettings,
+            hostProjections.toList(),
+        )
+        try {
+            val coordination = cc.noharry.agent.runtime.thread.ThreadCoordination.forStore(logs.logs)
+            val engine = buildEngine() as DefaultAgentRuntime
+            return cc.noharry.agent.runtime.thread.DefaultThreadRuntime(
+                engine, coordination, loopBudget.imageInputEnabled,
+                confirmationTemplate?.expiresInMillis ?: DEFAULT_CONFIRMATION_TIMEOUT_MILLIS,
+                nowEpochMillis, { selected -> model?.supportsImageInput(selected) ?: false }, sessionRunSchedulerConfig, logs,
+                cc.noharry.agent.runtime.thread.MEMORY_THREADS * historyLimit.toLong(), traceRedactor, historyLimit,
+            ).also(::attachSubagents)
+        } catch (failure: Throwable) {
+            logs.close()
+            throw failure
+        }
     }
 
-    /** Builds the runtime synchronously; call from a worker thread when storage or files are configured. */
-    fun build(): cc.noharry.agent.AgentRuntime {
-        val model = requireNotNull(configuredModel) { "Configure a model with model(...) before building a runtime." }
-        val store = cc.noharry.agent.runtime.thread.ThreadStore(threadStorageRoot, traceRedactor, nowEpochMillis)
-        val history = sessionHistory ?: SessionHistory().also { sessionHistory = it }
-        if (threadStorageRoot != null) history.store.bindPersistence(store.modelHistoryPersistence())
-        val engine = buildEngine() as DefaultAgentRuntime
-        return cc.noharry.agent.runtime.thread.DefaultThreadRuntime(
-            engine, store, loopBudget.imageInputEnabled,
-            confirmationTemplate?.expiresInMillis ?: DEFAULT_CONFIRMATION_TIMEOUT_MILLIS,
-            nowEpochMillis, model::supportsImageInput, sessionRunSchedulerConfig,
-        )
+    private fun attachSubagents(runtime: cc.noharry.agent.runtime.thread.DefaultThreadRuntime) {
+        try { subagents?.attach(runtime) } catch (failure: Throwable) { runtime.close(); throw failure }
     }
 
     internal fun buildEngine(): EngineRuntime {
@@ -719,7 +793,7 @@ class AgentRuntimeBuilder {
             packagedPlugins = plugins.toList(),
         )
         return try {
-            val capabilities = RuntimeProfileAdapter.resolve(compiled, sessionEventLogRoot, nowEpochMillis)
+            val capabilities = RuntimeProfileAdapter.resolve(compiled)
             val infrastructure = buildRuntimeInfrastructure(capabilities, compiled)
             createRuntime(capabilities, infrastructure, compiled)
         } catch (failure: Throwable) {
@@ -764,6 +838,16 @@ internal const val DEFAULT_WORKSPACE_ID = "default"
 
 /** Recent conversation kept verbatim when the session is compacted, as a fraction of the window (dsh: 0.16). */
 internal const val CONVERSATION_RETAIN_RATIO = 0.16
+
+/** Why [AgentRuntimeBuilder.build] refused to build without explicit [AgentRuntimeBuilder.storage] or [AgentRuntimeBuilder.inMemory]. */
+internal const val STORAGE_REQUIRED =
+    "Configure storage(dir) for persistent conversations (requires cc.noharry:agent-runtime-android on Android or " +
+        "org.xerial:sqlite-jdbc on the JVM), or call inMemory() to explicitly opt into in-memory storage (up to 16 idle threads, LRU eviction)."
+
+/** Why [AgentRuntimeBuilder.build] refused to run on Android's main thread. */
+internal const val MAIN_THREAD_BUILD =
+    "build() with storage(dir) opens the SQLite conversation store and performs initial cleanup on disk: " +
+        "on the main thread use buildAsync(), or call build() from a worker thread, the first time in a process."
 
 /** What a host's redactor is always followed by: secrets hidden, nothing else changed. */
 internal val SECRETS_ONLY = StandardTraceRedactor(phones = false, locations = false)

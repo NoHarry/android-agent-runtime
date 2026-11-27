@@ -3,7 +3,17 @@ package cc.noharry.agent.appserver.runtime
  * Input adapters supply identity and presentation policy; the shared runner owns execution. A null [sessionId] runs
  * in the selected session (a spoken turn names only its request, see [SpokenRuns]).
  */
-internal data class RunIntake(val requestId: String, val sessionId: String? = null, val external: Boolean = false)
+internal data class RunIntake(
+    val requestId: String,
+    val sessionId: String? = null,
+    val external: Boolean = false,
+    /** A durable background report waits its turn; it never replaces the person's active work. */
+    val replaceActive: Boolean = true,
+    /** A failed constructor is an attempt, leaving the delivery's stable turn id available for its retry. */
+    val reliableDelivery: Boolean = false,
+    /** The host's turn kind, distinct from whether its reply should be spoken. */
+    val tag: String? = null,
+)
 
 /**
  * Runs asked for by voice (the overlay's wake, the console's mic, the ASR port). A spoken request gets a spoken

@@ -5,6 +5,13 @@
   "workspaceRoot": "/",
   "mounts": [
     {
+      "id": "session-projections",
+      "source": "conversations://session-projections",
+      "target": "/sessions",
+      "mode": "readOnly",
+      "priority": 100
+    },
+    {
       "id": "debug-private-workspace",
       "source": "app-private://runtime-debug-workspace",
       "target": "/",

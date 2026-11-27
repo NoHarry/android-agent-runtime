@@ -18,9 +18,9 @@ import cc.noharry.agent.kernel.core.state.ReliabilityStorage
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.runtime.DefaultTraceRedactor
 import cc.noharry.agent.runtime.TraceVisibilityConfig
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.LogBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.RunSpans
 import cc.noharry.agent.runtime.run.RuntimeHookChain
-import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -35,8 +35,8 @@ import org.junit.Test
 class RuntimeStateIoDispatcherTest {
     @Test
     fun reliabilityStorageRunsOnInjectedIoDispatcherAndResultPrecedesFinished() = runBlocking {
-        val delegate = FileBackedReliabilityStorage(Files.createTempDirectory("runtime-state-io-").toFile())
-        val storage = ThreadCheckingStorage(delegate)
+        val spans = RunSpans()
+        val storage = ThreadCheckingStorage(LogBackedReliabilityStorage(spans))
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, TEST_IO_THREAD_NAME).apply { isDaemon = true }
         }
@@ -50,6 +50,7 @@ class RuntimeStateIoDispatcherTest {
                 hookChain = RuntimeHookChain.empty(),
                 traceVisibilityConfig = TraceVisibilityConfig(),
                 traceRedactor = DefaultTraceRedactor,
+                runSpans = spans,
                 reliabilityStorage = storage,
                 runtimeIoDispatcher = dispatcher,
             )

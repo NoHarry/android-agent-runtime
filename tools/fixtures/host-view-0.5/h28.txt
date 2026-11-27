@@ -1,0 +1,9 @@
+  made 200 with a turn ms=183406
+  200 round=0 count=200 ms=33
+  200 round=1 count=200 ms=7
+  200 round=2 count=200 ms=7
+  made 1800 more ms=1484
+  2000 round=0 count=2000 ms=86
+  2000 round=1 count=2000 ms=67
+  2000 round=2 count=2000 ms=68
+  store files=5206 bytes=4076105

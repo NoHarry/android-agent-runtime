@@ -18,6 +18,13 @@ import kotlinx.serialization.json.jsonPrimitive
  */
 internal object ArtifactStore {
 
+    /** P4 carries the whole arguments, including pages larger than the old 64 KiB UI preview. */
+    fun persistLoggedHtmlArtifacts(workspaceRoot: File, sessionId: String, tools: List<cc.noharry.agent.ThreadItem.ToolCall>): Int =
+        persistHtmlArtifacts(workspaceRoot, sessionId, tools.mapIndexed { index, tool ->
+            SessionToolCall(index + 1, tool.tool, tool.arguments, tool.output.orEmpty(),
+                if (tool.status == cc.noharry.agent.ItemStatus.COMPLETED) STATUS_OK else tool.status.name, tool.id)
+        })
+
     /** Writes every successful HTML `write_file` in [tools] to the session folder. Returns files written. */
     fun persistHtmlArtifacts(
         workspaceRoot: File,

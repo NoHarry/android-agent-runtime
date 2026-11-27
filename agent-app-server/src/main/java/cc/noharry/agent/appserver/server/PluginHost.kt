@@ -31,10 +31,14 @@ import cc.noharry.agent.spi.RuntimeContextProvider
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.ToolDescriptor
 import cc.noharry.agent.spi.ToolProvider
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -48,7 +52,7 @@ class PluginAdditions(
     val providerAdapters: List<ProviderAdapter> = emptyList(),
     val tools: List<PluginTools> = emptyList(),
     val toolWrappers: List<(ToolProvider) -> ToolProvider> = emptyList(),
-    val inputs: List<(String, String, PreviousExchange?) -> String?> = emptyList(),
+    val inputs: List<suspend (String, String, PreviousExchange?) -> String?> = emptyList(),
     val routes: Map<String, PluginRoute> = emptyMap(),
     /** Each name once: the first plugin's, in the order they started. */
     val skills: List<PluginSkill> = emptyList(),
@@ -66,6 +70,8 @@ class PluginAdditions(
     val ownToolServers: Map<String, OwnToolServer> = emptyMap(),
     /** Every listed plugin's: a running one's [PluginContext.onClearData], one that is off its [AppServerPlugin.clearWhileOff]. */
     val dataClearers: List<(DataClearing) -> Boolean> = emptyList(),
+    /** Registered plugins whose host-stream facts and deliveries survive "Clear runtime data" ([AppServerPlugin.preserveHostDataOnClear]). */
+    val preservedHostNamespaces: Set<String> = emptySet(),
     /** What each running plugin that asked to start after boot does when the clock is set ([PluginContext.startOnBoot]). */
     val clockChanged: List<() -> Unit> = emptyList(),
     val runHooks: List<(RunFacts) -> List<RuntimeHook>> = emptyList(),
@@ -75,11 +81,18 @@ class PluginAdditions(
     /** What running plugins offer the server ([PluginContext.provide]), by type; the first plugin's of each. */
     private val services: Map<Class<*>, Any> = emptyMap(),
 ) {
+    internal var credentialSources: List<() -> Collection<String>> = emptyList()
+
     /** Whether a running plugin asked that the app start after a reboot ([PluginContext.startOnBoot]). */
     val startsOnBoot: Boolean get() = clockChanged.isNotEmpty()
 
     /** Whether a call of [tool] of the plugin tool server [server] acts, when its plugin decides it; null leaves it to its `effectKind`. */
-    fun acts(server: String, tool: String, arguments: String): Boolean? = own(server)?.acts?.invoke(tool, arguments)
+    fun acts(server: String, tool: String, arguments: String): Boolean? = try {
+        own(server)?.acts?.invoke(tool, arguments)
+    } catch (failure: Exception) {
+        Log.w(TAG, "plugin acts callback failed for $server/$tool", failure)
+        null
+    }
 
     /** Whether [server] is a tool server a running plugin names as its own. */
     fun ownsToolServer(server: String): Boolean = own(server) != null
@@ -100,13 +113,19 @@ class PluginAdditions(
     fun ownsByPrefix(server: String): Boolean = ownToolServers.keys.any { it.endsWith(ANY_REST) && names(it, server) }
 
     /** The keys of skills' conditional sections the running plugins say hold now ([PluginContext.skillSections]). */
-    fun skillSections(context: Context): Set<String> = skillSections.flatMapTo(linkedSetOf()) { it(context) }
+    fun skillSections(context: Context): Set<String> = skillSections.flatMapTo(linkedSetOf()) { read ->
+        try { read(context) } catch (failure: Exception) { Log.w(TAG, "plugin skillSections failed", failure); emptySet() }
+    }
 
     /** Who opened a turn with [text], as a running plugin recognizes it ([PluginContext.turnLabel]); null for the person. */
-    fun turnLabel(text: String): String? = turnLabels.firstNotNullOfOrNull { it(text) }
+    fun turnLabel(text: String): String? = turnLabels.firstNotNullOfOrNull { label ->
+        try { label(text) } catch (failure: Exception) { Log.w(TAG, "plugin turnLabel failed", failure); null }
+    }
 
     /** A turn started on the device itself: the running plugins hear it ([PluginContext.onLocalTurn]). */
-    fun localTurnStarted() = localTurns.forEach { it() }
+    fun localTurnStarted() = localTurns.forEach { block ->
+        try { block() } catch (failure: Exception) { Log.w(TAG, "plugin onLocalTurn failed", failure) }
+    }
 
     /** Has every running plugin delete what it keeps of [clearing]; false when one of them left something. */
     fun clearData(clearing: DataClearing): Boolean = dataClearers.map { clear ->
@@ -154,7 +173,7 @@ class PluginHost(
     private val store: PluginSwitches = PreferenceSwitches(app),
     private val main: kotlin.coroutines.CoroutineContext = Dispatchers.Main.immediate,
     /** Where a plugin's deliveries go ([PluginContext.deliver]): the server's conversation; tests keep their own. */
-    private val conversation: (Context, Delivery) -> Unit = { context, delivery -> RuntimeSession.deliver(context, delivery) },
+    private val conversation: suspend (Context, Delivery) -> Unit = { context, delivery -> RuntimeSession.deliver(context, delivery) },
     /**
      * Plugins the app's libraries declare ([PluginDiscovery]), after [plugins]. Unlike the host's own, one that needs a
      * plugin the app does not have is left out, and one that fails to start is noted ([PluginView.problem]) and logged,
@@ -198,19 +217,34 @@ class PluginHost(
         plugins.forEach { plugin -> require(ids.containsAll(plugin.needs)) { "${plugin.id} needs a plugin the host does not list: ${plugin.needs - ids}" } }
     }
 
-    /** Starts every plugin that is on, those others need first. */
+    /** Starts every plugin that is on, those others need first. Optional plugins that fail stay off instead of taking the server down. */
     fun startAll() {
+        startAll(failFastOptional = false)
+    }
+
+    private fun startAll(failFastOptional: Boolean, targetId: String? = null) {
         try {
-            settle()
+            settle(failFastOptional, targetId)
         } finally {
             refresh()
         }
     }
 
-    internal fun views(): List<PluginView> = plugins.map { plugin ->
-        val view = PluginView(plugin.id, isOn(plugin), plugin.id in running, plugin.required, plugin.needs.sorted(), problem = problems[plugin.id])
-        (plugin as? DescribedPlugin)?.describe(view) ?: view
-    } + leftOut.map { (plugin, problem) -> PluginView(plugin.id, enabled = false, running = false, needs = plugin.needs.sorted(), problem = problem) }
+    /** Releases plugin publishers and their jobs when tests simulate the end of the process. */
+    internal fun closeForTests() {
+        onChange = {}
+        running.keys.toList().forEach(::stop)
+        state = null
+        additions = PluginAdditions.NONE
+    }
+
+    internal fun baseViews(): List<Pair<AppServerPlugin?, PluginView>> = plugins.map { plugin ->
+        plugin to PluginView(plugin.id, isOn(plugin), plugin.id in running, plugin.required, plugin.needs.sorted(), problem = problems[plugin.id])
+    } + leftOut.map { (plugin, problem) ->
+        null to PluginView(plugin.id, enabled = false, running = false, needs = plugin.needs.sorted(), problem = problem)
+    }
+
+    internal fun views(): List<PluginView> = describePluginViews(baseViews())
 
     /** The plugin registered as [id], or null. */
     internal fun plugin(id: String): AppServerPlugin? = plugins.firstOrNull { it.id == id }
@@ -246,7 +280,7 @@ class PluginHost(
         require(ids.containsAll(plugin.needs)) { "${plugin.id} needs a plugin the host does not list: ${plugin.needs - ids}" }
         plugins += plugin
         failed -= plugin.id
-        startAll()
+        startAll(failFastOptional = true, targetId = plugin.id)
     }
 
     /**
@@ -267,7 +301,7 @@ class PluginHost(
             plugins[index] = plugin
             failed -= plugin.id
         }
-        startAll()
+        startAll(failFastOptional = true, targetId = plugin.id)
         return old
     }
 
@@ -297,32 +331,50 @@ class PluginHost(
         require(enabled || !plugin.required) { "$id cannot be turned off" }
         store.set(id, enabled)
         if (enabled) failed -= id else stop(id)
-        startAll()
+        startAll(failFastOptional = enabled, targetId = if (enabled) id else null)
         return views()
     }
 
     /** The server publishes state from now on: the running plugins' sections start. */
     fun publishInto(published: PublishedState) {
         state = published
-        running.values.forEach { it.startPublishing(published) }
+        // A copy: a plugin's own fault while it starts publishing stops it at once, which changes [running] (Q5).
+        running.values.toList().forEach { if (it in running.values) it.startPublishing(published) }
     }
 
-    internal fun appInFront(inFront: Boolean) = running.values.toList().forEach { plugin -> plugin.front.forEach { it(inFront) } }
+    internal fun appInFront(inFront: Boolean) = running.values.toList().forEach { plugin ->
+        plugin.front.forEach { block -> try { block(inFront) } catch (failure: Exception) { Log.w(TAG, "plugin onAppInFront failed", failure) } }
+    }
 
-    internal fun presenterReady(ready: Boolean) = running.values.toList().forEach { plugin -> plugin.presenter.forEach { it(ready) } }
+    internal fun presenterReady(ready: Boolean) = running.values.toList().forEach { plugin ->
+        plugin.presenter.forEach { block -> try { block(ready) } catch (failure: Exception) { Log.w(TAG, "plugin onPresenterReady failed", failure) } }
+    }
 
     private fun isOn(plugin: AppServerPlugin): Boolean = plugin.required || store.isOn(plugin.id)
 
     /** Starts what can run and does not yet, until nothing more can. */
-    private fun settle() {
+    private fun settle(failFastOptional: Boolean, targetId: String?) {
         do {
             val next = plugins.firstOrNull { it.id !in running && it.id !in failed && isOn(it) && running.keys.containsAll(it.needs) }
-            next?.let(::start)
+            next?.let { start(it, failFastOptional && (targetId == null || it.id == targetId)) }
         } while (next != null)
     }
 
-    private fun start(plugin: AppServerPlugin) {
-        val context = RunningPlugin(plugin.id, app, CoroutineScope(SupervisorJob() + main), ::serviceOf, conversation)
+    private fun start(plugin: AppServerPlugin, failFastOptional: Boolean) {
+        // A plugin's own fault in its background work stays its own; only the VM failing ends the process.
+        val handler = kotlinx.coroutines.CoroutineExceptionHandler { _, error ->
+            if (ServerFaults.isVmFailure(error)) throw error
+            ServerFaults.report("Plugin ${plugin.id}", error, showAll = false)
+            if (ServerFaults.isFatal(error)) faulted(plugin.id, error)
+        }
+        val context = RunningPlugin(
+            plugin.id,
+            app,
+            CoroutineScope(SupervisorJob() + main + handler),
+            ::serviceOf,
+            conversation,
+            fault = { error -> faulted(plugin.id, error) },
+        )
         running[plugin.id] = context
         try {
             plugin.apply(context)
@@ -330,13 +382,35 @@ class PluginHost(
             stop(plugin.id)
             failed += plugin.id
             problems[plugin.id] = PackageRefusal(PackageProblem.START_FAILED, failure.message ?: failure.javaClass.simpleName)
-            // A library's plugin the host did not ask for does not take the server down with it.
-            if (plugin.id !in discoveredIds || failure !is Exception) throw failure
-            Log.w(TAG, "The library plugin ${plugin.id} did not start; it stays off until it is turned on again.", failure)
+            // Its stack overflowing is its own fault, as a class missing is; only the VM failing goes on up (P12).
+            if (ServerFaults.isVmFailure(failure)) throw failure
+            // Required plugins always fail fast; explicit add/replace/enable fail fast for that target plugin.
+            // During server startup, an optional plugin (host-listed or discovered) stays off instead of taking the server down (D8 / B5).
+            val mustThrow = plugin.required || (failFastOptional && plugin.id !in discoveredIds) || (plugin.id in discoveredIds && failure !is Exception)
+            if (mustThrow) throw failure
+            Log.w(TAG, "The optional plugin ${plugin.id} did not start; it stays off until it is turned on again.", failure)
             return
         }
+        // A fault of its own in work apply() started stopped it already, with its problem kept (Q5).
+        if (running[plugin.id] !== context) return
         problems -= plugin.id
         state?.let(context::startPublishing)
+    }
+
+    /**
+     * [id] hit a fault of its own code in its background work or a request (a class or method missing, its stack
+     * overflowing): it is stopped and listed with the problem, not left half-running; it starts again when turned on
+     * (P12). On the main thread, as starting and stopping are.
+     */
+    private fun faulted(id: String, error: Throwable) {
+        CoroutineScope(main).launch {
+            if (id !in running) return@launch
+            Log.w(TAG, "The plugin $id stopped after a fault of its own.", error)
+            stop(id)
+            failed += id
+            problems[id] = PackageRefusal(PackageProblem.START_FAILED, "stopped: ${error.message ?: error.javaClass.simpleName}")
+            refresh()
+        }
     }
 
     private fun stop(id: String) {
@@ -345,7 +419,7 @@ class PluginHost(
         running.remove(id)?.stop()
     }
 
-    private fun serviceOf(type: Class<*>): Any? = running.values.firstNotNullOfOrNull { it.services[type] }
+    private fun serviceOf(type: Class<*>): Any? = running.values.toList().firstNotNullOfOrNull { it.services[type] }
 
     private fun refresh() {
         val all = running.values.toList()
@@ -366,18 +440,30 @@ class PluginHost(
             ownToolServers = all.flatMap { it.ownToolServers.entries }.associate { it.key to it.value },
             // A plugin that is off still deletes what it kept, so a clearing leaves nothing of it behind.
             dataClearers = all.flatMap { it.clearers } + plugins.filter { it.id !in running }.map { plugin -> { clearing: DataClearing -> plugin.clearWhileOff(app, clearing) } },
+            preservedHostNamespaces = plugins.filter { it.preserveHostDataOnClear }.mapTo(linkedSetOf()) { it.id },
             clockChanged = all.flatMap { it.clocks },
             runHooks = all.flatMap { it.runHooks },
             skillSections = all.flatMap { it.sections },
             turnLabels = all.flatMap { it.turnLabels },
             localTurns = all.flatMap { it.localTurns },
             services = all.asReversed().fold(emptyMap<Class<*>, Any>()) { found, plugin -> found + plugin.services },
-        )
+        ).also { it.credentialSources = PluginLogBindings.snapshot() }
         onChange(additions)
     }
 }
 
 private const val TAG = "AppServer"
+
+internal fun describePluginViews(entries: List<Pair<AppServerPlugin?, PluginView>>): List<PluginView> =
+    entries.map { (plugin, view) ->
+        if (plugin !is DescribedPlugin) view
+        else try {
+            plugin.describe(view)
+        } catch (failure: Exception) {
+            Log.w(TAG, "plugin ${plugin.id} describe() failed", failure)
+            view
+        }
+    }
 
 /** A plugin that says more of itself than the host's list does (where it came from, its version). */
 internal interface DescribedPlugin {
@@ -415,13 +501,16 @@ private class RunningPlugin(
     override val app: Application,
     override val scope: CoroutineScope,
     private val lookup: (Class<*>) -> Any?,
-    private val conversation: (Context, Delivery) -> Unit,
+    private val conversation: suspend (Context, Delivery) -> Unit,
+    /** Stops this plugin after a fault of its own code (P12). */
+    private val fault: (Throwable) -> Unit = {},
 ) : PluginContext {
+    override val usage = cc.noharry.agent.appserver.usage.PluginUsageBuffers.open(app)
     val offers = linkedSetOf<String>()
     val adapters = mutableListOf<ProviderAdapter>()
     val tools = mutableListOf<PluginTools>()
     val wrappers = mutableListOf<(ToolProvider) -> ToolProvider>()
-    val inputs = mutableListOf<(String, String, PreviousExchange?) -> String?>()
+    val inputs = mutableListOf<suspend (String, String, PreviousExchange?) -> String?>()
     val skills = mutableListOf<PluginSkill>()
     val rules = mutableListOf<String>()
     val mcpServers = mutableListOf<PluginMcpServer>()
@@ -443,10 +532,30 @@ private class RunningPlugin(
     private val publishers = mutableListOf<PublishedState.() -> Unit>()
     private val stops = mutableListOf<() -> Unit>()
     private var published: PublishedState? = null
+    private val logFacts = ServerPluginFacts(
+        id,
+        scope,
+        storeVersion = { cc.noharry.agent.appserver.session.AppConversationStores.storeVersion(app) },
+        listFilled = { cc.noharry.agent.appserver.session.ConversationInputsCache.forContext(app).awaitFilled() },
+        openThread = { cc.noharry.agent.appserver.runtime.RuntimeSession.currentThread() },
+    ) { cc.noharry.agent.appserver.session.AppConversationStores.forContext(app) }
+    private val credentialLeases = java.util.concurrent.CopyOnWriteArrayList<AutoCloseable>()
+    private val credentialLock = Any()
+
+    override val facts: PluginFacts get() = logFacts
+
+    override fun redact(values: () -> Collection<String>) = synchronized(credentialLock) {
+        check(scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == true) { "The plugin is stopped." }
+        credentialLeases += PluginLogBindings.register(app, values)
+    }
+
+    override fun currentThread(): String? = RuntimeSession.currentThread()
+
+    override fun reportFailure(where: String, error: Throwable) = ServerFaults.report("Plugin $id: $where", error, showAll = false)
 
     override fun onStop(block: () -> Unit) { stops += block }
 
-    override fun routes(module: RouteModule) = with(module) { routes.install() }
+    override fun routes(module: RouteModule) = with(module) { GuardedRoutes(routes, id, fault).install() }
 
     override fun offer(feature: String) { offers += feature }
 
@@ -487,7 +596,16 @@ private class RunningPlugin(
 
     override val voice: VoicePort get() = RuntimeVoice.port
 
-    override fun deliver(delivery: Delivery) = conversation(app, delivery)
+    override suspend fun deliver(delivery: Delivery) {
+        val owned = delivery.ownedBy(
+            id,
+            scope.coroutineContext[kotlinx.coroutines.Job] ?: scope,
+        ) { scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == true }
+        // F7: deliver() validates synchronously, preserves issue order, and returns only once delivery.queued is durable.
+        // Background startup cleanup runs in AppConversations.initialize (outside the delivery journal path), keeping
+        // even synchronous deliver() inside apply() fast without dropping durability (R5 / S3).
+        conversation(app, owned)
+    }
 
     override val outsideTurns: OutsideTurns = ServerOutsideTurns(app)
 
@@ -512,11 +630,13 @@ private class RunningPlugin(
     override fun offers(feature: String): Boolean = AppHost.offers(feature)
 
     @AppServerPluginApi
-    override fun prepareInput(prepare: (sessionId: String, text: String, previous: PreviousExchange?) -> String?) { inputs += prepare }
+    override fun prepareInput(prepare: suspend (sessionId: String, text: String, previous: PreviousExchange?) -> String?) { inputs += prepare }
 
     override fun publish(block: PublishedState.() -> Unit) {
         publishers += block
-        published?.let { ScopedState(it, scope).block() }
+        published?.let {
+            try { ScopedState(it, scope).block() } catch (failure: Exception) { Log.w(TAG, "plugin $id publisher failed", failure) }
+        }
     }
 
     override fun onAppInFront(block: (inFront: Boolean) -> Unit) { front += block }
@@ -531,12 +651,24 @@ private class RunningPlugin(
         if (published != null) return
         published = state
         val scoped = ScopedState(state, scope)
-        publishers.toList().forEach { scoped.it() }
+        publishers.toList().forEach { block ->
+            try { scoped.block() } catch (failure: Exception) { Log.w(TAG, "plugin $id publisher failed", failure) }
+        }
     }
 
     fun stop() {
-        scope.cancel()
-        stops.asReversed().forEach { block -> runCatching(block).onFailure { android.util.Log.w("AppServer", "plugin $id did not stop cleanly", it) } }
+        try {
+            cc.noharry.agent.appserver.usage.PluginUsageBuffers.closeAsync(usage)
+        } finally {
+            cc.noharry.agent.appserver.runtime.AppDeliveryEngines.forgetObserver(scope.coroutineContext[kotlinx.coroutines.Job] ?: scope)
+            logFacts.close()
+            scope.cancel()
+            synchronized(credentialLock) {
+                credentialLeases.forEach { it.close() }
+                credentialLeases.clear()
+            }
+            stops.asReversed().forEach { block -> runCatching(block).onFailure { android.util.Log.w("AppServer", "plugin $id did not stop cleanly", it) } }
+        }
     }
 }
 
@@ -547,7 +679,19 @@ private class ScopedState(private val state: PublishedState, private val scope: 
     override fun update(change: ServerState.() -> ServerState) = state.update(change)
 
     override fun <T> follow(flow: Flow<T>, into: ServerState.(T) -> ServerState) {
-        scope.launch { flow.collect { value -> state.update { into(value) } } }
+        scope.launch {
+            try {
+                flow.collect { value ->
+                    state.update {
+                        try { into(value) } catch (failure: Exception) { Log.w(TAG, "plugin state reducer failed", failure); this }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(TAG, "plugin state flow failed", failure)
+            }
+        }
     }
 
     override fun broadcast(notification: JsonRpcNotification) = state.broadcast(notification)
@@ -564,4 +708,21 @@ private class ServerOutsideTurns(private val app: Context) : OutsideTurns {
         RuntimeSession.postExternalInput(sessionId, runId, messageId, text, questionId)
 
     override suspend fun cancel(sessionId: String, runId: String) = RuntimeSession.cancelExternal(sessionId, runId)
+}
+
+/**
+ * A plugin's routes: a fault of its own code in a handler (a class or method missing, its stack overflowing) stops the
+ * plugin ([fault]) and is answered as the plugin's failure, instead of going on up and ending the process (P12); the VM
+ * failing still goes on up.
+ */
+private class GuardedRoutes(private val table: RouteTable, private val id: String, private val fault: (Throwable) -> Unit) : RouteTable {
+    override fun <P, R> on(method: RequestMethod<P, R>, block: suspend (P) -> R) = table.on(method) { params ->
+        try {
+            block(params)
+        } catch (error: Throwable) {
+            if (ServerFaults.isVmFailure(error) || !ServerFaults.isFatal(error)) throw error
+            fault(error)
+            throw IllegalStateException("The plugin $id failed: ${error.javaClass.simpleName}: ${error.message.orEmpty()}", error)
+        }
+    }
 }

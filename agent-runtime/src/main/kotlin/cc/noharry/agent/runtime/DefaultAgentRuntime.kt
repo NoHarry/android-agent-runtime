@@ -17,8 +17,6 @@ import cc.noharry.agent.spi.PostUserInputResult
 import cc.noharry.agent.spi.RuntimeContextProvider
 import cc.noharry.agent.spi.RuntimeTurnObserver
 import cc.noharry.agent.spi.SessionCapabilityContext
-import cc.noharry.agent.spi.SessionEventLog
-import cc.noharry.agent.spi.SessionEventQuery
 import cc.noharry.agent.spi.SessionRunConflictPolicy
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
@@ -31,7 +29,6 @@ import cc.noharry.agent.kernel.core.context.BootstrapPromptProvider
 import cc.noharry.agent.kernel.core.context.BootstrapPromptResolver
 import cc.noharry.agent.kernel.core.context.ConversationCompactor
 import cc.noharry.agent.kernel.core.context.HistoryCompactor
-import cc.noharry.agent.kernel.core.context.SessionHistoryStore
 import cc.noharry.agent.kernel.core.context.SimpleBootstrapPromptResolver
 import cc.noharry.agent.kernel.core.loop.CONFIRMATION_CANCELLED_CODE
 import cc.noharry.agent.kernel.core.loop.LoopBudgetConfig
@@ -46,8 +43,6 @@ import cc.noharry.agent.kernel.core.memory.lessonMode
 import cc.noharry.agent.kernel.core.plugin.RuntimeBlueprint
 import cc.noharry.agent.kernel.core.plugin.closeSafely
 import cc.noharry.agent.kernel.core.state.InMemoryConfirmationStore
-import cc.noharry.agent.kernel.core.state.InMemoryLoopHistoryStore
-import cc.noharry.agent.kernel.core.state.LoopHistoryStore
 import cc.noharry.agent.kernel.core.state.PendingToolUseController
 import cc.noharry.agent.kernel.core.state.ReliabilityStorage
 import cc.noharry.agent.kernel.core.state.ResumeFirstController
@@ -59,7 +54,6 @@ import cc.noharry.agent.kernel.core.state.SessionRunLease
 import cc.noharry.agent.kernel.core.state.SessionRunScheduler
 import cc.noharry.agent.kernel.core.state.SessionRunSchedulerConfig
 import cc.noharry.agent.kernel.core.state.SessionRunSchedulerSnapshot
-import cc.noharry.agent.kernel.core.state.SessionStore
 import cc.noharry.agent.kernel.core.state.defaultSessionRunSchedulerConfig
 import cc.noharry.agent.kernel.core.tools.BackendToolExposure
 import cc.noharry.agent.kernel.core.tools.DEFAULT_MAX_CONCURRENT_TOOL_CALLS
@@ -75,15 +69,17 @@ import cc.noharry.agent.runtime.TraceVisibilityConfig
 import cc.noharry.agent.kernel.core.trace.redactedForPublic
 import cc.noharry.agent.runtime.probe.ProbePack
 import cc.noharry.agent.runtime.reliability.InternalRuntimeEvidenceConfig
+import cc.noharry.agent.runtime.reliability.LogBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.RunSpans
+import cc.noharry.agent.runtime.log.TurnLog
 import cc.noharry.agent.runtime.run.NativeLoopFactory
 import cc.noharry.agent.runtime.run.RuntimeControlResumeCoordinator
 import cc.noharry.agent.runtime.run.RuntimeHookChain
 import cc.noharry.agent.runtime.run.RuntimeMemoryStore
 import cc.noharry.agent.runtime.run.RuntimeSessionAdmissionCoordinator
-import cc.noharry.agent.runtime.run.RuntimeSessionRecorder
+import cc.noharry.agent.runtime.run.ModelCallIds
 import cc.noharry.agent.runtime.run.RuntimeTerminalCoordinator
-import cc.noharry.agent.runtime.run.TodoStore
-import cc.noharry.agent.runtime.run.UserInputResumeController
+import cc.noharry.agent.kernel.core.context.TodoStorePort
 import cc.noharry.agent.runtime.workspace.ContextMaterializerRouter
 import cc.noharry.agent.runtime.workspace.MaterializerSchemaCacheStore
 import cc.noharry.agent.runtime.workspace.VirtualWorkspace
@@ -109,12 +105,14 @@ internal class DefaultAgentRuntime(
     private val hookChain: RuntimeHookChain,
     private val traceVisibilityConfig: TraceVisibilityConfig,
     private val traceRedactor: TraceRedactor,
-    reliabilityStorage: ReliabilityStorage? = null,
+    /** Where the runs' spans are, which their state is read from (P7). */
+    private val runSpans: RunSpans = RunSpans(),
+    reliabilityStorage: ReliabilityStorage? = LogBackedReliabilityStorage(runSpans),
     private val materializerSchemaCache: MaterializerSchemaCacheStore? = null,
     bootstrapPrompt: BootstrapPrompt = BootstrapPromptProvider.build(),
     private val promptResolver: BootstrapPromptResolver = SimpleBootstrapPromptResolver(bootstrapPrompt),
     private val contextRouter: ContextMaterializerRouter? = null,
-    private val todoStore: TodoStore? = null,
+    private val todoStore: TodoStorePort? = null,
     private val memoryStore: RuntimeMemoryStore? = null,
     private val sessionActivationInheritance: Boolean = false,
     private val historyCompactor: HistoryCompactor? = null,
@@ -122,9 +120,6 @@ internal class DefaultAgentRuntime(
     maxConcurrentToolCalls: Int = DEFAULT_MAX_CONCURRENT_TOOL_CALLS,
     modelRetryConfig: ModelRetryConfig = ModelRetryConfig(),
     execEngine: ExecEngine? = null,
-    private val loopHistoryStore: LoopHistoryStore = InMemoryLoopHistoryStore(),
-    sessionStore: SessionStore? = null,
-    private val sessionEventLog: SessionEventLog? = null,
     networkConfirmationPolicy: NetworkToolConfirmationPolicy = NetworkToolConfirmationPolicy.REQUIRE_PER_HOST,
     private val nativeWebFetchEnabled: Boolean = true,
     private val disabledNativeTools: Set<String> = emptySet(),
@@ -132,6 +127,9 @@ internal class DefaultAgentRuntime(
     private val runtimeIoDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /** Optional reliability root for probe artifact files (internal only). */
     private val reliabilityStorageRoot: File? = null,
+    /** How many probe run folders, and how many bytes, the reliability root keeps. */
+    reliabilityRetentionPolicy: cc.noharry.agent.kernel.core.state.ReliabilityRetentionPolicy =
+        cc.noharry.agent.kernel.core.state.ReliabilityRetentionPolicy(),
     /** Enabled probe packs; empty disables probes (observe-only off). */
     private val probePacks: List<ProbePack> = emptyList(),
     /** Host evidence binding from experimental [cc.noharry.agent.spi.RuntimeEvidenceConfig]; null disables. */
@@ -140,15 +138,15 @@ internal class DefaultAgentRuntime(
     private val turnObservers: List<RuntimeTurnObserver> = emptyList(),
     private val blueprint: RuntimeBlueprint? = null,
     sessionRunSchedulerConfig: SessionRunSchedulerConfig = defaultSessionRunSchedulerConfig(),
-    /** Shared by the host across the runtimes it builds for one session's runs (see [SessionToolActivations]). */
+    /** The runs' tools; a run that inherits its session's tools is seeded from its thread's log (P2). */
     private val activationStore: ToolActivationStore = ToolActivationStore(nowEpochMillis = nowEpochMillis),
     private val runContext: String = "",
-    /** Shared by the host across the runtimes it builds for one session's runs (see [SessionHistory]). */
-    private val sessionHistory: SessionHistoryStore? = null,
+    /** Past it, at a run's start, the runs before it in its thread's history are trimmed (`HistoryTrim`). */
+    private val historyLimit: Int = cc.noharry.agent.kernel.core.loop.DEFAULT_HISTORY_LIMIT_BYTES,
     private val backendToolExposure: BackendToolExposure = BackendToolExposure.DIRECT,
     private val runContextAsSystem: Boolean = false,
     private val conversationCompactor: ConversationCompactor? = null,
-    /** Shared by the host across runtimes, like [sessionHistory] (see [Subagents]). */
+    /** Shared by the host across runtimes (see [Subagents]). */
     private val subagents: Subagents? = null,
     /** Backs the native web_search tool (see [WebSearchProvider]). */
     private val webSearchProvider: WebSearchProvider? = null,
@@ -160,17 +158,17 @@ internal class DefaultAgentRuntime(
     private val turnApprovals = java.util.concurrent.ConcurrentHashMap<String, suspend (PendingConfirmation) -> cc.noharry.agent.ApprovalState>()
     private val closed = AtomicBoolean(false)
     private val stateLocks = RunStateLockRegistry()
-    private val runStateController = RunStateController(
+    private val runStateController: RunStateController = RunStateController(
         nowEpochMillis,
         traceRedactor,
         reliabilityStorage,
         stateLocks,
         runtimeStateRetentionPolicy,
-    )
+    ).also { it.statusListener = { runId, status, previous -> nativeLoopFactory.statusChanged(runId, status, previous) } }
     private val confirmationStore = InMemoryConfirmationStore(nowEpochMillis)
     private val pendingToolUseController = PendingToolUseController()
     private val steeringQueue = RuntimeSteeringQueue(nowEpochMillis)
-    private val sessionRecorder = RuntimeSessionRecorder(sessionStore, sessionEventLog, nowEpochMillis)
+    private val sessionRecorder = ModelCallIds()
     private val mcpDebugTraceSink = RuntimeMcpDebugTraceSink { record ->
         runtimeIo { runStateController.recordMcpDebugCall(record) }
     }
@@ -195,12 +193,12 @@ internal class DefaultAgentRuntime(
         nativeWebFetchEnabled = nativeWebFetchEnabled,
         disabledNativeTools = disabledNativeTools,
         nativeExecEnabled = execEngine != null,
+        retentionPolicy = reliabilityRetentionPolicy,
     )
     private val sessionAdmission = RuntimeSessionAdmissionCoordinator(
         config = sessionRunSchedulerConfig,
         closed = closed,
         runStateController = runStateController,
-        sessionRecorder = sessionRecorder,
         resumeFirstController = resumeFirstController,
         runtimeIoDispatcher = runtimeIoDispatcher,
         terminal = terminalCoordinator,
@@ -219,7 +217,6 @@ internal class DefaultAgentRuntime(
         contextRouter = contextRouter,
         loopBudget = loopBudget,
         toolExecutionLimiter = toolExecutionLimiter,
-        loopHistoryStore = loopHistoryStore,
         activationStore = activationStore,
         nowEpochMillis = nowEpochMillis,
         mcpDebugTraceSink = mcpDebugTraceSink,
@@ -227,7 +224,6 @@ internal class DefaultAgentRuntime(
         memoryStore = memoryStore,
         historyCompactor = historyCompactor,
         sessionRecorder = sessionRecorder,
-        handoffProvider = { runId -> runtimeIo { runStateController.handoff(runId) } },
         modelRetryConfig = modelRetryConfig,
         execEngine = execEngine,
         networkToolBackend = networkToolBackend,
@@ -238,7 +234,7 @@ internal class DefaultAgentRuntime(
         contextProviders = contextProviders,
         turnObservers = turnObservers,
         runContext = runContext,
-        sessionHistory = sessionHistory,
+        historyLimit = historyLimit,
         backendToolExposure = backendToolExposure,
         runContextAsSystem = runContextAsSystem,
         conversationCompactor = conversationCompactor,
@@ -246,24 +242,15 @@ internal class DefaultAgentRuntime(
         nativeWebSearchEnabled = webSearchProvider != null,
         loopSettings = loopSettings,
         toolArguments = toolArguments,
-    )
-    private val userInputResumeController = UserInputResumeController(
-        runStateController = runStateController,
-        nativeLoopFactory = nativeLoopFactory,
-        confirmationStore = confirmationStore,
-        pendingToolUseController = pendingToolUseController,
-        workspaceRegistry = workspaceRegistry,
-        ioDispatcher = runtimeIoDispatcher,
+        runSpans = runSpans,
     )
     private val controlResume = RuntimeControlResumeCoordinator(
         confirmationStore = confirmationStore,
         pendingToolUseController = pendingToolUseController,
         nativeLoopFactory = nativeLoopFactory,
-        userInputResumeController = userInputResumeController,
         sessionAdmission = sessionAdmission,
         terminal = terminalCoordinator,
         runStateController = runStateController,
-        sessionRecorder = sessionRecorder,
         traceRedactor = traceRedactor,
         closed = closed,
         runtimeIoDispatcher = runtimeIoDispatcher,
@@ -289,41 +276,31 @@ internal class DefaultAgentRuntime(
         coroutineScope { collectOrdinaryRun(request) }
     }
 
-    internal suspend fun readThreadAttachment(threadId: String, sha256: String): ByteArray? =
-        runtimeIo { sessionEventLog?.readAttachment(threadId, sha256) }
-
     internal fun childApprovalPolicy(threadId: String): cc.noharry.agent.ApprovalPolicy? = subagents?.approvalPolicyFor(threadId)
 
     internal fun clearThreadHistory(threadId: String) {
-        sessionHistory?.clearSession(threadId)
-        activationStore.clearSession(threadId)
         workspaceRegistry.clearSession(threadId)
     }
 
     /** Called after the conversation's turns have drained, including across runtimes sharing its storage. */
+    internal suspend fun drainSubagents(threadId: String) { subagents?.drainSession(threadId, deleted = false) }
+
+    /**
+     * Called after the conversation's turns and sub-agent jobs have drained, once its log's deletion committed, or when
+     * the store found no such thread: also while another deletion of it is still pending (open, see spec section 7).
+     */
     internal suspend fun deleteThreadData(threadId: String, knownExecutionIds: Set<String>): Set<String> {
-        subagents?.drainSession(threadId)
-        check(sessionEventLog?.deleteThread(threadId) != false) { "The configured event log does not support thread deletion" }
+        subagents?.drainSession(threadId, deleted = true)
         val executions = runStateController.deleteSession(threadId, knownExecutionIds)
-        sessionRecorder.deleteThread(threadId, executions)
-        check(todoStore?.clear(threadId) != false) { "Cannot delete the thread's saved plan" }
+        terminalCoordinator.probeRetention?.deleteSession(threadId, executions)
+        sessionRecorder.forget(executions)
         clearThreadHistory(threadId)
-        executions.forEach { executionId ->
-            loopHistoryStore.delete(executionId)
-            workspaceRegistry.clearRun(executionId)
-        }
+        executions.forEach { executionId -> workspaceRegistry.clearRun(executionId) }
         return executions
     }
 
-    /** A persisted attempt without a saved conversation result cannot be resumed after process loss. */
-    internal fun interruptAbandonedAttempt(executionId: String) {
-        val status = runStateController.snapshot(executionId)?.status ?: return
-        if (status == RuntimeRunStatus.COMPLETED || status == RuntimeRunStatus.FAILED || status == RuntimeRunStatus.CANCELLED) return
-        runStateController.applyRuntimeResult(RuntimeResult(
-            executionId, RuntimeRunStatus.CANCELLED, "Execution was interrupted before its turn result was saved.",
-            errorCode = "INTERRUPTED",
-        ))
-    }
+    /** Execution [executionId] is a span of [log], a thread's: its state and diagnostics are read from there (P7). */
+    internal fun locate(executionId: String, log: cc.noharry.agent.runtime.log.ThreadLog) = runSpans.locate(executionId, log)
 
     internal suspend fun notifyTurnFinished(result: cc.noharry.agent.TurnResult, sessionId: String, executionId: String) {
         hookChain.onTurnFinished(result, cc.noharry.agent.spi.HookContext(sessionId, executionId, result.turnId))
@@ -331,11 +308,12 @@ internal class DefaultAgentRuntime(
 
     internal fun runThread(
         request: AgentRequest,
+        turnLog: TurnLog? = null,
         approve: suspend (PendingConfirmation) -> cc.noharry.agent.ApprovalState,
     ): Flow<AgentEvent> = flow {
         check(turnApprovals.putIfAbsent(request.executionId, approve) == null) { "Turn is already running" }
         networkToolBackend.useThreadApprovals(request.executionId)
-        try { run(request).collect { emit(it) } } finally {
+        try { nativeLoopFactory.writing(request.executionId, turnLog) { run(request).collect { emit(it) } } } finally {
             turnApprovals.remove(request.executionId, approve)
             networkToolBackend.clearRun(request.executionId)
         }
@@ -380,20 +358,6 @@ internal class DefaultAgentRuntime(
         runStateController.openConfusion(runId)?.redactedForPublic(traceRedactor)
     }
 
-    override suspend fun resumeUserInput(request: AgentRequest): RuntimeResult? {
-        val runId = request.resumeRunId ?: return null
-        return coroutineScope {
-            var lease = sessionAdmission.leaseOf(runId)
-            try {
-                controlResume.resumeAdmittedUserInput(request, runId) { next -> lease = next }
-            } catch (cancelled: CancellationException) {
-                steeringQueue.close(runId, RuntimeRunStatus.CANCELLED.name)
-                sessionAdmission.terminalizeCancelledRun(runId, lease)
-                throw cancelled
-            }
-        }?.redactedForPublic(traceRedactor)
-    }
-
     override suspend fun postUserInput(request: PostUserInputRequest): PostUserInputResult {
         return runtimeIo {
             val result = steeringQueue.post(request)
@@ -406,34 +370,6 @@ internal class DefaultAgentRuntime(
     override suspend fun getRuntimeEvidence(evidenceId: String) = runtimeIo {
         runStateController.evidence(evidenceId)
             ?.redactedForPublic(traceRedactor)
-    }
-
-    override suspend fun querySessionEvents(query: SessionEventQuery) = runtimeIo {
-        sessionEventLog?.query(query).orEmpty()
-    }
-
-    override suspend fun replaySessionEvents(sessionId: String, runId: String) = runtimeIo {
-        sessionEventLog?.replay(sessionId, runId).orEmpty()
-    }
-
-    @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
-    override fun subscribeSessionEvents(
-        sessionId: String,
-        listener: (cc.noharry.agent.spi.SessionEvent) -> Unit,
-    ): AutoCloseable {
-        val log = sessionEventLog ?: return AutoCloseable { }
-        return log.subscribe { event ->
-            if (event.sessionId == sessionId) listener(event)
-        }
-    }
-
-    @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
-    override suspend fun getSessionEventLogHealth(
-        sessionId: String,
-        runId: String,
-    ) = runtimeIo {
-        sessionEventLog?.health(sessionId, runId)
-            ?: cc.noharry.agent.spi.SessionEventLogHealth.unknown()
     }
 
     @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
@@ -450,13 +386,15 @@ internal class DefaultAgentRuntime(
         } catch (_: Exception) {
         }
         closeLoopAndPlugins()
-        (sessionEventLog as? cc.noharry.agent.runtime.eventlog.AsyncSessionEventLog)?.close()
         // Cancel/close paths must not leak delivery or request indices.
         terminalCoordinator.clearDeliveryState()
         sessionAdmission.clearLeases()
     }
 
     internal fun runtimeBlueprintForTest(): RuntimeBlueprint? = blueprint
+
+    /** The todo list the runtime keeps for [sessionId] (P8, in its log); null without a workspace root. */
+    internal suspend fun todoListForTest(sessionId: String) = todoStore?.load(sessionId)
 
     @OptIn(InternalAgentRuntimeApi::class)
     internal fun providerLimiterEntryCountForTests(): Int =
@@ -501,10 +439,6 @@ internal class DefaultAgentRuntime(
     internal fun workspaceBoundForTest(runId: String): Boolean =
         workspaceRegistry.fileSystemForRun(runId) != null
 
-    internal fun clearLoopHistoryCacheForTest(runId: String) {
-        loopHistoryStore.clearCached(runId)
-    }
-
     private suspend fun FlowCollector<AgentEvent>.collectOrdinaryRun(request: AgentRequest) {
         val runId = request.executionId
         var lease: SessionRunLease? = null
@@ -536,18 +470,16 @@ internal class DefaultAgentRuntime(
         }
         val blocker = runtimeIo { sessionAdmission.waitingConflictBlocker(request) }
         if (blocker != null) {
-            emit(AgentEvent.RuntimeBlocked(blocker))
+            emit(nativeLoopFactory.blocked(runId, blocker))
             return null
         }
-        if (!emitReplaceOwnerOrContinue(request)) {
+        if (!emitReplaceOwnerOrContinue(request, runId)) {
             return null
         }
         return persistAndClaimOrdinary(request, runId)
     }
 
-    private suspend fun FlowCollector<AgentEvent>.emitReplaceOwnerOrContinue(
-        request: AgentRequest,
-    ): Boolean {
+    private suspend fun FlowCollector<AgentEvent>.emitReplaceOwnerOrContinue(request: AgentRequest, runId: String): Boolean {
         if (request.sessionRunConflictPolicy != SessionRunConflictPolicy.CANCEL_AND_REPLACE) {
             return true
         }
@@ -555,7 +487,7 @@ internal class DefaultAgentRuntime(
         if (replaceBlocker == null) {
             return true
         }
-        emit(AgentEvent.RuntimeBlocked(replaceBlocker))
+        emit(nativeLoopFactory.blocked(runId, replaceBlocker))
         return false
     }
 
@@ -604,7 +536,7 @@ internal class DefaultAgentRuntime(
             return null
         }
         // Input is admitted from RUNNING onward; facts are buffered until the loop attaches its recorder.
-        steeringQueue.admit(started.runId, started.sessionId)
+        steeringQueue.admit(started.runId, started.sessionId, nativeLoopFactory.interactionLog(started.runId))
         return AdmittedOrdinaryRun(lease, started)
     }
 
@@ -613,9 +545,7 @@ internal class DefaultAgentRuntime(
         runId: String,
         admitted: AdmittedOrdinaryRun,
     ) {
-        if (sessionActivationInheritance) {
-            activationStore.inheritSessionActivations(runId, request.sessionId)
-        }
+        if (sessionActivationInheritance) inheritSessionTools(request, runId)
         val selected = emitWorkspaceSelection(request, runId) ?: return
         if (emitConfiguredConfirmation(admitted.started, request)) {
             return
@@ -631,6 +561,7 @@ internal class DefaultAgentRuntime(
         return when (val workspaceSelection = workspaceRegistry.select(request, runId)) {
             is RuntimeWorkspaceSelection.Selected -> {
                 if (workspaceSelection.changed && workspaceSelection.workspaceId != null) {
+                    nativeLoopFactory.workspaceChanged(runId, workspaceSelection.workspaceId)
                     emitHost(AgentEvent.WorkspaceChanged(runId, workspaceSelection.workspaceId))
                 }
                 SelectedWorkspace(workspaceSelection.workspaceId, workspaceSelection.fileSystem)
@@ -746,7 +677,6 @@ internal class DefaultAgentRuntime(
                 prompt = CONFIGURED_CONFIRMATION_PROMPT,
                 pendingConfirmationId = pending.pendingId,
             )
-            sessionRecorder.updateRunStatus(started.runId, RuntimeRunStatus.WAITING_CONFIRMATION)
         }
         sessionAdmission.markWaitingAfterPersist(started.runId)
         emit(AgentEvent.ConfirmationRequired(pending))
@@ -766,15 +696,10 @@ internal class DefaultAgentRuntime(
     }
 
     private suspend fun persistTerminalResult(result: RuntimeResult): RuntimeResult = runtimeIo {
-        runStateController.applyRuntimeResult(result).also { terminal ->
-            sessionRecorder.finishRun(terminal)
-            (sessionEventLog as? cc.noharry.agent.runtime.eventlog.AsyncSessionEventLog)?.flush()
-            if (sessionActivationInheritance) {
-                runStateController.snapshot(terminal.runId)?.sessionId?.let { sessionId ->
-                    activationStore.snapshotSessionActivations(terminal.runId, sessionId)
-                }
-            }
-        }
+        // Where 0.5 snapshotted its session's tools: a run that inherited passes on what it carries (P2). Before the
+        // result is applied, which ends the span of a run outside any thread.
+        if (sessionActivationInheritance && activationStore.inherited(result.runId)) runSpans.span(result.runId)?.toolsInheritable()
+        runStateController.applyRuntimeResult(result)
     }
 
     private suspend fun FlowCollector<AgentEvent>.emitTerminalHostStatus(recorded: RuntimeResult) {
@@ -812,7 +737,6 @@ internal class DefaultAgentRuntime(
                 pendingConfirmationId = pending.pendingId,
                 summary = outcome.summary,
             )
-            sessionRecorder.updateRunStatus(started.runId, RuntimeRunStatus.WAITING_CONFIRMATION)
         }
         sessionAdmission.markWaitingAfterPersist(started.runId)
         recordPendingToolUse(pending, outcome)
@@ -847,7 +771,6 @@ internal class DefaultAgentRuntime(
                 pendingConfirmationId = pending.pendingId,
                 summary = outcome.summary,
             )
-            sessionRecorder.updateRunStatus(snapshot.runId, RuntimeRunStatus.WAITING_CONFIRMATION)
         }
         sessionAdmission.markWaitingAfterPersist(snapshot.runId)
         recordPendingToolUse(pending, outcome)
@@ -861,7 +784,6 @@ internal class DefaultAgentRuntime(
         runtimeIo {
             runStateController.recordNativeLoopSummary(snapshot.runId, outcome.summary)
             runStateController.markWaitingUserInput(snapshot, outcome.question, outcome.summary)
-            sessionRecorder.updateRunStatus(snapshot.runId, RuntimeRunStatus.WAITING_USER_INPUT)
         }
         sessionAdmission.markWaitingAfterPersist(snapshot.runId)
     }
@@ -875,25 +797,29 @@ internal class DefaultAgentRuntime(
         summary: NativeLoopSummary,
     ) {
         val waitingState = runtimeIo {
-            runStateController.markWaitingUserInput(started, question, summary).also {
-                sessionRecorder.updateRunStatus(started.runId, RuntimeRunStatus.WAITING_USER_INPUT)
-            }
+            runStateController.markWaitingUserInput(started, question, summary)
         }
         sessionAdmission.markWaitingAfterPersist(started.runId)
         emit(AgentEvent.RuntimeBlocked(waitingState.blocker.redactedForPublic(traceRedactor)))
     }
 
-    private fun cancelledObligationCompletion(
-        runId: String,
-    ): RuntimeCompletionSummary {
-        val history = loopHistoryStore.read(runId)
-        val ledger = RuntimeObligationLedger.decode(history?.obligationLedger)
-        ledger.markCancelled()
-        if (history != null) {
-            loopHistoryStore.save(runId, history.messages, history.budgetSnapshot, ledger.encode())
+    /**
+     * Run [runId] starts with the tools its thread's last run carried, as its log has them (P2,
+     * `docs/design/log-as-source-detail.md` 3.3); a run outside any thread opens its span first, in its session's log.
+     */
+    private fun inheritSessionTools(request: AgentRequest, runId: String) {
+        val span = nativeLoopFactory.span(request, runId)
+        val inherited = try {
+            span.log.readOrNull(cc.noharry.agent.runtime.log.projections.ActivationProjection) { it.inherited }.orEmpty()
+        } catch (_: cc.noharry.agent.runtime.log.LogFailedException) {
+            emptyList()
         }
-        return ledger.summarize(cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome.FAILED)
+        activationStore.inherit(runId, inherited.mapNotNull { it.inherited(span.blobs) })
     }
+
+    /** Run [runId]'s ledger as its span records it, its unresolved entries cancelled (each change recorded in turn). */
+    private fun cancelledObligationCompletion(runId: String): RuntimeCompletionSummary =
+        nativeLoopFactory.cancelledLedger(runId).summarize(cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome.FAILED)
 
     private suspend fun cleanupTerminalRun(runId: String, workspaceId: String? = null) {
         beforeCleanupForTest?.invoke()
@@ -902,11 +828,10 @@ internal class DefaultAgentRuntime(
             pendingToolUseController.clearRun(runId)
             networkToolBackend.clearRun(runId)
             activationStore.clear(runId)
-            sessionHistory?.forget(runId)
+            nativeLoopFactory.closeDetached(runId)
             subagents?.runEnded(runId)
             // Host cleanup may run before the loop observes its own cancellation; label leftovers with the real terminal status.
             steeringQueue.clear(runId, runStateController.result(runId)?.status?.name ?: "RUN_CLOSED")
-            loopHistoryStore.clearCached(runId)
             val fileSystem = workspaceRegistry.fileSystem(workspaceId)
                 ?: workspaceRegistry.fileSystemForRun(runId)
             fileSystem?.let { VirtualWorkspace.cleanupScratch(it, runId) }
@@ -974,14 +899,9 @@ internal class DefaultAgentRuntime(
             this == RuntimeRunStatus.FAILED ||
             this == RuntimeRunStatus.CANCELLED
 
-    private fun cancelledObligationOrUnknown(runId: String): RuntimeCompletionSummary {
-        val history = loopHistoryStore.read(runId)
-        return if (history != null) {
-            cancelledObligationCompletion(runId)
-        } else {
-            RuntimeCompletionSummary.unknown()
-        }
-    }
+    /** [cancelledObligationCompletion] for a run whose loop took a round; unknown for one that never did. */
+    private fun cancelledObligationOrUnknown(runId: String): RuntimeCompletionSummary =
+        if (nativeLoopFactory.tookARound(runId)) cancelledObligationCompletion(runId) else RuntimeCompletionSummary.unknown()
 
     private data class AdmittedOrdinaryRun(
         val lease: SessionRunLease,

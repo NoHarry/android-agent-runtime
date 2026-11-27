@@ -44,7 +44,7 @@ class ThreadOptionPatchTest {
             assertEquals(TurnStatus.COMPLETED, thread.run("hello").status)
             assertNull(model.requests.single().modelRef)
             assertFalse(model.requests.single().system.orEmpty().contains("SAVED_THREAD_INSTRUCTIONS"))
-            val saved = (runtime as DefaultThreadRuntime).store.load("reset")!!.options
+            val saved = runtime.saved("reset").options
             assertEquals("keep-scene", saved.scene)
             assertEquals("default", saved.workspace)
             assertEquals(ApprovalPolicy.DENY_ALL, saved.approvalPolicy)
@@ -59,21 +59,22 @@ class ThreadOptionPatchTest {
             runtime.resumeThread("replace", ThreadOptions(instructions = "NEW_INSTRUCTIONS",
                 approvalPolicy = ApprovalPolicy.ASK, reset = setOf(ThreadOption.INSTRUCTIONS))).run("hello")
             assertTrue(model.requests.single().system.orEmpty().contains("NEW_INSTRUCTIONS"))
-            assertEquals(ApprovalPolicy.ASK, (runtime as DefaultThreadRuntime).store.load("replace")!!.options.approvalPolicy)
+            assertEquals(ApprovalPolicy.ASK, runtime.saved("replace").options.approvalPolicy)
         }
     }
 
     @Test fun resumingWithoutChangesLeavesTheSavedThreadUntouched() = runBlocking {
         val root = threadRoot()
         approvalBuilder(root).build().use { it.startThread(ThreadOptions(threadId = "quiet", scene = "kept")) }
-        val file = root.walkTopDown().single { it.name.endsWith(".thread.json") }
-        check(file.setLastModified(0L))
         approvalBuilder(root).build().use { runtime ->
+            fun changes() = checkNotNull((runtime as DefaultThreadRuntime).logs.logs.open("quiet")).records().toList()
+                .count { it.recordType == cc.noharry.agent.runtime.log.RecordType.THREAD_OPTIONS }
             runtime.resumeThread("quiet")
             runtime.resumeThread("quiet", ThreadOptions(scene = "kept"))
-            assertEquals(0L, file.lastModified())
+            assertEquals(0, changes())
             runtime.resumeThread("quiet", ThreadOptions(scene = "changed"))
-            assertNotEquals(0L, file.lastModified())
+            assertEquals(1, changes())
+            assertEquals("changed", runtime.saved("quiet").options.scene)
         }
     }
 }

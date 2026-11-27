@@ -15,9 +15,9 @@ internal suspend fun postRunInput(
     val record = registry.getExact(sessionId, runId) ?: return@withContext SteerResult.NOT_RUNNING
     if (!record.isJobActive) return@withContext SteerResult.NOT_RUNNING
     if (questionId == null) return@withContext record.thread.steer(text, cc.noharry.agent.SteerOptions(requestId = requestId))
+    // The question by its item id, or by the id the run's events gave it (the thread resolves that one).
     val question = record.thread.pendingRequests().filterIsInstance<cc.noharry.agent.Question>().firstOrNull {
-        it.turnId == runId && it.async && it.status == cc.noharry.agent.ItemStatus.IN_PROGRESS &&
-            (it.id == questionId || it.id == "$runId:question:$questionId")
-    } ?: return@withContext SteerResult.QUESTION_NOT_FOUND
-    record.thread.steer(text, cc.noharry.agent.SteerOptions(requestId = requestId, answering = question.id))
+        it.turnId == runId && it.async && it.status == cc.noharry.agent.ItemStatus.IN_PROGRESS && it.id == questionId
+    }
+    record.thread.steer(text, cc.noharry.agent.SteerOptions(requestId = requestId, answering = question?.id ?: questionId))
 }

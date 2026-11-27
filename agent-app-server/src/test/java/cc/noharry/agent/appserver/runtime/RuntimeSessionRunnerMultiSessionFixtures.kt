@@ -5,9 +5,7 @@ package cc.noharry.agent.appserver.runtime
 import cc.noharry.agent.*
 import cc.noharry.agent.spi.ToolSource
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
-import cc.noharry.agent.spi.SessionEventLogDurability
-import cc.noharry.agent.spi.SessionEventLogHealth
-import cc.noharry.agent.spi.SessionEventLogHealthStatus
+import cc.noharry.agent.spi.ThreadLogStatus
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
 import cc.noharry.agent.spi.reliability.RuntimeResult
@@ -96,6 +94,9 @@ internal data class PostedConfirmation(val pendingId: String, val approved: Bool
 
 internal fun multiSessionStartEvents(request: RuntimeTurnRequest, signals: BarrierRuntimeSignals, approval: Approval): List<ThreadEvent> {
     val events = mutableListOf<ThreadEvent>(ThreadEvent.TurnStarted(request.sessionId, request.requestId))
+    val inputSeq = request.requestId.hashCode().toLong() and 0xffff_ffffL
+    events += ThreadEvent.ItemCompleted(ThreadItem.UserMessage(inputSeq.toString(), request.requestId,
+        listOf(InputPart.Text(request.input)), shown = request.shown))
     if (signals.emitToken) events += ThreadEvent.UsageUpdated(request.requestId, Usage(inputTokens = 11, outputTokens = 7))
     if (signals.emitTodo) {
         val item = ThreadItem.ToolCall("todo-1", request.requestId, DEBUG_UPDATE_TODO_TOOL_NAME, ToolSource.NATIVE_TODO)
@@ -142,10 +143,4 @@ internal fun barrierRunState(
         pendingConfirmationId = "pending-confirm".takeIf { waiting },
     )
 
-internal fun completeSessionEventLogHealth(): SessionEventLogHealth =
-    SessionEventLogHealth(
-        status = SessionEventLogHealthStatus.COMPLETE,
-        attemptedCount = 1,
-        appendedCount = 1,
-        backendDurability = SessionEventLogDurability.DURABLE,
-    )
+internal fun completeSessionEventLogHealth(): ThreadLogStatus = ThreadLogStatus("session", true, true, true, 0, 0)

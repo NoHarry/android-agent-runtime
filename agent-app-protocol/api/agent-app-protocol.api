@@ -1117,6 +1117,7 @@ public final class cc/noharry/agent/appserver/protocol/ClientRequests {
 	public final fun getTHREAD_DELETE ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
 	public final fun getTHREAD_LIST ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
 	public final fun getTHREAD_READ ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
+	public final fun getTHREAD_READ_OLDER ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
 	public final fun getTHREAD_SELECT ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
 	public final fun getTHREAD_START ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
 	public final fun getTHREAD_SUBSCRIBE ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
@@ -1270,7 +1271,9 @@ public final class cc/noharry/agent/appserver/protocol/ContextUsage$Companion {
 
 public abstract interface class cc/noharry/agent/appserver/protocol/ConversationItem {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ConversationItem$Companion;
+	public fun getAt ()Ljava/lang/Long;
 	public abstract fun getId ()J
+	public fun getTurnId ()Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/appserver/protocol/ConversationItem$Companion {
@@ -1279,9 +1282,10 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$Companio
 
 public final class cc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem : cc/noharry/agent/appserver/protocol/ConversationItem {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem$Companion;
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;Z)V
-	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;ZLjava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;ZLjava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
+	public final fun component10 ()Ljava/lang/Long;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Lcc/noharry/agent/appserver/protocol/ConfirmationMode;
@@ -1289,10 +1293,12 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$Confirma
 	public final fun component6 ()J
 	public final fun component7 ()Ljava/lang/Long;
 	public final fun component8 ()Z
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;Z)Lcc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem;JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;ZLjava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem;JLjava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ConfirmationMode;Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;JLjava/lang/Long;ZLjava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$ConfirmationItem;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAlwaysAsk ()Z
+	public fun getAt ()Ljava/lang/Long;
 	public final fun getCreatedAt ()J
 	public final fun getDomain ()Ljava/lang/String;
 	public fun getId ()J
@@ -1300,6 +1306,7 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$Confirma
 	public final fun getPendingId ()Ljava/lang/String;
 	public final fun getResolvedAt ()Ljava/lang/Long;
 	public final fun getStatus ()Lcc/noharry/agent/appserver/protocol/ConfirmationStatus;
+	public fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1319,21 +1326,30 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$Confirma
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
+public final class cc/noharry/agent/appserver/protocol/ConversationItem$DefaultImpls {
+	public static fun getAt (Lcc/noharry/agent/appserver/protocol/ConversationItem;)Ljava/lang/Long;
+	public static fun getTurnId (Lcc/noharry/agent/appserver/protocol/ConversationItem;)Ljava/lang/String;
+}
+
 public final class cc/noharry/agent/appserver/protocol/ConversationItem$MessageItem : cc/noharry/agent/appserver/protocol/ConversationItem {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ConversationItem$MessageItem$Companion;
-	public fun <init> (JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;Z)V
-	public synthetic fun <init> (JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2 ()Lcc/noharry/agent/appserver/protocol/TranscriptRole;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Z
-	public final fun copy (JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;Z)Lcc/noharry/agent/appserver/protocol/ConversationItem$MessageItem;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$MessageItem;JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$MessageItem;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Long;
+	public final fun copy (JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/appserver/protocol/ConversationItem$MessageItem;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$MessageItem;JLcc/noharry/agent/appserver/protocol/TranscriptRole;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$MessageItem;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Ljava/lang/Long;
 	public final fun getContent ()Ljava/lang/String;
 	public final fun getFinal ()Z
 	public fun getId ()J
 	public final fun getRole ()Lcc/noharry/agent/appserver/protocol/TranscriptRole;
+	public fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1355,19 +1371,23 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$MessageI
 
 public final class cc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem : cc/noharry/agent/appserver/protocol/ConversationItem {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem$Companion;
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;Z)V
-	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Z
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;Z)Lcc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem;JLjava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Long;
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem;JLjava/lang/String;Ljava/lang/String;ZLjava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$RuntimePhaseItem;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Ljava/lang/Long;
 	public final fun getBody ()Ljava/lang/String;
 	public fun getId ()J
 	public final fun getMarkdown ()Z
 	public final fun getTitle ()Ljava/lang/String;
+	public fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1389,9 +1409,10 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$RuntimeP
 
 public final class cc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem : cc/noharry/agent/appserver/protocol/ConversationItem {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem$Companion;
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;)V
-	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
+	public final fun component10 ()Ljava/lang/Long;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
@@ -1399,10 +1420,12 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$ToolCall
 	public final fun component6 ()Lcc/noharry/agent/appserver/protocol/ToolCallStatus;
 	public final fun component7 ()J
 	public final fun component8 ()Ljava/lang/Long;
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;)Lcc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ToolCallStatus;JLjava/lang/Long;Ljava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$ToolCallItem;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getArgumentsJson ()Ljava/lang/String;
+	public fun getAt ()Ljava/lang/Long;
 	public final fun getFinishedAt ()Ljava/lang/Long;
 	public fun getId ()J
 	public final fun getResultJson ()Ljava/lang/String;
@@ -1410,6 +1433,7 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$ToolCall
 	public final fun getStatus ()Lcc/noharry/agent/appserver/protocol/ToolCallStatus;
 	public final fun getToolCallId ()Ljava/lang/String;
 	public final fun getToolName ()Ljava/lang/String;
+	public fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -1431,18 +1455,23 @@ public final class cc/noharry/agent/appserver/protocol/ConversationItem$ToolCall
 
 public final class cc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader : cc/noharry/agent/appserver/protocol/ConversationItem {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader$Companion;
-	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()J
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Long;
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ConversationItem$TurnHeader;
 	public fun equals (Ljava/lang/Object;)Z
+	public fun getAt ()Ljava/lang/Long;
 	public final fun getFullText ()Ljava/lang/String;
 	public fun getId ()J
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getPreview ()Ljava/lang/String;
+	public fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -2689,6 +2718,38 @@ public final synthetic class cc/noharry/agent/appserver/protocol/ItemDelta$$seri
 }
 
 public final class cc/noharry/agent/appserver/protocol/ItemDelta$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/ItemMoved {
+	public static final field Companion Lcc/noharry/agent/appserver/protocol/ItemMoved$Companion;
+	public fun <init> (Ljava/lang/String;JLjava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/Long;
+	public final fun copy (Ljava/lang/String;JLjava/lang/Long;)Lcc/noharry/agent/appserver/protocol/ItemMoved;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ItemMoved;Ljava/lang/String;JLjava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ItemMoved;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBeforeItemId ()Ljava/lang/Long;
+	public final fun getItemId ()J
+	public final fun getThreadId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/appserver/protocol/ItemMoved$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/protocol/ItemMoved$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/appserver/protocol/ItemMoved;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/appserver/protocol/ItemMoved;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/ItemMoved$Companion {
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
@@ -4298,6 +4359,69 @@ public final synthetic class cc/noharry/agent/appserver/protocol/PathParams$$ser
 
 public final class cc/noharry/agent/appserver/protocol/PathParams$Companion {
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/PictureReadParams {
+	public static final field Companion Lcc/noharry/agent/appserver/protocol/PictureReadParams$Companion;
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/PictureReadParams;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/PictureReadParams;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/PictureReadParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReference ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/appserver/protocol/PictureReadParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/protocol/PictureReadParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/appserver/protocol/PictureReadParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/appserver/protocol/PictureReadParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/PictureReadParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/PictureReadResult {
+	public static final field Companion Lcc/noharry/agent/appserver/protocol/PictureReadResult$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/PictureReadResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/PictureReadResult;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/PictureReadResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBase64 ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/appserver/protocol/PictureReadResult$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/protocol/PictureReadResult$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/appserver/protocol/PictureReadResult;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/appserver/protocol/PictureReadResult;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/PictureReadResult$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/PictureRequests {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/protocol/PictureRequests;
+	public final fun getREAD ()Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;
 }
 
 public final class cc/noharry/agent/appserver/protocol/Plan {
@@ -6155,6 +6279,7 @@ public final class cc/noharry/agent/appserver/protocol/ServerNotifications {
 	public static final field INSTANCE Lcc/noharry/agent/appserver/protocol/ServerNotifications;
 	public final fun getAPPROVAL_RESOLVED ()Lcc/noharry/agent/appserver/protocol/jsonrpc/NotificationMethod;
 	public final fun getITEM_DELTA ()Lcc/noharry/agent/appserver/protocol/jsonrpc/NotificationMethod;
+	public final fun getITEM_MOVED ()Lcc/noharry/agent/appserver/protocol/jsonrpc/NotificationMethod;
 	public final fun getITEM_REMOVED ()Lcc/noharry/agent/appserver/protocol/jsonrpc/NotificationMethod;
 	public final fun getITEM_STARTED ()Lcc/noharry/agent/appserver/protocol/jsonrpc/NotificationMethod;
 	public final fun getITEM_UPDATED ()Lcc/noharry/agent/appserver/protocol/jsonrpc/NotificationMethod;
@@ -6173,19 +6298,21 @@ public final class cc/noharry/agent/appserver/protocol/ServerRequests {
 public final class cc/noharry/agent/appserver/protocol/ServerSnapshot {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ServerSnapshot$Companion;
 	public fun <init> ()V
-	public fun <init> (Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;Z)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;
 	public final fun component4 ()Ljava/util/List;
-	public final fun copy (Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;)Lcc/noharry/agent/appserver/protocol/ServerSnapshot;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ServerSnapshot;Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ServerSnapshot;
+	public final fun component5 ()Z
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;Z)Lcc/noharry/agent/appserver/protocol/ServerSnapshot;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ServerSnapshot;Ljava/util/List;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/util/List;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ServerSnapshot;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActiveThreadId ()Ljava/lang/String;
 	public final fun getSections ()Ljava/util/List;
 	public final fun getThread ()Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;
 	public final fun getThreads ()Ljava/util/List;
+	public final fun getThreadsLoading ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -6521,25 +6648,20 @@ public final class cc/noharry/agent/appserver/protocol/SessionBoardState$Compani
 public final class cc/noharry/agent/appserver/protocol/SessionPolicy {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/SessionPolicy$Companion;
 	public static final field DEFAULT_IDLE_MINUTES I
-	public static final field DEFAULT_MAX_SESSIONS I
 	public static final field MAX_IDLE_MINUTES I
-	public static final field MAX_SESSIONS I
 	public static final field MIN_IDLE_MINUTES I
-	public static final field MIN_SESSIONS I
 	public fun <init> ()V
-	public fun <init> (ZII)V
-	public synthetic fun <init> (ZIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZI)V
+	public synthetic fun <init> (ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun bounded ()Lcc/noharry/agent/appserver/protocol/SessionPolicy;
 	public final fun component1 ()Z
 	public final fun component2 ()I
-	public final fun component3 ()I
-	public final fun copy (ZII)Lcc/noharry/agent/appserver/protocol/SessionPolicy;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/SessionPolicy;ZIIILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/SessionPolicy;
+	public final fun copy (ZI)Lcc/noharry/agent/appserver/protocol/SessionPolicy;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/SessionPolicy;ZIILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/SessionPolicy;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getEveryWake ()Z
 	public final fun getIdleMillis ()J
 	public final fun getIdleMinutes ()I
-	public final fun getMaxSessions ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -7239,13 +7361,16 @@ public final class cc/noharry/agent/appserver/protocol/ThreadIdParams$Companion 
 
 public final class cc/noharry/agent/appserver/protocol/ThreadListChanged {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ThreadListChanged$Companion;
-	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/ThreadListChanged;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ThreadListChanged;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ThreadListChanged;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Z)Lcc/noharry/agent/appserver/protocol/ThreadListChanged;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ThreadListChanged;Ljava/util/List;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ThreadListChanged;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActiveThreadId ()Ljava/lang/String;
+	public final fun getLoading ()Z
 	public final fun getThreads ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -7268,13 +7393,16 @@ public final class cc/noharry/agent/appserver/protocol/ThreadListChanged$Compani
 
 public final class cc/noharry/agent/appserver/protocol/ThreadListResult {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ThreadListResult$Companion;
-	public fun <init> (Ljava/util/List;Ljava/lang/String;)V
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/ThreadListResult;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ThreadListResult;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ThreadListResult;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Z)Lcc/noharry/agent/appserver/protocol/ThreadListResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ThreadListResult;Ljava/util/List;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ThreadListResult;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getActiveThreadId ()Ljava/lang/String;
+	public final fun getLoading ()Z
 	public final fun getThreads ()Ljava/util/List;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
@@ -7295,14 +7423,49 @@ public final class cc/noharry/agent/appserver/protocol/ThreadListResult$Companio
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
+public final class cc/noharry/agent/appserver/protocol/ThreadReadOlderParams {
+	public static final field Companion Lcc/noharry/agent/appserver/protocol/ThreadReadOlderParams$Companion;
+	public fun <init> (Ljava/lang/String;JI)V
+	public synthetic fun <init> (Ljava/lang/String;JIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()I
+	public final fun copy (Ljava/lang/String;JI)Lcc/noharry/agent/appserver/protocol/ThreadReadOlderParams;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ThreadReadOlderParams;Ljava/lang/String;JIILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ThreadReadOlderParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBeforeItemId ()J
+	public final fun getLimit ()I
+	public final fun getThreadId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/appserver/protocol/ThreadReadOlderParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/protocol/ThreadReadOlderParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/appserver/protocol/ThreadReadOlderParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/appserver/protocol/ThreadReadOlderParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/ThreadReadOlderParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class cc/noharry/agent/appserver/protocol/ThreadSnapshot {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/ThreadSnapshot$Companion;
-	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Z)Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;Ljava/lang/String;Ljava/util/List;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ThreadSnapshot;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHasOlder ()Z
 	public final fun getItems ()Ljava/util/List;
 	public final fun getThreadId ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -8162,6 +8325,36 @@ public final class cc/noharry/agent/appserver/protocol/TurnStarted$Companion {
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
+public final class cc/noharry/agent/appserver/protocol/TurnSteerParams {
+	public static final field Companion Lcc/noharry/agent/appserver/protocol/TurnSteerParams$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/TurnSteerParams;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/TurnSteerParams;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/TurnSteerParams;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public final fun getThreadId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/appserver/protocol/TurnSteerParams$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/protocol/TurnSteerParams$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/appserver/protocol/TurnSteerParams;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/appserver/protocol/TurnSteerParams;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/appserver/protocol/TurnSteerParams$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public final class cc/noharry/agent/appserver/protocol/UriParams {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/UriParams$Companion;
 	public fun <init> (Ljava/lang/String;)V
@@ -8500,6 +8693,8 @@ public final class cc/noharry/agent/appserver/protocol/client/ServerClient {
 	public final fun getState ()Lkotlinx/coroutines/flow/StateFlow;
 	public final fun handle (Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;Lkotlin/jvm/functions/Function2;)V
 	public final fun notify (Lcc/noharry/agent/appserver/protocol/jsonrpc/NotificationMethod;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun readOlder (Ljava/lang/String;JILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readOlder$default (Lcc/noharry/agent/appserver/protocol/client/ServerClient;Ljava/lang/String;JILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun request (Lcc/noharry/agent/appserver/protocol/jsonrpc/RequestMethod;Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun setApprovals (Lkotlin/jvm/functions/Function2;)V
 	public final fun setFolded (JZ)V
@@ -8509,8 +8704,8 @@ public final class cc/noharry/agent/appserver/protocol/client/ServerClient {
 public final class cc/noharry/agent/appserver/protocol/client/ServerState {
 	public static final field Companion Lcc/noharry/agent/appserver/protocol/client/ServerState$Companion;
 	public fun <init> ()V
-	public fun <init> (Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;Z)V
-	public synthetic fun <init> (Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;ZILjava/util/Map;Z)V
+	public synthetic fun <init> (Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;ZILjava/util/Map;ZIILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcc/noharry/agent/appserver/protocol/RunActivity;
 	public final fun component10 ()Lcc/noharry/agent/appserver/protocol/ProviderEditState;
 	public final fun component11 ()Ljava/util/List;
@@ -8551,13 +8746,16 @@ public final class cc/noharry/agent/appserver/protocol/client/ServerState {
 	public final fun component43 ()Ljava/util/Map;
 	public final fun component44 ()Ljava/util/Map;
 	public final fun component45 ()Z
+	public final fun component46 ()I
+	public final fun component47 ()Ljava/util/Map;
+	public final fun component48 ()Z
 	public final fun component5 ()Z
 	public final fun component6 ()Z
 	public final fun component7 ()Lcc/noharry/agent/appserver/protocol/ConfirmationMode;
 	public final fun component8 ()Z
 	public final fun component9 ()Ljava/lang/String;
-	public final fun copy (Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;Z)Lcc/noharry/agent/appserver/protocol/client/ServerState;
-	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/client/ServerState;Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;ZIILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/client/ServerState;
+	public final fun copy (Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;ZILjava/util/Map;Z)Lcc/noharry/agent/appserver/protocol/client/ServerState;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/protocol/client/ServerState;Lcc/noharry/agent/appserver/protocol/RunActivity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/appserver/protocol/ConfirmationMode;ZLjava/lang/String;Lcc/noharry/agent/appserver/protocol/ProviderEditState;Ljava/util/List;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/ContextPanelState;Lcc/noharry/agent/appserver/protocol/SessionBoardState;Lcc/noharry/agent/appserver/protocol/TokenUsageState;Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;Ljava/util/List;Lcc/noharry/agent/appserver/protocol/A2aModuleState;Lcc/noharry/agent/appserver/protocol/WorkspaceSelectionState;Lcc/noharry/agent/appserver/protocol/CurrentRequest;Lcc/noharry/agent/appserver/protocol/ArtifactPreview;Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;Ljava/lang/Long;Lcc/noharry/agent/appserver/protocol/RunResult;IILjava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/A2aClientState;Ljava/util/List;Ljava/util/List;Ljava/util/Map;Ljava/util/List;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Lcc/noharry/agent/appserver/protocol/Preferences;Lcc/noharry/agent/appserver/protocol/MemoryView;JLcc/noharry/agent/appserver/protocol/ContextUsage;Ljava/util/Map;Ljava/util/Map;ZILjava/util/Map;ZIILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/client/ServerState;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getA2aClient ()Lcc/noharry/agent/appserver/protocol/A2aClientState;
 	public final fun getA2aClients ()Lcc/noharry/agent/appserver/protocol/A2aModuleState;
@@ -8588,16 +8786,19 @@ public final class cc/noharry/agent/appserver/protocol/client/ServerState {
 	public final fun getPlanHistory ()Ljava/util/List;
 	public final fun getPlans ()Ljava/util/List;
 	public final fun getPreferences ()Lcc/noharry/agent/appserver/protocol/Preferences;
+	public final fun getProtocolVersion ()I
 	public final fun getProviderLabel ()Ljava/lang/String;
 	public final fun getRunStartedAtEpochMillis ()Ljava/lang/Long;
 	public final fun getRunningThreads ()Ljava/util/Map;
 	public final fun getRuntimeDemo ()Lcc/noharry/agent/appserver/protocol/RuntimeDemoState;
 	public final fun getRuntimeStatus ()Ljava/lang/String;
 	public final fun getSessions ()Ljava/util/List;
+	public final fun getSessionsLoading ()Z
 	public final fun getSimulated ()Z
 	public final fun getStream ()Z
 	public final fun getSubagentDeliveries ()Ljava/util/Map;
 	public final fun getSubagents ()Ljava/util/Map;
+	public final fun getThreadHasOlder ()Ljava/util/Map;
 	public final fun getThreads ()Ljava/util/Map;
 	public final fun getTokenUsage ()Lcc/noharry/agent/appserver/protocol/TokenUsageState;
 	public final fun getTrajectory ()Lcc/noharry/agent/appserver/protocol/TrajectorySnapshot;
@@ -8675,6 +8876,7 @@ public final class cc/noharry/agent/appserver/protocol/jsonrpc/JsonRpcErrorCodes
 	public static final field NOT_INITIALIZED I
 	public static final field PARSE_ERROR I
 	public static final field REJECTED I
+	public static final field STORAGE_FAILED I
 }
 
 public final class cc/noharry/agent/appserver/protocol/jsonrpc/JsonRpcException : java/lang/Exception {

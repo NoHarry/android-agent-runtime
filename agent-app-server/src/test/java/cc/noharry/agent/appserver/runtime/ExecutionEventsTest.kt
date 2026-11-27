@@ -76,15 +76,15 @@ class ExecutionEventsTest {
     }
 
     @Test fun diagnosticsFlushAcknowledgesOrderedAsyncWritesAndReportsFailure() = runBlocking {
-        val dir = Files.createTempDirectory("execution-diagnostics").toFile()
-        val file = dir.resolve("${UUID.randomUUID()}.log")
-        DiagnosticWrites.publish(file, "first\n")
-        DiagnosticWrites.publish(file, "second\n")
-        DiagnosticWrites.flush(file.name)
-        assertEquals("first\nsecond\n", file.readText())
-        val invalid = dir.resolve(UUID.randomUUID().toString()).apply { mkdir() }
-        DiagnosticWrites.publish(invalid, "must fail")
-        assertTrue(runCatching { DiagnosticWrites.flush(invalid.name) }.isFailure)
+        val key = UUID.randomUUID().toString()
+        val writes = mutableListOf<String>()
+        DiagnosticWrites.publish(key) { writes += "first" }
+        DiagnosticWrites.publish(key) { writes += "second" }
+        DiagnosticWrites.flush(key)
+        assertEquals(listOf("first", "second"), writes)
+        DiagnosticWrites.publish(key) { error("expected persistence failure") }
+        assertTrue(runCatching { DiagnosticWrites.flush(key) }.isFailure)
+
     }
 
 

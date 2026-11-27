@@ -23,6 +23,7 @@ import kotlinx.coroutines.withContext
 internal class UsageRoutes(private val app: Context) : RouteModule {
     override fun RouteTable.install() {
         on(UsageRequests.READ) {
+            cc.noharry.agent.appserver.usage.PluginUsageBuffers.flushAll(app)
             val (days, prices, ranAt) = UsageStore.readWithPlaces()
             UsageData(days, prices.withKnownPrices(days.values.flatMap { it.keys }, ranAt))
         }
@@ -38,6 +39,7 @@ internal class UsageRoutes(private val app: Context) : RouteModule {
             Empty
         }
         on(UsageRequests.SYNC_PRICES) {
+            UsageStore.refresh()
             // The model in use is priced too, even before its first call is in the ledger.
             val active = withContext(Dispatchers.IO) {
                 runCatching { ProviderConfig.load(app).let { it.modelRef(it.activeProfile).modelId } }.getOrNull()

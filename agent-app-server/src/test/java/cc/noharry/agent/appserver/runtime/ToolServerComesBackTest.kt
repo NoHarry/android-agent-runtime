@@ -50,13 +50,11 @@ class ToolServerComesBackTest {
     @Before
     fun fresh() {
         context.getSharedPreferences("app_server_mcp_provider_config", Context.MODE_PRIVATE).edit().clear().commit()
-        RuntimeHistories.clearCache()
     }
 
     @After
     fun bare() {
         AppHost.install(additions = PluginAdditions.NONE, simulatedModel = null)
-        RuntimeHistories.clearCache()
     }
 
     @Test
@@ -83,11 +81,10 @@ class ToolServerComesBackTest {
     }
 
     @Test
-    fun aConversationThatLostTheToolsItFoundCallsThemWithoutSearching() {
+    fun aConversationCallsTheToolsItFoundWithoutSearchingAgain() {
         val session = session("process-ended")
         assertEquals(COUNTED, turn(session, plugin))
-        // The process ended: the tools the conversation found are gone, its history is not, and it shows them.
-        forgetSessionTools(session)
+        // Each turn has a runtime of its own, as after a process ending: the tools the conversation found are in its log.
         assertEquals(COUNTED, turn(session, plugin))
         assertEquals(1, searches.size)
         assertEquals(2, shelf.calls)
@@ -106,7 +103,7 @@ class ToolServerComesBackTest {
     /** One turn of [session] with [plugins] running: what the model answered, which is what the count call told it. */
     private fun turn(session: String, plugins: PluginAdditions): String = runBlocking {
         AppHost.install(additions = plugins, simulatedModel = { Searches(script, searches) })
-        buildRuntime(
+        buildIsolatedRuntime(
             context, fixtureProviderConfig(), fixtureProfile(), false, true, appWorkspaceRoot(context),
             appSessionEventLogRoot(context, session), "", null, noopDiagnostics(context), emptyList(), sessionId = session,
         ).use { it.resumeThread(session).run("count them").finalResponse }
@@ -114,6 +111,10 @@ class ToolServerComesBackTest {
 
     /** [delegate], noting each search it makes. */
     private class Searches(private val delegate: ModelClient, private val seen: MutableList<String>) : ModelClient {
+        override fun prepare(request: ModelRequest): ModelRequest = delegate.prepare(request)
+
+        override fun wireProfile(request: ModelRequest): String = delegate.wireProfile(request)
+
         override fun complete(request: ModelRequest): Flow<ModelEvent> = delegate.complete(request).onEach { event ->
             if (event is ModelEvent.ToolCall && event.name == "search_tools") seen += event.argumentsJson
         }

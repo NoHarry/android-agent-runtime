@@ -21,14 +21,8 @@ class ConversationCompactionRuntimeTest {
                 round(finish("三")),
             ),
         )
-        val history = SessionHistory()
-        suspend fun run(id: String) = AgentRuntimeBuilder.create()
-            .modelClient(model)
-            .sessionHistory(history)
-            .contextWindow(2000)
-            .buildEngine()
-            .run(AgentRequest(id, "session-1", "空调".repeat(2000) + id))
-            .toList()
+        val engine = AgentRuntimeBuilder.create().modelClient(model).contextWindow(2000).buildEngine()
+        suspend fun run(id: String) = engine.run(AgentRequest(id, "session-1", "空调".repeat(2000) + id)).toList()
 
         run("request-1")
         run("request-2")
@@ -40,6 +34,6 @@ class ConversationCompactionRuntimeTest {
         val firstOfRun3 = model.seenRequests[3].messages
         assertTrue(firstOfRun3.first().content.startsWith(CHECKPOINT_PREAMBLE))
         assertEquals("空调".repeat(2000) + "request-3", firstOfRun3[1].content)
-        assertEquals(1, history.messages("session-1").count { it.content.startsWith(CHECKPOINT_PREAMBLE) })
+        assertEquals(1, firstOfRun3.count { it.content.startsWith(CHECKPOINT_PREAMBLE) })
     }
 }

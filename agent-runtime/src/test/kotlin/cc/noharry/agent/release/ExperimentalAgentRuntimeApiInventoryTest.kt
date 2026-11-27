@@ -15,9 +15,18 @@ class ExperimentalAgentRuntimeApiInventoryTest {
 
     @Test
     fun stableExtensionContractsDoNotRequireExperimentalOptIn() {
-        val contracts = listOf("RuntimeHooks.kt", "RuntimeExec.kt", "ToolProvider.kt", "SessionEventLog.kt", "model/ModelClient.kt")
+        val contracts = listOf("RuntimeHooks.kt", "RuntimeExec.kt", "ToolProvider.kt", "model/ModelClient.kt")
         contracts.forEach { name ->
-            assertFalse("$name must be stable", apiSource(name).readText().contains("@ExperimentalAgentRuntimeApi\n"))
+            val lines = apiSource(name).readLines()
+            lines.forEachIndexed { index, line ->
+                if (line.trim() != "@ExperimentalAgentRuntimeApi") return@forEachIndexed
+                val declaration = lines.drop(index + 1).first { it.isNotBlank() && !it.trim().startsWith("@") }.trim()
+                // An experimental member of a stable contract has a default, so implementing the contract needs no opt-in.
+                assertTrue(
+                    "$name: only members with a default may be experimental: $declaration",
+                    (declaration.startsWith("fun ") || declaration.startsWith("val ")) && " = " in declaration,
+                )
+            }
         }
     }
 

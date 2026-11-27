@@ -11,6 +11,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArtifactStoreTest {
+    @Test fun wholeLoggedArgumentsKeepHtmlLargerThanTheOldPreviewLimit() {
+        val root = tempWorkspace()
+        val html = "<html>" + "界😀".repeat(40000) + "</html>"
+        val legacy = writeTool(1, "/scratch/large.html", html)
+        val tool = cc.noharry.agent.ThreadItem.ToolCall("3.1", "turn", "write_file", cc.noharry.agent.spi.ToolSource.NATIVE_WRITE,
+            arguments = legacy.argumentsPreview, output = legacy.resultPreview, status = cc.noharry.agent.ItemStatus.COMPLETED)
+        assertTrue(tool.arguments.length > 64 * 1024)
+        assertEquals(1, ArtifactStore.persistLoggedHtmlArtifacts(root, "large", listOf(tool)))
+        assertEquals(html, File(ArtifactStore.sessionArtifactsDir(root, "large"), "scratch/large.html").readText())
+    }
+
     @Test
     fun persistsHtmlWritesIntoSessionFolder() {
         val root = tempWorkspace()

@@ -189,7 +189,7 @@ private fun acp(storage: File? = null, alwaysAsk: Boolean = false, body: suspend
             notes += args.getValue("text").jsonPrimitive.content; "saved"
         }
     }
-    val builder = AgentRuntimeBuilder.create().model(NotesModel()).tools(tools).hook(ConfirmSaving(alwaysAsk), ToolMatcher.toolName("mcp__notes__save"))
+    val builder = AgentRuntimeBuilder.create().inMemory().model(NotesModel()).tools(tools).hook(ConfirmSaving(alwaysAsk), ToolMatcher.toolName("mcp__notes__save"))
     storage?.let { builder.storage(it) }
     val runtime = builder.build()
     val scope = CoroutineScope(Dispatchers.Default)

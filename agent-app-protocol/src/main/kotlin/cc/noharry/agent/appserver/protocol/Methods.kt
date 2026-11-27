@@ -78,7 +78,12 @@ data class InitializeResult(
 )
 
 @Serializable
-data class ThreadListResult(val threads: List<SessionSummary>, val activeThreadId: String)
+data class ThreadListResult(
+    val threads: List<SessionSummary>,
+    val activeThreadId: String,
+    /** Whether [threads] is still filling after the server started: those read so far, newest first. */
+    val loading: Boolean = false,
+)
 
 @Serializable
 data class ThreadIdParams(val threadId: String)
@@ -113,7 +118,12 @@ enum class ApprovalDecision {
 data class ApprovalRespondParams(val pendingId: String, val decision: ApprovalDecision)
 
 @Serializable
-data class ThreadListChanged(val threads: List<SessionSummary>, val activeThreadId: String)
+data class ThreadListChanged(
+    val threads: List<SessionSummary>,
+    val activeThreadId: String,
+    /** Whether [threads] is still filling after the server started: those read so far, newest first. */
+    val loading: Boolean = false,
+)
 
 @Serializable
 data class TurnStarted(val threadId: String, val requestId: String, val startedAtEpochMillis: Long? = null)
@@ -130,6 +140,10 @@ data class ItemDelta(val threadId: String, val itemId: Long, val delta: String)
 
 @Serializable
 data class ItemRemoved(val threadId: String, val itemId: Long)
+
+/** Moves an existing row before [beforeItemId], or to the end when null; ids carry no sort order. */
+@Serializable
+data class ItemMoved(val threadId: String, val itemId: Long, val beforeItemId: Long? = null)
 
 @Serializable
 data class StateChanged(val section: StateSection)
@@ -166,6 +180,7 @@ object ClientRequests {
 
     /** A thread's items now, any thread, current or not; nothing follows. */
     val THREAD_READ = RequestMethod("thread/read", ThreadIdParams.serializer(), ThreadSnapshot.serializer())
+    val THREAD_READ_OLDER = RequestMethod("thread/readOlder", ThreadReadOlderParams.serializer(), ThreadSnapshot.serializer())
 
     /**
      * Follows a thread beside the current one: its items now, then its item, turn and approval notifications as they
@@ -174,7 +189,7 @@ object ClientRequests {
     val THREAD_SUBSCRIBE = RequestMethod("thread/subscribe", ThreadIdParams.serializer(), ThreadSnapshot.serializer())
     val THREAD_UNSUBSCRIBE = RequestMethod("thread/unsubscribe", ThreadIdParams.serializer(), Empty.serializer())
     val TURN_START = RequestMethod("turn/start", TurnStartParams.serializer(), Empty.serializer())
-    val TURN_STEER = RequestMethod("turn/steer", TextParams.serializer(), Empty.serializer())
+    val TURN_STEER = RequestMethod("turn/steer", TurnSteerParams.serializer(), Empty.serializer())
     val TURN_INTERRUPT = RequestMethod("turn/interrupt", TurnInterruptParams.serializer(), Empty.serializer())
     val APPROVAL_RESPOND = RequestMethod("approval/respond", ApprovalRespondParams.serializer(), Empty.serializer())
 }
@@ -195,6 +210,7 @@ object ServerNotifications {
     val ITEM_UPDATED = NotificationMethod("item/updated", ItemChanged.serializer())
     val ITEM_DELTA = NotificationMethod("item/delta", ItemDelta.serializer())
     val ITEM_REMOVED = NotificationMethod("item/removed", ItemRemoved.serializer())
+    val ITEM_MOVED = NotificationMethod("item/moved", ItemMoved.serializer())
     val STATE_CHANGED = NotificationMethod("state/changed", StateChanged.serializer())
     val APPROVAL_RESOLVED = NotificationMethod("approval/resolved", ApprovalResolved.serializer())
 }

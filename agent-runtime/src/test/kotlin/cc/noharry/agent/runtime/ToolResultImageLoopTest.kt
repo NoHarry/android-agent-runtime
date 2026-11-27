@@ -59,6 +59,7 @@ class ToolResultImageLoopTest {
 
     private fun runtime(seen: MutableList<ModelRequest>, imageInput: Boolean, confirmation: RuntimeHook? = null) =
         AgentRuntimeBuilder.create()
+            .inMemory()
             .workspaceRoot(Files.createTempDirectory("tool-result-images-").toFile())
             .toolProvider(ScreenshotProvider())
             .imageInput(imageInput)

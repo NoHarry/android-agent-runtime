@@ -7,8 +7,19 @@ import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.SessionEventQuery
 import cc.noharry.agent.spi.reliability.*
-import cc.noharry.agent.runtime.thread.ThreadStore
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
+import cc.noharry.agent.runtime.log.RuntimeLogs
+import cc.noharry.agent.runtime.log.SpanRef
+import cc.noharry.agent.runtime.log.TurnLog
+import cc.noharry.agent.runtime.log.records.RunKind
+import cc.noharry.agent.runtime.log.records.RunStartedRecord
+import cc.noharry.agent.runtime.log.records.ThreadCreatedRecord
+import cc.noharry.agent.runtime.log.records.ThreadOptionsJson
+import cc.noharry.agent.runtime.log.records.ThreadOrigin
+import cc.noharry.agent.runtime.log.records.UserMessageRecord
+import cc.noharry.agent.runtime.log.records.create
+import cc.noharry.agent.runtime.log.store.JdbcLogStorage
+import cc.noharry.agent.runtime.reliability.RunRecords
+import cc.noharry.agent.runtime.thread.DefaultThreadRuntime
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -36,8 +47,8 @@ class ThreadExecutionIdentityTest {
                 assertNotEquals("same", snapshot.runId)
                 val events = runtime.diagnostics.replaySessionEvents(threadId, "same")
                 assertTrue(events.isNotEmpty())
-                assertTrue(events.all { it.runId == snapshot.runId && it.requestId == "same" })
-                assertEquals(events, runtime.diagnostics.querySessionEvents(SessionEventQuery(threadId, requestId = "same")))
+                assertTrue(events.all { it.spanId == snapshot.runId && it.turnId == "same" })
+                assertEquals(events, runtime.diagnostics.querySessionEvents(SessionEventQuery(threadId, turnId = "same")))
                 assertEquals(result, thread.run("duplicate", TurnOptions(turnId = "same")))
             }
             assertNotEquals(ids["a"], ids["b"])
@@ -53,49 +64,49 @@ class ThreadExecutionIdentityTest {
         }
     }
 
-    @Test fun unsavedAttemptIsCancelledAndSameTurnStartsFreshAfterRestart() = runBlocking {
+    @Test fun anAttemptAProcessDeathCutIsEndedAndTheSameTurnStartsFreshAfterRestart() = runBlocking {
         val root = threadRoot()
         val storageRoot = File(root, "storage")
-        val store = ThreadStore(storageRoot)
-        store.create("crashed", ThreadOptions(threadId = "crashed"))
-        store.attempts.begin("crashed", "retry", "old-execution")
-        val reliability = FileBackedReliabilityStorage(File(storageRoot, "runtime"))
-        reliability.saveRun(
-            RuntimeRunSnapshot("old-execution", "crashed", RuntimeRunStatus.RUNNING, 1),
-            RuntimeRunEnvelope("old-execution", "retry", "crashed", RuntimeRunStatus.RUNNING,
-                RuntimeRunPhase.MODEL_RUNNING, 1, 1),
-        )
+        // A process died in the turn: its log holds the attempt's span, never ended.
+        RuntimeLogs.open(storageRoot, JdbcLogStorage.Factory()).use { logs ->
+            val log = logs.logs.create(
+                "crashed", ThreadCreatedRecord("crashed", 1L, ThreadOrigin.USER, ThreadOptionsJson(approvalPolicy = ApprovalPolicy.ASK)),
+            )
+            val span = TurnLog(log, SpanRef("old-execution", "retry"))
+            span.append(RunStartedRecord(RunKind.MODEL, attempt = 1, approvalPolicy = ApprovalPolicy.ASK, ledgerSalt = span.ledgerSalt))
+            span.userMessage(UserMessageRecord(text = "retry"))
+            span.flush()
+        }
         val model = ThreadScriptModel(listOf(finishEvents("recovered")))
         threadBuilder(model, root).build().use { runtime ->
             val thread = runtime.resumeThread("crashed")
             val result = thread.run("retry", TurnOptions(turnId = "retry"))
             assertEquals(TurnStatus.COMPLETED, result.status)
-            val latest = checkNotNull(store.attempts.latest("crashed", "retry"))
-            assertEquals(2, latest.attempt)
-            assertFalse(latest.active)
-            assertNotEquals("old-execution", latest.executionId)
-            assertEquals(latest.executionId, runtime.diagnostics.getRunState("crashed", "retry")?.runId)
-            assertEquals(RuntimeRunStatus.CANCELLED, reliability.readSnapshot("old-execution")?.status)
-            assertEquals("INTERRUPTED", reliability.readResult("old-execution")?.errorCode)
+            // The turn's second span is its second attempt (4.2), counted from its log.
+            val log = checkNotNull((runtime as DefaultThreadRuntime).logs.logs.open("crashed"))
+            val latest = checkNotNull(runtime.reads.execution(log, "retry"))
+            assertNotEquals("old-execution", latest)
+            assertEquals(2, checkNotNull(RunRecords.span(log, latest)).attempt)
+            assertEquals(latest, runtime.diagnostics.getRunState("crashed", "retry")?.runId)
+            // The cut attempt was ended by repair when the thread's log loaded (4.1), not by the next turn.
+            val cut = checkNotNull(RunRecords.span(log, "old-execution"))
+            assertEquals(RuntimeRunStatus.CANCELLED, RunRecords.status(cut))
+            assertEquals("PROCESS_ENDED", RunRecords.result(cut)?.errorCode)
             assertEquals(result, thread.run("again", TurnOptions(turnId = "retry")))
             assertEquals(1, model.requests.size)
         }
     }
 
-    @Test fun savedResultWithUnclosedAttemptMarkerPreservesItsDiagnostics() = runBlocking {
+    @Test fun aSavedResultKeepsItsDiagnosticsAfterARestart() = runBlocking {
         val root = threadRoot()
-        val store = ThreadStore(File(root, "storage"))
         threadBuilder(ThreadScriptModel(listOf(finishEvents("original answer"))), root).build().use { runtime ->
             runtime.startThread(ThreadOptions(threadId = "saved")).run("hello", TurnOptions(turnId = "done"))
-            val executionId = checkNotNull(store.attempts.latest("saved", "done")).executionId
-            store.attempts.begin("saved", "done", executionId)
         }
         threadBuilder(ThreadScriptModel(listOf(finishEvents("new answer"))), root).build().use { runtime ->
             runtime.resumeThread("saved").run("new", TurnOptions(turnId = "next"))
             val previous = checkNotNull(runtime.diagnostics.getRuntimeResult("saved", "done"))
             assertEquals(RuntimeRunStatus.COMPLETED, previous.status)
             assertEquals("original answer", previous.response)
-            assertFalse(checkNotNull(store.attempts.latest("saved", "done")).active)
         }
     }
 }

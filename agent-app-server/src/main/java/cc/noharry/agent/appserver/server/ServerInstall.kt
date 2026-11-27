@@ -19,13 +19,19 @@ import cc.noharry.agent.appserver.usage.UsageStore
  */
 internal fun installServer(app: Application, plugins: PluginHost, packages: PackageInstaller) {
     SessionSettings.init(app)
-    plugins.startAll()
-    packages.loadInstalled()
-    // The trust store (system roots plus the host's extra ones, which some devices lack) is loaded once, here off the
-    // main thread, before the first wake or request needs it.
-    Thread({ runCatching { appServerHttpClient(app) } }, "trust-roots").start()
-    UsageStore.init(app)
-    AppSubagents.install(app) { report -> RuntimeSession.deliverSubagentReport(app, report) }
-    AppSubagents.onLifecycle(RuntimeSession::noteSubagent)
-    McpToolCatalogs.refreshOnAppStart(app)
+    cc.noharry.agent.appserver.session.AppConversationStores.beginInstallation(app)
+    try {
+        plugins.startAll()
+        packages.loadInstalled()
+        // The trust store is loaded off the main thread before the first wake or request needs it.
+        Thread({ runCatching { appServerHttpClient(app) } }, "trust-roots").start()
+        UsageStore.init(app)
+        AppSubagents.install(app) { report -> RuntimeSession.deliverSubagentReport(app, report) }
+        AppSubagents.onLifecycle(RuntimeSession::noteSubagent)
+        McpToolCatalogs.refreshOnAppStart(app)
+        cc.noharry.agent.appserver.session.AppConversationStores.finishInstallation(app)
+    } catch (failure: Throwable) {
+        cc.noharry.agent.appserver.session.AppConversationStores.failInstallation(app, failure)
+        throw failure
+    }
 }

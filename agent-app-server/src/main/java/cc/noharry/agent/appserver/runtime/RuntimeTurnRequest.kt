@@ -17,10 +17,13 @@ internal data class RuntimeTurnRequest(
     val workspaceId: String? = null,
     val approvalPolicy: ApprovalPolicy = ApprovalPolicy.ASK,
     val currentStateKeys: Set<String> = emptySet(),
+    val shown: String? = null,
+    val tag: String? = null,
 ) {
     internal fun thread(runtime: AgentRuntime, policy: ApprovalPolicy = approvalPolicy): AgentThread =
         runtime.resumeThread(sessionId, ThreadOptions(model = modelRef, workspace = workspaceId, scene = scene, approvalPolicy = policy))
 
     internal fun options(policy: ApprovalPolicy? = null): TurnOptions =
-        TurnOptions(turnId = requestId, model = modelRef, currentStateKeys = currentStateKeys, approvalPolicy = policy ?: approvalPolicy)
+        TurnOptions(turnId = requestId, model = modelRef, currentStateKeys = currentStateKeys,
+            approvalPolicy = policy ?: approvalPolicy, tag = tag)
 }

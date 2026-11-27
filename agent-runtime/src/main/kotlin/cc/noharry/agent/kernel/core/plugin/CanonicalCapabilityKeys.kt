@@ -15,7 +15,6 @@ internal object CanonicalCapabilityKeys {
         AgentCapabilities.RUNTIME_HOOK,
         AgentCapabilities.MODEL_CLIENT,
         AgentCapabilities.EXEC_ENGINE,
-        AgentCapabilities.SESSION_EVENT_LOG,
         AgentCapabilities.WORKSPACE,
     )
 

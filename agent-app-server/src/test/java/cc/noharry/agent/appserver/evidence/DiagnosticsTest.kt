@@ -11,10 +11,11 @@ import org.junit.Test
 class DiagnosticsTest {
     @Test
     fun requestAndResponseLogsAreRedactedAndSummarized() {
-        val logFile = Files.createTempDirectory("debug-diagnostics-").resolve("run.log").toFile()
+        val logged = StringBuilder()
         val entries = mutableListOf<DiagnosticEntry>()
         val diagnostics = AppDiagnostics(
-            logFile = logFile,
+            logKey = "diagnostics-test",
+            appendTransport = { entry, _ -> logged.append(entry.body).append("\n") },
             onEntry = { entries += it },
             nowMillis = { 123L },
         )
@@ -37,7 +38,7 @@ class DiagnosticsTest {
         )
 
         kotlinx.coroutines.runBlocking { diagnostics.flush() }
-        val log = logFile.readText(Charsets.UTF_8)
+        val log = logged.toString()
         // Request is file-only; failed response (400) still surfaces one UI entry.
         assertEquals(1, entries.size)
         assertTrue(entries.single().title.contains("Provider response"))
@@ -65,10 +66,11 @@ class DiagnosticsTest {
 
     @Test
     fun streamDoneLogsChunkSummaryAndRedactedBodyPrefix() {
-        val logFile = Files.createTempDirectory("debug-diagnostics-stream-").resolve("run.log").toFile()
+        val logged = StringBuilder()
         val entries = mutableListOf<DiagnosticEntry>()
         val diagnostics = AppDiagnostics(
-            logFile = logFile,
+            logKey = "diagnostics-test",
+            appendTransport = { entry, _ -> logged.append(entry.body).append("\n") },
             onEntry = { entries += it },
             nowMillis = { 456L },
         )
@@ -82,7 +84,7 @@ class DiagnosticsTest {
         )
 
         kotlinx.coroutines.runBlocking { diagnostics.flush() }
-        val log = logFile.readText(Charsets.UTF_8)
+        val log = logged.toString()
         assertTrue(log.contains("chunks=2 bytes=128"))
         assertTrue(log.contains("bodyPrefix=data:"))
         assertFalse(log.contains("sk-streamsecret123"))
@@ -92,11 +94,12 @@ class DiagnosticsTest {
 
     @Test
     fun responseEmitsTokenUsageWithoutRawBodyInUiEntry() {
-        val logFile = Files.createTempDirectory("debug-diagnostics-usage-").resolve("run.log").toFile()
+        val logged = StringBuilder()
         val entries = mutableListOf<DiagnosticEntry>()
         val usages = mutableListOf<TokenDelta>()
         val diagnostics = AppDiagnostics(
-            logFile = logFile,
+            logKey = "diagnostics-test",
+            appendTransport = { entry, _ -> logged.append(entry.body).append("\n") },
             onEntry = { entries += it },
             onTokenUsage = { usages += it },
             nowMillis = { 789L },
@@ -118,7 +121,7 @@ class DiagnosticsTest {
         // Successful responses stay file-only; token usage still reaches the board.
         assertTrue(entries.isEmpty())
         kotlinx.coroutines.runBlocking { diagnostics.flush() }
-        assertTrue(logFile.readText(Charsets.UTF_8).contains("prompt_tokens"))
+        assertTrue(logged.toString().contains("prompt_tokens"))
     }
 }
 

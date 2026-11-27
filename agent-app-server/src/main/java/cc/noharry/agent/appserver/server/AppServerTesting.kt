@@ -70,7 +70,16 @@ object AppServerTesting {
 
     fun running(additions: PluginAdditions) = AppHost.install(additions = additions)
 
+    /** Tests dispose the in-process server and its stores; debug sockets stay off in these simulated restarts. */
     fun reset() {
+        cc.noharry.agent.appserver.runtime.RuntimeSessionStoreReset.run()
+        AppServer.resetForTests()
+        cc.noharry.agent.appserver.usage.UsageStore.resetForTests()
+        kotlinx.coroutines.runBlocking(Dispatchers.IO) { cc.noharry.agent.appserver.usage.PluginUsageBuffers.closeAll() }
+        cc.noharry.agent.appserver.runtime.AppDeliveryEngines.resetForTests()
+        cc.noharry.agent.appserver.runtime.resetPreservedHostExporterOverride()
+        cc.noharry.agent.appserver.evidence.TransportDiagnosticChannel.clear()
+        cc.noharry.agent.appserver.session.AppConversationStores.resetForTests()
         install(AppServerConfig(name = "app"))
         running(PluginAdditions.NONE)
     }
@@ -89,7 +98,8 @@ object AppServerTesting {
      * The prompt of a run for [input] started now, as the server composes it (without the clock, the app in front and
      * the latest exchange, which change every run): the installed host's skills and the running plugins', as the
      * person's switches and the plugins' tools and sections allow, or [skills] in their place, each switched as it
-     * says; [history] as earlier turns would fill the run's context.
+     * says. [history] is retained for test-call compatibility; actual history comes from P1 and is never copied into
+     * the host prompt.
      */
     fun prompt(context: Context, input: String, skills: List<RuntimeSkill>? = null, history: String = ""): Prompt {
         val facts = RunFacts(context, input, child = false, webSearch = false, subagentTypes = emptySet())
@@ -98,7 +108,7 @@ object AppServerTesting {
         val toolServers = plugins.runTools.flatMap { it(facts) }.mapTo(hashSetOf()) { it.providerId }
         val bodies = preloadedSkillBodies(context, carried, input, toolServers)
         val rules = AppHost.rules + AppHost.runs.systemRules(facts) + pluginRuleLines(plugins)
-        val composed = runtimePrompt(history, loadBasicTools(context), bodies, hostRules = rules, systemSkills = carried.systemPromptIds())
+        val composed = runtimePrompt(loadBasicTools(context), bodies, hostRules = rules, systemSkills = carried.systemPromptIds())
         return Prompt(composed.system, composed.runContext, bodies)
     }
 

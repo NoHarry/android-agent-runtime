@@ -5,8 +5,6 @@ package cc.noharry.agent.runtime
 import cc.noharry.agent.*
 import cc.noharry.agent.spi.*
 import cc.noharry.agent.spi.model.ModelEvent
-import cc.noharry.agent.runtime.eventlog.InMemorySessionEventLog
-import cc.noharry.agent.runtime.eventlog.openFileBackedSessionEventLog
 import cc.noharry.agent.runtime.thread.DefaultThreadRuntime
 import java.io.File
 import java.security.MessageDigest
@@ -23,7 +21,10 @@ class ThreadDataDeletionTest {
         ))
         threadBuilder(model, root).build().use { runtime ->
             assertEquals(TurnStatus.COMPLETED, runtime.startThread(ThreadOptions(threadId = "plan")).run("plan something").status)
-            assertTrue(File(root, "workspace").walkTopDown().any { it.isFile && it.parentFile.name == "todo" })
+            // The plan is the thread's log's (P8), not a file.
+            val engine = (runtime as DefaultThreadRuntime).engine
+            assertTrue(engine.todoListForTest("plan") != null)
+            assertFalse(File(root, "workspace").walkTopDown().any { it.isFile && it.parentFile.name == "todo" })
             runtime.deleteThread("plan")
             runtime.deleteThread("plan")
             runtime.startThread(ThreadOptions(threadId = "plan")).run("hello")
@@ -48,16 +49,14 @@ class ThreadDataDeletionTest {
             assertTrue(first.diagnostics.querySessionEvents(SessionEventQuery("removed")).isNotEmpty())
             val retained = File(root, "workspace/keep.txt").apply { parentFile.mkdirs(); writeText("shared workspace") }
             val storage = File(root, "storage")
-            val history = storage.listFiles().orEmpty().single { it.name.endsWith(".history.json") }
-            File(history.path + ".corrupt").writeText("private damaged history")
-            val attachment = addAttachment(File(storage, "events"))
+            addAttachment(second)
             second.deleteThread("removed")
             for (runtime in listOf(first, second)) {
                 assertTrue(runtime.listThreads().isEmpty())
                 assertTrue(runtime.diagnostics.querySessionEvents(SessionEventQuery("removed")).isEmpty())
                 evidence.forEach { assertNull(runtime.diagnostics.getRuntimeEvidence(it)) }
                 listOf(one.runId, two.runId).forEach { assertNull(runtime.engine.getRuntimeResult(it)); assertNull(runtime.engine.getRunState(it)) }
-                assertNull(runtime.engine.readThreadAttachment("removed", attachment))
+                assertNull(runtime.logs.logs.open("removed"))
             }
             assertFalse(storage.listFiles().orEmpty().any { it.name.endsWith(".corrupt") || it.name.endsWith(".thread.json") || it.name.endsWith(".attempts.json") })
             assertTrue(File(storage, "runtime/runs").listFiles().orEmpty().isEmpty())
@@ -67,28 +66,12 @@ class ThreadDataDeletionTest {
         } finally { first.close(); second.close() }
     }
 
-    @Test fun unsupportedCustomEventLogFailsDeletionExplicitly() = runBlocking {
-        val memory = InMemorySessionEventLog()
-        val unsupported = object : SessionEventLog {
-            override fun append(event: SessionEventAppend) = memory.append(event)
-            override fun query(query: SessionEventQuery) = memory.query(query)
-            override fun replay(sessionId: String, runId: String) = memory.replay(sessionId, runId)
-        }
-        threadBuilder(ThreadScriptModel(listOf(finishEvents("answer")))).sessionEventLog(unsupported).build().use { runtime ->
-            runtime.startThread(ThreadOptions(threadId = "kept")).run("hello")
-            val failure = runCatching { runtime.deleteThread("kept") }.exceptionOrNull()
-            assertTrue(failure is IllegalStateException)
-            assertTrue(failure?.message.orEmpty().contains("does not support"))
-            assertEquals(listOf("kept"), runtime.listThreads().map { it.id })
-        }
-    }
-
-    private fun addAttachment(root: File): String {
+    /** An attachment of "removed": a blob its log holds. */
+    private fun addAttachment(runtime: DefaultThreadRuntime): String {
         val bytes = "attachment content".toByteArray()
         val sha = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 255) }
-        val log = openFileBackedSessionEventLog(root)
-        assertTrue(log.putAttachment("removed", SessionAttachmentRef(sha, "image/png", bytes.size.toLong(), "image"), bytes))
-        (log as? AutoCloseable)?.close()
+        runtime.putAttachment("removed", SessionAttachmentRef(sha, "image/png", bytes.size.toLong(), "image"), bytes)
+        assertArrayEquals(bytes, checkNotNull(runtime.logs.logs.open("removed")).readBlob(sha))
         return sha
     }
 }

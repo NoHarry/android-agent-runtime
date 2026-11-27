@@ -110,7 +110,10 @@ class JsonRpcPeer(
             JsonRpcResponse(request.id, error = JsonRpcError(JsonRpcErrorCodes.INVALID_PARAMS, error.message.orEmpty()))
         } catch (error: IllegalArgumentException) {
             JsonRpcResponse(request.id, error = JsonRpcError(JsonRpcErrorCodes.INVALID_PARAMS, error.message.orEmpty()))
-        } catch (error: Exception) {
+        } catch (error: Throwable) {
+            // Whatever else a handler throws is answered, an Error too, so neither the connection nor the process ends
+            // for one request; only a fatal one (out of memory, a broken class) goes on up.
+            if (error.isFatal()) throw error
             JsonRpcResponse(request.id, error = JsonRpcError(JsonRpcErrorCodes.INTERNAL_ERROR, error.toString()))
         }
         runCatchingSend { send(response) }
@@ -129,8 +132,9 @@ class JsonRpcPeer(
             block()
         } catch (error: CancellationException) {
             throw error
-        } catch (error: RuntimeException) {
+        } catch (error: Throwable) {
             // A notification has no one to answer; one the handler cannot take must not end the connection.
+            if (error.isFatal()) throw error
             onError(error)
         }
     }
@@ -150,6 +154,9 @@ class JsonRpcPeer(
         pending.clear()
     }
 }
+
+/** An error no handler should go on after: the process is out of memory or stack, or its classes are broken. */
+private fun Throwable.isFatal(): Boolean = this is VirtualMachineError || this is LinkageError
 
 /** Decodes a request's params as [method] describes them; a request without params reads as `{}`. */
 fun <P, R> JsonRpcRequest.paramsOf(method: RequestMethod<P, R>): P =

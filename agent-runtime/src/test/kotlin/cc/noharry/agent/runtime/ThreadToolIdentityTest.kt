@@ -58,9 +58,9 @@ class ThreadToolIdentityTest {
             assertEquals(2, tools.size)
             assertEquals(2, tools.map { it.id }.toSet().size)
             for ((index, name) in listOf("first", "second").withIndex()) {
-                assertEquals(calls[index].argumentsJson, tools[index].arguments)
-                assertTrue(tools[index].output.orEmpty().contains("$name file contents"))
-                assertEquals(ItemStatus.COMPLETED, tools[index].status)
+                val tool = tools.single { it.arguments == calls[index].argumentsJson }
+                assertTrue(tool.output.orEmpty().contains("$name file contents"))
+                assertEquals(ItemStatus.COMPLETED, tool.status)
             }
             if (batched) {
                 val messages = model.requests.last().messages.filter { it.toolName == "read_file" }

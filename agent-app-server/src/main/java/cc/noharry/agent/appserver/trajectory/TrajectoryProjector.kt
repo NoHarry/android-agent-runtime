@@ -1,241 +1,135 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.appserver.trajectory
-import cc.noharry.agent.appserver.protocol.EventLogDurability
-import cc.noharry.agent.appserver.protocol.EventLogHealthStatus
-import cc.noharry.agent.appserver.protocol.ModelCallPhase
-import cc.noharry.agent.appserver.protocol.TrajectoryCorrelation
-import cc.noharry.agent.appserver.protocol.TrajectoryHealth
-import cc.noharry.agent.appserver.protocol.TrajectoryKind
-import cc.noharry.agent.appserver.protocol.TrajectoryLane
-import cc.noharry.agent.appserver.protocol.TrajectoryModelCall
-import cc.noharry.agent.appserver.protocol.TrajectoryQuestion
-import cc.noharry.agent.appserver.protocol.TrajectoryRecord
-import cc.noharry.agent.appserver.protocol.TrajectoryRecordId
-import cc.noharry.agent.appserver.protocol.TrajectoryRichAvailability
-import cc.noharry.agent.appserver.protocol.TrajectoryRichDetails
-import cc.noharry.agent.appserver.protocol.TrajectorySource
-import cc.noharry.agent.appserver.protocol.TrajectoryTimeQuality
-import cc.noharry.agent.spi.SessionEvent
-import cc.noharry.agent.spi.SessionEventLogHealth
-import cc.noharry.agent.spi.SessionEventLogHealthStatus
-import cc.noharry.agent.spi.SessionEventPayload
-import cc.noharry.agent.spi.SessionEventType
-import cc.noharry.agent.spi.SessionJson
 
-/**
- * Pure projection from durable [SessionEvent] into UI records.
- *
- * Live tail and cold replay share this mapping and the same `event:` identity. No disk IO,
- * no clock, no Runtime access: every timestamp comes from the canonical event.
- */
+import cc.noharry.agent.appserver.protocol.*
+import cc.noharry.agent.spi.*
 
-internal data class CanonicalProjection(
-    val records: List<TrajectoryRecord>,
-    val hasSequenceGap: Boolean,
-    val hasSequenceConflict: Boolean,
+/** A verified projection of one execution of a public turn. */
+internal data class CanonicalProjection(val records: List<TrajectoryRecord>, val hasSequenceGap: Boolean, val hasSequenceConflict: Boolean)
+
+/** A record's identity is its thread and sequence, independent of query and live arrival. */
+internal fun SessionEvent.toTrajectoryRecord(): TrajectoryRecord {
+    val kind = trajectoryKind()
+    val question = if (payload is SessionEventPayload.QuestionAsked) mapOf("questionId" to seq.toString()) else emptyMap()
+    val fields = payload.scalarFields() + question + (TRAJECTORY_EXECUTION_ID to spanId.orEmpty())
+    val call = fields["callId"]?.let { canonicalToolCallId(spanId.orEmpty(), it) }
+    val metadata = if (call == null) fields else fields + ("callId" to call)
+    return TrajectoryRecord(
+        id = TrajectoryRecordId("event:$eventId"), sessionId = threadId, runId = logicalTurnId,
+        requestId = turnId, eventId = eventId, sequence = seq, occurredAtEpochMillis = recordedAtEpochMillis,
+        timeQuality = TrajectoryTimeQuality.PERSISTED_RECORDED, kind = kind, lane = kind.lane(),
+        status = fields["status"], title = type.wireName, summary = metadata.entries.joinToString(" · ") { "${it.key}=${it.value}" }.take(TRAJECTORY_SUMMARY_PREVIEW_CHARS),
+        correlation = TrajectoryCorrelation(toolCallId = call, modelCallId = fields["request"], lifecyclePhase = kind.lifecyclePhase()),
+        safeMetadata = metadata, sourceEventSequences = causes, sources = setOf(TrajectorySource.EVENT_LOG),
+        rich = richDetails(), richAvailability = TrajectoryRichAvailability.AVAILABLE,
+    )
+}
+
+internal fun projectCanonicalRecords(sessionId: String, runId: String, events: List<SessionEvent>): CanonicalProjection {
+    val owned = events.filter { it.threadId == sessionId && it.logicalTurnId == runId }
+    val ordered = latestAttemptEvents(owned).sortedBy { it.seq }
+    val conflict = owned.size != events.size || ordered.map { it.seq }.distinct().size != ordered.size
+    val verified = ordered.distinctBy { it.seq }
+    // A query selects one span from a thread-wide sequence; records of another span are legitimate gaps.
+    return CanonicalProjection(verified.map { it.toTrajectoryRecord() }, false, conflict)
+}
+
+private fun SessionEvent.trajectoryKind(): TrajectoryKind = when (val p = payload) {
+    is SessionEventPayload.RunStarted -> TrajectoryKind.RUN_START
+    is SessionEventPayload.RunFinished -> TrajectoryKind.RUN_END
+    is SessionEventPayload.UserMessage, is SessionEventPayload.InputReceived -> TrajectoryKind.INPUT
+    is SessionEventPayload.ModelBlock -> when { p.search != null -> TrajectoryKind.SEARCH; p.kind == "thinking" -> TrajectoryKind.THINKING; else -> TrajectoryKind.MODEL_MESSAGE }
+    is SessionEventPayload.Message -> if (p.m.role == "thinking") TrajectoryKind.THINKING else TrajectoryKind.MODEL_MESSAGE
+    is SessionEventPayload.ModelRequest, is SessionEventPayload.ModelResponse, is SessionEventPayload.RequestHeader -> TrajectoryKind.MODEL_CALL
+    is SessionEventPayload.ToolCall -> TrajectoryKind.MODEL_TOOL
+    is SessionEventPayload.ToolStarted -> TrajectoryKind.TOOL_START
+    is SessionEventPayload.ToolResult -> TrajectoryKind.TOOL_FINISH
+    is SessionEventPayload.QuestionAsked, is SessionEventPayload.QuestionClosed, is SessionEventPayload.ApprovalAsked, is SessionEventPayload.ApprovalDecided -> TrajectoryKind.CONFIRMATION
+    is SessionEventPayload.UsageRecorded -> TrajectoryKind.USAGE
+    is SessionEventPayload.ModelRetry -> TrajectoryKind.RETRY
+    is SessionEventPayload.HistoryEdit -> TrajectoryKind.COMPACTION
+    else -> TrajectoryKind.STATUS
+}
+
+private fun SessionEventPayload.scalarFields(): Map<String, String> = when (this) {
+    is SessionEventPayload.RunStarted -> mapOf("status" to "RUNNING", "scene" to scene.orEmpty(), "modelRef" to model.modelName())
+    is SessionEventPayload.RunStatus -> mapOf("status" to status)
+    is SessionEventPayload.RunFinished -> mapOf("status" to status, "errorCode" to error?.code.orEmpty(), "completionOutcome" to completion?.outcome.orEmpty())
+    is SessionEventPayload.UserMessage -> mapOf("role" to "user", "text" to (shown ?: text).take(SCALAR_TEXT_CHARS))
+    is SessionEventPayload.InputReceived -> mapOf("text" to (shown ?: text).take(SCALAR_TEXT_CHARS))
+    is SessionEventPayload.ModelBlock -> mapOf("kind" to kind, "text" to text.orEmpty().take(SCALAR_TEXT_CHARS), "provider" to search?.provider.orEmpty(), "queryPreview" to search?.query.orEmpty())
+    is SessionEventPayload.Message -> mapOf("role" to m.role, "text" to m.content.value.take(SCALAR_TEXT_CHARS))
+    is SessionEventPayload.RequestHeader -> mapOf("modelRef" to model.modelName())
+    is SessionEventPayload.ModelRequest -> mapOf("purpose" to purpose, "attempt" to attempt.toString(), "messages" to messages.toString())
+    is SessionEventPayload.ModelResponse -> mapOf("request" to request.toString(), "status" to status, "durationMs" to durationMs.toString(), "inputTokens" to usage.input.toString(), "outputTokens" to usage.output.toString())
+    is SessionEventPayload.ToolCall -> mapOf("callId" to callId, "toolName" to name, "request" to request.toString())
+    is SessionEventPayload.ToolStarted -> mapOf("callId" to callId, "toolName" to name, "source" to source)
+    is SessionEventPayload.ToolResult -> mapOf("callId" to callId, "toolName" to name, "ok" to ok.toString(), "status" to status.orEmpty(), "code" to code.orEmpty())
+    is SessionEventPayload.ModelRetry -> mapOf("attempt" to attempt.toString(), "delayMs" to delayMs.toString())
+    is SessionEventPayload.QuestionAsked -> mapOf("questionId" to item.orEmpty(), "interactionKind" to if (async) "async_question" else "blocking_question", "state" to "PENDING")
+    is SessionEventPayload.QuestionClosed -> mapOf("questionId" to question.toString(), "state" to by)
+    is SessionEventPayload.ApprovalAsked -> mapOf("callId" to callId, "toolName" to tool, "state" to "PENDING")
+    is SessionEventPayload.ApprovalDecided -> mapOf("callId" to callId.orEmpty(), "state" to state)
+    is SessionEventPayload.UsageRecorded -> mapOf("modelRef" to model, "inputTokens" to usage.input.toString(), "outputTokens" to usage.output.toString())
+    else -> emptyMap()
+}
+
+private fun SessionEvent.richDetails(): TrajectoryRichDetails = when (val p = payload) {
+    is SessionEventPayload.RunStarted -> TrajectoryRichDetails(modelCall = p.model?.let {
+        TrajectoryModelCall(ModelCallPhase.REQUEST, modelRef = it.modelName(), source = "round")
+    })
+    is SessionEventPayload.UserMessage -> TrajectoryRichDetails(inputPreview = (p.shown ?: p.text).boundedRich(), outputText = (p.shown ?: p.text).boundedRich())
+    is SessionEventPayload.InputReceived -> TrajectoryRichDetails(inputPreview = (p.shown ?: p.text).boundedRich())
+    is SessionEventPayload.RequestHeader -> TrajectoryRichDetails(payloadPreview = p.system.joinToString("\n") { it.text ?: "same:${it.same}" }.boundedRich(), schemaPreview = p.tools.toString().boundedRich(), modelCall = TrajectoryModelCall(ModelCallPhase.REQUEST, modelRef = p.model.modelName()))
+    is SessionEventPayload.ModelRequest -> TrajectoryRichDetails(requestText = p.toString().boundedRich(), modelCall = TrajectoryModelCall(ModelCallPhase.REQUEST, source = if (p.purpose == "COMPACTION") "compaction" else "round"))
+    is SessionEventPayload.ModelBlock -> TrajectoryRichDetails(thinkingText = p.text?.takeIf { p.kind == "thinking" }?.boundedRich(), outputText = p.text?.takeIf { p.kind != "thinking" }?.boundedRich())
+    is SessionEventPayload.Message -> TrajectoryRichDetails(outputText = p.m.content.value.boundedRich())
+    is SessionEventPayload.ModelResponse -> TrajectoryRichDetails(usageText = p.usage.summary(), timing = mapOf("durationMs" to p.durationMs), modelCall = TrajectoryModelCall(ModelCallPhase.FINISHED, inputTokens = p.usage.input))
+    is SessionEventPayload.ToolCall -> TrajectoryRichDetails(payloadPreview = p.arguments.boundedRich())
+    is SessionEventPayload.ToolStarted -> TrajectoryRichDetails(payloadPreview = p.arguments?.boundedRich())
+    is SessionEventPayload.ToolResult -> TrajectoryRichDetails(resultPreview = p.content.boundedRich(), outputText = p.output?.boundedRich())
+    is SessionEventPayload.QuestionAsked -> TrajectoryRichDetails(question = TrajectoryQuestion(seq.toString(), "QUESTION", p.text, p.choices, "PENDING"), outputText = p.text.boundedRich())
+    is SessionEventPayload.QuestionClosed -> TrajectoryRichDetails(question = TrajectoryQuestion(p.question.toString(), "QUESTION", "", state = if (p.by == "ANSWER") "ANSWERED" else p.by))
+    is SessionEventPayload.UsageRecorded -> TrajectoryRichDetails(usageText = p.usage.summary())
+    else -> TrajectoryRichDetails()
+}
+
+private fun SessionEventPayload.ModelId?.modelName(): String = this?.let {
+    cc.noharry.agent.spi.model.ModelRef(it.provider, it.model, it.variant).wireValue()
+}.orEmpty()
+private fun SessionEventPayload.Tokens.summary(): String = "in=$input out=$output reasoning=$reasoning"
+private fun String.boundedRich(): String = take(TRAJECTORY_RICH_PREVIEW_CHARS)
+
+internal fun loadErrorRecord(sessionId: String, runId: String, reasonCode: String): TrajectoryRecord = TrajectoryRecord(
+    id = TrajectoryRecordId("error:$sessionId:$runId"), sessionId = sessionId, runId = runId,
+    kind = TrajectoryKind.LOAD_ERROR, lane = TrajectoryLane.SYSTEM, title = "Could not read the recorded events for this run",
+    summary = "reason=$reasonCode", safeMetadata = mapOf("reason" to reasonCode), sources = setOf(TrajectorySource.SYNTHETIC_BOUNDARY),
 )
 
-/**
- * Maps one canonical event. Scalar fields and rich details are a projection of the typed v2
- * payload, never a reconstructed second source.
- */
-internal fun SessionEvent.toTrajectoryRecord(): TrajectoryRecord {
-    val metadata = payload.scalarFields().withCanonicalCallId(runId) + (TRAJECTORY_EXECUTION_ID to runId)
-    val kind = type.toTrajectoryKind(payload)
-    val callId = metadata["callId"]
-    return TrajectoryRecord(
-        id = TrajectoryRecordId("$EVENT_ID_PREFIX$eventId"),
-        sessionId = sessionId,
-        runId = logicalTurnId,
-        requestId = requestId,
-        eventId = eventId,
-        sequence = sequence,
-        occurredAtEpochMillis = recordedAtEpochMillis,
-        timeQuality = TrajectoryTimeQuality.PERSISTED_RECORDED,
-        kind = kind,
-        lane = kind.lane(),
-        status = metadata["status"],
-        title = persistedTitle(kind, type, metadata),
-        summary = persistedSummary(kind, metadata),
-        correlation = TrajectoryCorrelation(
-            toolCallId = callId.takeIf { kind.isToolPhase() },
-            modelCallId = callId.takeIf { kind.isModelCallPhase() },
-            lifecyclePhase = kind.lifecyclePhase(),
-        ),
-        safeMetadata = metadata,
-        contentHashes = emptyMap(),
-        sourceEventSequences = sourceEventSequences,
-        sources = setOf(TrajectorySource.EVENT_LOG),
-        rich = (payload.toRichDetails() ?: TrajectoryRichDetails()).copy(
-            question = payload.questionFact(),
-            modelCall = payload.modelCallFact(),
-        ),
-        richAvailability = payload.richAvailability(),
-        isLive = false,
-    )
+internal fun gapBoundaryRecord(sessionId: String, runId: String, afterSequence: Long?): TrajectoryRecord = TrajectoryRecord(
+    id = TrajectoryRecordId("gap:$sessionId:$runId:${afterSequence ?: 0}"), sessionId = sessionId, runId = runId,
+    sequence = afterSequence, kind = TrajectoryKind.GAP, lane = TrajectoryLane.SYSTEM, title = "Recorded events are not contiguous",
+    sources = setOf(TrajectorySource.SYNTHETIC_BOUNDARY),
+)
+
+internal fun ThreadLogStatus.healthName(): String = when {
+    !exists -> "UNAVAILABLE"
+    code != null -> "DEGRADED"
+    !durable -> "VOLATILE"
+    else -> "COMPLETE"
 }
 
-internal fun projectCanonicalRecords(
-    sessionId: String,
-    runId: String,
-    events: List<SessionEvent>,
-): CanonicalProjection {
-    val owned = events.filter { it.sessionId == sessionId && it.logicalTurnId == runId }
-    val attempt = latestAttemptEvents(owned)
-    val ordered = attempt.sortedBy { it.sequence }
-    val sequences = ordered.map { it.sequence }
-    val hasConflict = owned.size != events.size || sequences.distinct().size != sequences.size
-    val hasGap = sequences.zipWithNext().any { (previous, next) -> next > previous + 1 }
-    val verified = if (hasConflict) ordered.takeVerifiedPrefix() else ordered
-    return CanonicalProjection(
-        records = verified.map { it.toTrajectoryRecord() },
-        hasSequenceGap = hasGap,
-        hasSequenceConflict = hasConflict,
-    )
-}
-
-private fun SessionEventType.toTrajectoryKind(payload: SessionEventPayload): TrajectoryKind =
-    when (this) {
-        SessionEventType.RUN_STARTED -> TrajectoryKind.RUN_START
-        SessionEventType.USER_MESSAGE -> TrajectoryKind.INPUT
-        SessionEventType.USER_INTERACTION -> TrajectoryKind.STATUS
-        SessionEventType.ASSISTANT_CHUNK ->
-            if (payload is SessionEventPayload.AssistantChunk && payload.kind == "thinking") {
-                TrajectoryKind.THINKING
-            } else {
-                TrajectoryKind.MODEL_MESSAGE
-            }
-        SessionEventType.ASSISTANT_MESSAGE -> TrajectoryKind.MODEL_MESSAGE
-        SessionEventType.MODEL_REQUEST,
-        SessionEventType.MODEL_CALL_FINISHED,
-        -> TrajectoryKind.MODEL_CALL
-        SessionEventType.MODEL_RESPONSE_METADATA ->
-            if (payload.isSearchActivity()) TrajectoryKind.SEARCH else TrajectoryKind.MODEL_CALL
-        SessionEventType.MODEL_TOOL_CALL -> TrajectoryKind.MODEL_TOOL
-        SessionEventType.TOOL_STARTED -> TrajectoryKind.TOOL_START
-        SessionEventType.TOOL_RESULT -> TrajectoryKind.TOOL_FINISH
-        SessionEventType.USAGE -> TrajectoryKind.USAGE
-        SessionEventType.RUN_STATUS -> TrajectoryKind.STATUS
-        SessionEventType.RUN_FINISHED -> TrajectoryKind.RUN_END
-    }
-
-private fun persistedTitle(
-    kind: TrajectoryKind,
-    type: SessionEventType,
-    metadata: Map<String, String>,
-): String =
-    when (kind) {
-        TrajectoryKind.RUN_START -> "Run started"
-        TrajectoryKind.INPUT -> "User message"
-        TrajectoryKind.THINKING -> "Thinking"
-        TrajectoryKind.MODEL_MESSAGE -> when (type) {
-            SessionEventType.ASSISTANT_CHUNK -> "Assistant chunk"
-            else -> "Assistant message"
-        }
-        TrajectoryKind.MODEL_TOOL -> metadata["toolName"] ?: "Model tool call"
-        TrajectoryKind.TOOL_START -> metadata["toolName"] ?: "Tool started"
-        TrajectoryKind.TOOL_FINISH -> metadata["toolName"] ?: "Tool finished"
-        TrajectoryKind.SEARCH -> "Search activity"
-        TrajectoryKind.MODEL_CALL -> when (type) {
-            SessionEventType.MODEL_REQUEST -> "Model request"
-            SessionEventType.MODEL_RESPONSE_METADATA -> "Model metadata"
-            else -> "Model call"
-        }
-        TrajectoryKind.USAGE -> "Token usage"
-        TrajectoryKind.STATUS -> "Status ${metadata["status"].orEmpty()}".trim()
-        TrajectoryKind.RUN_END -> "Run finished"
-        else -> kind.name
-    }
-
-private fun persistedSummary(kind: TrajectoryKind, metadata: Map<String, String>): String =
-    when (kind) {
-        TrajectoryKind.RUN_START -> metadataLine(metadata, "status", "scene", "modelRef")
-        TrajectoryKind.INPUT, TrajectoryKind.THINKING, TrajectoryKind.MODEL_MESSAGE ->
-            metadataLine(metadata, "role", "kind", "text", "finishReason")
-        TrajectoryKind.MODEL_TOOL, TrajectoryKind.TOOL_START ->
-            metadataLine(metadata, "source", "callId")
-        TrajectoryKind.TOOL_FINISH -> metadataLine(metadata, "status", "ok", "code")
-        TrajectoryKind.SEARCH -> metadataLine(metadata, "provider", "queryPreview", "resultCount")
-        TrajectoryKind.MODEL_CALL -> metadataLine(metadata, "status", "modelRef", "durationMs", "toolCount", "errorCode")
-        TrajectoryKind.USAGE -> metadataLine(metadata, "inputTokens", "outputTokens", "reasoningTokens")
-        TrajectoryKind.STATUS, TrajectoryKind.RUN_END -> metadataLine(metadata, "status", "errorCode")
-        else -> ""
-    }
-
-private fun metadataLine(metadata: Map<String, String>, vararg keys: String): String =
-    keys.mapNotNull { key -> metadata[key]?.takeIf { it.isNotBlank() }?.let { "$key=$it" } }
-        .joinToString(" · ")
-        .boundedSummary()
-
-private fun List<SessionEvent>.takeVerifiedPrefix(): List<SessionEvent> {
-    val verified = mutableListOf<SessionEvent>()
-    var last: Long? = null
-    forEach { event ->
-        if (last != null && event.sequence <= last!!) return verified
-        verified += event
-        last = event.sequence
-    }
-    return verified
-}
-
-/** Explicit failure row so a broken cold read is never mistaken for an empty or unloaded run. */
-internal fun loadErrorRecord(sessionId: String, runId: String, reasonCode: String): TrajectoryRecord =
-    TrajectoryRecord(
-        id = TrajectoryRecordId("$ERROR_ID_PREFIX$sessionId:$runId"),
-        sessionId = sessionId,
-        runId = runId,
-        timeQuality = TrajectoryTimeQuality.UNKNOWN,
-        kind = TrajectoryKind.LOAD_ERROR,
-        lane = TrajectoryLane.SYSTEM,
-        title = "Could not read the recorded events for this run",
-        summary = "reason=$reasonCode",
-        safeMetadata = mapOf("reason" to reasonCode),
-        sources = setOf(TrajectorySource.SYNTHETIC_BOUNDARY),
-    )
-
-internal fun gapBoundaryRecord(sessionId: String, runId: String, afterSequence: Long?): TrajectoryRecord =
-    TrajectoryRecord(
-        id = TrajectoryRecordId("$GAP_ID_PREFIX$sessionId:$runId:${afterSequence ?: 0}"),
-        sessionId = sessionId,
-        runId = runId,
-        sequence = afterSequence,
-        timeQuality = TrajectoryTimeQuality.UNKNOWN,
-        kind = TrajectoryKind.GAP,
-        lane = TrajectoryLane.SYSTEM,
-        title = "Recorded events are not contiguous",
-        summary = afterSequence?.let { "afterSequence=$it" }.orEmpty(),
-        sources = setOf(TrajectorySource.SYNTHETIC_BOUNDARY),
-    )
-
-/**
- * Combines runtime-reported health with repository-observed facts. Runtime status is never
- * upgraded: UNKNOWN stays UNKNOWN even when records were read successfully.
- */
-internal fun composeTrajectoryHealth(
-    runtimeHealth: SessionEventLogHealth?,
-    projection: CanonicalProjection? = null,
-    richAvailability: TrajectoryRichAvailability,
-    lastAcceptedSequence: Long? = null,
-    safeReasonCode: String? = null,
-): TrajectoryHealth {
-    val base = runtimeHealth ?: SessionEventLogHealth.unknown()
-    val degraded = projection?.hasSequenceConflict == true &&
-        base.status == SessionEventLogHealthStatus.COMPLETE
-    return TrajectoryHealth(
-        eventLogStatus = if (degraded) EventLogHealthStatus.DEGRADED else EventLogHealthStatus.valueOf(base.status.name),
-        durability = EventLogDurability.valueOf(base.backendDurability.name),
-        attemptedCount = base.attemptedCount,
-        appendedCount = base.appendedCount,
-        failedCount = base.failedCount,
-        lastAcceptedSequence = lastAcceptedSequence ?: base.lastAcceptedSequence,
-        lastPersistedSequence = base.lastPersistedSequence,
-        hasSequenceGap = projection?.hasSequenceGap == true,
-        hasLiveOnlyRecords = false,
-        richAvailability = richAvailability,
-        safeReasonCode = safeReasonCode ?: base.firstFailureCode,
-    )
-}
+internal fun composeTrajectoryHealth(runtimeHealth: ThreadLogStatus?, projection: CanonicalProjection? = null,
+    richAvailability: TrajectoryRichAvailability, lastAcceptedSequence: Long? = null, safeReasonCode: String? = null,
+): TrajectoryHealth = TrajectoryHealth(
+    eventLogStatus = if (projection?.hasSequenceConflict == true) EventLogHealthStatus.DEGRADED else runtimeHealth?.healthName()?.let(EventLogHealthStatus::valueOf) ?: EventLogHealthStatus.UNKNOWN,
+    durability = runtimeHealth?.let { if (it.durable) EventLogDurability.DURABLE else EventLogDurability.VOLATILE } ?: EventLogDurability.UNKNOWN,
+    attemptedCount = runtimeHealth?.lastSeq?.plus(1)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0, appendedCount = runtimeHealth?.lastSeq?.plus(1)?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
+    lastAcceptedSequence = lastAcceptedSequence ?: runtimeHealth?.lastSeq, lastPersistedSequence = runtimeHealth?.durableSeq,
+    hasSequenceGap = projection?.hasSequenceGap == true, richAvailability = richAvailability,
+    safeReasonCode = safeReasonCode ?: runtimeHealth?.code,
+)
 
 internal fun TrajectoryKind.lane(): TrajectoryLane =
     when (this) {
@@ -290,142 +184,7 @@ private fun TrajectoryKind.lifecyclePhase(): String? =
         else -> null
     }
 
-private fun SessionEventPayload.toRichDetails(): TrajectoryRichDetails? = when (this) {
-    SessionEventPayload.Empty -> null
-    is SessionEventPayload.UserInteraction -> TrajectoryRichDetails(inputPreview = text.boundedRich(), outputText = text.boundedRich())
-    is SessionEventPayload.UserMessage -> TrajectoryRichDetails(
-        inputPreview = text.boundedRich(),
-        outputText = text.boundedRich(),
-    )
-    is SessionEventPayload.ModelRequest -> TrajectoryRichDetails(
-        requestText = messages.render().boundedRich(),
-        payloadPreview = systemPrompt.takeIf { it.isNotBlank() }?.boundedRich(),
-        schemaPreview = tools.takeUnless { it == SessionJson.Null }?.render()?.boundedRich(),
-    )
-    is SessionEventPayload.AssistantChunk -> TrajectoryRichDetails(
-        thinkingText = text.takeIf { kind == "thinking" }?.boundedRich(),
-        outputText = text.takeIf { kind != "thinking" }?.boundedRich(),
-    )
-    is SessionEventPayload.AssistantMessage -> TrajectoryRichDetails(
-        outputText = text.boundedRich(),
-        usageText = usage.summaryLine(),
-    )
-    is SessionEventPayload.ToolCall -> TrajectoryRichDetails(
-        payloadPreview = arguments.render().boundedRich(),
-        schemaPreview = schemaRef.takeIf { it.isNotBlank() },
-    )
-    is SessionEventPayload.ToolResult -> TrajectoryRichDetails(
-        resultPreview = result.render().boundedRich(),
-    )
-    is SessionEventPayload.Usage -> TrajectoryRichDetails(usageText = summaryLine())
-    is SessionEventPayload.ModelResponseMetadata -> TrajectoryRichDetails()
-    is SessionEventPayload.ModelCallFinished -> TrajectoryRichDetails(
-        timing = mapOf("durationMs" to durationMs),
-    )
-    is SessionEventPayload.RunLifecycle -> TrajectoryRichDetails()
-}
 
-private fun SessionEventPayload.Usage.summaryLine(): String =
-    "in=$inputTokens out=$outputTokens reasoning=$reasoningTokens"
-
-private fun String.boundedSummary(): String =
-    if (length <= TRAJECTORY_SUMMARY_PREVIEW_CHARS) this else take(TRAJECTORY_SUMMARY_PREVIEW_CHARS)
-
-private fun String.boundedRich(): String =
-    if (length <= TRAJECTORY_RICH_PREVIEW_CHARS) this else take(TRAJECTORY_RICH_PREVIEW_CHARS)
-
-private fun SessionEventPayload.scalarFields(): Map<String, String> = when (this) {
-    SessionEventPayload.Empty -> emptyMap()
-    is SessionEventPayload.UserInteraction -> mapOf("interactionKind" to kind, "state" to state, "questionId" to questionId, "inputRequestId" to inputRequestId, "text" to text.take(SCALAR_TEXT_CHARS))
-    is SessionEventPayload.RunLifecycle -> buildMap {
-        if (phase.isNotBlank()) put("phase", phase)
-        if (status.isNotBlank()) put("status", status)
-        if (modelRef.isNotBlank()) put("modelRef", modelRef)
-        if (scene.isNotBlank()) put("scene", scene)
-        if (errorCode.isNotBlank()) put("errorCode", errorCode)
-        if (todoCompletion.isNotBlank()) put("todoCompletion", todoCompletion)
-    }
-    is SessionEventPayload.UserMessage -> buildMap {
-        put("role", "user")
-        if (text.isNotBlank()) put("text", text.take(SCALAR_TEXT_CHARS))
-    }
-    is SessionEventPayload.ModelRequest -> buildMap {
-        if (modelRef.isNotBlank()) put("modelRef", modelRef)
-        if (toolChoice.isNotBlank()) put("toolChoice", toolChoice)
-        if (promptCacheKey.isNotBlank()) put("promptCacheKey", promptCacheKey)
-    }
-    is SessionEventPayload.AssistantChunk -> buildMap {
-        put("kind", kind)
-        if (text.isNotBlank()) put("text", text.take(SCALAR_TEXT_CHARS))
-    }
-    is SessionEventPayload.AssistantMessage -> buildMap {
-        if (finishReason.isNotBlank()) put("finishReason", finishReason)
-        put("role", "assistant")
-        if (text.isNotBlank()) put("text", text.take(SCALAR_TEXT_CHARS))
-    }
-    is SessionEventPayload.ToolCall -> buildMap {
-        if (toolCallId.isNotBlank()) put("callId", toolCallId)
-        if (name.isNotBlank()) put("toolName", name)
-        if (source.isNotBlank()) put("source", source)
-        if (schemaRef.isNotBlank()) put("schemaRef", schemaRef)
-        if (todoCompletion.isNotBlank()) put("todoCompletion", todoCompletion)
-    }
-    is SessionEventPayload.ToolResult -> buildMap {
-        if (toolCallId.isNotBlank()) put("callId", toolCallId)
-        if (name.isNotBlank()) put("toolName", name)
-        if (source.isNotBlank()) put("source", source)
-        put("ok", ok.toString())
-        if (code.isNotBlank()) put("code", code)
-        put("retryable", retryable.toString())
-        if (status.isNotBlank()) put("status", status)
-        if (todoCompletion.isNotBlank()) put("todoCompletion", todoCompletion)
-    }
-    is SessionEventPayload.Usage -> mapOf(
-        "inputTokens" to inputTokens.toString(),
-        "outputTokens" to outputTokens.toString(),
-        "reasoningTokens" to reasoningTokens.toString(),
-        "cacheReadTokens" to cacheReadTokens.toString(),
-        "cacheWriteTokens" to cacheWriteTokens.toString(),
-    )
-    is SessionEventPayload.ModelResponseMetadata -> searchOrEmptyFields()
-    is SessionEventPayload.ModelCallFinished -> buildMap {
-        if (callId.isNotBlank()) put("callId", callId)
-        if (status.isNotBlank()) put("status", status)
-        if (source.isNotBlank()) put("source", source)
-        if (modelRef.isNotBlank()) put("modelRef", modelRef)
-        put("durationMs", durationMs.toString())
-        put("messageCount", messageCount.toString())
-        put("toolCount", toolCount.toString())
-        put("eventCount", eventCount.toString())
-        if (errorCode.isNotBlank()) put("errorCode", errorCode)
-    }
-}
-
-private fun SessionEventPayload.ModelResponseMetadata.searchOrEmptyFields(): Map<String, String> {
-    if (!isSearchActivity()) return emptyMap()
-    return buildMap {
-        textField(fields, "kind")?.let { put("kind", it) }
-        textField(fields, "provider")?.let { put("provider", it) }
-        textField(fields, "queryPreview")?.let { put("queryPreview", it) }
-        numberField(fields, "resultCount")?.let { put("resultCount", it) }
-    }
-}
-
-private const val EVENT_ID_PREFIX = "event:"
-private const val ERROR_ID_PREFIX = "error:"
-private const val GAP_ID_PREFIX = "gap:"
 private const val LIFECYCLE_STARTED = "started"
 private const val LIFECYCLE_FINISHED = "finished"
 private const val SCALAR_TEXT_CHARS = 200
-
-/** A question the run asked, kept on its record so the question cards need no raw event. */
-private fun SessionEventPayload.questionFact(): TrajectoryQuestion? =
-    (this as? SessionEventPayload.UserInteraction)?.let { TrajectoryQuestion(it.questionId, it.kind, it.text, it.options, it.state) }
-
-/** The parts of a model call that a front end works out context use from. */
-private fun SessionEventPayload.modelCallFact(): TrajectoryModelCall? = when (this) {
-    is SessionEventPayload.ModelRequest -> TrajectoryModelCall(ModelCallPhase.REQUEST, modelRef = modelRef)
-    is SessionEventPayload.Usage -> TrajectoryModelCall(ModelCallPhase.USAGE, inputTokens = inputTokens)
-    is SessionEventPayload.ModelCallFinished -> TrajectoryModelCall(ModelCallPhase.FINISHED, modelRef = modelRef, source = source)
-    else -> null
-}

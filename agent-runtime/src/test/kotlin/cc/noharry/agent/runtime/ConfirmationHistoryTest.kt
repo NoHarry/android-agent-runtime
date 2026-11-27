@@ -20,6 +20,7 @@ import cc.noharry.agent.spi.ToolUse
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelRequest
+import cc.noharry.agent.runtime.log.modelHistory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -72,8 +73,8 @@ class ConfirmationHistoryTest {
         emit(ModelEvent.TextDelta("好的。")); emit(ModelEvent.Completed)
     }
 
-    private fun runtime(client: ModelClient, door: Door) = AgentRuntimeBuilder.create()
-        .modelClient(client).toolProvider(door).sessionHistory(SessionHistory()).sessionToolActivations(SessionToolActivations())
+    private fun runtime(client: ModelClient, door: Door) = AgentRuntimeBuilder.create().inMemory()
+        .modelClient(client).toolProvider(door).sessionActivationInheritance()
         .hook(AskFirst, ToolMatcher.toolName("mcp__car__unlock_door"))
         .build()
 
@@ -109,7 +110,7 @@ class ConfirmationHistoryTest {
             override suspend fun onPreToolUse(call: ToolUse, context: HookContext) =
                 HookDecision.Allow(updatedArgumentsJson = """{"door":"driver","speed":"slow"}""")
         }
-        AgentRuntimeBuilder.create().modelClient(Script(listOf(unlock, answer))).toolProvider(Door())
+        AgentRuntimeBuilder.create().inMemory().modelClient(Script(listOf(unlock, answer))).toolProvider(Door())
             .hook(slowly, ToolMatcher.toolName("mcp__car__unlock_door"))
             .hook(AskFirst, ToolMatcher.toolName("mcp__car__unlock_door"))
             .build().use { runtime ->
@@ -166,13 +167,12 @@ class ConfirmationHistoryTest {
     }
 
     @Test fun whileApprovalWaitsTheSessionShowsTheCallAsWaiting() = runBlocking<Unit> {
-        val history = SessionHistory()
-        AgentRuntimeBuilder.create().modelClient(Script(listOf(unlock))).toolProvider(Door()).sessionHistory(history)
-            .sessionToolActivations(SessionToolActivations()).hook(AskFirst, ToolMatcher.toolName("mcp__car__unlock_door"))
+        AgentRuntimeBuilder.create().inMemory().modelClient(Script(listOf(unlock))).toolProvider(Door())
+            .sessionActivationInheritance().hook(AskFirst, ToolMatcher.toolName("mcp__car__unlock_door"))
             .build().use { runtime ->
                 val thread = runtime.startThread(ThreadOptions(threadId = "s1"))
                 thread.collectTurn("r1", "开主驾车门") {
-                    val waiting = history.messages("s1")
+                    val waiting = modelHistory(runtime, "s1")
                     assertTrue(waiting.any { it.role == "assistant" && it.toolCallId == "call_1" })
                     assertTrue(waiting.last().content.contains("awaiting_confirmation"))
                     thread.interrupt()

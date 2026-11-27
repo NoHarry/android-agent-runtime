@@ -21,12 +21,14 @@ import cc.noharry.agent.appserver.protocol.TranscriptRole
 import cc.noharry.agent.appserver.protocol.TurnCompleted
 import cc.noharry.agent.appserver.protocol.TurnStartParams
 import cc.noharry.agent.appserver.protocol.client.ServerClient
+import cc.noharry.agent.appserver.runtime.RuntimeSession
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.Json
 import okhttp3.mockwebserver.Dispatcher
@@ -35,6 +37,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,29 +48,43 @@ import org.robolectric.annotation.Config
 /**
  * The server with no model service's adapter (no `agent-app-models`): it names no service, knows no service, gives every
  * model the conservative defaults, and still runs a turn on any OpenAI-compatible service, here one on this machine.
- * (Its own SDK level: the server's singletons are fresh.)
+ * Its explicit instrumentation configuration gives the process-wide server its own sandbox, even alongside other
+ * API 32 tests, whose Application and main looper can finish while their server singletons remain loaded.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [32], application = Application::class)
+@Config(sdk = [32], application = Application::class, instrumentedPackages = ["cc.noharry.agent.appserver.session"])
 class CoreWithoutServicesTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val scope = CoroutineScope(Dispatchers.Main)
     private val service = MockWebServer().apply { dispatcher = Chat; start() }
+    private lateinit var client: ServerClient
 
     @After
-    fun stop() = service.shutdown()
+    fun stop() {
+        try {
+            if (::client.isInitialized) onMain { RuntimeSession.stopAllRuns().join(); client.close() }
+        } finally {
+            scope.cancel()
+            try {
+                AppServerTesting.reset()
+            } finally {
+                service.shutdown()
+            }
+        }
+    }
 
     @Test
     fun withoutAnAdapterTheServerNamesNoServiceAndRunsATurnOnAnyCompatibleService() {
+        assertNull("This fixture needs its own process-wide server", AppServer.pluginHost)
         val names = FindingCode.entries.map { it.name } + AppServerMethods.all.map { it.name }
         assertEquals(emptyList<String>(), names.filter { name -> SERVICE_NAMES.any { name.contains(it, ignoreCase = true) } })
 
         AppServer.install(app, AppServerConfig(name = "core-test", model = ModelPreset(baseUrl = service.url("/v1").toString(), model = "any-model", apiKey = "sk-local")))
-        val client = ServerClient(AppServer.connect(app), ClientInfo("core-test"), ClientCapabilities(), scope = scope)
+        client = ServerClient(AppServer.connect(app), ClientInfo("core-test"), ClientCapabilities(), scope = scope)
         onMain { client.connect() }
 
         assertEquals(emptyList<Any>(), onMain { client.request(ServiceRequests.LIST, Empty) }.services)
-        val editor = client.state.value.configEditor
+        val editor = onMain { client.state.first { it.configEditor.model == "any-model" }.configEditor }
         assertEquals("" to "any-model", editor.service to editor.model)
         val settings = onMain { client.request(ModelSettingsRequests.MODELS_READ, ModelSettingsParams(editor, listOf("any-model"))) }.models.single()
         assertEquals(128_000L to ModelFacts(), settings.defaultWindow to settings.facts)

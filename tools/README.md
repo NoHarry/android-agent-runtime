@@ -5,8 +5,8 @@ server's API listing and plugin packages. Only `app-server-api` is needed to bui
 
 | Tool | What it does |
 |---|---|
-| `session_cache.py` | Per run of one session, from its durable event log: model calls, input tokens, prompt-cache reads, `search_tools` and MCP tool calls, and how each run's first request differs from the previous run's last. `--pull` fetches the log from a debuggable app over adb (`--package`). Every MCP tool call counts as real work unless `--display-tool-prefix` names tools that only show things (an app's cards). |
-| `session_latency.py` | Timings from a session's event log (time to first content, model calls, time spent in tools), without judging whether the task succeeded. |
+| `session_cache.py` | Per span of a thread in `log.db`: model calls, input tokens, prompt-cache reads, `search_tools` and MCP tool calls, and differences in the system and tool prefixes. `--thread` selects a thread; `--children` reads its spawn catalogue from the same database. `--pull --package <app> --serial <device>` copies the database and WAL from `no_backup/app-server`, retrying a live copy until SQLite's `quick_check` passes. `--root no_backup/agent-runtime/conversations` selects the SDK's root; `--stop` explicitly stops the app first. Every MCP tool call counts as real work unless `--display-tool-prefix` names display tools. Compaction calls are marked, with their prefix comparison omitted. |
+| `session_latency.py` | Timings from `model.request`/`model.response` and `tool.started`/`tool.result` in `log.db` (`--thread`), without judging task success. `firstEventMs`, duration and flush waits come from the response. Missing terminals and usage remain unknown. Archived v2 streams are also readable. |
 | `bench_analyze.py` | Reads the probe evidence a runtime writes with `runtimeEvidence(…)` across bench runs, and checks it against a Case Pack's gates. |
 | `a2a/` | Runners that exercise `agent-a2a` against real A2A servers (the official Python HelloWorld, a fault server); see [a2a/README.md](a2a/README.md). |
 | `agent-plugin/` | Makes plugin packages for the app server: a publisher's key pair, and a package built and signed from a directory, with two examples; Python 3 and `openssl`. `agent-app-server`'s tests check what it builds. See [agent-plugin/README.md](agent-plugin/README.md). |
@@ -14,4 +14,6 @@ server's API listing and plugin packages. Only `app-server-api` is needed to bui
 
 `fixtures/` holds synthetic inputs for these tests. `fixtures/kotlin-e2e` is what the runtime's probes write for one
 scripted run: `agent-runtime`'s `ProbeE2eGoldenTest` checks the runtime still writes exactly that, and the Python tests
-analyze it, with the Case Pack in `fixtures/bench-cases`.
+analyze it, with the Case Pack in `fixtures/bench-cases`. `fixtures/legacy-0.5` is what SDK 0.5.0 and its app server
+leave on disk after scripted turns, with what the 0.5 readers return for it, for the importer of the session log; its
+[README](fixtures/legacy-0.5/README.md) says how it was made.

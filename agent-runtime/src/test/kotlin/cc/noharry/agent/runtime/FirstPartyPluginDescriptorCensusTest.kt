@@ -9,37 +9,27 @@ import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.kernel.core.plugin.DirectCapabilityPlugin
 import cc.noharry.agent.kernel.core.plugin.RuntimeCapabilityDeclarations
 import cc.noharry.agent.kernel.core.plugin.RuntimeCompositionMessages
-import cc.noharry.agent.runtime.eventlog.DurableSessionEventLogPlugin
-import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FirstPartyPluginDescriptorCensusTest {
     @Test
-    fun durableEventLogAndDirectPluginOverrideFullV2Descriptors() {
-        val durable = DurableSessionEventLogPlugin.forRoot(
-            Files.createTempDirectory("census-eventlog-").toFile(),
-        )
-        assertFullDescriptor(durable, DurableSessionEventLogPlugin.PLUGIN_ID)
-        assertEquals(setOf(AgentCapabilities.SESSION_EVENT_LOG), durable.descriptor.provides)
-
+    fun theDirectPluginOverridesTheFullV2Descriptor() {
         val direct = DirectCapabilityPlugin.from(
-            RuntimeCapabilityDeclarations.Collector().apply {
-                sessionEventLog(cc.noharry.agent.runtime.eventlog.InMemorySessionEventLog())
-            }.snapshot(),
+            RuntimeCapabilityDeclarations.Collector().apply { workspace(CensusWorkspace) }.snapshot(),
         )!!
         assertFullDescriptor(direct, RuntimeCompositionMessages.DIRECT_PLUGIN_ID)
-        assertEquals(setOf(AgentCapabilities.SESSION_EVENT_LOG), direct.descriptor.provides)
+        assertEquals(setOf(AgentCapabilities.WORKSPACE), direct.descriptor.provides)
     }
 
     @Test
     fun firstPartyInstallUsesExplicitConcurrency() {
-        val durable = DurableSessionEventLogPlugin.forRoot(
-            Files.createTempDirectory("census-eventlog-conc-").toFile(),
-        )
+        val direct = DirectCapabilityPlugin.from(
+            RuntimeCapabilityDeclarations.Collector().apply { workspace(CensusWorkspace) }.snapshot(),
+        )!!
         val scope = RecordingConcurrencyScope()
-        durable.install(scope)
+        direct.install(scope)
         assertEquals(
             ProviderConcurrencyDeclaration.serialized(),
             scope.concurrency.single(),
@@ -87,4 +77,12 @@ private class RecordingConcurrencyScope : cc.noharry.agent.spi.AgentPluginScope 
     override fun <T : Any> resolveAll(key: cc.noharry.agent.spi.CapabilityKey<T>): List<T> = emptyList()
 
     override fun <T : AutoCloseable> own(resource: T): T = resource
+}
+
+private object CensusWorkspace : cc.noharry.agent.spi.WorkspacePort {
+    override suspend fun execute(
+        toolName: String,
+        argumentsJson: String,
+        context: cc.noharry.agent.spi.WorkspaceCallContext,
+    ) = cc.noharry.agent.spi.WorkspaceExecutionResult("{}")
 }

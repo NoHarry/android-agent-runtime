@@ -151,7 +151,7 @@ private fun durationOrZero(start: Long, end: Long): Long =
 private fun List<RunToolEvidence>.sumDuration(category: String): Long =
     filter { it.category == category }.sumOf { it.publicDurationMs }
 
-private fun String.toolCategory(): String =
+internal fun String.toolCategory(): String =
     when {
         this == "read_file" || this == "list_dir" -> DEBUG_TOOL_CATEGORY_READ
         this == "grep" || equals("web_search", ignoreCase = true) -> DEBUG_TOOL_CATEGORY_SEARCH

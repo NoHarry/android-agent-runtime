@@ -1,9 +1,10 @@
 package cc.noharry.agent.appserver.sample.habits
 
 // guide:start test
-import android.content.Context
+import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import cc.noharry.agent.appserver.server.AppServer
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,40 +12,53 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
- * Tally's turns, offline: the app's own [HabitsApplication] installs the server with its script, and each turn goes
+ * Tally's turns, offline: the same [habitsConfig] as [HabitsApplication] installs the server with its script, and each turn goes
  * in and comes out through the protocol, as the service's do on a device.
  *
- * The methods share one server, started by the first to run: Robolectric gives each method a new Application, which
- * installs the config again, but the server is one per process and keeps working with the first Application, its
- * files and conversations (the current one too), and JUnit picks the order. So each method starts a conversation of
- * its own, turns the plugin on and uses habits no other method does.
+ * The scenarios run in one test, sharing the Application, server, client and main looper for one process lifetime.
+ * Robolectric resets the looper between test methods, which can strand this process's suspended client or refresh.
+ * The fixture installs the public config once; each scenario starts its own conversation, turns the plugin on and
+ * uses habits no other scenario does.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class HabitsAgentTest {
-    private val app: Context = ApplicationProvider.getApplicationContext()
+    private val app: Application get() = sharedApp ?: ApplicationProvider.getApplicationContext<Application>().also { sharedApp = it }
 
-    @Before
-    fun aConversationOfItsOwn() = onMain {
+    private fun aConversationOfItsOwn() = onMain {
+        if (!installed) {
+            AppServer.install(app, habitsConfig())
+            installed = true
+        }
         HabitsAgent.newConversation(app)
         HabitsAgent.setPlugin(app, HabitListPlugin.id, true)
     }
 
     @Test
-    fun loggingTwiceOnOneDayCountsOneDay() {
+    fun habitsAndPluginChangesInOneApplicationProcess() {
+        val scenarios = listOf(
+            ::aResetNobodyAllowedChangesNothing,
+            ::aConversationThatNeverFoundThePluginsToolFindsItOnceThePluginIsOn,
+            ::aPluginsToolWorksAgainInTheConversationThatCalledItWhileItWasOff,
+            ::loggingTwiceOnOneDayCountsOneDay,
+        )
+        scenarios.forEach { scenario -> aConversationOfItsOwn(); scenario() }
+    }
+
+    private fun loggingTwiceOnOneDayCountsOneDay() {
         assertEquals("Logged running; streak 1.", ask("log running"))
         assertEquals("Logged running; streak 1.", ask("log running"))
         assertEquals("Streak for running: 1.", ask("streak for running"))
     }
 
-    @Test
-    fun aResetNobodyAllowedChangesNothing() {
+    private fun aResetNobodyAllowedChangesNothing() {
         ask("log swimming")
         // HabitsAgent refuses the approval; the model is told CONFIRMATION_DENIED and the tool does not run.
         assertEquals("Not done: forgetting a habit was not allowed.", ask("reset swimming"))
@@ -53,8 +67,7 @@ class HabitsAgentTest {
         assertEquals("Streak for swimming: 0.", ask("streak for swimming"))
     }
 
-    @Test
-    fun aPluginsToolWorksAgainInTheConversationThatCalledItWhileItWasOff() {
+    private fun aPluginsToolWorksAgainInTheConversationThatCalledItWhileItWasOff() {
         ask("log reading")
         assertTrue(ask("list my habits").contains("reading"))
         onMain { HabitsAgent.setPlugin(app, HabitListPlugin.id, false) }
@@ -64,8 +77,7 @@ class HabitsAgentTest {
         assertTrue(ask("list my habits").contains("reading"))
     }
 
-    @Test
-    fun aConversationThatNeverFoundThePluginsToolFindsItOnceThePluginIsOn() {
+    private fun aConversationThatNeverFoundThePluginsToolFindsItOnceThePluginIsOn() {
         // Off from the start: no search of this conversation shows the plugin's tool.
         onMain { HabitsAgent.setPlugin(app, HabitListPlugin.id, false) }
         ask("log cycling")
@@ -92,6 +104,8 @@ class HabitsAgentTest {
     }
 
     private companion object {
+        var sharedApp: Application? = null
+        var installed = false
         const val WAIT_MS = 20_000L
         const val IDLE_MS = 5L
     }

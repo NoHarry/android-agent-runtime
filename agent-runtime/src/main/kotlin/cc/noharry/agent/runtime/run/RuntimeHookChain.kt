@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -150,21 +151,22 @@ internal class RuntimeHookChain(
         context: HookContext,
         arguments: JsonObject,
     ): HookDecision = try {
-        withTimeout(timeoutMillis) {
-            val currentHook = hook
-            if (currentHook is PolicyHookAdapter) {
-                currentHook.onPreToolUse(call, context, arguments)
-            } else {
-                currentHook.onPreToolUse(call, context)
+        val currentHook = hook
+        if (currentHook is PolicyHookAdapter) {
+            withTimeout(timeoutMillis) { currentHook.onPreToolUse(call, context, arguments) }
+        } else {
+            val deferred = observationScope.async(Dispatchers.IO) { currentHook.onPreToolUse(call, context) }
+            try {
+                withTimeout(timeoutMillis) { deferred.await() }
+            } finally {
+                deferred.cancel()
             }
         }
     } catch (error: TimeoutCancellationException) {
         failureDecision(error.message ?: "Runtime hook timed out.")
     } catch (error: CancellationException) {
         throw error
-    } catch (error: RuntimeException) {
-        failureDecision(error.message ?: "Runtime hook failed.")
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
         failureDecision(error.message ?: "Runtime hook failed.")
     }
 
@@ -178,13 +180,29 @@ internal class RuntimeHookChain(
         }
 
     private suspend fun RuntimeHookRegistration.observeSafely(block: suspend RuntimeHook.() -> Unit) {
+        val done = java.util.concurrent.CountDownLatch(1)
+        val startedNanos = System.nanoTime()
+        val deferred = observationScope.async(Dispatchers.IO) {
+            try {
+                hook.block()
+            } finally {
+                done.countDown()
+            }
+        }
+        // Give fast/synchronous hooks (e.g. onTurnFinished deleting a thread before a queued turn resumes on a
+        // single-threaded event loop) a brief head start without yielding, while keeping blocking hooks bounded.
+        val headStartMs = minOf(timeoutMillis, 25L)
+        if (headStartMs > 0L) done.await(headStartMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        val elapsedMs = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos)
+        val remainingMs = (timeoutMillis - elapsedMs).coerceAtLeast(1L)
         try {
-            withTimeout(timeoutMillis) { hook.block() }
+            if (done.count == 0L) deferred.await() else withTimeout(remainingMs) { deferred.await() }
         } catch (_: TimeoutCancellationException) {
         } catch (error: CancellationException) {
             throw error
-        } catch (_: RuntimeException) {
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
+        } finally {
+            deferred.cancel()
         }
     }
 

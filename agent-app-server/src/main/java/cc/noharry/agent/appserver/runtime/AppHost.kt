@@ -186,6 +186,8 @@ class RunFacts(
     val hostModel: Boolean = false,
     /** An editor's run over the Agent Client Protocol socket, in a conversation of its own rather than the app's. */
     val editor: Boolean = false,
+    /** The conversation this run writes, including a subagent's own conversation. */
+    val threadId: String = "",
 )
 
 /**

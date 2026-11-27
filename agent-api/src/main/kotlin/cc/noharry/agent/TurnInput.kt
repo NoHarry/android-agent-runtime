@@ -6,8 +6,12 @@ import cc.noharry.agent.spi.SessionAttachmentRef
 import cc.noharry.agent.spi.SessionRunConflictPolicy
 import cc.noharry.agent.spi.model.ModelRef
 
-/** A user message, optionally answering a particular pending question. */
-data class TurnInput(val parts: List<InputPart>, val answering: String? = null) {
+/**
+ * A user message, optionally answering a particular pending question. [shown] is the input as the person gave or saw it,
+ * when it differs from the text the model gets in [parts] (a voice transcript the host rewrote, a card's label): the
+ * thread keeps it on the turn's [ThreadItem.UserMessage.shown] for a host to show.
+ */
+data class TurnInput(val parts: List<InputPart>, val answering: String? = null, val shown: String? = null) {
     init { require(parts.isNotEmpty()) { "Input must contain at least one part" } }
 
     companion object {
@@ -16,13 +20,13 @@ data class TurnInput(val parts: List<InputPart>, val answering: String? = null) 
     }
 }
 
-/** Text, an image, or an attachment already stored in this thread's attachment store. */
+/** Text, an image, or an attachment already stored in this thread's session log. */
 sealed interface InputPart {
     data class Text(val text: String) : InputPart
     /** The runtime snapshots the bytes when a turn is collected. */
     data class Image(val bytes: ByteArray, val mimeType: String) : InputPart
     /**
-     * Resolved from this thread's SessionEventLog attachment store. UTF-8 text media types and application/json become text;
+     * Resolved from the blobs of this thread's session log. UTF-8 text media types and application/json become text;
      * PNG, JPEG, and WebP become model images. Missing, corrupt, and unsupported attachments fail the turn explicitly.
      */
     data class Attachment(val ref: SessionAttachmentRef) : InputPart
@@ -53,6 +57,8 @@ data class TurnOptions(
     /** Null and QUEUE_NEW queue behind the active turn; RESUME_CURRENT fails with THREAD_BUSY; CANCEL_AND_REPLACE interrupts it. */
     val onConflict: SessionRunConflictPolicy? = null,
     val approvalPolicy: ApprovalPolicy? = null,
+    /** The host's kind of turn (`"report"`, `"plan"`, `"scheduled"`...), kept with the turn in the thread's log. */
+    val tag: String? = null,
 )
 
 /**
@@ -70,8 +76,24 @@ enum class ApprovalScope { ONCE, THREAD }
 enum class ThreadStatus { IDLE, RUNNING, WAITING_FOR_APPROVAL, WAITING_FOR_ANSWER }
 enum class TurnStatus { COMPLETED, WAITING_FOR_ANSWER, INTERRUPTED, FAILED }
 
-/** Timestamps are Unix epoch milliseconds. */
-data class ThreadInfo(val id: String, val createdAt: Long, val updatedAt: Long, val status: ThreadStatus)
+/**
+ * Timestamps are Unix epoch milliseconds. [title] is the conversation's title when a host named it; [parentThreadId] the
+ * thread that started this one as a sub-agent; [lastOutcome] the completion outcome the last turn's run recorded (null
+ * when it recorded none: a turn the runtime did not run to its end, or one imported from an earlier version).
+ */
+data class ThreadInfo(
+    val id: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val status: ThreadStatus,
+    val title: String? = null,
+    val parentThreadId: String? = null,
+    @property:cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
+    val lastOutcome: cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome? = null,
+    /** Children whose result has not been delivered, running children included. */
+    @property:cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
+    val pendingChildReports: Int = 0,
+)
 
 /** Token totals for the whole turn, including retries and model rounds. */
 data class Usage(

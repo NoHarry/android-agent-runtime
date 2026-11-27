@@ -105,6 +105,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
+    // The app server keeps conversations in SQLite: under Robolectric, a JVM, through the JDBC driver.
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.50.3.0")
     testImplementation("androidx.test:core:1.5.0")
 }
 ```
@@ -143,13 +145,16 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
+    // The app server keeps conversations in SQLite: under Robolectric, a JVM, through the JDBC driver.
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.50.3.0")
     testImplementation("androidx.test:core:1.5.0")
 }
 ```
 
 - For tests run offline under Robolectric ([Testing offline](#testing-offline-with-a-scripted-model)):
-  `junit`, `robolectric` and `androidx.test:core`, and `unitTests.isIncludeAndroidResources` because the server reads
-  its own assets.
+  `junit`, `robolectric` and `androidx.test:core`, `unitTests.isIncludeAndroidResources` because the server reads
+  its own assets, and the SQLite JDBC driver, `org.xerial:sqlite-jdbc`, because the server keeps conversations in
+  SQLite and a unit test runs on a JVM, where the platform's SQLite is not (on a device it is).
 - **Scripts.** Plugin packages' tools written as scripts, and the `scripts` built-in (`exec_js`), run in a JavaScript
   sandbox, `agent-exec-js` (QuickJS through Zipline). The server is compiled against it but does not bring it, as its
   native code is about 4 MB of an APK (QuickJS for four ABIs: the bare sample's release APK, shrunk with R8, is 1.5 MB
@@ -167,23 +172,10 @@ implementation("cc.noharry:agent-exec-js")
   such a tool from a package installed before fails with `scripts need agent-exec-js, which this app does not
   include`, and `AppServer.install` throws for `BuiltInFeatures(scripts = true)`. Its skills, rules and MCP servers
   need nothing more.
-- **Operating the screen and the device's tools.** Two of the runtime's modules bring a plugin for the server with
-  them, loaded without your listing it ([Plugins a library brings](#plugins-a-library-brings)):
-  `cc.noharry:agent-android-use` (plugin `android-use`: the model taps, swipes and types through the module's
-  accessibility service, behind the person's switch, and runs are told the app in front) and
-  `cc.noharry:agent-device-capabilities` (plugin `device-tools`: the device's calendar, notifications and media as
-  three tool servers in the MCP list, the calendar and notifications off until the person switches them on, as they
-  ask for permissions). Each module's manifest brings what it needs (the accessibility service; the calendar and
-  notification permissions). The notes app adds the device's tools:
-
-<!-- published: samples/agent-app-sample-notes/build.gradle.kts device-tools-dependency -->
-```kotlin
-// The device's calendar, notifications and media, and their plugin (device-tools): loaded by default, named nowhere.
-implementation("cc.noharry:agent-device-capabilities")
-```
-
-  Neither module carries the server: an app that uses one with the runtime alone gets its tools and never loads its
-  plugin.
+- **Operating the screen.** `cc.noharry:agent-android-use` brings the `android-use` plugin
+  ([Plugins a library brings](#plugins-a-library-brings)). The model taps, swipes and types through the module's
+  accessibility service when the person enables it. The plugin also tells runs which app is in front.
+  A host can use the screen tools directly with the runtime.
 
 Your manifest needs the Internet permission and your `Application` class. The server adds one receiver of its own,
 `BootReceiver`, off unless a running plugin asks for the app to start after a reboot (`PluginContext.startOnBoot`); a
@@ -503,20 +495,31 @@ send.setOnClickListener {
     `AUTO_DENIED` are in the protocol; this server does not set them.
   - `RuntimePhaseItem`: a phase of the runtime (intake, result, evidence), for a debug screen.
 - `notifications` is every notification as it came (`ServerNotifications.TURN_COMPLETED` tells a turn ended).
+  Custom transcript reducers also handle `ITEM_MOVED`: place the existing `itemId` before `beforeItemId`, or at the
+  end when null. The shared client handles this for the selected thread, followed threads and pages in flight;
+  row ids identify items and do not determine their order.
 - `request(method, params)` calls a method and returns its result, or throws a `JsonRpcException` (`code`, `message`,
   `data`) when the server refuses it. The ones a simple client needs:
 
 | Method | Params | Result | What it does |
 |---|---|---|---|
 | `ClientRequests.TURN_START` | `TurnStartParams(text)` | `Empty` | Starts a turn in the current thread; `turn/completed` tells its end |
-| `ClientRequests.TURN_STEER` | `TextParams(text)` | `Empty` | Adds the person's words to the running turn |
+| `ClientRequests.TURN_STEER` | `TurnSteerParams(text, threadId?)` | `Empty` | Adds the person's words to that thread's running turn (the selected thread when omitted) |
 | `ClientRequests.TURN_INTERRUPT` | `TurnInterruptParams()` | `Empty` | Stops the current thread's run |
 | `ClientRequests.THREAD_START` | `Empty` | `ThreadStartResult(threadId)` | A new conversation, which becomes the current thread |
-| `ClientRequests.THREAD_LIST` | `Empty` | `ThreadListResult(threads, activeThreadId)`, each a `SessionSummary` (`sessionId`, `title`, `updatedAtEpochMillis`, `turnCount`, …) | The conversations |
-| `ClientRequests.THREAD_SELECT` | `ThreadIdParams(threadId)` | `ThreadSnapshot(threadId, items)` | Makes another conversation the current thread |
+| `ClientRequests.THREAD_LIST` | `Empty` | `ThreadListResult(threads, activeThreadId, loading)`, each row a `SessionSummary` (`sessionId`, `title`, `updatedAtEpochMillis`, `turnCount`, …) | The conversations read so far |
+| `ClientRequests.THREAD_SELECT` | `ThreadIdParams(threadId)` | `ThreadSnapshot(threadId, items, hasOlder)` | Makes another conversation current and returns its newest transcript page |
+| `ClientRequests.THREAD_READ_OLDER` | `ThreadReadOlderParams(threadId, beforeItemId, limit = 200)` | `ThreadSnapshot(threadId, items, hasOlder)` | Pages backwards in transcript order (protocol 2) |
 | `ClientRequests.THREAD_DELETE` | `ThreadIdParams(threadId)` | `Empty` | Deletes a conversation |
 | `ClientRequests.APPROVAL_RESPOND` | `ApprovalRespondParams(pendingId, decision)` | `Empty` | Answers an approval from its `ConfirmationItem` (a client without an `approvals` handler) |
 | `SettingsRequests.RUN_SET` | `RunSettingsParams(confirmationMode, simulatedBackend, toggleStream)`: a field left null stays as it is | `Empty` | The approval mode, the backend, streaming |
+
+After startup, the conversation list fills newest first. Keep applying `thread/list/changed` updates while `loading`
+is true. The snapshot uses `threadsLoading`, exposed as `sessionsLoading` by the shared client. The flag stays true
+until the server publishes the complete list. A reopened store fills in the same way, and an empty store reports false
+immediately. Wait for the flag to become false before treating a missing conversation as absent.
+The server keeps conversations until explicitly deleted and cleans up
+abandoned empty drafts separately.
 | `SettingsRequests.PROVIDER_CREATE` | `ProviderCreateParams(label, provider, endpoint, apiKey, model, baseUrl)` | `ProviderCreateResult(profileId)` | Adds a model profile |
 | `SettingsRequests.MODEL_SELECT` | `ModelSelectParams(profileId = …)` | `Empty` | Picks a profile |
 | `PluginRequests.LIST` | `Empty` | `PluginListResult(plugins)`, each a `PluginView(id, enabled, running, required, needs, source, pkg)` | The plugins: on or off (`enabled`, the person's choice), running or not |
@@ -880,6 +883,11 @@ or read why a run did what it did; `ScriptedModel` (next section) does all of it
 - **The reply** is a flow of `ModelEvent`s: `TextDelta`, `ThinkingDelta`, `ToolCall(id, name, argumentsJson)`,
   `UsageDelta`, then `Completed`.
 
+The production trajectory gateway's device acceptance suite is in this module: run
+`./gradlew :agent-app-server:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=cc.noharry.agent.appserver.trajectory.TrajectoryColdReadDeviceTest`
+with a chosen test device. It covers closed-writer replay, loaded records, isolated roots, a read/clear race and
+app-private no-backup paths. Host apps can test v3 log diagnostics through the public runtime API separately.
+
 ## Testing offline with a scripted model
 
 `ScriptedModel` plays a script written in your own terms: when the person says something, call these of your tools
@@ -997,13 +1005,14 @@ A client switches backends with `run/set {simulatedBackend}`; picking or adding 
 
 A test runs the turns through the protocol under Robolectric, with no device and no network, as the app's own clients
 do: Robolectric starts the app's `Application`, which installs the server. The habits app's test, whole (the timer's
-`TimerAgentTest` is the same with one method):
+`TimerAgentTest` uses the same looper helper):
 
 <!-- quote: samples/agent-app-sample-habits/src/test/java/cc/noharry/agent/appserver/sample/habits/HabitsAgentTest.kt test -->
 ```kotlin
-import android.content.Context
+import android.app.Application
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import cc.noharry.agent.appserver.server.AppServer
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -1011,40 +1020,53 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
- * Tally's turns, offline: the app's own [HabitsApplication] installs the server with its script, and each turn goes
+ * Tally's turns, offline: the same [habitsConfig] as [HabitsApplication] installs the server with its script, and each turn goes
  * in and comes out through the protocol, as the service's do on a device.
  *
- * The methods share one server, started by the first to run: Robolectric gives each method a new Application, which
- * installs the config again, but the server is one per process and keeps working with the first Application, its
- * files and conversations (the current one too), and JUnit picks the order. So each method starts a conversation of
- * its own, turns the plugin on and uses habits no other method does.
+ * The scenarios run in one test, sharing the Application, server, client and main looper for one process lifetime.
+ * Robolectric resets the looper between test methods, which can strand this process's suspended client or refresh.
+ * The fixture installs the public config once; each scenario starts its own conversation, turns the plugin on and
+ * uses habits no other scenario does.
  */
 @RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class)
 class HabitsAgentTest {
-    private val app: Context = ApplicationProvider.getApplicationContext()
+    private val app: Application get() = sharedApp ?: ApplicationProvider.getApplicationContext<Application>().also { sharedApp = it }
 
-    @Before
-    fun aConversationOfItsOwn() = onMain {
+    private fun aConversationOfItsOwn() = onMain {
+        if (!installed) {
+            AppServer.install(app, habitsConfig())
+            installed = true
+        }
         HabitsAgent.newConversation(app)
         HabitsAgent.setPlugin(app, HabitListPlugin.id, true)
     }
 
     @Test
-    fun loggingTwiceOnOneDayCountsOneDay() {
+    fun habitsAndPluginChangesInOneApplicationProcess() {
+        val scenarios = listOf(
+            ::aResetNobodyAllowedChangesNothing,
+            ::aConversationThatNeverFoundThePluginsToolFindsItOnceThePluginIsOn,
+            ::aPluginsToolWorksAgainInTheConversationThatCalledItWhileItWasOff,
+            ::loggingTwiceOnOneDayCountsOneDay,
+        )
+        scenarios.forEach { scenario -> aConversationOfItsOwn(); scenario() }
+    }
+
+    private fun loggingTwiceOnOneDayCountsOneDay() {
         assertEquals("Logged running; streak 1.", ask("log running"))
         assertEquals("Logged running; streak 1.", ask("log running"))
         assertEquals("Streak for running: 1.", ask("streak for running"))
     }
 
-    @Test
-    fun aResetNobodyAllowedChangesNothing() {
+    private fun aResetNobodyAllowedChangesNothing() {
         ask("log swimming")
         // HabitsAgent refuses the approval; the model is told CONFIRMATION_DENIED and the tool does not run.
         assertEquals("Not done: forgetting a habit was not allowed.", ask("reset swimming"))
@@ -1053,8 +1075,7 @@ class HabitsAgentTest {
         assertEquals("Streak for swimming: 0.", ask("streak for swimming"))
     }
 
-    @Test
-    fun aPluginsToolWorksAgainInTheConversationThatCalledItWhileItWasOff() {
+    private fun aPluginsToolWorksAgainInTheConversationThatCalledItWhileItWasOff() {
         ask("log reading")
         assertTrue(ask("list my habits").contains("reading"))
         onMain { HabitsAgent.setPlugin(app, HabitListPlugin.id, false) }
@@ -1064,8 +1085,7 @@ class HabitsAgentTest {
         assertTrue(ask("list my habits").contains("reading"))
     }
 
-    @Test
-    fun aConversationThatNeverFoundThePluginsToolFindsItOnceThePluginIsOn() {
+    private fun aConversationThatNeverFoundThePluginsToolFindsItOnceThePluginIsOn() {
         // Off from the start: no search of this conversation shows the plugin's tool.
         onMain { HabitsAgent.setPlugin(app, HabitListPlugin.id, false) }
         ask("log cycling")
@@ -1092,6 +1112,8 @@ class HabitsAgentTest {
     }
 
     private companion object {
+        var sharedApp: Application? = null
+        var installed = false
         const val WAIT_MS = 20_000L
         const val IDLE_MS = 5L
     }
@@ -1100,13 +1122,12 @@ class HabitsAgentTest {
 
 - **The main thread.** The test runs on the main thread, which the server also uses, so it turns the main looper while
   it waits (`onMain`), moving its clock (`idleFor`) so a `delay` on the main thread ends.
-- **Several `@Test` methods in one class** work, as above, with care. Robolectric gives each method a new
-  `Application`, whose `onCreate` installs the config again, but the server is one per process: the one the first
-  method started keeps working, for every later method, with that method's `Application`, its files and its
-  conversations, the current one included; and JUnit picks the order. So each method starts a conversation of its own (`thread/start`),
-  sets every switch it relies on, and uses data no other method touches; the habits test passes so in any order. A
-  test that needs a server of its own goes in a class with an SDK level of its own (`@Config(sdk = [33])`): each
-  SDK level is a sandbox of its own, with its own server.
+- **Several scenarios in one application process** run in one `@Test`, as above, keeping the server, client,
+  `Application` and main looper together. Robolectric resets the looper between test methods, while the process's
+  server can retain a suspended client or refresh from the earlier method. Each scenario starts a conversation of
+  its own (`thread/start`), sets every switch it relies on and uses data no other scenario touches. A test that needs
+  a server of its own goes in a class with an SDK level of its own (`@Config(sdk = [33])`): each SDK level is a
+  sandbox of its own, with its own server.
 - **Switching a plugin in a test** is a request like any other: `plugins/set` through the test's client
   (`HabitsAgent.setPlugin`). It takes effect from the next turn; what a conversation then sees is under
   [Plugins](#plugins).
@@ -1314,44 +1335,57 @@ which only your app, adb's shell and root may connect to. Whoever has the shell 
 publisher you do not trust, or an unsigned one where `allowUnsignedPackages` is on. Each prompt over the second runs on
 a runtime built when it starts, as the app's own turns do, so it sees the plugins and settings of that moment, and the
 rules on asking hold there too (its sessions' modes are the approval modes). Otherwise the server opens no
-socket. `diagnostics = true`: files on each run that only grow until runtime data is cleared:
-`files/runtime-debug-logs/` (each call to a model service, request and reply), `files/debug-run-evidence/` (each run's
-events and replay check), `files/mcp-progressive-evidence/` (with the simulated backend: the tools of each run's first
-request, those it searched for and called), `files/agent-reliability/`, `files/web-search-evidence/`.
+socket. `diagnostics = true` keeps optional HTTP transport diagnostics in a bounded in-memory channel, including
+redacted request and reply prefixes and reply hashes. The runtime keeps canonical request, tool, response and usage
+records in the conversation database regardless of this switch. Replay checks and run evidence also use the database.
+Optional MCP tool-discovery, hosted-search and bench/probe exports still have files with their own retention; those
+exports are not conversation authority or required to reconstruct a conversation.
 
-What the server keeps on the device either way, all in your app's private storage:
+What the server keeps on the device, all in your app's private storage:
 
-- conversations (`files/runtime-debug-workspace/sessions/`) and their event logs (`no_backup/debug-session-event-log/`,
-  every model request and reply, tool call and result);
-- the model's workspace (`files/runtime-debug-workspace/`), with the
-  **lessons the runtime draws from runs**, per scene: `memory/lessons/<scene, base64url>/` in it (`pending.json` for
-  candidates, `lessons.json` for those later runs bore out), which the runtime consults in later runs of the scene;
-- pictures the screens show (`files/generated-images/`: those a plugin drew, a folder per conversation; those another
-  agent's report brought, a folder per task), deleted with their conversation whether or not the plugin runs;
-- what your plugins keep, where they say; clearing runtime data takes a plugin's own data only when a client names the
-  plugin (`data/clear {"also": ["memory"]}`: `DataClearParams.also` lists the plugins, by id);
-- settings in `SharedPreferences` files named `app_server_*`: model profiles (`app_server_provider_config`, with the
-  keys the person typed, not encrypted yet), MCP servers, skills' switches, which plugins are on
-  (`app_server_plugins`), the approval mode the person chose (`app_server_approvals`). Keys of MCP servers and plugin
-  packages are in `no_backup/` (a package's in `no_backup/app_server/plugin-secrets/`, as plain JSON);
+- `no_backup/app-server/log.db`: the single conversation store for main runs, child agents, ACP and model-free reads.
+  It holds thread records, the host stream, blobs, snapshots and indexes. History, transcripts, titles, usage and run
+  evidence read it. Register known keys before writing conversation data. Known credential values appear as
+  `[redacted]` in records (short local-server placeholder words such as `lm-studio` stay). Live and saved item views also hide credential-like
+  values, while names, phone numbers and coordinates stay visible;
+- upgrading to 0.6 deletes legacy conversations, usage statistics, plans, A2A delegations and run diagnostics.
+  Settings, personal memory, installed plugins and their credentials, and downloaded models are preserved.
+  See the [migration guide](../docs/design/log-as-source-migration.md);
+- the model's workspace (`files/runtime-debug-workspace/`), separate from conversation storage. `/sessions` is a
+  read-only virtual view generated from log projections. The **lessons the runtime draws from runs** remain per scene
+  at `memory/lessons/<scene, base64url>/` (`pending.json` and `lessons.json`);
+- plugin facts and new picture bytes live in the database. Pages and picture materializations are rebuildable.
+  Plugins document data they store separately from a conversation, such as the personal memory book. Clearing
+  runtime data preserves current plans and takes that book only when named (`data/clear {"also": ["memory"]}`);
+- settings in `SharedPreferences` files named `app_server_*`: model profiles (`app_server_provider_config`, including
+  typed keys, not encrypted yet), MCP servers, skill and plugin switches, and approval mode. MCP and plugin package
+  keys remain in `no_backup/` (package keys in `no_backup/app_server/plugin-secrets/`, plain JSON);
 - installed plugin packages, in `files/app_server/plugins/<id>/<version>/`.
 
-Set `android:allowBackup="false"` unless you want those in the person's backups.
+Set `android:allowBackup="false"` unless you want those in the person's backups. Copy a live conversation database
+with its WAL, using a checked snapshot; copying only `log.db` can omit committed records.
 
 ### Seeing what your model was offered
 
-- **Every request, always**: the event log keeps each model request whole. On a debuggable build,
-  `adb shell run-as <package> sh -c 'cat no_backup/debug-session-event-log/*/session-events/v2/streams/*/*/segments/*.jsonl' | grep '"type":"MODEL_REQUEST"'`
-  gives one JSON line per request, whose `payload` has `systemPrompt`, `tools` (each tool's `name` and `schema`) and
-  `messages`. A host that turns nothing on is offered `list_dir`, `read_file`, `grep`, `search_tools`, `update_todo`,
-  `ask`, `finish`, `ask_async` and `call_tool` (the habits app, read so); your own tools and your plugins' are not in
-  `tools`, they are found with `search_tools`.
-- **With `diagnostics = true`**: `files/runtime-debug-logs/<request id>.log` has an entry per call to a model service;
-  a `Provider request #n` entry says `toolNames=<count> toolNameList=[…]` (the first 16 names in the request) and
-  `bodyPrefix=` (its first 4 KB, keys redacted). With the simulated backend, `files/mcp-progressive-evidence/<request
-  id>.json` names the tools of the first request instead.
-- **In a test**: give `simulatedModel` a `ModelClient` of your own that notes each request's `tools` (and `system`)
-  and passes the request on to your `ScriptedModel`.
+- **Every request, always**: read v3 events with `RuntimeDiagnostics.querySessionEvents(SessionEventQuery(threadId))`.
+  `request.header` and `request.tools`, the history projection and `model.request` describe the request; responses
+  and tool results stay in the same thread sequence. The debug trajectory uses this database too. A bare host offers
+  `list_dir`, `read_file`, `grep`, `search_tools`, `update_todo`, `ask`, `finish`, `ask_async` and `call_tool`; backend
+  tools are found through `search_tools`.
+- **From a debuggable device**: the SDK's checked pull helper copies `log.db` and its WAL and verifies SQLite before
+  reporting prompt-cache and tool-discovery behavior. Substitute your device and package:
+
+  ```bash
+  python tools/session_cache.py /tmp/agent-log --pull --serial DEVICE --package com.example.agent --children
+  python tools/session_latency.py /tmp/agent-log
+  ```
+
+  The default root is `no_backup/app-server`; `--root` selects another app-relative store. Archived v2 segments remain
+  readable by the tools separately; they are not the source for new conversations.
+- **With `diagnostics = true`** the server keeps the latest 256 HTTP transport entries in memory, such as
+  `Provider request #n`, tool-name summaries and redacted body prefixes.
+- **In a test**: give `simulatedModel` a `ModelClient` that notes each request's `tools` and `system` and passes it to
+  your `ScriptedModel`.
 
 ## Model services
 
@@ -1537,10 +1571,10 @@ way), `classify`, and the extras: `lookup`, `nativeUpdates`, `balance`, `check`,
 A plugin adds to the server from code of your own, and the person can turn it off and on while the app runs (the
 choice is kept on the device). You write it against `agent-app-server` and list it in `AppServerConfig.plugins`; it may
 be a class in your app or a module of its own, which then brings its manifest entries (a receiver, a service, a
-permission) to the hosts that depend on it. Three plugins come with published modules, each brought by its manifest to
+permission) to the hosts that depend on it. Two plugins come with published modules, each brought by its manifest to
 every app that depends on the module ([below](#plugins-a-library-brings)): the model services (`agent-app-models`,
-[Model services](#model-services)), operating the screen (`agent-android-use`) and the device's tools
-(`agent-device-capabilities`). The other first-party ones (cards, drawn pages, memory, pictures, plans, A2A) are source
+[Model services](#model-services)) and operating the screen (`agent-android-use`). Bothy's plugins for cards, drawn
+pages, memory, pictures, plans, A2A and device tools are source
 modules of the Bothy app, built into it and not Maven artifacts; their source is published with Bothy's next release.
 Until then, the plugin below and the habits app's are the examples to start from.
 
@@ -1757,13 +1791,12 @@ suspend fun remove(app: Context, id: String) {
 
 A library can bring a plugin to every app that depends on it, without the app listing it: an entry in the library's
 `AndroidManifest.xml` names the plugin's class (a Kotlin `object`, or a class with a public constructor that takes
-nothing), and the manifest merger puts it in the app's. Three of the runtime's modules do:
+nothing), and the manifest merger puts it in the app's. Two published modules do:
 
 | Add | Plugin (id) | What the app gets |
 |---|---|---|
 | `agent-app-models` | `ModelsPlugin` (`models`) | What is known of the common model services ([Model services](#model-services)) |
 | `agent-android-use` | `AndroidUsePlugin` (`android-use`) | Operating the screen: the tools `mcp__android_use__android_observe` and `android_action` in each run while the person's switch is on and the accessibility service is bound (the person turns the service on in the system's settings; an app that may write secure settings, a platform-signed one, lists it itself), the switch's request `tools/setAndroidUse` and its state in the preferences, and the app in front named to each run and to other plugins (`foregroundApp`) |
-| `agent-device-capabilities` | `DeviceToolsPlugin` (`device-tools`) | The device's calendar, notifications and media as tool servers in the MCP list (`device_calendar`, `device_notification`, `device_media`; the first two off until the person switches them on), a pause with nothing playing sent to the app in front, and reading the media volume without asking (`{"action":"get"}`; setting it asks as any act does) |
 
 `agent-app-models` declares its plugin so:
 
@@ -1784,17 +1817,12 @@ when they need a plugin it does not have or fail to start, a library's plugin th
 is left out, and one that fails to start stays off: `plugins/list` shows either with its `problem` (`NEEDS_MISSING`
 with the ids it needs, `START_FAILED` with why), and the log has a warning. `agent-app-server`'s consumer rules keep
 every class that implements `AppServerPlugin` with its name and the way it is made, so a release shrunk by R8 finds it
-too; `checkReleaseDiscoveredPlugins` checks the notes sample's (the models' and the device tools'), and that its
-release carries the models plugin's data file (`services.json`), without which that plugin does not start and says so.
+too. `checkReleaseDiscoveredPlugins` checks that the notes sample's release keeps the models plugin and its required
+data file (`services.json`).
 
-`agent-android-use` and `agent-device-capabilities` are compiled against the server without carrying it: their
-published dependencies do not include it, and nothing in them but the plugin names it. An app that uses one with the
-runtime alone has the manifest entry, which nothing reads, and never loads the plugin's class; their consumer rules
-let R8 build such an app without the server's classes. CI checks it: neither module's runtime classpath reaches the
-server, and each module's tests but the plugin's run again where the server is missing (`testWithoutAppServer`).
-The device tools' rows are titled by `agent-device-capabilities`' string resources (`device_tools_calendar`,
-`device_tools_notifications`, `device_tools_media`, in English and Chinese), which your app replaces by declaring the
-same names.
+`agent-android-use` compiles its plugin against the server via `compileOnly`. Hosts with the runtime alone can still
+use its screen tools. Its consumer rules let R8 build such an app without the server classes. CI verifies the
+module's runtime classpaths and reruns its non-plugin tests without the server (`testWithoutAppServer`).
 
 ## Going deeper (experimental)
 
@@ -1822,7 +1850,7 @@ needs outside its plugins it reaches through one of its plugins' contexts.
 
 ## What is experimental, and what is not done
 
-- All of it is experimental for 0.5.0. What this guide names before "Going deeper" is the part meant for every host;
+- The app server remains experimental in 0.6.0. What this guide names before "Going deeper" is the part meant for every host;
   the rest is for hosts that go deep and is likelier to change.
 - What `agent-app-models` knows of a service is its pages on the day its data names; a service's model list may hold
   models with no facts or prices in the data, which get the defaults. Of a model's facts, the requested output is sent;

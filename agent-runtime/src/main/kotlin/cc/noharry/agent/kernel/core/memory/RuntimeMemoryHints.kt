@@ -1,5 +1,6 @@
 package cc.noharry.agent.kernel.core.memory
 
+import cc.noharry.agent.runtime.log.takeWhole
 import cc.noharry.agent.runtime.DEFAULT_LESSON_MATCH_JACCARD_THRESHOLD
 /** Converts queryable lessons into bounded current-catalog prewarm queries. */
 internal fun memoryCapabilityQueries(lessons: List<RuntimeLesson>): List<String> =
@@ -117,7 +118,7 @@ private fun boundedHint(value: String): String? {
     return if (sanitized.length <= MAX_MEMORY_HINT_CHARS) {
         sanitized
     } else {
-        sanitized.take(MAX_MEMORY_HINT_CHARS).trimEnd() + "..."
+        sanitized.takeWhole(MAX_MEMORY_HINT_CHARS).trimEnd() + "..."
     }
 }
 

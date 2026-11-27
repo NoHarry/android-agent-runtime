@@ -3,7 +3,6 @@
 package cc.noharry.agent.kernel.core.loop
 import cc.noharry.agent.spi.PostUserInputRequest
 import cc.noharry.agent.spi.PostUserInputResult
-import cc.noharry.agent.spi.SessionEventPayload.UserInteraction
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import java.util.concurrent.CyclicBarrier
@@ -32,7 +31,7 @@ class RuntimeSteeringQueueTest {
     }
 
     @Test fun cancellationRecordsQueuedAndDrainedButUnconsumedAnswers() {
-        val facts = mutableListOf<UserInteraction>()
+        val facts = mutableListOf<InteractionFact>()
         val queue = queue(facts)
         assertEquals(PostUserInputResult.Accepted, queue.post(input()))
         queue.drain("run")
@@ -56,11 +55,11 @@ class RuntimeSteeringQueueTest {
     private fun input() = PostUserInputRequest("run", "input", "answer", "session")
 
     @Test fun questionAnswerIsCorrelatedAndUnansweredQuestionsDoNotPreventSealing() {
-        val facts = mutableListOf<UserInteraction>()
+        val facts = mutableListOf<InteractionFact>()
         val queue = queue(facts)
         val ids = queue.questions("run", listOf(
-            UserInteraction("QUESTION", "PENDING", text = "Destination?"),
-            UserInteraction("QUESTION", "PENDING", text = "Time?"),
+            InteractionFact("QUESTION", "PENDING", text = "Destination?"),
+            InteractionFact("QUESTION", "PENDING", text = "Time?"),
         )).map { it.questionId }
         assertEquals(PostUserInputResult.Accepted, queue.post(input().copy(questionId = ids.first())))
         assertFalse(queue.sealIfIdle("run"))
@@ -74,7 +73,7 @@ class RuntimeSteeringQueueTest {
     }
 
     @Test fun inputAdmittedBeforeTheLoopOpensIsBufferedThenRecordedInOrderAndProjectedOnce() {
-        val facts = mutableListOf<UserInteraction>()
+        val facts = mutableListOf<InteractionFact>()
         val queue = RuntimeSteeringQueue().apply { admit("run", "session") }
         assertEquals(PostUserInputResult.Accepted, queue.post(input()))
         assertEquals(PostUserInputResult.Rejected("SESSION_MISMATCH"), queue.post(input().copy(requestId = "x", sessionId = "other")))
@@ -87,9 +86,9 @@ class RuntimeSteeringQueueTest {
     }
 
     @Test fun closeRecordsTheReasonOnceAndLaterConsumptionOrClearAddsNothing() {
-        val facts = mutableListOf<UserInteraction>()
+        val facts = mutableListOf<InteractionFact>()
         val queue = queue(facts)
-        val question = queue.questions("run", listOf(UserInteraction("QUESTION", "PENDING", text = "Destination?"))).single()
+        val question = queue.questions("run", listOf(InteractionFact("QUESTION", "PENDING", text = "Destination?"))).single()
         assertEquals(PostUserInputResult.Accepted, queue.post(input().copy(questionId = question.questionId)))
         val drained = queue.drain("run").single()
         queue.close("run", "CANCELLED")
@@ -108,7 +107,7 @@ class RuntimeSteeringQueueTest {
     @Test fun oneRunsSlowRecorderDoesNotBlockAnotherRunsInput() {
         val release = java.util.concurrent.CountDownLatch(1)
         val blocking = object : LoopSessionRecorder by LoopSessionRecorder.noop() {
-            override fun recordInteraction(context: MaterializerContext, interaction: UserInteraction) { release.await() }
+            override fun recordInteraction(context: MaterializerContext, interaction: InteractionFact) { release.await() }
         }
         val queue = RuntimeSteeringQueue().apply {
             open(MaterializerContext("session", "slow", "slow"), blocking)
@@ -129,14 +128,14 @@ class RuntimeSteeringQueueTest {
     @Test fun questionsOnAClosedRunAreRefusedAsUnavailableNotAsBadArguments() {
         val queue = queue()
         queue.close("run", "COMPLETED")
-        val error = runCatching { queue.questions("run", listOf(UserInteraction("QUESTION", "PENDING", text = "?"))) }.exceptionOrNull()
+        val error = runCatching { queue.questions("run", listOf(InteractionFact("QUESTION", "PENDING", text = "?"))) }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
     }
 
-    private fun recorder(facts: MutableList<UserInteraction>) = object : LoopSessionRecorder by LoopSessionRecorder.noop() {
-        override fun recordInteraction(context: MaterializerContext, interaction: UserInteraction) { facts += interaction }
+    private fun recorder(facts: MutableList<InteractionFact>) = object : LoopSessionRecorder by LoopSessionRecorder.noop() {
+        override fun recordInteraction(context: MaterializerContext, interaction: InteractionFact) { facts += interaction }
     }
 
-    private fun queue(facts: MutableList<UserInteraction> = mutableListOf()): RuntimeSteeringQueue =
+    private fun queue(facts: MutableList<InteractionFact> = mutableListOf()): RuntimeSteeringQueue =
         RuntimeSteeringQueue().apply { open(MaterializerContext("session", "run", "run"), recorder(facts)) }
 }

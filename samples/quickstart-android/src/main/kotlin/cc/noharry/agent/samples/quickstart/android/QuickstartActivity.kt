@@ -65,9 +65,11 @@ class QuickstartActivity : Activity() {
     private fun send() {
         val question = input.text.toString().trim()
         if (question.isEmpty() || running?.isActive == true) return
-        val agent = runtime ?: buildRuntime().also { runtime = it }
         output.append("\n> $question\n")
         running = scope.launch {
+            // The first build opens the conversation store and may upgrade a 0.5 runtime's conversations, which can take
+            // seconds: buildAsync() does that off the main thread (build() there refuses to).
+            val agent = runtime ?: buildRuntime().also { runtime = it }
             agent.startThread(ThreadOptions(threadId = "quickstart")).runStreamed(question).collect { event ->
                 when (event) {
                     is ThreadEvent.ItemDelta -> output.append(event.text)
@@ -80,7 +82,7 @@ class QuickstartActivity : Activity() {
         }
     }
 
-    private fun buildRuntime(): AgentRuntime {
+    private suspend fun buildRuntime(): AgentRuntime {
         val key = apiKey.text.toString()
         val device = functionTools("device") {
             tool("device_info", "The phone or tablet this app runs on.", readOnly = true) {
@@ -91,7 +93,7 @@ class QuickstartActivity : Activity() {
         return AndroidAgentRuntime.builder(this)
             .model(OpenAiModelClient({ key }, model = model.text.toString(), baseUrl = baseUrl.text.toString(), stream = true))
             .tools(device)
-            .build()
+            .buildAsync()
     }
 
     override fun onDestroy() {

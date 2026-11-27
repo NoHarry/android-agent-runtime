@@ -129,6 +129,12 @@ val checkSourceRules by tasks.registering(SourceRulesTask::class) {
 
 tasks.named("check") { dependsOn(checkSourceRules) }
 
+tasks.register("checkNoConversationFiles") {
+    group = "verification"
+    description = "Checks that conversation sources use the single log, as part of checkSourceRules."
+    dependsOn(checkSourceRules)
+}
+
 // The Android libraries' API dumps, as the JVM modules': apiDump writes api/<module>.api from the release classes
 // (Kotlin and Java), apiCheck (part of check and ciCheck) fails when they differ. The validator's plugin finds Kotlin
 // Android code only through the kotlin-android plugin, which AGP 9's built-in Kotlin replaces, so its tasks are set up
@@ -225,16 +231,15 @@ subprojects {
 
 // The app server's layering: the core (its protocol and the server) names no plugin's package and carries none of the
 // runtime modules only a plugin brings, so a host that lists no plugin merges neither their code nor their manifests
-// (the accessibility service, calendar and notification permissions). The model services' plugin, agent-app-models,
+// (such as the accessibility service). The model services' plugin, agent-app-models,
 // is named only in its own module (the notes sample finds it from its manifest, naming nothing); the Bothy app's
-// first-party plugins are named nowhere here; the runtime's optional modules only in their own. Two of those carry a
-// plugin of their own (agent-android-use, agent-device-capabilities): only its package (and the module's tests) names
+// first-party plugins are named nowhere here; the runtime's optional modules only in their own. Agent-android-use
+// carries a plugin: only its package (and the module's tests) names
 // the server, and nothing else in the module names that package, so a host without the server never loads it.
 val ANDROID_USE_PLUGIN_DIRS = listOf("agent-android-use/src/main/kotlin/cc/noharry/agent/androiduse/appserver", "agent-android-use/src/test")
-val DEVICE_PLUGIN_DIRS = listOf("agent-device-capabilities/src/main/kotlin/cc/noharry/agent/device/appserver", "agent-device-capabilities/src/test")
 val APP_SERVER_PLUGIN_PACKAGES = mapOf(
     "cc.noharry.agent.appserver" to listOf("agent-app-protocol", "agent-app-server", "agent-app-models") +
-        listOf("", "-notes", "-timer", "-habits").map { "samples/agent-app-sample$it" } + ANDROID_USE_PLUGIN_DIRS + DEVICE_PLUGIN_DIRS,
+        listOf("", "-notes", "-timer", "-habits").map { "samples/agent-app-sample$it" } + ANDROID_USE_PLUGIN_DIRS,
     "cc.noharry.agent.appserver.models" to listOf("agent-app-models"),
     "cc.noharry.agent.appserver.deepseek" to emptyList(),
     "cc.noharry.agent.appserver.protocol.deepseek" to emptyList(),
@@ -242,9 +247,6 @@ val APP_SERVER_PLUGIN_PACKAGES = mapOf(
     "cc.noharry.agent.appserver.androiduse" to emptyList(),
     "cc.noharry.agent.androiduse" to listOf("agent-android-use"),
     "cc.noharry.agent.androiduse.appserver" to ANDROID_USE_PLUGIN_DIRS,
-    "cc.noharry.agent.appserver.device" to emptyList(),
-    "cc.noharry.agent.device" to listOf("agent-device-capabilities"),
-    "cc.noharry.agent.device.appserver" to DEVICE_PLUGIN_DIRS,
     "cc.noharry.agent.appserver.pages" to emptyList(),
     "cc.noharry.agent.appserver.memory" to emptyList(),
     "cc.noharry.agent.appserver.image" to emptyList(),
@@ -255,12 +257,11 @@ val APP_SERVER_PLUGIN_PACKAGES = mapOf(
 )
 
 /** The runtime modules only a plugin brings, and the model services' plugin: none of them on the core's classpaths. */
-val APP_SERVER_CORE_FORBIDDEN = listOf(":agent-a2a", ":agent-android-use", ":agent-device-capabilities", ":agent-app-models")
+val APP_SERVER_CORE_FORBIDDEN = listOf(":agent-a2a", ":agent-android-use", ":agent-app-models")
 
 /** The runtime modules that carry a plugin for the app server, compiled against it, and that plugin's package. */
 val MODULES_WITH_A_PLUGIN = mapOf(
     ":agent-android-use" to "cc.noharry.agent.androiduse.appserver",
-    ":agent-device-capabilities" to "cc.noharry.agent.device.appserver",
 )
 
 /** The app server's modules, which a module with a plugin compiles against and never carries. */
@@ -350,7 +351,7 @@ if (providers.gradleProperty("samplesFromMavenLocal").orNull.let { it != null &&
     project(":samples").subprojects.filter { it.name.startsWith("agent-app-sample") }.forEach { sample ->
         sample.configurations.configureEach {
             resolutionStrategy.dependencySubstitution {
-                listOf("agent-app-protocol", "agent-app-server", "agent-app-models", "agent-exec-js", "agent-device-capabilities").forEach {
+                listOf("agent-app-protocol", "agent-app-server", "agent-app-models", "agent-exec-js").forEach {
                     substitute(project(":$it")).using(module("$group:$it:$sdkVersion"))
                 }
             }

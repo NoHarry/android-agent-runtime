@@ -14,7 +14,7 @@ import cc.noharry.agent.appserver.evidence.appDiagnostics
 import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.runtime.appWorkspaceRoot
 import cc.noharry.agent.appserver.runtime.buildRuntime
-import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
+import cc.noharry.agent.appserver.session.appConversationRoot
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,7 +31,7 @@ import kotlinx.coroutines.launch
  * own, and the server's rules on asking hold in them as in the app (a plugin's tool that acts asks in every mode).
  */
 internal class AcpSocketServer(private val app: android.content.Context, private val name: String) {
-    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO + ServerFaults.handler("The ACP socket"))
 
     fun start(): Boolean {
         val listening = try {
@@ -56,12 +56,13 @@ internal class AcpSocketServer(private val app: android.content.Context, private
     @Suppress("TooGenericExceptionCaught") // One client's failure must not stop the others.
     private suspend fun serve(peer: LocalSocket) {
         try {
-            val runtime = RuntimePerTurn { acpRuntime(app) }
+            cc.noharry.agent.appserver.session.AppConversationStores.forContext(app).open()
+            val runtime = RuntimePerTurn(externalThreads = true) { acpRuntime(app) }
             try {
                 val about = AcpAgentConfig(name = name, title = AppHost.persona.name, version = "debug")
                 AcpAgent(runtime, about).serve(StreamAcpTransport(peer.inputStream, peer.outputStream))
             } finally {
-                runtime.close()
+                runtime.closeAndJoin()
             }
         } catch (error: Exception) {
             Log.w(TAG, "ACP connection ended: ${error.javaClass.simpleName}: ${error.message}")
@@ -77,13 +78,13 @@ internal class AcpSocketServer(private val app: android.content.Context, private
     }
 }
 
-/** The model and tool servers chosen now, the app's workspace, and a conversation store apart from the app's. */
+/** The model and tools chosen now, the app's workspace, and the same conversation store as its other runtimes. */
 private fun acpRuntime(app: android.content.Context): cc.noharry.agent.AgentRuntime {
     val (config, mcpProviders) = RuntimeSession.chosen(app)
     return buildRuntime(
         app, config, config.activeProfile, streamEnabled = true, useSimulatedModel = false,
         workspaceRoot = appWorkspaceRoot(app),
-        sessionEventLogRoot = appSessionEventLogRoot(app, ACP_SESSIONS),
+        sessionEventLogRoot = appConversationRoot(app),
         sessionContext = "",
         evidenceRecorder = null,
         diagnostics = appDiagnostics(app, ACP_SESSIONS, onEntry = {}, onTokenUsage = {}),

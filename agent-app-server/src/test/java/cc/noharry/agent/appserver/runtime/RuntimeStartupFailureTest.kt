@@ -32,11 +32,13 @@ import org.robolectric.annotation.Config
 class RuntimeStartupFailureTest {
     @After
     fun bareHost() {
+        cc.noharry.agent.appserver.server.AppServerTesting.reset()
         AppHost.install(runs = RunAddOns.NONE, skills = { emptyList() })
     }
 
     @Before
     fun installHost() {
+        cc.noharry.agent.appserver.server.AppServerTesting.reset()
         AppHost.install(runs = TestHostRuns, skills = ::testHostSkills)
     }
 
@@ -54,7 +56,7 @@ class RuntimeStartupFailureTest {
         }
         assertTrue(cancelled)
         assertFalse(failed)
-        assertNull(recorders.runEvidenceRecorder.snapshot().finalStatus)
+        assertEquals(request, recorders.request)
     }
 
     @Test fun realConstructionFailureDoesNotCrashOrConsumeAdmissionAndNextRunCompletes() = runBlocking {
@@ -68,19 +70,7 @@ class RuntimeStartupFailureTest {
         val scope = CoroutineScope(parent + Dispatchers.Unconfined)
         val transcript = TranscriptStore()
         val coordinator = SessionCoordinator(transcript)
-        val store = coordinator.ensure(context)
-        // Earlier turns fill the session context, so the preloaded skills no longer fit and must be read from the
-        // workspace, which read_file being off forbids: construction fails for real.
-        repeat(8) { index ->
-            store.appendTurn(
-                SessionTurn(
-                    "turn-$index", "request-$index", "run-$index", coordinator.activeSessionId, "debug",
-                    "第 $index 次问路线和天气，" + "顺便聊聊周末去哪里玩".repeat(16), index * 1_000L, index * 1_000L + 500L,
-                    "COMPLETED", "已经查好了：" + "明天多云转晴，适合出门走走".repeat(28), emptyList(),
-                    completionOutcome = "SUCCEEDED",
-                ),
-            )
-        }
+        val store = coordinator.ensureReady(context)
         val statuses = mutableListOf<String>()
         val runner = RuntimeSessionRunner(
             scope, transcript, coordinator, { null }, ProviderConfig::load,
@@ -101,7 +91,7 @@ class RuntimeStartupFailureTest {
                 assertEquals("UNKNOWN", failed.logHealth)
                 assertEquals("UNKNOWN", failed.completionOutcome)
                 assertEquals("FAILED", store.readTurns(coordinator.activeSessionId).last().finalStatus)
-                assertTrue(store.readTurns(coordinator.activeSessionId).last().finalResponse.contains("16 KiB"))
+                assertTrue(coordinator.refreshTranscript(context, coordinator.activeSessionId).items.any { it.toString().contains("16 KiB") })
             }
             AppHost.install(runs = TestHostRuns, skills = ::testHostSkills)
             saveBasicTool(context, "read_file", true)
@@ -109,6 +99,7 @@ class RuntimeStartupFailureTest {
             withTimeout(30000) {
                 while (runner.activeRunCount != 0) delay(10)
             }
+            store.refresh(coordinator.activeSessionId)
             val turn = store.readTurns(coordinator.activeSessionId).last()
             assertEquals("COMPLETED", turn.finalStatus)
             assertTrue(turn.finalResponse.contains(AppHost.persona.name))

@@ -1,0 +1,63 @@
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Started Notice(#3 turn=t1 BUDGET_LOW '0 rounds, 2147483646 tool calls remaining' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=0, toolCallsRemaining=2147483646, beforeMessageCount=null, afterMessageCount=null, workspaceId=null))
+  E Completed Notice(#3 turn=t1 BUDGET_LOW '0 rounds, 2147483646 tool calls remaining' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=0, toolCallsRemaining=2147483646, beforeMessageCount=null, afterMessageCount=null, workspaceId=null))
+  E Started Tool(#4 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#4 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  E TurnFailed(t1 TurnError(code=MODEL_LOOP_BUDGET_EXCEEDED, message=Model loop exceeded maxModelRounds=2., recoverable=true))
+  -- after t1 status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Notice(#3 turn=t1 BUDGET_LOW '0 rounds, [REDACTED_PHONE] tool calls remaining' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=0, toolCallsRemaining=2147483646, beforeMessageCount=null, afterMessageCount=null, workspaceId=null))
+  -- item Tool(#4 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  -- list
+    th IDLE created<=updated=true upd=new
+== turn t2
+  E TurnStarted(t2)
+  E Started User(#5 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  E Completed User(#5 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  E Started Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#7 turn=t2 '' COMMENTARY IN_PROGRESS)
+  E Delta(#7 'Done 2.')
+  E Completed Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  E TurnCompleted Result(t2 COMPLETED 'Done 2.' usage=null pending=null error=null)
+      User(#5 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+      Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- after t2 status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Notice(#3 turn=t1 BUDGET_LOW '0 rounds, [REDACTED_PHONE] tool calls remaining' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=0, toolCallsRemaining=2147483646, beforeMessageCount=null, afterMessageCount=null, workspaceId=null))
+  -- item Tool(#4 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  -- item User(#5 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  -- item Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=later
+== restart
+  -- restarted th status=IDLE
+  -- item User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  -- item Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  -- item Notice(#3 turn=t1 BUDGET_LOW '0 rounds, [REDACTED_PHONE] tool calls remaining' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=0, toolCallsRemaining=2147483646, beforeMessageCount=null, afterMessageCount=null, workspaceId=null))
+  -- item Tool(#4 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  -- item User(#5 turn=t2 [Text(what happened?)] steer=false COMPLETED req=null)
+  -- item Tool(#6 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#7 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=same
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(fan up)] steer=false COMPLETED req=null)
+  E Started Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Completed Tool(#2 turn=t1 search_tools BACKEND server=null args={"query":"fan speed"} out={"ok":true,"matches":[{"name":"mcp__default__command_ac_SetFanSpeed","originalName":"command_ac_SetFanSpeed","description":"cabin climate fan speed control","sc…(202) COMPLETED net=null by=null)
+  E Started Notice(#3 turn=t1 BUDGET_LOW '0 rounds, [REDACTED_PHONE] tool calls remaining' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=0, toolCallsRemaining=2147483646, beforeMessageCount=null, afterMessageCount=null, workspaceId=null))
+  E Completed Notice(#3 turn=t1 BUDGET_LOW '0 rounds, [REDACTED_PHONE] tool calls remaining' COMPLETED NoticeDetails(attempt=null, delayMillis=null, roundsRemaining=0, toolCallsRemaining=2147483646, beforeMessageCount=null, afterMessageCount=null, workspaceId=null))
+  E Started Tool(#4 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  E Completed Tool(#4 turn=t1 mcp__default__command_ac_SetFanSpeed BACKEND server=default args={"value":"3"} out={"ok":true} COMPLETED net=null by=null)
+  E TurnFailed(t1 TurnError(code=MODEL_LOOP_BUDGET_EXCEEDED, message=Model loop exceeded maxModelRounds=2., recoverable=true))

@@ -130,7 +130,14 @@ class SubagentsTest {
         assertEquals("session-1", report.parentSessionId)
         assertEquals(SubagentState.COMPLETED, report.statuses.single().state)
         assertEquals("三个景点", report.statuses.single().result)
-        assertFalse(subagents.hasUnfinished("session-1"))
+        assertTrue("a callback schedules the report; the result is still pending", subagents.hasUnfinished("session-1"))
+        val runtime = AgentRuntimeBuilder.create().inMemory().modelClient(GoldenScriptedModel(emptyList())).subagents(subagents).build()
+        try {
+            val turnId = subagents.reportTurnId(report)
+            runtime.resumeThread("session-1").run("report", TurnOptions(turnId = turnId))
+            subagents.reportDelivered(report, turnId)
+            assertFalse(subagents.hasUnfinished("session-1"))
+        } finally { runtime.closeAndJoin() }
         delay(100)
         assertEquals(1, reports.size)
     }
@@ -173,7 +180,7 @@ class SubagentsTest {
     fun aChildThatOnlySaysWhatItWillDoIsAskedForItsResult() = runBlocking {
         lateinit var subagents: Subagents
         subagents = subagents { spec ->
-            AgentRuntimeBuilder.create()
+            AgentRuntimeBuilder.create().inMemory()
                 .workspaceRoot(Files.createTempDirectory("subagent-child-").toFile())
                 .modelClient(
                     GoldenScriptedModel(
@@ -197,7 +204,8 @@ class SubagentsTest {
 
     @Test
     fun theHostSeesEveryStepOfAChild() = runBlocking {
-        val seen = Collections.synchronizedList(mutableListOf<SubagentStatus>())
+        // Read while the child still reports: a list that may be iterated during a write.
+        val seen = java.util.concurrent.CopyOnWriteArrayList<SubagentStatus>()
         val subagents = subagents { answerAfter(50, "好了") }
         subagents.onStatus { seen += it }
         subagents.execute("spawn_agent", """{"task":"查一下","label":"查询"}""", parent)
@@ -221,7 +229,7 @@ class SubagentsTest {
     fun aChildRuntimeHandsItsAnswerBackUnredacted() = runBlocking {
         lateinit var subagents: Subagents
         subagents = subagents { spec ->
-            AgentRuntimeBuilder.create()
+            AgentRuntimeBuilder.create().inMemory()
                 .workspaceRoot(Files.createTempDirectory("subagent-child-").toFile())
                 .modelClient(GoldenScriptedModel(listOf(round(finish("周日有市集，咨询电话 020-87654321")))))
                 .subagents(subagents)
@@ -248,7 +256,7 @@ class SubagentsTest {
             ),
         )
         subagents = subagents { spec ->
-            AgentRuntimeBuilder.create()
+            AgentRuntimeBuilder.create().inMemory()
                 .workspaceRoot(Files.createTempDirectory("subagent-child-").toFile())
                 .modelClient(child)
                 .subagents(subagents)

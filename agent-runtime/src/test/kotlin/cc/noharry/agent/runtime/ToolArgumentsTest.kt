@@ -10,7 +10,6 @@ import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.SessionEvent
 import cc.noharry.agent.spi.SessionEventPayload
-import cc.noharry.agent.spi.SessionEventType
 import cc.noharry.agent.spi.SessionJson
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
@@ -48,8 +47,10 @@ class ToolArgumentsTest {
         assertTrue(hooked.contains(BARE) && hooked.none { "note" in it })
         val started = events.mapNotNull { ((it as? ThreadEvent.ItemStarted)?.item as? ThreadItem.ToolCall) }
         assertEquals(BARE, started.single { it.tool == qualifiedMcpTool("set_temperature") }.arguments)
-        assertTrue(log.toolCall(SessionEventType.MODEL_TOOL_CALL).containsKey("note"))
-        assertFalse(log.toolCall(SessionEventType.TOOL_STARTED).containsKey("note"))
+        // The log keeps the call as written (`tool.call`) and the call as run (`tool.started`).
+        assertTrue(log.calls<SessionEventPayload.ToolCall>().single { it.callId == "c1" }.arguments.contains("note"))
+        val run = log.calls<SessionEventPayload.ToolStarted>().single { it.callId == "c1" }
+        assertEquals(BARE, Json.parseToJsonElement(checkNotNull(run.arguments)).toString())
         // The next request shows the model its call as it wrote it.
         assertEquals(WRITTEN, model.requests[2].messages.writtenCall("c1").toolArgumentsJson)
     }
@@ -164,7 +165,7 @@ class ToolArgumentsTest {
     }
 
     private fun runtime(model: ThreadScriptModel, provider: LoopMcpProvider, root: File, hooked: MutableList<String> = mutableListOf()) =
-        threadBuilder(model, root).sessionEventLogRoot(File(root, "events")).tools(provider).toolArguments(NoteField())
+        threadBuilder(model, root).tools(provider).toolArguments(NoteField())
             .hook(object : RuntimeHook {
                 override suspend fun onPreToolUse(call: ToolUse, context: HookContext): HookDecision {
                     hooked += call.argumentsJson
@@ -185,9 +186,7 @@ class ToolArgumentsTest {
 
     private fun List<ModelMessage>.writtenCall(id: String): ModelMessage = single { it.role == "assistant" && it.toolCallId == id }
 
-    private fun List<SessionEvent>.toolCall(type: SessionEventType, id: String = "c1"): Map<String, SessionJson> =
-        filter { it.type == type }.map { it.payload as SessionEventPayload.ToolCall }.single { it.toolCallId == id }
-            .let { (it.arguments as SessionJson.Object).values }
+    private inline fun <reified P : SessionEventPayload> List<SessionEvent>.calls(): List<P> = mapNotNull { it.payload as? P }
 
     private companion object {
         const val WRITTEN = """{"value":22,"note":"Cooling it down."}"""

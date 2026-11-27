@@ -1,0 +1,61 @@
+== turn t1
+  E TurnStarted(t1)
+  E Started User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  E Completed User(#1 turn=t1 [Text(work)] steer=false COMPLETED req=null)
+  E Started Agent(#2 turn=t1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#2 'Working')
+  E Completed Agent(#2 turn=t1 'Working' COMMENTARY FAILED)
+  E TurnFailed(t1 TurnError(code=THREAD_DELETED, message=The thread was deleted., recoverable=false))
+== turn o1
+  E TurnStarted(o1)
+  E Started User(#3 turn=o1 [Text(hi)] steer=false COMPLETED req=null)
+  E Completed User(#3 turn=o1 [Text(hi)] steer=false COMPLETED req=null)
+  E Started Tool(#4 turn=o1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#4 turn=o1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#5 turn=o1 '' COMMENTARY IN_PROGRESS)
+  E Delta(#5 'Done 1.')
+  E Completed Agent(#5 turn=o1 'Done 1.' FINAL COMPLETED)
+  E TurnCompleted Result(o1 COMPLETED 'Done 1.' usage=null pending=null error=null)
+      User(#3 turn=o1 [Text(hi)] steer=false COMPLETED req=null)
+      Tool(#4 turn=o1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#5 turn=o1 'Done 1.' FINAL COMPLETED)
+  -- deleted handle status=THREW IllegalStateException: Thread was deleted
+  -- pending THREW IllegalStateException: Thread was deleted
+  -- items THREW IllegalStateException: Thread was deleted
+  -- list
+    other IDLE created<=updated=true upd=new
+== turn t2
+  E TurnStarted(t2)
+  E Started User(#6 turn=t2 [Text(new thread same id)] steer=false COMPLETED req=null)
+  E Completed User(#6 turn=t2 [Text(new thread same id)] steer=false COMPLETED req=null)
+  E Started Tool(#7 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out=null IN_PROGRESS net=null by=null)
+  E Completed Tool(#7 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  E Started Agent(#8 turn=t2 '' COMMENTARY IN_PROGRESS)
+  E Delta(#8 'Done 2.')
+  E Completed Agent(#8 turn=t2 'Done 2.' FINAL COMPLETED)
+  E TurnCompleted Result(t2 COMPLETED 'Done 2.' usage=null pending=null error=null)
+      User(#6 turn=t2 [Text(new thread same id)] steer=false COMPLETED req=null)
+      Tool(#7 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+      Agent(#8 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- after t2 status=IDLE
+  -- item User(#6 turn=t2 [Text(new thread same id)] steer=false COMPLETED req=null)
+  -- item Tool(#7 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#8 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=new
+    other IDLE created<=updated=true upd=same
+== restart
+  -- restarted th status=IDLE
+  -- item User(#6 turn=t2 [Text(new thread same id)] steer=false COMPLETED req=null)
+  -- item Tool(#7 turn=t2 finish TERMINAL server=null args={"response":"Done 2.","outcome":"success"} out={"response":"Done 2.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#8 turn=t2 'Done 2.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=same
+    other IDLE created<=updated=true upd=same
+  -- restarted other status=IDLE
+  -- item User(#3 turn=o1 [Text(hi)] steer=false COMPLETED req=null)
+  -- item Tool(#4 turn=o1 finish TERMINAL server=null args={"response":"Done 1.","outcome":"success"} out={"response":"Done 1.","outcome":"success"} COMPLETED net=null by=null)
+  -- item Agent(#5 turn=o1 'Done 1.' FINAL COMPLETED)
+  -- list
+    th IDLE created<=updated=true upd=same
+    other IDLE created<=updated=true upd=same

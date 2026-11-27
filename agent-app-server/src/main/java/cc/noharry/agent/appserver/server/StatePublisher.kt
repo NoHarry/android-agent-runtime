@@ -8,6 +8,8 @@ import cc.noharry.agent.appserver.protocol.ConversationItem
 import cc.noharry.agent.appserver.protocol.ItemChanged
 import cc.noharry.agent.appserver.protocol.ItemDelta
 import cc.noharry.agent.appserver.protocol.ItemRemoved
+import cc.noharry.agent.appserver.protocol.ItemMoved
+import cc.noharry.agent.appserver.protocol.RunResult
 import cc.noharry.agent.appserver.protocol.ServerNotifications
 import cc.noharry.agent.appserver.protocol.StateChanged
 import cc.noharry.agent.appserver.protocol.StateSection
@@ -58,12 +60,14 @@ internal class StatePublisher {
         published = next
         if (before == null) return Publication(emptyList(), pendingApprovals(next, emptyMap()), next.activeSessionId)
         val out = mutableListOf<Outgoing>()
-        if (before.sessions != next.sessions || before.activeSessionId != next.activeSessionId) {
-            out += Outgoing(notification(ServerNotifications.THREAD_LIST_CHANGED, ThreadListChanged(next.sessions, next.activeSessionId)))
+        if (before.sessions != next.sessions || before.activeSessionId != next.activeSessionId || before.sessionsLoading != next.sessionsLoading) {
+            out += Outgoing(notification(ServerNotifications.THREAD_LIST_CHANGED,
+                ThreadListChanged(next.sessions, next.activeSessionId, next.sessionsLoading)))
         }
         val switched = before.activeSessionId != next.activeSessionId
         if (switched) {
-            out += Outgoing(notification(ServerNotifications.THREAD_SELECTED, ThreadSnapshot(next.activeSessionId, next.items)))
+            out += Outgoing(notification(ServerNotifications.THREAD_SELECTED,
+                ThreadSnapshot(next.activeSessionId, next.items, next.threadHasOlder[next.activeSessionId] == true)))
         } else {
             out += itemChanges(next.activeSessionId, before.items, next.items).map(::Outgoing)
         }
@@ -95,7 +99,7 @@ internal class StatePublisher {
         val old = before.associateBy { it.id }
         val out = mutableListOf<JsonRpcNotification>()
         val kept = after.mapTo(HashSet()) { it.id }
-        before.filter { it.id !in kept }.forEach { out += notification(ServerNotifications.ITEM_REMOVED, ItemRemoved(threadId, it.id)) }
+        before.filter { it.id < 0 && it.id !in kept }.forEach { out += notification(ServerNotifications.ITEM_REMOVED, ItemRemoved(threadId, it.id)) }
         after.forEach { item ->
             val was = old[item.id]
             when {
@@ -104,6 +108,33 @@ internal class StatePublisher {
                 else -> out += appended(was, item)?.let { notification(ServerNotifications.ITEM_DELTA, ItemDelta(threadId, item.id, it)) }
                     ?: notification(ServerNotifications.ITEM_UPDATED, ItemChanged(threadId, item))
             }
+        }
+        out += itemOrderChanges(threadId, before, after, old.keys, kept)
+        return out
+    }
+
+    private fun itemOrderChanges(threadId: String, before: List<ConversationItem>, after: List<ConversationItem>,
+        old: Set<Long>, kept: Set<Long>,
+    ): List<JsonRpcNotification> {
+        val out = mutableListOf<JsonRpcNotification>()
+        val order = PublishedItemOrder()
+        before.filter { it.id in kept }.forEach { order.append(it.id) }
+        after.filter { it.id !in old }.forEach { order.append(it.id) }
+        // Place new rows first, so one insertion does not move every unchanged row of the suffix.
+        for (index in after.indices.reversed()) {
+            val id = after[index].id
+            if (id in old) continue
+            val next = after.getOrNull(index + 1)?.id
+            // A durable row absent from our old window may still be held by a paged or live client.
+            if (order.nextOf(id) != next) order.moveBefore(id, next)
+            out += notification(ServerNotifications.ITEM_MOVED, ItemMoved(threadId, id, next))
+        }
+        for (index in after.indices.reversed()) {
+            val id = after[index].id
+            val next = after.getOrNull(index + 1)?.id
+            if (order.nextOf(id) == next) continue
+            order.moveBefore(id, next)
+            out += notification(ServerNotifications.ITEM_MOVED, ItemMoved(threadId, id, next))
         }
         return out
     }
@@ -169,6 +200,50 @@ internal class StatePublisher {
     private fun sectionOutgoing(section: StateSection): Outgoing =
         Outgoing(notification(ServerNotifications.STATE_CHANGED, StateChanged(section)), trajectory = section is TrajectorySection)
 }
+
+/** Relative ordering uses one link lookup per row and constant work per move, even for large host windows. */
+private class PublishedItemOrder {
+    private val previous = HashMap<Long, Long?>()
+    private val next = HashMap<Long, Long?>()
+    private var tail: Long? = null
+
+    fun append(id: Long) {
+        previous[id] = tail
+        next[id] = null
+        tail?.let { next[it] = id }
+        tail = id
+    }
+
+    fun nextOf(id: Long): Long? = next[id]
+
+    fun moveBefore(id: Long, before: Long?) {
+        val oldPrevious = previous[id]
+        val oldNext = next[id]
+        oldPrevious?.let { next[it] = oldNext }
+        oldNext?.let { previous[it] = oldPrevious }
+        if (tail == id) tail = oldPrevious
+        val predecessor = if (before == null) tail else previous[before]
+        previous[id] = predecessor
+        next[id] = before
+        predecessor?.let { next[it] = id }
+        if (before == null) tail = id else previous[before] = id
+    }
+}
+
+/**
+ * A turn that ended before it ran (its runtime could not be built): its start and its end, which no state change
+ * shows, since it was never running.
+ */
+internal fun unstartedTurn(thread: String, requestId: String, result: RunResult?): List<JsonRpcNotification> = listOf(
+    JsonRpcNotification(
+        ServerNotifications.TURN_STARTED.name,
+        ProtocolJson.encodeToJsonElement(ServerNotifications.TURN_STARTED.params, TurnStarted(thread, requestId)),
+    ),
+    JsonRpcNotification(
+        ServerNotifications.TURN_COMPLETED.name,
+        ProtocolJson.encodeToJsonElement(ServerNotifications.TURN_COMPLETED.params, TurnCompleted(thread, requestId, result)),
+    ),
+)
 
 private fun List<ConversationItem>.pendingConfirmations(): List<ConversationItem.ConfirmationItem> =
     filterIsInstance<ConversationItem.ConfirmationItem>().filter { it.status == ConfirmationStatus.PENDING }

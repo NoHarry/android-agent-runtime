@@ -12,14 +12,14 @@ import cc.noharry.agent.kernel.core.tools.MaterializerListResult
 import cc.noharry.agent.kernel.core.tools.MaterializerReadResult
 import cc.noharry.agent.runtime.SkillRegistry
 import cc.noharry.agent.runtime.run.RuntimeMemoryStore
-import cc.noharry.agent.runtime.run.TodoStore
+import cc.noharry.agent.kernel.core.context.TodoStorePort
 /**
  * Routes virtual filesystem reads/lists for context-driven paths (AGENTS.md,
  * context, skills) to the appropriate read-only aggregation source.
  *
  * All operations are read-only: the model cannot write context, memory, session,
  * runs, or skill files directly. The only model-writable path is `context/todo.json`
- * via the `update_todo` tool (handled by [TodoStore], not this router).
+ * via the `update_todo` tool (its `todo.set` records, P8; not this router).
  *
  * Routing priority in [VirtualFileMaterializer] is: MCP first (unchanged),
  * then context/skills paths handled here.
@@ -27,7 +27,7 @@ import cc.noharry.agent.runtime.run.TodoStore
 internal class ContextMaterializerRouter(
     private val storage: ReliabilityStorage?,
     private val memoryStore: RuntimeMemoryStore?,
-    private val todoStore: TodoStore?,
+    private val todoStore: TodoStorePort?,
     private val skillRegistry: SkillRegistry?,
     private val agentsMdContent: String?,
 ) {

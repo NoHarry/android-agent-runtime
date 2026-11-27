@@ -14,6 +14,13 @@ import org.junit.Test
 
 /** A run in a session that is not selected writes its own session's live transcript, never the selected one's. */
 class RuntimeSessionRunnerBackgroundTranscriptTest {
+    @Test fun theLoggedUserItemStartsTheTurnHeader() {
+        val transcript = TranscriptStore()
+        val input = cc.noharry.agent.ThreadItem.UserMessage("1", "run-a", listOf(cc.noharry.agent.InputPart.Text("hello")))
+        transcript.recordThreadEvent(ThreadEvent.ItemCompleted(input), cc.noharry.agent.appserver.protocol.ConfirmationMode.ASK_EVERY_TIME)
+        assertTrue(transcript.snapshot().single() is ConversationItem.TurnHeader)
+    }
+
     @Test
     fun aRunBesideTheSelectedSessionWritesItsOwnTranscript() = runBlocking {
         RuntimeMultiSessionHarness().use { harness ->
@@ -23,7 +30,7 @@ class RuntimeSessionRunnerBackgroundTranscriptTest {
             val background = RuntimeMultiSessionFixture("session-a", "run-a")
             harness.startPrepared(background)
             val live = harness.coordinator.transcriptOf("session-a")!!
-            assertTrue(live.snapshot().first() is ConversationItem.TurnHeader)
+            assertTrue(awaitUntil { live.snapshot().firstOrNull() is ConversationItem.TurnHeader })
 
             background.release.complete(Unit)
             assertTrue(awaitUntil { harness.awaitFinishedSnapshot("session-a") })

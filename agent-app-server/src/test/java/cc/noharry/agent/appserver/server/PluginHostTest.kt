@@ -8,10 +8,16 @@ import cc.noharry.agent.appserver.protocol.PackageRefusal
 import cc.noharry.agent.appserver.protocol.client.ServerState
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcNotification
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
+import cc.noharry.agent.appserver.usage.PluginUsageBuffers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcRequest
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -29,6 +35,15 @@ class PluginHostTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val switches = MemorySwitches()
     private val log = mutableListOf<String>()
+    private val hosts = mutableListOf<PluginHost>()
+
+    @After fun closeHosts() {
+        try {
+            hosts.forEach(PluginHost::closeForTests)
+        } finally {
+            runBlocking(Dispatchers.IO) { PluginUsageBuffers.closeAll() }
+        }
+    }
 
     @Test
     fun aPluginRunsAfterWhatItNeedsAndStopsBeforeIt() {
@@ -115,6 +130,7 @@ class PluginHostTest {
     fun aPluginThatFailsToStartLeavesNothingBehind() {
         val broken = object : AppServerPlugin {
             override val id = "broken"
+            override val required = true
             override fun apply(ctx: PluginContext) {
                 ctx.offer("half")
                 ctx.onStop { log += "cleaned" }
@@ -125,6 +141,26 @@ class PluginHostTest {
         assertThrows(IllegalStateException::class.java) { host.startAll() }
         assertEquals(listOf("cleaned"), log)
         assertFalse(host.views().single().running)
+        assertNull(host.additions.offers.firstOrNull())
+    }
+
+    @Test
+    fun anOptionalHostPluginThatFailsToStartStaysOffAndLetsOtherPluginsStart() {
+        val broken = object : AppServerPlugin {
+            override val id = "voice"
+            override fun apply(ctx: PluginContext) {
+                ctx.offer("half")
+                ctx.onStop { log += "cleaned" }
+                throw UnsatisfiedLinkError("native lib missing")
+            }
+        }
+        val host = host(broken, plugin("account"))
+        host.startAll()
+        assertEquals(listOf("cleaned", "start account"), log)
+        val voiceView = host.views().single { it.id == "voice" }
+        assertFalse(voiceView.running)
+        assertEquals(PackageRefusal(PackageProblem.START_FAILED, "native lib missing"), voiceView.problem)
+        assertTrue(host.views().single { it.id == "account" }.running)
         assertNull(host.additions.offers.firstOrNull())
     }
 
@@ -229,7 +265,7 @@ class PluginHostTest {
         val host = PluginHost(
             app, listOf(plugin("account")), switches, Dispatchers.Unconfined,
             discovered = listOf(plugin("search", needs = setOf("index")), plugin("cards", needs = setOf("search")), plugin("maps", needs = setOf("account"))),
-        )
+        ).also(hosts::add)
         host.startAll()
         assertEquals(listOf("start account", "start maps"), log)
         val leftOut = host.views().filter { it.problem != null }.associate { it.id to it.problem }
@@ -246,16 +282,103 @@ class PluginHostTest {
             override val id = "broken"
             override fun apply(ctx: PluginContext) = error("its data file is missing")
         }
+        val brokenRequired = object : AppServerPlugin {
+            override val id = "broken-required"
+            override val required = true
+            override fun apply(ctx: PluginContext) = error("required data missing")
+        }
         val host = PluginHost(app, listOf(plugin("account")), switches, Dispatchers.Unconfined, discovered = listOf(broken))
+            .also(hosts::add)
         host.startAll()
         val view = host.views().single { it.id == "broken" }
         assertFalse(view.running)
         assertEquals(PackageRefusal(PackageProblem.START_FAILED, "its data file is missing"), view.problem)
         assertEquals(listOf("start account"), log)
-        assertThrows(IllegalStateException::class.java) { host(broken).startAll() }
+        assertThrows(IllegalStateException::class.java) { host(brokenRequired).startAll() }
     }
 
-    private fun host(vararg plugins: AppServerPlugin) = PluginHost(app, plugins.toList(), switches, Dispatchers.Unconfined)
+    @Test
+    fun aClassMissingInAPluginsBackgroundWorkStopsThatPluginButTheVmFailingEndsTheProcess() {
+        val uncaught = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val thread = Thread.currentThread()
+        val before = thread.uncaughtExceptionHandler
+        thread.uncaughtExceptionHandler = Thread.UncaughtExceptionHandler { _, error -> uncaught += error }
+        try {
+            val contexts = HashMap<String, PluginContext>()
+            fun holder(name: String) = object : AppServerPlugin {
+                override val id = name
+                override fun apply(ctx: PluginContext) { contexts[name] = ctx }
+            }
+            val host = host(holder("old-api"), holder("recursive"), holder("hungry"), plugin("account"))
+            host.startAll()
+            contexts.getValue("old-api").scope.launch { throw NoSuchMethodError("a method of an older API") }
+            contexts.getValue("recursive").scope.launch { throw StackOverflowError("its own recursion") }
+            assertEquals("nothing went on up to end the process", emptyList<Throwable>(), uncaught.toList())
+            // P12: each is stopped and listed with its problem, not left half-running; the others go on.
+            for (id in listOf("old-api", "recursive")) {
+                val view = host.views().single { it.id == id }
+                assertFalse("$id is stopped", view.running)
+                assertEquals(PackageProblem.START_FAILED, view.problem?.problem)
+            }
+            assertTrue(host.views().single { it.id == "account" }.running)
+            contexts.getValue("hungry").scope.launch { throw OutOfMemoryError("the VM") }
+            assertEquals("the VM failing still does", listOf("the VM"), uncaught.map { it.message })
+        } finally {
+            thread.uncaughtExceptionHandler = before
+        }
+    }
+
+    @Test
+    fun aPluginsFaultWhileStatePublishingStartsStopsItAndEveryOtherPluginStillPublishes() {
+        // audit17 cb14, cb15: a fault in the publishing work, and one in work apply() started.
+        val faultyPublisher = object : AppServerPlugin {
+            override val id = "faulty-publisher"
+            override fun apply(ctx: PluginContext) { ctx.publish { ctx.scope.launch { throw NoSuchMethodError("a method of an older API") } } }
+        }
+        val faultyStarter = object : AppServerPlugin {
+            override val id = "faulty-starter"
+            override fun apply(ctx: PluginContext) { ctx.scope.launch { throw NoSuchMethodError("another missing method") } }
+        }
+        val later = object : AppServerPlugin {
+            override val id = "later"
+            override fun apply(ctx: PluginContext) { ctx.publish { update { copy(runtimeStatus = "later published") } } }
+        }
+        val host = host(faultyStarter, faultyPublisher, later)
+        host.startAll()
+        assertEquals("a fault in work apply() started keeps its problem", PackageProblem.START_FAILED,
+            host.views().single { it.id == "faulty-starter" }.problem?.problem)
+        val state = RecordingState()
+        host.publishInto(state)
+        assertEquals("a plugin after the faulty one still publishes", "later published", state.current.runtimeStatus)
+        assertFalse(host.views().single { it.id == "faulty-publisher" }.running)
+        assertEquals(PackageProblem.START_FAILED, host.views().single { it.id == "faulty-publisher" }.problem?.problem)
+    }
+
+    @Test
+    fun aPluginsRequestOrStartThatHitsItsOwnFaultIsAnsweredAndThePluginStopped() {
+        val boom = RequestMethod("test/boom", Empty.serializer(), Empty.serializer())
+        val routed = object : AppServerPlugin {
+            override val id = "routed"
+            override fun apply(ctx: PluginContext) { ctx.routes { on(boom) { throw NoSuchMethodError("a method of an older API") } } }
+        }
+        val recursive = object : AppServerPlugin {
+            override val id = "recursive-start"
+            override fun apply(ctx: PluginContext) { throw StackOverflowError("its own recursion") }
+        }
+        val host = host(routed, recursive, plugin("account"))
+        host.startAll()
+        assertEquals("a stack overflow in apply leaves that plugin off", PackageProblem.START_FAILED,
+            host.views().single { it.id == "recursive-start" }.problem?.problem)
+        val route = host.additions.routes.getValue(boom.name)
+        val answered = runCatching { kotlinx.coroutines.runBlocking { route(JsonRpcRequest(JsonPrimitive(1), boom.name)) } }.exceptionOrNull()
+        assertTrue("answered as the plugin's failure, not a fault that ends the process: $answered", answered is IllegalStateException)
+        assertFalse(host.views().single { it.id == "routed" }.running)
+        assertEquals(PackageProblem.START_FAILED, host.views().single { it.id == "routed" }.problem?.problem)
+        assertTrue(host.views().single { it.id == "account" }.running)
+    }
+
+    private fun host(vararg plugins: AppServerPlugin) =
+        PluginHost(app, plugins.toList(), switches, Dispatchers.Unconfined).also(hosts::add)
 
     private fun plugin(name: String, needs: Set<String> = emptySet(), required: Boolean = false) = object : AppServerPlugin {
         override val id = name

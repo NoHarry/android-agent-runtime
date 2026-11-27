@@ -12,11 +12,15 @@ import cc.noharry.agent.appserver.protocol.ConversationItem
 import cc.noharry.agent.appserver.protocol.Empty
 import cc.noharry.agent.appserver.protocol.RunOutcome
 import cc.noharry.agent.appserver.protocol.ServerNotifications
+import cc.noharry.agent.appserver.protocol.ThreadIdParams
 import cc.noharry.agent.appserver.protocol.ToolCallStatus
 import cc.noharry.agent.appserver.protocol.TranscriptRole
 import cc.noharry.agent.appserver.protocol.TurnCompleted
 import cc.noharry.agent.appserver.protocol.TurnStartParams
 import cc.noharry.agent.appserver.protocol.client.ServerClient
+import cc.noharry.agent.appserver.runtime.RunAddOns
+import cc.noharry.agent.appserver.runtime.RunFacts
+import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
@@ -24,6 +28,7 @@ import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelRequest
+import java.io.IOException
 import java.time.Duration
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
@@ -31,6 +36,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -39,6 +45,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -50,7 +58,8 @@ import org.robolectric.annotation.Config
  * transcript shows last): an answer the model gave as `partial` or `blocked` is an answer, not a failed run, and one that
  * asks the person ends as a question does; a run that gave no answer, or claimed a success with a required action the
  * person refused, fails. A tool that throws, an Error as well, fails its call and the turn goes on; a run that throws
- * fails saying why. (Its own SDK level: the server's singletons are fresh. Its two methods share one server.)
+ * fails saying why, and one whose runtime cannot be built ends at once saying why. Each case retires its server
+ * before Robolectric resets the Android environment.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -58,6 +67,14 @@ class TurnOutcomesTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val scope = CoroutineScope(Dispatchers.Main)
     private lateinit var client: ServerClient
+
+    @Before fun resetServer() = AppServerTesting.reset()
+
+    @After fun stopServer() {
+        try {
+            if (::client.isInitialized) onMain { RuntimeSession.stopAllRuns().join(); client.close() }
+        } finally { scope.cancel(); AppServerTesting.reset() }
+    }
 
     @Test
     fun aPartialOrBlockedAnswerIsAnAnswerAndRealFailuresStayFailed() {
@@ -69,10 +86,16 @@ class TurnOutcomesTest {
         expect("finish blocked asking", RunOutcome.COMPLETED, ASKING)
         // The scripted model's search does not find the tool: it says so, blocked (the sample whose tool was off).
         expect("list my habits", RunOutcome.BLOCKED, "mcp__habit_list__list_habits is not among the tools search_tools found")
-        // No answer at all: the runtime fails the run.
-        expect("finish blank", RunOutcome.FAILED, "INVALID_FINISH_RESPONSE", role = TranscriptRole.ERROR)
-        // A required action the person refused, under a claimed success: the runtime fails the run.
-        expect("lock the door", RunOutcome.FAILED, "REQUIRED_ACTION_UNRESOLVED", role = TranscriptRole.ERROR)
+        val failedTurns = listOf(
+            expect("finish blank", RunOutcome.FAILED, "INVALID_FINISH_RESPONSE: ", role = TranscriptRole.ERROR),
+            expect("lock the door", RunOutcome.FAILED, "REQUIRED_ACTION_UNRESOLVED: ", role = TranscriptRole.ERROR),
+        )
+        val modelFailure = expect("finish with model exception", RunOutcome.FAILED, "MODEL_LOOP_FAILED: ", role = TranscriptRole.ERROR)
+        assertEquals("MODEL_LOOP_FAILED: Native loop failed: IOException: The fixture model failed.", modelFailure.second.content)
+        onMain { RuntimeSession.stopAllRuns().join(); client.close() }
+        AppServerTesting.reset()
+        start()
+        (failedTurns + modelFailure).forEach { (threadId, live) -> assertEquals(live, readError(threadId)) }
     }
 
     @Test
@@ -92,24 +115,54 @@ class TurnOutcomesTest {
             assertEquals(listOf("search_tools", "mcp__door__${if (said == "knock") "knock" else "ring"}", "finish"), calls)
         }
         // An Error that ends the run itself fails the turn saying what it was.
-        expect("finish broken", RunOutcome.FAILED, "Runtime: NoClassDefFoundError: com/example/Missing", role = TranscriptRole.ERROR)
+        val threadId = onMain { client.request(ClientRequests.THREAD_START, Empty).threadId }
+        val (outcome, error) = turn("finish broken")
+        assertEquals(RunOutcome.FAILED, outcome)
+        assertEquals(TranscriptRole.ERROR, error?.role)
+        assertEquals("Runtime: NoClassDefFoundError: com/example/Missing", error?.content)
+        assertEquals(error, readError(threadId))
+    }
+
+    @Test
+    fun aTurnWhoseRuntimeCannotBeBuiltEndsAtOnceSayingWhy() {
+        start()
+        // As storage(dir) on a JVM without the SQLite driver: the runtime's build throws, and the turn never runs.
+        val began = System.currentTimeMillis()
+        onMain { client.request(ClientRequests.THREAD_START, Empty) }
+        val (ended, last) = turn("start without sqlite")
+        assertEquals(RunOutcome.FAILED, ended)
+        assertEquals(TranscriptRole.ERROR, last?.role)
+        assertTrue(last?.content.orEmpty(), "org.xerial:sqlite-jdbc" in last?.content.orEmpty())
+        assertTrue("ended in ${System.currentTimeMillis() - began} ms", System.currentTimeMillis() - began < 10_000)
+        // The next turn builds and runs.
+        expect("finish success", RunOutcome.COMPLETED, "Done.")
     }
 
     private fun lastAnswer(): String = client.state.value.items.filterIsInstance<ConversationItem.MessageItem>().last { it.final }.content
 
     /** A turn of its own conversation for [said]: it ends [outcome], the transcript's last word by [role] showing [shown]. */
-    private fun expect(said: String, outcome: RunOutcome, shown: String, role: TranscriptRole = TranscriptRole.ASSISTANT) {
-        onMain { client.request(ClientRequests.THREAD_START, Empty) }
+    private fun expect(
+        said: String, outcome: RunOutcome, shown: String, role: TranscriptRole = TranscriptRole.ASSISTANT,
+    ): Pair<String, ConversationItem.MessageItem> {
+        val threadId = onMain { client.request(ClientRequests.THREAD_START, Empty).threadId }
         val (ended, last) = turn(said)
         assertEquals("outcome of \"$said\"", outcome, ended)
         assertEquals("who spoke last in \"$said\"", role, last?.role)
-        assertTrue("last words of \"$said\": ${last?.content}", last?.content.orEmpty().startsWith(shown))
+        val row = requireNotNull(last)
+        assertTrue("last words of \"$said\": ${row.content}", row.content.startsWith(shown))
+        if (role == TranscriptRole.ERROR) assertEquals(row, readError(threadId))
+        return threadId to row
+    }
+
+    private fun readError(threadId: String): ConversationItem.MessageItem = onMain {
+        client.request(ClientRequests.THREAD_READ, ThreadIdParams(threadId)).items
+            .filterIsInstance<ConversationItem.MessageItem>().single { it.role == TranscriptRole.ERROR }
     }
 
     private fun start() {
         AppServer.install(
             app,
-            AppServerConfig(name = "outcomes-test", tools = { listOf(Door) }, simulatedModel = { Model }, simulatedBackend = true),
+            AppServerConfig(name = "outcomes-test", tools = { listOf(Door) }, simulatedModel = { Model }, simulatedBackend = true, runs = Runs),
         )
         client = ServerClient(AppServer.connect(app), ClientInfo("outcomes-test"), ClientCapabilities(approvals = true), scope = scope)
         client.approvals = { ApprovalDecision.DENY }
@@ -142,6 +195,15 @@ class TurnOutcomesTest {
         const val PARTIAL = "Route set to the airport; the stop at the bakery could not be added."
         const val BLOCKED = "The habit list is turned off, so I cannot list your habits."
         const val ASKING = "I cannot reach the car yet. Which car should I use?"
+        const val MISSING_DRIVER = "storage(dir) needs SQLite: add cc.noharry:agent-runtime-android on Android, or org.xerial:sqlite-jdbc on the JVM"
+    }
+
+    /** Fails the build of a run asked to, with the error `build()` gives for `storage(dir)` without the SQLite driver. */
+    private object Runs : RunAddOns {
+        override fun contextLines(facts: RunFacts): List<String> {
+            check("start without sqlite" !in facts.userInput) { MISSING_DRIVER }
+            return emptyList()
+        }
     }
 
     /** A door whose locking is required once called, and that the person refuses (the client denies every approval). */
@@ -177,6 +239,7 @@ class TurnOutcomesTest {
                 "finish blocked" in said -> BLOCKED to "blocked"
                 "finish blank" in said -> "" to "partial"
                 "finish broken" in said -> throw NoClassDefFoundError("com/example/Missing")
+                "finish with model exception" in said -> throw IOException("The fixture model failed.")
                 else -> return script.complete(request)
             }
             return flow {

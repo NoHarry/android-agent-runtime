@@ -32,7 +32,7 @@ class TrajectoryLiveCostTest {
 
     private fun event(index: Int) = sessionEvent(
         eventId = "event-$index", sessionId = "session", runId = "run", sequence = index.toLong(),
-        type = SessionEventType.ASSISTANT_CHUNK, safeMetadata = mapOf("kind" to "text", "text" to "chunk"),
+        type = SessionEventType.MODEL_BLOCK, safeMetadata = mapOf("kind" to "text", "text" to "chunk"),
     )
 
     private class CountingRecords(private val records: List<TrajectoryRecord>) : AbstractList<TrajectoryRecord>() {

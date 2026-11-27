@@ -12,11 +12,13 @@ import cc.noharry.agent.appserver.protocol.HostReach
 import cc.noharry.agent.appserver.protocol.PackageProblem
 import cc.noharry.agent.appserver.server.PluginHost
 import cc.noharry.agent.appserver.server.PluginSwitches
+import cc.noharry.agent.appserver.usage.PluginUsageBuffers
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ToolDescriptor
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -37,6 +39,15 @@ class PackagePluginTest {
 
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val secrets by lazy { PackageSecrets(temp.newFolder("secrets")) }
+    private val hosts = mutableListOf<PluginHost>()
+
+    @After fun closeHosts() {
+        try {
+            hosts.forEach(PluginHost::closeForTests)
+        } finally {
+            runBlocking(Dispatchers.IO) { PluginUsageBuffers.closeAll() }
+        }
+    }
 
     @Test
     fun aSecretInTheAddressIsAddedPerRequestAndAServerWithoutItsSecretsIsNotMounted() {
@@ -122,7 +133,7 @@ class PackagePluginTest {
         placed.done()
         secrets.save(record.id, values)
         val plugin = PackagePlugin(record, store.dir(record), trust, secrets)
-        val host = PluginHost(app, listOf(plugin), Switches(), Dispatchers.Unconfined)
+        val host = PluginHost(app, listOf(plugin), Switches(), Dispatchers.Unconfined).also(hosts::add)
         host.startAll()
         return host to plugin
     }

@@ -11,17 +11,19 @@ import cc.noharry.agent.appserver.runtime.RuntimeRunScope
 import cc.noharry.agent.appserver.runtime.awaitUntil
 import cc.noharry.agent.appserver.runtime.RuntimeTurnRequest
 import cc.noharry.agent.spi.SessionEvent
-import cc.noharry.agent.spi.SessionEventLogDurability
-import cc.noharry.agent.spi.SessionEventLogHealth
-import cc.noharry.agent.spi.SessionEventLogHealthStatus
+import cc.noharry.agent.spi.SessionEventPayload
+import cc.noharry.agent.spi.ThreadLogStatus
 import cc.noharry.agent.spi.SessionEventQuery
 import cc.noharry.agent.spi.SessionEventType
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -37,7 +39,7 @@ import org.junit.Test
 class TrajectoryRepositoryTest {
 
     @Test
-    fun catalogMergesPersistedTurnsWithInProcessRuns() = runTest {
+    fun catalogDiscoversPersistedAndInProcessSpansFromTheLog() = runTest {
         val fixture = fixture(
             turns = listOf(turn("run-old", startedAt = 100L)),
             activeRuns = listOf(activeSnapshot("run-live", startedAt = 500L)),
@@ -82,14 +84,11 @@ class TrajectoryRepositoryTest {
 
     @Test
     fun runWithoutDurableEventsStaysEmptyInsteadOfSynthesisingASummary() = runTest {
-        val fixture = fixture(turns = listOf(turn("run-old", startedAt = 100L)))
+        val fixture = fixture()
 
         fixture.repository.refreshSession(SESSION)
 
-        val group = fixture.repository.snapshot(SESSION).runGroups.single { it.runId == "run-old" }
-        assertTrue(group.recordsLoaded)
-        assertFalse(group.loadFailed)
-        assertTrue(group.records.isEmpty())
+        assertTrue(fixture.repository.snapshot(SESSION).runGroups.isEmpty())
     }
 
     @Test
@@ -123,7 +122,7 @@ class TrajectoryRepositoryTest {
         assertTrue(group.loadFailed)
         assertTrue(group.recordsLoaded)
         assertEquals(listOf(TrajectoryKind.LOAD_ERROR), group.records.map { it.kind })
-        assertEquals(TrajectoryEventLogReason.READER_BUILD_FAILED, group.health.safeReasonCode)
+        assertEquals(TrajectoryEventLogReason.REPLAY_FAILED, group.health.safeReasonCode)
     }
 
     @Test
@@ -137,11 +136,24 @@ class TrajectoryRepositoryTest {
         assertTrue(fixture.repository.snapshot(SESSION).runGroups.single().loadFailed)
 
         fixture.failReads = false
-        fixture.repository.loadRun(SESSION, "run-1")
+        fixture.repository.refreshSession(SESSION)
 
         val group = fixture.repository.snapshot(SESSION).runGroups.single()
         assertFalse(group.loadFailed)
         assertEquals(listOf(1L, 2L), group.records.mapNotNull { it.sequence })
+    }
+
+    @Test
+    fun aLateFactDoesNotMarkAFinishedSpanActive() = runTest {
+        val fixture = fixture(events = mapOf("run-1" to listOf(
+            runEvent("start", 1, type = SessionEventType.RUN_STARTED),
+            runEvent("end", 2, type = SessionEventType.RUN_FINISHED, safeMetadata = mapOf("status" to "COMPLETED")),
+            runEvent("fact", 3, type = SessionEventType.FACT).copy(payload = SessionEventPayload.Fact("test", "late", body = cc.noharry.agent.spi.SessionJson.Null)),
+        )))
+        fixture.repository.refreshSession(SESSION)
+        val group = fixture.repository.snapshot(SESSION).runGroups.single()
+        assertFalse(group.isActive)
+        assertEquals(listOf(1L, 2L, 3L), group.records.map { it.sequence })
     }
 
     @Test
@@ -153,7 +165,7 @@ class TrajectoryRepositoryTest {
                 eventId = "bg-think",
                 sessionId = "session-bg",
                 runId = "bg-run",
-                type = SessionEventType.ASSISTANT_CHUNK,
+                type = SessionEventType.MODEL_BLOCK,
                 safeMetadata = mapOf("kind" to "thinking", "text" to "planning"),
             ),
         )
@@ -180,8 +192,8 @@ class TrajectoryRepositoryTest {
 
         fixture.repository.observeAccepted(sessionEvent(eventId = "s1", sessionId = SESSION, runId = "run-1"))
 
-        val raw = fixture.repository.rawText(SESSION, "s1").orEmpty()
-        assertTrue(raw, raw.contains("eventId=s1"))
+        val raw = fixture.repository.rawText(SESSION, "$SESSION:1").orEmpty()
+        assertTrue(raw, raw.contains("seq=1"))
         assertEquals(null, fixture.repository.rawText(SESSION, "unknown"))
         assertEquals(null, fixture.repository.rawText("session-other", "s1"))
     }
@@ -237,6 +249,29 @@ class TrajectoryRepositoryTest {
     }
 
     @Test
+    fun clearCanCopyStatesWhileTheLastSessionIsRemoved() = runTest {
+        val fixture = fixture(turns = listOf(turn("run-1", startedAt = 100L)))
+        val sessions = object : ConcurrentHashMap<String, TrajectorySessionState>() {
+            override val size: Int
+                get() {
+                    val count = super.size
+                    // Reproduce a removal between the size observation and retrieving the singleton.
+                    if (count == 1) remove(SESSION)
+                    return count
+                }
+        }
+        DefaultTrajectoryRepository::class.java.getDeclaredField("sessions").apply { isAccessible = true }
+            .set(fixture.repository, sessions)
+        fixture.repository.refreshSession(SESSION)
+        assertEquals(1, fixture.repository.snapshot(SESSION).runGroups.size)
+
+        fixture.repository.clear()
+
+        assertTrue(fixture.repository.snapshot(SESSION).runGroups.isEmpty())
+        assertFalse(fixture.baseRoot.exists())
+    }
+
+    @Test
     fun reconcileReplaysTheSameCanonicalIdentityWithoutASecondSource() = runTest {
         val fixture = fixture(turns = listOf(turn("run-1", startedAt = 100L)))
         val scope = RuntimeRunScope("run-1", SESSION)
@@ -255,7 +290,7 @@ class TrajectoryRepositoryTest {
 
         val records = fixture.repository.snapshot(SESSION).runGroups.single { it.runId == "run-1" }.records
         assertEquals(1, records.size)
-        assertEquals("event:tool-start", records.single().id.value)
+        assertEquals("event:$SESSION:1", records.single().id.value)
         assertEquals(setOf(TrajectorySource.EVENT_LOG), records.single().sources)
         assertTrue(fixture.repository.snapshot(SESSION).recordAliases.isEmpty())
     }
@@ -307,69 +342,62 @@ class TrajectoryRepositoryTest {
         runtime.emit(event)
 
         val record = fixture.repository.snapshot(SESSION).runGroups.single().records.single()
-        assertEquals("event:live-1", record.id.value)
+        assertEquals("event:$SESSION:1", record.id.value)
         assertEquals(setOf(TrajectorySource.EVENT_LOG), record.sources)
         handle.close()
     }
 
+    @Test
+    fun aScheduledRefreshKeepsAnOlderRunRequestedWhileTheCatalogLoads() = runTest {
+        val oldReplay = CompletableDeferred<Unit>()
+        val repository = fixture(
+            turns = listOf(turn("older", startedAt = 100L), turn("newest", startedAt = 200L)),
+            scope = this,
+            replay = { _, runId ->
+                if (runId == "older") oldReplay.await()
+                listOf(runEvent("start", if (runId == "older") 1 else 2, runId = runId))
+            },
+        ).repository
+
+        repository.refreshSessionAsync(SESSION)
+        // The user's older-run load reaches replay before the refresh coroutine is dispatched.
+        val load = launch(start = CoroutineStart.UNDISPATCHED) { repository.loadRun(SESSION, "older") }
+        testScheduler.runCurrent()
+        oldReplay.complete(Unit)
+        load.join()
+
+        val older = repository.snapshot(SESSION).runGroups.single { it.runId == "older" }
+        assertTrue("the queued catalog refresh canceled the older run's explicit load", older.recordsLoaded)
+    }
+
     /**
-     * Deterministic stale race with distinct results per reader.
-     *
-     * The old load is held inside its reader while a refresh bumps the generation and starts a
-     * newer load of the same run, which parks on the session mutex behind the held reader. The
-     * old load finishing must neither publish its stale events nor clear the loading marker the
-     * newer load now owns — with the previous shared-set marker this fails on the marker
-     * assertion, and with `getOrDefault`-style publishing it fails on the old-events assertion.
+     * A refresh starts a new replay while the old one is held. Its generation and load token
+     * own the marker; the old replay must neither clear it nor publish its stale records.
      */
     @Test
     fun staleLoadNeitherClearsTheNewerLoadsMarkerNorPublishesItsResult() = runBlocking {
-        val oldEntered = CountDownLatch(1)
-        val releaseOld = CountDownLatch(1)
-        val releaseNew = CountDownLatch(1)
-        val oldEvents = listOf(runEvent("old-a", 1))
-        val newEvents = listOf(runEvent("new-a", 1), runEvent("new-b", 2))
-        val fixture = fixture(
-            turns = listOf(turn("run-1", startedAt = 100L)),
-            scope = this,
-            readerForCall = { call ->
-                staleRaceReader(call, oldEntered, releaseOld, releaseNew, oldEvents, newEvents)
-            },
-        )
-
+        val race = ReplayRace()
+        val fixture = fixture(turns = listOf(turn("run-1", startedAt = 100L)), scope = this, replay = race::replay)
         val oldLoad = launch(Dispatchers.IO) { fixture.repository.loadRun(SESSION, "run-1") }
-        assertTrue(oldEntered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
-        assertTrue(fixture.repository.snapshot(SESSION).loadingRunIds.contains("run-1"))
-
-        // Bumps the generation and starts the newer load of the same run.
-        val refresh = launch(Dispatchers.IO) { fixture.repository.refreshSession(SESSION) }
-        // The newer load owns the marker once its begin has published. Four publishes are due by
-        // then: old load begin, refresh start, catalog applied, new load begin.
-        assertTrue(
-            "newer load never began",
-            awaitUntil(STALE_TIMEOUT_SEC) { fixture.changedSessions.count { it == SESSION } >= 4 },
-        )
-
-        releaseOld.countDown()
-        oldLoad.join()
-        // The newer load is parked in its health call while the old one is fully finished.
-        assertTrue("newer load never reached its health read", awaitUntil { fixture.readerCallCount >= 4 })
-
-        val midway = fixture.repository.snapshot(SESSION)
-        // The stale load must not clear the marker owned by the newer in-flight load...
-        assertTrue("stale load cleared the newer load's marker", midway.loadingRunIds.contains("run-1"))
-        // ...and must not publish its own stale events.
-        assertTrue(midway.runGroups.flatMap { it.records }.none { it.eventId == "old-a" })
-
-        releaseNew.countDown()
-        refresh.join()
-
-        val finalSnapshot = fixture.repository.snapshot(SESSION)
-        assertTrue(finalSnapshot.loadingRunIds.isEmpty())
-        assertEquals(
-            listOf("new-a", "new-b"),
-            finalSnapshot.runGroups.single().records.mapNotNull { it.eventId },
-        )
+        try {
+            assertTrue(race.oldEntered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
+            assertTrue(fixture.repository.snapshot(SESSION).loadingRunIds.contains("run-1"))
+            val refresh = launch(Dispatchers.IO) { fixture.repository.refreshSession(SESSION) }
+            // A real second replay proves the refresh installed its own generation and load token.
+            assertTrue(race.newEntered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
+            race.releaseOld.countDown()
+            oldLoad.join()
+            val midway = fixture.repository.snapshot(SESSION)
+            assertTrue("stale load cleared the newer load's marker", midway.loadingRunIds.contains("run-1"))
+            assertTrue(midway.runGroups.flatMap { it.records }.none { it.eventId == "$SESSION:1" })
+            race.releaseNew.countDown()
+            refresh.join()
+            val finalSnapshot = fixture.repository.snapshot(SESSION)
+            assertTrue(finalSnapshot.loadingRunIds.isEmpty())
+            assertEquals(listOf("$SESSION:1", "$SESSION:2"), finalSnapshot.runGroups.single().records.mapNotNull { it.eventId })
+        } finally { race.releaseOld.countDown(); race.releaseNew.countDown() }
     }
+
 
     @Test
     fun loadedRunLifecycleComesFromCanonicalEventsNotTheTurn() = runTest {
@@ -395,61 +423,46 @@ class TrajectoryRepositoryTest {
 
     @Test
     fun sameGenerationOlderLoadDoesNotOverwriteNewerResult() = runBlocking {
-        val oldEntered = CountDownLatch(1)
-        val releaseOld = CountDownLatch(1)
-        val releaseNew = CountDownLatch(1)
-        val oldEvents = listOf(runEvent("old-a", 1))
-        val newEvents = listOf(runEvent("new-a", 1), runEvent("new-b", 2))
-        val fixture = fixture(
-            turns = listOf(turn("run-1", startedAt = 100L)),
-            scope = this,
-            readerForCall = { call ->
-                staleRaceReader(call, oldEntered, releaseOld, releaseNew, oldEvents, newEvents)
-            },
-        )
-
+        val race = ReplayRace()
+        val fixture = fixture(turns = listOf(turn("run-1", startedAt = 100L)), scope = this, replay = race::replay)
         val oldLoad = launch(Dispatchers.IO) { fixture.repository.loadRun(SESSION, "run-1") }
-        assertTrue(oldEntered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
-        val newLoad = launch(Dispatchers.IO) { fixture.repository.loadRun(SESSION, "run-1") }
-        assertTrue(
-            "newer load never began",
-            awaitUntil(STALE_TIMEOUT_SEC) { fixture.changedSessions.count { it == SESSION } >= 2 },
-        )
-        releaseOld.countDown()
-        oldLoad.join()
-        assertTrue(fixture.repository.snapshot(SESSION).runGroups.flatMap { it.records }.none { it.eventId == "old-a" })
-        releaseNew.countDown()
-        newLoad.join()
-        assertEquals(
-            listOf("new-a", "new-b"),
-            fixture.repository.snapshot(SESSION).runGroups.single().records.mapNotNull { it.eventId },
-        )
+        try {
+            assertTrue(race.oldEntered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
+            val newLoad = launch(Dispatchers.IO) { fixture.repository.loadRun(SESSION, "run-1") }
+            assertTrue("newer load never reached replay", race.newEntered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
+            race.releaseOld.countDown()
+            oldLoad.join()
+            val midway = fixture.repository.snapshot(SESSION)
+            assertTrue("older load cleared the newer token", midway.loadingRunIds.contains("run-1"))
+            assertTrue(midway.runGroups.flatMap { it.records }.none { it.eventId == "$SESSION:1" })
+            race.releaseNew.countDown()
+            newLoad.join()
+            assertTrue(fixture.repository.snapshot(SESSION).loadingRunIds.isEmpty())
+            assertEquals(listOf("$SESSION:1", "$SESSION:2"), fixture.repository.snapshot(SESSION).runGroups.single().records.mapNotNull { it.eventId })
+        } finally { race.releaseOld.countDown(); race.releaseNew.countDown() }
     }
+
 
     @Test
     fun staleRefreshDoesNotLeaveRefreshingTrue() = runBlocking {
         val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
-        val fixture = fixture(
-            turns = listOf(turn("run-1", startedAt = 100L)),
-            scope = this,
-            readerForCall = { call ->
-                if (call == 1) {
-                    entered.countDown()
-                    check(release.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS)) { "refresh reader stuck" }
-                }
-                FakeReaderRuntime(mapOf("run-1" to listOf(runEvent("a", 1))))
-            },
-        )
-
+        val fixture = fixture(turns = listOf(turn("run-1", startedAt = 100L)), scope = this, query = {
+            entered.countDown()
+            check(release.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS)) { "catalog query stuck" }
+            listOf(runEvent("old", 1))
+        })
         val refresh = launch(Dispatchers.IO) { fixture.repository.refreshSession(SESSION) }
-        assertTrue(entered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
-        release.countDown()
-        refresh.join()
-        fixture.repository.dropSession(SESSION)
-        assertFalse(fixture.repository.snapshot(SESSION).refreshing)
-        assertTrue(fixture.repository.snapshot(SESSION).runGroups.isEmpty())
+        try {
+            assertTrue(entered.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS))
+            fixture.repository.dropSession(SESSION)
+            release.countDown()
+            refresh.join()
+            assertFalse(fixture.repository.snapshot(SESSION).refreshing)
+            assertTrue(fixture.repository.snapshot(SESSION).runGroups.isEmpty())
+        } finally { release.countDown() }
     }
+
 
     @Test
     fun reconcileFailureLeavesTheGroupUnknownRatherThanThrowing() = runTest {
@@ -472,32 +485,44 @@ class TrajectoryRepositoryTest {
     private fun fixture(
         turns: List<SessionTurn>,
         scope: CoroutineScope,
-        readerForCall: (Int) -> RuntimeMultiSessionRuntimeStub,
-    ) = Fixture(turns, emptyMap(), emptyList(), scope, readerForCall)
+        replay: (suspend (String, String) -> List<SessionEvent>)? = null,
+        query: (suspend (SessionEventQuery) -> List<SessionEvent>)? = null,
+    ) = Fixture(turns, emptyMap(), emptyList(), scope, replay, query)
 
-    /**
-     * Reader state machine for the stale race. Each load reads twice (replay then health) and the
-     * session mutex serialises them, so call 1 is the old replay and call 4 the new health. Calls
-     * 2 and 3 are the old health and the new replay in whichever order they win the mutex, so they
-     * must not block; the old load's health result is discarded as stale anyway.
-     */
-    private fun staleRaceReader(
-        call: Int,
-        oldEntered: CountDownLatch,
-        releaseOld: CountDownLatch,
-        releaseNew: CountDownLatch,
-        oldEvents: List<SessionEvent>,
-        newEvents: List<SessionEvent>,
-    ): RuntimeMultiSessionRuntimeStub = when (call) {
-        1 -> {
-            oldEntered.countDown()
-            check(releaseOld.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS)) { "old reader stuck" }
-            FakeReaderRuntime(mapOf("run-1" to oldEvents))
+    /** Blocks the actual replay operations, independently of how the gateway acquires its store. */
+    private class ReplayRace {
+        val oldEntered = CountDownLatch(1)
+        val newEntered = CountDownLatch(1)
+        val releaseOld = CountDownLatch(1)
+        val releaseNew = CountDownLatch(1)
+        private val replays = AtomicInteger()
+
+        suspend fun replay(id: String, turn: String): List<SessionEvent> {
+            check(id == SESSION && turn == "run-1")
+            return when (replays.incrementAndGet()) {
+                1 -> {
+                    oldEntered.countDown()
+                    check(releaseOld.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS)) { "old replay stuck" }
+                    listOf(sessionEvent(sessionId = SESSION, runId = turn, sequence = 1))
+                }
+                2 -> {
+                    newEntered.countDown()
+                    check(releaseNew.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS)) { "new replay stuck" }
+                    listOf(sessionEvent(sessionId = SESSION, runId = turn, sequence = 1),
+                        sessionEvent(sessionId = SESSION, runId = turn, sequence = 2))
+                }
+                else -> error("unexpected replay")
+            }
         }
-        2, 3 -> FakeReaderRuntime(mapOf("run-1" to newEvents))
-        else -> {
-            check(releaseNew.await(STALE_TIMEOUT_SEC, TimeUnit.SECONDS)) { "new reader stuck" }
-            FakeReaderRuntime(mapOf("run-1" to newEvents))
+    }
+
+    private companion object {
+        fun catalogEvents(turns: List<SessionTurn>, active: List<ActiveRunSnapshot>, events: Map<String, List<SessionEvent>>): List<SessionEvent> {
+            val catalog = turns.map { turn -> sessionEvent(sessionId = turn.sessionId, runId = turn.requestId,
+                sequence = turn.startedAtEpochMillis, recordedAtEpochMillis = turn.startedAtEpochMillis) } +
+                active.map { run -> sessionEvent(sessionId = run.sessionId, runId = run.requestId,
+                    sequence = run.startedAtEpochMillis ?: 1, recordedAtEpochMillis = run.startedAtEpochMillis ?: 1) }
+            return catalog + events.values.flatten()
         }
     }
 
@@ -506,25 +531,30 @@ class TrajectoryRepositoryTest {
         events: Map<String, List<SessionEvent>>,
         activeRuns: List<ActiveRunSnapshot>,
         scope: CoroutineScope,
-        private val readerForCall: ((Int) -> RuntimeMultiSessionRuntimeStub)? = null,
+        private val replayOverride: (suspend (String, String) -> List<SessionEvent>)? = null,
+        private val queryOverride: (suspend (SessionEventQuery) -> List<SessionEvent>)? = null,
     ) {
         @Volatile var failReads: Boolean = false
         // Counted by the test while loads on other threads add to it: a copy-on-write list is safe to iterate.
         val changedSessions = java.util.concurrent.CopyOnWriteArrayList<String>()
         val baseRoot: File = Files.createTempDirectory("trajectory-repo-").toFile()
-        private val readerCalls = AtomicInteger(0)
-        val readerCallCount: Int get() = readerCalls.get()
-
-        private val gateway = TrajectoryEventLogGateway(
-            baseRoot = { baseRoot },
-            rootForSession = { sessionRoot(it) },
-            readerFactory = {
-                val call = readerCalls.incrementAndGet()
-                readerForCall?.invoke(call)
-                    ?: if (failReads) error("reader down") else FakeReaderRuntime(events)
-            },
-            ioDispatcher = Dispatchers.Unconfined,
-        )
+        private val source = FakeReaderRuntime(events, catalog = catalogEvents(turns, activeRuns, events))
+        private val gateway = TrajectoryEventLogGateway(object : TrajectoryLogAccess {
+            override suspend fun query(query: SessionEventQuery): List<SessionEvent> {
+                check(!failReads) { "query unavailable" }
+                return queryOverride?.invoke(query) ?: source.querySessionEvents(query)
+            }
+            override suspend fun replay(id: String, turn: String): List<SessionEvent> {
+                check(!failReads) { "replay unavailable" }
+                return replayOverride?.invoke(id, turn) ?: source.replaySessionEvents(id, turn)
+            }
+            override suspend fun health(id: String): ThreadLogStatus {
+                check(!failReads) { "health unavailable" }
+                return source.logStatus(id)
+            }
+            override suspend fun delete(id: String) = sessionRoot(id).deleteRecursively()
+            override suspend fun clear() = baseRoot.deleteRecursively()
+        })
 
         val repository = DefaultTrajectoryRepository(
             gateway = gateway,
@@ -546,6 +576,7 @@ class TrajectoryRepositoryTest {
         private val events: Map<String, List<SessionEvent>>,
         private val failHealth: Boolean = false,
         private val failReplay: Boolean = false,
+        private val catalog: List<SessionEvent>? = null,
     ) : RuntimeMultiSessionRuntimeStub() {
         private val listeners = mutableListOf<(SessionEvent) -> Unit>()
 
@@ -576,18 +607,13 @@ class TrajectoryRepositoryTest {
         }
 
         override suspend fun querySessionEvents(query: SessionEventQuery): List<SessionEvent> =
-            events[query.runId].orEmpty()
+            if (query.turnId != null) events[query.turnId].orEmpty() else catalog ?: events.values.flatten()
 
-        override suspend fun getSessionEventLogHealth(sessionId: String, runId: String): SessionEventLogHealth {
+        override suspend fun logStatus(threadId: String): ThreadLogStatus {
             if (failHealth) error("health unavailable")
-            val count = events[runId].orEmpty().size
-            return SessionEventLogHealth(
-                status = SessionEventLogHealthStatus.COMPLETE,
-                backendDurability = SessionEventLogDurability.DURABLE,
-                attemptedCount = count,
-                appendedCount = count,
-            )
+            return ThreadLogStatus(threadId, true, true, true)
         }
+
     }
 
     private fun runEvent(

@@ -39,14 +39,6 @@ internal interface AgentRuntime {
     /** Queries the open confusion of a WAITING_USER_INPUT run. */
     suspend fun getOpenConfusion(runId: String): OpenConfusion?
 
-    /**
-     * Resumes a run waiting for user input.
-     *
-     * Runtime reliability storage keeps only loop history and safe run metadata.
-     * Hosts must re-supply current state and workspace selection when resuming.
-     */
-    suspend fun resumeUserInput(request: AgentRequest): RuntimeResult?
-
     /** Steers an active RUNNING run with in-flight user input. */
     suspend fun postUserInput(request: PostUserInputRequest): PostUserInputResult
 
@@ -55,32 +47,6 @@ internal interface AgentRuntime {
 
     /** Queries a run's redacted trace events. */
     suspend fun getRuntimeTraceEvents(runId: String): List<RuntimeTraceEvent>
-
-    /** Queries the append-only, privacy-safe event authority for offline analysis. */
-    @ExperimentalAgentRuntimeApi
-    suspend fun querySessionEvents(query: SessionEventQuery): List<SessionEvent> = emptyList()
-
-    /** Replays one run stream in its canonical append order. */
-    @ExperimentalAgentRuntimeApi
-    suspend fun replaySessionEvents(sessionId: String, runId: String): List<SessionEvent> = emptyList()
-
-    /**
-     * EventLog health for one `(sessionId, runId)` stream.
-     * Missing, custom, or legacy backends that do not report health return UNKNOWN.
-     */
-    @ExperimentalAgentRuntimeApi
-    suspend fun getSessionEventLogHealth(sessionId: String, runId: String): SessionEventLogHealth =
-        SessionEventLogHealth.unknown()
-
-    /**
-     * Subscribes to accepted canonical events for one session after the writer allocated
-     * `eventId`/`sequence`. Default backends that do not publish a live tail return a no-op.
-     */
-    @ExperimentalAgentRuntimeApi
-    fun subscribeSessionEvents(
-        sessionId: String,
-        listener: (SessionEvent) -> Unit,
-    ): AutoCloseable = AutoCloseable { }
 
     /**
      * Closes this runtime.
@@ -149,7 +115,7 @@ internal sealed interface AgentEvent {
     data class Started(val runId: String) : AgentEvent
 
     /** Live projection of the canonical question/input fact, never a second content ledger. */
-    data class UserInteraction(val runId: String, val interaction: SessionEventPayload.UserInteraction) : AgentEvent
+    data class UserInteraction(val runId: String, val interaction: cc.noharry.agent.kernel.core.loop.InteractionFact) : AgentEvent
 
     /** Model thinking/status delta. */
     data class ThinkingDelta(

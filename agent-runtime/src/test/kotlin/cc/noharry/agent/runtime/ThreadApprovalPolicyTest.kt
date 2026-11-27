@@ -9,27 +9,11 @@ import cc.noharry.agent.kernel.core.tools.NetworkToolPolicyDecision
 import cc.noharry.agent.runtime.thread.AutomaticApproval
 import cc.noharry.agent.runtime.thread.approvalDomain
 import cc.noharry.agent.runtime.thread.automaticApproval
-import cc.noharry.agent.runtime.thread.ThreadItemCodec
 import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 
 class ThreadApprovalPolicyTest {
-    @Test fun legacyAskDenialsAndExpirationsDoNotClaimUserApproval() {
-        val codec = ThreadItemCodec(DefaultTraceRedactor)
-        for (status in listOf(ItemStatus.DECLINED, ItemStatus.FAILED, ItemStatus.COMPLETED)) {
-            val item = ThreadItem.ToolCall("item", "turn", "tool", ToolSource.BACKEND, status = status,
-                approvedBy = ApprovalSource.USER)
-            val encoded = codec.encode(item)
-            val legacy = JsonObject(encoded + ("approvedBy" to JsonPrimitive("ASK")))
-            val expected = ApprovalSource.USER.takeIf { status == ItemStatus.COMPLETED }
-            assertEquals(expected, (codec.decode(legacy) as ThreadItem.ToolCall).approvedBy)
-            assertEquals(ApprovalSource.USER, (codec.decode(encoded) as ThreadItem.ToolCall).approvedBy)
-        }
-    }
-
     @Test fun approvalSourceDescribesTheDecisionAndDenialNeverClaimsApproval() = runBlocking {
         for (policy in ApprovalPolicy.entries) approvalBuilder().build().use { runtime ->
             val events = mutableListOf<ThreadEvent>()

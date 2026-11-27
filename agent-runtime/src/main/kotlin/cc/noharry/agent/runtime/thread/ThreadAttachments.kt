@@ -6,7 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
-/** Resolves references only from this thread's configured attachment store. Visible items retain the original references. */
+/** Resolves references only from the blobs of this thread's session log ([read]). Visible items retain the original references. */
 internal suspend fun resolveThreadAttachments(
     input: TurnInput,
     read: suspend (String) -> ByteArray?,

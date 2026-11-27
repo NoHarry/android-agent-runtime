@@ -11,3 +11,71 @@ regexes = [
   # fixed header of a P-256 public key.
   '''3059301306072a8648ce3d020106082a8648ce3d030107034200[0-9a-f]+''',
 ]
+
+# Both the exact synthetic value and its fixture path must match.
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Synthetic API key used in golden lifecycle case h25 and its oracle"
+condition = "AND"
+paths = [
+  '''^agent-runtime/src/test/kotlin/cc/noharry/agent/runtime/HostViewGoldenLifecycleTest\.kt$''',
+  '''^agent-runtime/src/test/kotlin/cc/noharry/agent/runtime/HostViewGoldenOracle\.kt$''',
+  '''^tools/fixtures/host-view-0\.5/h25\.txt$''',
+]
+regexes = ['''^abcdef123456$''']
+
+[[rules.allowlists]]
+description = "Synthetic API key used in golden turns case h02"
+condition = "AND"
+paths = [
+  '''^agent-runtime/src/test/kotlin/cc/noharry/agent/runtime/HostViewGoldenTurnsTest\.kt$''',
+  '''^tools/fixtures/host-view-0\.5/h02\.txt$''',
+]
+regexes = ['''^tok-123456789$''']
+
+[[rules.allowlists]]
+description = "Synthetic API key used in the store and turn redaction tests"
+condition = "AND"
+paths = [
+  '''^agent-runtime/src/storeTest/kotlin/cc/noharry/agent/runtime/log/RedactionTest\.kt$''',
+  '''^agent-runtime/src/test/kotlin/cc/noharry/agent/runtime/log/RedactedTurnTest\.kt$''',
+]
+regexes = ['''^sk-live-0123456789abcdef$''']
+
+[[rules.allowlists]]
+description = "Synthetic API key used in the thread facts test"
+condition = "AND"
+paths = [
+  '''^agent-runtime/src/test/kotlin/cc/noharry/agent/runtime/log/ThreadFactsTest\.kt$''',
+]
+regexes = ['''^sk-test-0123456789abcdef$''']
+
+[[rules.allowlists]]
+description = "Synthetic API key used in the trace redaction test"
+condition = "AND"
+paths = [
+  '''^agent-runtime/src/test/kotlin/cc/noharry/agent/kernel/core/trace/StandardTraceRedactorTest\.kt$''',
+]
+regexes = ['''^sk-abcdefgh123$''']
+
+[[rules.allowlists]]
+description = "Synthetic header value used in the store redaction test"
+condition = "AND"
+paths = [
+  '''^agent-runtime/src/storeTest/kotlin/cc/noharry/agent/runtime/log/RedactionTest\.kt$''',
+]
+regexes = ['''^abcd1234efgh$''']
+
+[[rules]]
+id = "jwt"
+
+[[rules.allowlists]]
+description = "Synthetic JWT used in the store redaction test"
+condition = "AND"
+paths = [
+  '''^agent-runtime/src/storeTest/kotlin/cc/noharry/agent/runtime/log/RedactionTest\.kt$''',
+]
+regexes = ['''^eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlLXByb2Jl$''']

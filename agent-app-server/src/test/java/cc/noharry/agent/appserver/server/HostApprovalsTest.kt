@@ -17,6 +17,7 @@ import cc.noharry.agent.appserver.protocol.ServerNotifications
 import cc.noharry.agent.appserver.protocol.SettingsRequests
 import cc.noharry.agent.appserver.protocol.TurnStartParams
 import cc.noharry.agent.appserver.protocol.client.ServerClient
+import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
 import cc.noharry.agent.spi.RuntimeHook
@@ -30,9 +31,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,7 +50,6 @@ import org.robolectric.annotation.Config
  * never asks, nor one the host names in `unaskedTools`; a host's hook answering Deny refuses in every mode; a plugin's
  * tool that acts asks every time in every mode but "deny all", and its approval says so (`alwaysAsk`). A new
  * installation starts in the host's mode ("ask every time" here), and the host can forget the mode the person chose.
- * (Its own SDK level: the server's singletons are fresh.)
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = Application::class)
@@ -57,6 +60,17 @@ class HostApprovalsTest {
     private val asked = mutableListOf<String>()
     private var answer = ApprovalDecision.APPROVE
     private lateinit var client: ServerClient
+
+    @Before fun resetServer() = AppServerTesting.reset()
+
+    @After fun stopServer() {
+        try {
+            if (::client.isInitialized) onMain { RuntimeSession.stopAllRuns().join(); client.close() }
+        } finally {
+            scope.cancel()
+            AppServerTesting.reset()
+        }
+    }
 
     @Test
     fun aToolThatDoesNotSayItOnlyReadsAsksAndTheModeAnswers() {

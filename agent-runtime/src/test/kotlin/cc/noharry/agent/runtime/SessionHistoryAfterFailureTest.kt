@@ -61,23 +61,24 @@ class SessionHistoryAfterFailureTest {
         }
     }
 
-    private fun runtime(client: ModelClient, car: Car, history: SessionHistory, activations: SessionToolActivations) =
-        AgentRuntimeBuilder.create().modelClient(client).toolProvider(car).sessionHistory(history)
-            .sessionToolActivations(activations).buildEngine()
+    /** An engine whose runs outside a thread share their session's log (in memory), so a later run sees the earlier. */
+    private fun runtime(client: ModelClient, car: Car) =
+        AgentRuntimeBuilder.create().modelClient(client).toolProvider(car).sessionActivationInheritance().buildEngine()
 
     private val answer: suspend kotlinx.coroutines.flow.FlowCollector<ModelEvent>.() -> Unit = {
         emit(ModelEvent.TextDelta("好的。")); emit(ModelEvent.Completed)
     }
 
     @Test fun aFailedRunKeepsTheCallsItRanAndEndsWithANoticeNotTheError() = runBlocking {
-        val history = SessionHistory(); val activations = SessionToolActivations(); val car = Car()
+        val car = Car()
         val script = Script(listOf({
             emit(ModelEvent.ToolCall("call_1", "mcp__car__set_seat_heat", """{"level":2}"""))
             emit(ModelEvent.UsageDelta(outputTokens = 3)) // the call runs here
             throw ModelClientException(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, recoverable = true, message = "broken stream")
         }, answer))
-        runtime(script, car, history, activations).run(AgentRequest("r1", "s1", "开座椅加热")).toList()
-        runtime(script, car, history, activations).run(AgentRequest("r2", "s1", "刚才怎么样了")).toList()
+        val engine = runtime(script, car)
+        engine.run(AgentRequest("r1", "s1", "开座椅加热")).toList()
+        engine.run(AgentRequest("r2", "s1", "刚才怎么样了")).toList()
 
         assertEquals(2, script.seen.size) // the failed round was not retried: its call had run
         val second = script.seen[1].messages
@@ -88,15 +89,16 @@ class SessionHistoryAfterFailureTest {
     }
 
     @Test fun aCancelledRunIsInTheNextRunsHistoryWithItsCallClosed() = runBlocking {
-        val history = SessionHistory(); val activations = SessionToolActivations(); val car = Car()
+        val car = Car()
         val script = Script(listOf({
             emit(ModelEvent.ToolCall("call_1", "mcp__car__slow_task", "{}"))
             emit(ModelEvent.Completed)
         }, answer))
-        val job = launch { runtime(script, car, history, activations).run(AgentRequest("r1", "s1", "预热座舱")).toList() }
+        val engine = runtime(script, car)
+        val job = launch { engine.run(AgentRequest("r1", "s1", "预热座舱")).toList() }
         car.started.await()
         job.cancelAndJoin()
-        runtime(script, car, history, activations).run(AgentRequest("r2", "s1", "刚才怎么样了")).toList()
+        engine.run(AgentRequest("r2", "s1", "刚才怎么样了")).toList()
 
         val second = script.seen[1].messages
         assertEquals("预热座舱", second.first().content)
@@ -105,13 +107,14 @@ class SessionHistoryAfterFailureTest {
     }
 
     @Test fun whatTheModelSaidBesideItsCallReachesTheNextRequest() = runBlocking {
-        val history = SessionHistory(); val activations = SessionToolActivations(); val car = Car()
+        val car = Car()
         val script = Script(listOf({
             emit(ModelEvent.TextDelta("帮你开到二档。"))
             emit(ModelEvent.ToolCall("call_1", "mcp__car__set_seat_heat", """{"level":2}"""))
             emit(ModelEvent.Completed)
         }, answer))
-        runtime(script, car, history, activations).run(AgentRequest("r1", "s1", "开座椅加热")).toList()
+        val engine = runtime(script, car)
+        engine.run(AgentRequest("r1", "s1", "开座椅加热")).toList()
 
         val call = script.seen[1].messages.single { it.role == "assistant" && it.toolCallId == "call_1" }
         assertEquals("帮你开到二档。", call.assistantText)

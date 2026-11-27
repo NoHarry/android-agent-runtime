@@ -2,7 +2,6 @@
 
 package cc.noharry.agent.appserver.runtime
 import cc.noharry.agent.appserver.protocol.SessionSummary
-import cc.noharry.agent.spi.SessionEventLogHealthStatus
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import kotlinx.coroutines.runBlocking
@@ -46,7 +45,7 @@ internal fun fourSessionsOverlapAndKeepIndependentStatusAfterCompletionCase() {
             snapshots.forEach { snapshot ->
                 assertEquals(RuntimeRunStatus.COMPLETED.name, snapshot.lifecycleStatus)
                 assertEquals(RuntimeCompletionOutcome.SUCCEEDED.name, snapshot.completionOutcome)
-                assertEquals(SessionEventLogHealthStatus.COMPLETE.name, snapshot.logHealth)
+                assertEquals("COMPLETE", snapshot.logHealth)
             }
             assertFourSessionDecorations(harness, sessions)
         }

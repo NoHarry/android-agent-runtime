@@ -153,6 +153,17 @@ internal fun MaterializerContext.toHookContext(approvedConfirmation: Boolean = f
     approvedConfirmation = approvedConfirmation,
 )
 
+internal fun ToolSource.toDynamicToolSource(): DynamicToolSource? = when (this) {
+    ToolSource.NATIVE_READ -> DynamicToolSource.NATIVE_READ
+    ToolSource.NATIVE_WRITE -> DynamicToolSource.NATIVE_WRITE
+    ToolSource.NETWORK -> DynamicToolSource.NETWORK
+    ToolSource.EXEC -> DynamicToolSource.EXEC
+    ToolSource.NATIVE_TODO -> DynamicToolSource.NATIVE_TODO
+    ToolSource.BACKEND -> DynamicToolSource.BACKEND
+    ToolSource.TERMINAL -> DynamicToolSource.TERMINAL
+    ToolSource.INTERACTION -> DynamicToolSource.INTERACTION
+}
+
 internal fun DynamicToolSource.toToolSource(): ToolSource = when (this) {
     DynamicToolSource.NATIVE_READ -> ToolSource.NATIVE_READ
     DynamicToolSource.NATIVE_WRITE -> ToolSource.NATIVE_WRITE
@@ -349,6 +360,27 @@ internal fun cancelledRunNotice(): ModelMessage = ModelMessage(
         "repeating anything that changes something.",
 )
 
+/**
+ * Ends a run that fell back to the answer it withheld when input came (`WITHHELD_FINISH_NOTE` said that answer was not
+ * delivered): it was delivered after all, and the input after it was not handled.
+ */
+internal fun withheldFinishDeliveredNotice(code: String): ModelMessage = ModelMessage(
+    role = "user",
+    content = "$APP_NOTICE the request above could not go on ($code), so the answer given before the new input was " +
+        "delivered to the user after all; the input that came after that answer was not handled.",
+)
+
+/**
+ * Ends a run a process death cut off, in the thread's history (`docs/design/log-as-source-detail.md` 4.1): repair
+ * appends it, so the next run knows what may have happened.
+ */
+internal fun processEndedRunNotice(): ModelMessage = ModelMessage(
+    role = "user",
+    content = "$APP_NOTICE the request above was interrupted when the app stopped. Calls above that have a result ran; a " +
+        "call whose result is TOOL_OUTCOME_UNKNOWN may have partly taken effect: check before repeating anything that " +
+        "changes something.",
+)
+
 private const val APP_NOTICE = "From the app, not typed by the user:"
 
 internal fun emptyCompletionContinueMessages(partialText: String): List<ModelMessage> {
@@ -416,11 +448,6 @@ internal fun parseTodoItems(argumentsJson: String): List<TodoItem> {
         TodoItem(content, status)
     }
 }
-
-internal data class CompactedMessages(
-    val messages: List<ModelMessage>,
-    val compacted: Boolean,
-)
 
 internal data class ModelRetryRound(
     val outcome: RoundOutcome,

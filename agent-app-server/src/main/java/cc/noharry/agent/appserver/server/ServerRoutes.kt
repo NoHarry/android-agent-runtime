@@ -88,8 +88,8 @@ internal interface SettingsBackend {
 
     fun loadTrajectoryRun(runId: String)
 
-    /** The event behind a trajectory record, in full; null when it is not held. */
-    fun trajectoryRaw(sessionId: String, eventId: String): String? = null
+    /** The event behind a trajectory record, in full. */
+    suspend fun trajectoryRaw(sessionId: String, eventId: String): String? = null
 
     fun answerQuestion(question: UserQuestion, text: String)
 
@@ -143,6 +143,7 @@ internal class ServerRoutes(
 
     init {
         threads()
+        on(cc.noharry.agent.appserver.protocol.PictureRequests.READ) { hub.backend.readPicture(it.reference) }
         turns()
         models()
         connections()
@@ -189,20 +190,44 @@ internal class ServerRoutes(
 
     private fun threads() {
         val backend = hub.backend
-        on(ClientRequests.THREAD_LIST) { state().let { ThreadListResult(it.sessions, it.activeSessionId) } }
+        on(ClientRequests.THREAD_LIST) {
+            if (hub.published == null) {
+                backend.ready()
+                hub.ensureStarted()
+            }
+            state().let { ThreadListResult(it.sessions, it.activeSessionId, it.sessionsLoading) }
+        }
         on(ClientRequests.THREAD_START) {
+            val previous = state().let { now -> now.activeSessionId.takeIf { id -> now.sessions.any { it.sessionId == id && it.turnCount > 0 } } }
             backend.startThread()
-            ThreadStartResult(state().activeSessionId)
+            val started = state().activeSessionId
+            // A thread that could not be made (the storage full) answers with its error, not with an id (M2). The
+            // answer is the thread this request started, whatever another request selected meanwhile (N8).
+            try {
+                backend.awaitThreadStarted(started)
+            } catch (failure: Throwable) {
+                // Its empty draft is not left open: the conversation open before is again (N7).
+                if (previous != null && state().activeSessionId == started) backend.selectThread(previous)
+                throw failure
+            }
+            backend.readTranscript(started)
+            ThreadStartResult(started)
         }
         on(ClientRequests.THREAD_SELECT) { params ->
-            if (state().sessions.none { it.sessionId == params.threadId }) throw invalid("no thread ${params.threadId}")
+            hub.requireReadableThread(params.threadId)
             backend.selectThread(params.threadId)
-            state().let { ThreadSnapshot(it.activeSessionId, it.items) }
+            backend.readTranscript(params.threadId)
         }
         on(ClientRequests.THREAD_DELETE) { done { backend.deleteThread(it.threadId) } }
         on(ClientRequests.THREAD_READ) { params ->
-            if (state().sessions.none { it.sessionId == params.threadId }) throw invalid("no thread ${params.threadId}")
-            ThreadSnapshot(params.threadId, backend.readThread(params.threadId))
+            hub.requireReadableThread(params.threadId)
+            backend.readTranscript(params.threadId)
+        }
+        on(ClientRequests.THREAD_READ_OLDER) { params ->
+            hub.requireReadableThread(params.threadId)
+            if (params.limit !in 1..1000) throw invalid("invalid transcript page limit")
+            try { backend.readOlder(params.threadId, params.beforeItemId, params.limit) }
+            catch (error: IllegalArgumentException) { throw invalid(error.message ?: "invalid transcript cursor") }
         }
     }
 
@@ -218,7 +243,10 @@ internal class ServerRoutes(
                 else -> done { backend.startTurnIn(other, params.text) }
             }
         }
-        on(ClientRequests.TURN_STEER) { done { backend.steer(it.text) } }
+        on(ClientRequests.TURN_STEER) { params ->
+            if (params.threadId != null && state().sessions.none { it.sessionId == params.threadId }) throw invalid("no thread ${params.threadId}")
+            done { backend.steerIn(params.threadId, params.text) }
+        }
         on(ClientRequests.TURN_INTERRUPT) { done { backend.interrupt(it.threadId) } }
         on(ClientRequests.APPROVAL_RESPOND) { done { backend.respondApproval(it.pendingId, it.decision) } }
         on(SettingsRequests.QUESTION_ANSWER) { done { hub.settings.answerQuestion(it.question, it.text) } }

@@ -1,30 +1,29 @@
-@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class, cc.noharry.agent.spi.InternalAgentRuntimeApi::class)
 
 package cc.noharry.agent.appserver.runtime
 import android.content.Context
 import cc.noharry.agent.appserver.evidence.AppDiagnostics
 import cc.noharry.agent.appserver.evidence.DiagnosticEntry
-import cc.noharry.agent.appserver.evidence.RunEvidenceRecorder
 import cc.noharry.agent.appserver.evidence.RunReplayResult
 import cc.noharry.agent.appserver.evidence.RunReplayVerifier
 import cc.noharry.agent.appserver.evidence.RuntimeMemoryEvidence
 import cc.noharry.agent.appserver.evidence.appDiagnostics
-import cc.noharry.agent.appserver.evidence.appendRunEvidence
+import cc.noharry.agent.appserver.evidence.readLoggedRunEvidence
 import cc.noharry.agent.appserver.mcp.McpProgressiveEvidenceRecorder
 import cc.noharry.agent.appserver.model.ProviderConfig
 import cc.noharry.agent.appserver.model.ProviderProfile
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
 import cc.noharry.agent.appserver.protocol.ContextPanelState
+import cc.noharry.agent.appserver.protocol.ConversationItem
 import cc.noharry.agent.appserver.protocol.McpProviderState
 import cc.noharry.agent.appserver.session.SessionCoordinator
-import cc.noharry.agent.appserver.session.SessionTurnRecorder
 import cc.noharry.agent.appserver.session.TranscriptStore
 import cc.noharry.agent.appserver.skills.AppSubagents
 import cc.noharry.agent.appserver.skills.MAX_CHILD_LOOKUPS
 import cc.noharry.agent.appserver.skills.SubagentGuard
 import cc.noharry.agent.appserver.skills.appSubagentKind
 import cc.noharry.agent.appserver.skills.subagentDeviceServers
-import cc.noharry.agent.appserver.trajectory.appSessionEventLogRoot
+import cc.noharry.agent.appserver.session.appConversationRoot
 import cc.noharry.agent.appserver.usage.TokenDelta
 import cc.noharry.agent.ThreadEvent
 import cc.noharry.agent.AgentRuntime
@@ -48,8 +47,7 @@ internal data class RuntimeFinalization(
 
 internal data class RuntimeRunRecorders(
     val evidenceRecorder: McpProgressiveEvidenceRecorder?,
-    val runEvidenceRecorder: RunEvidenceRecorder,
-    val turnRecorder: SessionTurnRecorder,
+    val request: RuntimeTurnRequest,
 )
 
 internal fun scopedDiagnostics(
@@ -62,6 +60,7 @@ internal fun scopedDiagnostics(
     appDiagnostics(
         context = context,
         requestId = runScope.requestId,
+        threadId = runScope.sessionId,
         onEntry = { entry -> if (ownsUi(runScope)) onEntry(entry) },
         onTokenUsage = { delta -> if (ownsUi(runScope)) onTokenUsage(delta) },
     )
@@ -96,10 +95,10 @@ internal fun buildScopedRuntime(
         val kind = spec.agentType?.let { appSubagentKind(context, it) }
         buildRuntime(
             context, config, profile.forSubagent(config, spec.modelRef), streamEnabled, useSimulatedModel, workspaceRoot,
-            appSessionEventLogRoot(context, spec.sessionId),
+            appConversationRoot(context),
             sessionContext = "",
             evidenceRecorder = null,
-            diagnostics = appDiagnostics(context, "${spec.sessionId}-run", onEntry = {}, onTokenUsage = {}),
+            diagnostics = appDiagnostics(context, "${spec.sessionId}-run", onEntry = {}, onTokenUsage = {}, threadId = spec.sessionId),
             mcpProviders = mcpProviders,
             networkConfirmationPolicy = confirmationMode().toNetworkPolicy(),
             userInput = spec.task,
@@ -115,7 +114,7 @@ internal fun buildScopedRuntime(
     }
     return buildRuntime(
         context, config, profile, streamEnabled, useSimulatedModel, workspaceRoot,
-        appSessionEventLogRoot(context, runScope.sessionId),
+        appConversationRoot(context),
         sessionContext,
         recorders.evidenceRecorder,
         diagnostics,
@@ -152,7 +151,7 @@ internal fun scopedEventHandler(
     setStatus: (String) -> Unit,
     notifyChanged: () -> Unit,
     confirmationMode: () -> ConfirmationMode = { ConfirmationMode.ASK_EVERY_TIME },
-): (ThreadEvent) -> Unit = { event ->
+): (ThreadEvent, ConversationItem.MessageItem?) -> Unit = { event, failedTurn ->
     handleScopedThreadEvent(
         event = event,
         ownsUi = ownsUi(runScope),
@@ -160,6 +159,7 @@ internal fun scopedEventHandler(
         setStatus = setStatus,
         notifyChanged = notifyChanged,
         confirmationMode = confirmationMode,
+        failedTurn = failedTurn,
     )
 }
 
@@ -174,9 +174,10 @@ internal fun handleScopedThreadEvent(
     setStatus: (String) -> Unit,
     notifyChanged: () -> Unit,
     confirmationMode: () -> ConfirmationMode = { ConfirmationMode.ASK_EVERY_TIME },
+    failedTurn: ConversationItem.MessageItem? = null,
 ) {
     if (transcript == null) return
-    transcript.recordThreadEvent(event, confirmationMode())
+    transcript.recordThreadEvent(event, confirmationMode(), failedTurn)
     event.statusText()?.let { if (ownsUi) setStatus(it) }
     notifyChanged()
 }
@@ -188,40 +189,24 @@ internal suspend fun finalizeRuntimeRun(
     transcript: TranscriptStore,
     sessionCoordinator: SessionCoordinator,
     evidenceRecorder: McpProgressiveEvidenceRecorder?,
-    runEvidenceRecorder: RunEvidenceRecorder,
-    turnRecorder: SessionTurnRecorder,
+    request: RuntimeTurnRequest,
     ownsUi: Boolean,
 ): RuntimeFinalization {
     if (ownsUi) transcript.markPendingToolCallsUnknown()
     evidenceRecorder?.let { recorder ->
         withContext(Dispatchers.IO) {
-            recorder.drainMcpDebugTrace(runtime, turnRecorder.snapshot().sessionId)
-            // Write MCP evidence to disk only — do not dump paths into the chat stream.
+            recorder.drainMcpDebugTrace(runtime, request.sessionId)
             runCatching { recorder.write() }
         }
     }
-    val memoryEvidence = withContext(Dispatchers.IO) {
-        runCatching { loadRuntimeMemoryEvidence(context) }.getOrDefault(RuntimeMemoryEvidence())
-    }
-    runEvidenceRecorder.recordMemoryEvidence(memoryEvidence)
-    val replay = if (ownsUi) {
-        // Always write evidence; only surface a timeline row when replay fails.
-        transcript.appendRunEvidence(runEvidenceRecorder, surfaceOnTimeline = false)
-    } else {
-        withContext(Dispatchers.IO) {
-            RunReplayVerifier.verify(runEvidenceRecorder.snapshot()).also {
-                runCatching { runEvidenceRecorder.write() }
-            }
-        }
-    }
-    turnRecorder.recordReplay(replay)
-    val turn = turnRecorder.snapshot()
-    withContext(Dispatchers.IO) { sessionCoordinator.appendTurn(turn) }
-    // Persist HTML pages next to the session so they outlive run scratch cleanup.
-    runCatching {
-        withContext(Dispatchers.IO) {
-            ArtifactStore.persistHtmlArtifacts(appWorkspaceRoot(context), turn.sessionId, turn.tools)
-        }
+    val evidence = withContext(Dispatchers.IO) { readLoggedRunEvidence(runtime, request.sessionId, request.requestId) }
+    val replay = RunReplayVerifier.verify(requireNotNull(evidence) { "The run has no logged evidence." })
+    if (ownsUi && !replay.passed) transcript.appendRuntime("Runtime event checks", replay.summary)
+    withContext(Dispatchers.IO) {
+        sessionCoordinator.ensureReady(context, request.sessionId, create = false)
+        val tools = cc.noharry.agent.runtime.AppServerTranscriptAccess.items(runtime, request.sessionId, setOf(request.requestId))
+            .filterIsInstance<cc.noharry.agent.ThreadItem.ToolCall>()
+        ArtifactStore.persistLoggedHtmlArtifacts(appWorkspaceRoot(context), request.sessionId, tools)
     }
     return RuntimeFinalization(
         replay = replay,

@@ -7,16 +7,8 @@ internal fun File.writeReliabilityText(value: String) {
     writeText(value)
 }
 
-internal fun File.appendReliabilityLine(value: String) {
-    parentFile?.mkdirs()
-    appendText("$value\n")
-}
-
 internal fun <T> File.decodeOrNull(decode: (String) -> T): T? =
     readTextOrNull()?.let { decodeOrNull(it, decode) }
-
-internal fun File.readLinesOrEmpty(): List<String> =
-    if (isFile) readLines().filter { it.isNotBlank() } else emptyList()
 
 /**
  * Production file delete seam (default = [File.delete]).
@@ -40,78 +32,6 @@ internal fun interface ReliabilityDirectoryLister {
 
 internal val DefaultReliabilityDirectoryLister: ReliabilityDirectoryLister =
     ReliabilityDirectoryLister { dir -> dir.listFiles() }
-
-/** Classification of a shared JSON record relative to a target run. */
-internal sealed class SharedJsonOwnership {
-    data class OwnedBy(val runId: String) : SharedJsonOwnership()
-    data object NotOwnedByTarget : SharedJsonOwnership()
-    data object Unreadable : SharedJsonOwnership()
-}
-
-/**
- * Delete shared JSON files owned by [targetRunId] under this directory.
- *
- * Fail-closed path status (never treat list null as empty success):
- * - path does not exist → success (nothing to delete)
- * - path exists but is not a directory → `shared_path_not_directory`
- * - directory exists but [listFiles] returns null → `shared_dir_list_failed`
- * - list throws → `shared_dir_list_exception`
- * - [File.delete] false / exception / unreadable ownership → failure reasons
- *
- * Returns human-readable failure reasons (empty when fully successful).
- */
-internal fun File.deleteSharedJsonOwnedByRun(
-    targetRunId: String,
-    classify: (File) -> SharedJsonOwnership,
-    fileDeleter: ReliabilityFileDeleter = DefaultReliabilityFileDeleter,
-    directoryLister: ReliabilityDirectoryLister = DefaultReliabilityDirectoryLister,
-): List<String> {
-    if (!exists()) {
-        // Absent shared root is normal (no records ever written).
-        return emptyList()
-    }
-    if (!isDirectory) {
-        return listOf("shared_path_not_directory")
-    }
-    val listed = try {
-        directoryLister.listFiles(this)
-    } catch (error: Exception) {
-        return listOf("shared_dir_list_exception:${error.javaClass.simpleName}")
-    }
-    if (listed == null) {
-        // Directory exists but enumeration failed — never treat as empty.
-        return listOf("shared_dir_list_failed")
-    }
-    val failures = mutableListOf<String>()
-    val files = listed.filter { it.isFile && it.extension.equals("json", ignoreCase = true) }
-    for (file in files) {
-        val ownership = try {
-            classify(file)
-        } catch (error: Exception) {
-            failures += "shared_json_classify_exception:${file.name}:${error.javaClass.simpleName}"
-            continue
-        }
-        when (ownership) {
-            is SharedJsonOwnership.NotOwnedByTarget -> Unit
-            is SharedJsonOwnership.Unreadable -> {
-                failures += "shared_json_unreadable:${file.name}"
-            }
-            is SharedJsonOwnership.OwnedBy -> {
-                if (ownership.runId != targetRunId) continue
-                val deleted = try {
-                    fileDeleter.delete(file)
-                } catch (error: Exception) {
-                    failures += "shared_json_delete_exception:${file.name}:${error.javaClass.simpleName}"
-                    continue
-                }
-                if (!deleted && file.exists()) {
-                    failures += "shared_json_delete_returned_false:${file.name}"
-                }
-            }
-        }
-    }
-    return failures
-}
 
 /**
  * Recursively delete a file tree using [fileDeleter] / [directoryLister].
@@ -143,35 +63,6 @@ internal fun File.deleteTreeWith(
     } catch (_: Exception) {
         false
     }
-}
-
-/**
- * Legacy helper — retention path uses [deleteSharedJsonOwnedByRun] only.
- * Still checks [File.delete] return value (never silently ignore false).
- */
-internal fun File.deleteMatchingJson(matches: (File) -> Boolean): List<String> {
-    val failures = mutableListOf<String>()
-    if (!exists()) return emptyList()
-    if (!isDirectory) return listOf("shared_path_not_directory")
-    val listed = try {
-        listFiles()
-    } catch (error: Exception) {
-        return listOf("shared_dir_list_exception:${error.javaClass.simpleName}")
-    } ?: return listOf("shared_dir_list_failed")
-    listed
-        .filter { it.isFile && it.extension == "json" && matches(it) }
-        .forEach { file ->
-            val deleted = try {
-                file.delete()
-            } catch (error: Exception) {
-                failures += "delete_exception:${file.name}:${error.javaClass.simpleName}"
-                return@forEach
-            }
-            if (!deleted && file.exists()) {
-                failures += "delete_returned_false:${file.name}"
-            }
-        }
-    return failures
 }
 
 /**
@@ -249,18 +140,6 @@ internal fun File.measureStorageBytes(
     )
 }
 
-/**
- * Legacy numeric size for non-decision diagnostics only.
- * Prefer [measureStorageBytes] for retention. Incomplete measurements return 0 (not a sentinel
- * that can trigger disk deletes); decision paths must use [measureStorageBytes.complete].
- */
-internal fun File.storageBytes(
-    directoryLister: ReliabilityDirectoryLister = DefaultReliabilityDirectoryLister,
-): Long {
-    val m = measureStorageBytes(directoryLister)
-    return if (m.complete) m.bytes else 0L
-}
-
 internal fun <T> decodeOrNull(value: String, decode: (String) -> T): T? =
     try {
         decode(value)
@@ -282,12 +161,4 @@ internal fun File.readReliabilityTextOrNull(): String? =
 private fun File.readTextOrNull(): String? = readReliabilityTextOrNull()
 
 internal const val RUNS_DIR = "runs"
-internal const val EVIDENCE_DIR = "evidence"
-internal const val RUN_FILE = "run.json"
-internal const val WORKPAD_FILE = "workpad.json"
-internal const val RESULT_FILE = "result.json"
-internal const val HANDOFF_FILE = "handoff.json"
-internal const val OPEN_CONFUSION_FILE = "open-confusion.json"
-internal const val EVIDENCE_JSONL_FILE = "evidence.jsonl"
-internal const val TRACE_JSONL_FILE = "trace.jsonl"
 internal const val RELIABILITY_CLEANUP_MARKER_FILE = "cleanup-schedule.properties"

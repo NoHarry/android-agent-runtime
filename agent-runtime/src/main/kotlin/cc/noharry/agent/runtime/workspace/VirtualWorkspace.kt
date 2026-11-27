@@ -76,7 +76,9 @@ internal class VirtualWorkspace(
             "grep" -> grep(argumentsJson, context)
             "search_tools" -> toolSearch.search(argumentsJson, context)
             in SUBAGENT_TOOL_NAMES -> subagentTools?.let {
-                WorkspaceExecutionResult(it(toolName, argumentsJson, SubagentCall(context.sessionId, context.runId, context.modelRef, context.approvalState?.policy ?: context.approvalPolicy)))
+                val call = kotlinx.coroutines.currentCoroutineContext()[cc.noharry.agent.runtime.log.ToolCallElement]
+                WorkspaceExecutionResult(it(toolName, argumentsJson, SubagentCall(context.sessionId, context.runId, context.modelRef,
+                    context.approvalState?.policy ?: context.approvalPolicy, call?.callId.orEmpty(), call)))
             } ?: WorkspaceExecutionResult(errorResult(RuntimeErrorCode.UNSUPPORTED_NATIVE_TOOL.wireCode, "Subagents are not configured."))
             "write_file",
             "edit_file",

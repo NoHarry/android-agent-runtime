@@ -23,7 +23,7 @@
   - 在 `40b311e` 之前跑过完整的 `apiCheck` 和 `ciCheck`，1,848 个测试，0 失败，2 个跳过。
   - `40b311e` 跑了相关测试，完整检查交给 PR #1 的 CI。
 
-### Bothy（本地分支 `codex/api-redesign`，`~/project/bothy-api`，提交 `af07701a`，未推送）
+### Bothy（本地分支 `codex/api-redesign`，`bothy-api`，提交 `af07701a`，未推送）
 
 - 第 5 节的问题都已修好：
   - 插话按请求 id 显示：用户说的话是插话气泡；计划提醒、委托报告只显示运行行。登记表全进程共用，切换会话也不会显示错。
@@ -43,7 +43,7 @@
 - 验证：`scripts/validate.py` 全部通过。
 - 设备检查：
   - 模拟器：普通一轮；拒绝后接着跑，卡片显示网站名；等批准时切到全部允许，批准立刻生效；插话显示成插话气泡，没有另开一轮；杀进程重启后，历史还在、模型记得前面的内容；提问后下一句话回答能接上；A2A 不带令牌 401、带令牌 completed。
-  - 平板 HA2H3Y7F（装的是 `dev.116+af07701a`）：普通一轮；重启后历史和记忆；A2A 401 和 completed。测试会话已删除，无障碍服务和录音权限已恢复。
+  - 平板（装的是 `dev.116+af07701a`）：普通一轮；重启后历史和记忆；A2A 401 和 completed。测试会话已删除，无障碍服务和录音权限已恢复。
 
 ### 后续（不影响 0.5.0）
 
@@ -110,11 +110,11 @@
 ## 3. 现状和注意事项
 
 - **SDK**：`dc90409` 已经推到 `origin/main` 和 `origin/codex/api-redesign`，两个工作区都在这个提交上：
-  - 主工作区 `~/project/android-agent-runtime`（main）；
-  - `~/project/android-agent-runtime-api`（`codex/api-redesign`）。
+  - 主工作区 `android-agent-runtime`（main）；
+  - `android-agent-runtime-api`（`codex/api-redesign`）。
 - **0.5.0 没发**，`VERSION_NAME` 还是 `0.5.0-SNAPSHOT`。发布要 owner 点头。
-- **本机 Bothy 编不过了。** 停在 main 的几个 Bothy 目录（`~/project/bothy-server`、`~/project/bothy`、`~/project/bothy-pr5`）默认编旁边的 SDK 源码；SDK main 已经换成新 API，这些目录现在都编不过。要编的话加 `-PagentRuntimeDir=`，改用 Maven 上的 0.4.0。Bothy 在 GitHub 上的发布流程本来就用 Maven，不受影响。
-- **Bothy 的迁移**在 `~/project/bothy-api`（分支 `codex/api-redesign`），没推送。它编的是 `~/project/android-agent-runtime`（也就是 SDK main）。
+- **本机 Bothy 编不过了。** 停在 main 的几个 Bothy 目录（`bothy-server`、`bothy`、`bothy-pr5`）默认编旁边的 SDK 源码；SDK main 已经换成新 API，这些目录现在都编不过。要编的话加 `-PagentRuntimeDir=`，改用 Maven 上的 0.4.0。Bothy 在 GitHub 上的发布流程本来就用 Maven，不受影响。
+- **Bothy 的迁移**在 `bothy-api`（分支 `codex/api-redesign`），没推送。它编的是 `android-agent-runtime`（也就是 SDK main）。
 - **修复怎么提交**：
   - 在 `codex/api-redesign` 上按组提交：公开 API、行为、持久化、文档，各一组。
   - 每组做一次独立评审再推送。
@@ -262,7 +262,7 @@
 
 ## 5. Bothy 必须修的
 
-以下路径都在 `~/project/bothy-api/workspace/apps/android/` 下。文件名在仓库里是唯一的，可以直接搜。
+以下路径都在 `bothy-api/workspace/apps/android/` 下。文件名在仓库里是唯一的，可以直接搜。
 
 1. **✔ 插话变成了一条新的用户消息。**
    - 位置：`session/TranscriptStore.kt:268-269` 只丢掉了「不是插话」的用户消息，所以 SDK 回显的每一条插话都被 `ThreadItemProjection.kt:12` 画成了一个 `TurnHeader`，显示的还是发给模型的原文。
@@ -319,7 +319,7 @@
    - `./gradlew -q apiDump`，然后 `./gradlew -q --continue ciCheck`，全过。
    - 记录 dump 的实际行数，对照 4.1 第 9 条。
    - 4.2、4.3 里写了「测试」的每一条，都要有对应的测试。
-2. **Bothy**：在 `~/project/bothy-api` 里从零编（`--rerun-tasks`），再跑一遍 validate。
+2. **Bothy**：在 `bothy-api` 里从零编（`--rerun-tasks`），再跑一遍 validate。
 3. **平板**（装包前先告诉 owner，装完恢复无障碍服务和录音权限，命令在交接文档第 5 节）。设计稿第 10 节的 8 项都要走一遍，另外**必须在 Bothy 界面上**看这几项，上次都没覆盖到：
    - 批准卡片在每种模式下的表现，包括跑到一半切换模式；拒绝以后的表现。
    - 回答 `ask`；回答 `ask_async`，开着多个问题时也试。

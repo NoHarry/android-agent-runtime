@@ -16,6 +16,7 @@ android {
     compileSdk = 34
     defaultConfig {
         minSdk = 24
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-proguard-rules.pro")
     }
     compileOptions {
@@ -78,7 +79,11 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     api("com.squareup.okhttp3:okhttp:4.12.0")
+    androidTestImplementation("androidx.test:runner:1.5.2")
+    androidTestImplementation("androidx.test.ext:junit:1.1.5")
     testImplementation("junit:junit:4.13.2")
+    // The session log's JDBC driver for the tests that run its store on the JVM (log-as-source-detail.md 1.2).
+    testImplementation("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("org.robolectric:robolectric:4.12.2")
     testImplementation("androidx.test:core:1.5.0")
@@ -97,6 +102,8 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
 // the root build files the guide quotes, and the version, and PackageToolTest the timer sample's package: a change to any
 // of them runs the tests again.
 tasks.withType<Test>().configureEach {
+    doFirst { systemProperty("test.runtimeClasspath", classpath.asPath) }
+    providers.gradleProperty("legacyData").orNull?.let { systemProperty("legacyData", it) }
     inputs.file("README.md").withPropertyName("hostGuide")
     inputs.file("../tools/agent-plugin/README.md").withPropertyName("packageToolGuide")
     inputs.file("../build.gradle.kts").withPropertyName("guideRootBuild")
@@ -106,6 +113,17 @@ tasks.withType<Test>().configureEach {
         fileTree("../samples") { include("agent-app-sample*/build.gradle.kts", "agent-app-sample*/src/**", "agent-app-sample*/package/**") },
     ).withPropertyName("guideSamples")
     inputs.files(fileTree("../agent-app-models/src/test") { include("**/*.kt") }).withPropertyName("guideModelsExamples")
+}
+
+// AppServerTransactionKillTest pauses the JDBC writer inside a real transaction; keep its driver test-only.
+val transactionRuntime = project(":agent-runtime")
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if ("UnitTest" in name) {
+        friendPaths.from(
+            transactionRuntime.layout.buildDirectory.dir("classes/kotlin/main"),
+            transactionRuntime.tasks.named<Jar>("jar").flatMap { it.archiveFile },
+        )
+    }
 }
 
 // QuickJS reads numbers (literals, parseFloat, JSON.parse) with the C library's strtod, which follows the process's

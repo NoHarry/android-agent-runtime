@@ -1,11 +1,6 @@
 package cc.noharry.agent.release
 
 import cc.noharry.agent.AgentRuntime
-import cc.noharry.agent.runtime.reliability.ANDROID_RELIABILITY_STORAGE_MIN_SDK
-import cc.noharry.agent.runtime.reliability.ReliabilityStorageEncryptionMode
-import cc.noharry.agent.runtime.reliability.ReliabilityStorageFileLockMode
-import cc.noharry.agent.runtime.reliability.ReliabilityStorageHardeningPolicy
-import cc.noharry.agent.runtime.reliability.ReliabilityStorageRootKind
 import cc.noharry.agent.transport.OkHttpHttpTransport
 import java.io.File
 import java.lang.reflect.Constructor
@@ -43,26 +38,6 @@ class ReleaseHardeningTest {
             .declaredConstructors
             .filter { Modifier.isPublic(it.modifiers) && !it.isSynthetic }
         assertTrue("Public AgentRuntimeBuilder constructors leaked: $publicConstructors", publicConstructors.isEmpty())
-    }
-
-    @Test
-    fun minSdkAlignsWithCandidateReliabilityStoragePolicy() {
-        val buildFile = File("../agent-runtime-android/build.gradle.kts").readText()
-
-        assertEquals(23, ANDROID_RELIABILITY_STORAGE_MIN_SDK)
-        assertTrue(buildFile.contains("minSdk = $ANDROID_RELIABILITY_STORAGE_MIN_SDK"))
-    }
-
-    @Test
-    fun candidateReliabilityStoragePolicyIsExplicit() {
-        val policy = ReliabilityStorageHardeningPolicy()
-
-        assertEquals(ReliabilityStorageRootKind.APP_PRIVATE_NO_BACKUP, policy.rootKind)
-        assertEquals(ReliabilityStorageFileLockMode.PER_OPERATION_ADVISORY, policy.fileLockMode)
-        assertEquals(
-            ReliabilityStorageEncryptionMode.HOST_APP_PRIVATE_STORAGE_REQUIRED,
-            policy.encryptionMode,
-        )
     }
 
     @Test
@@ -270,8 +245,6 @@ private val CANDIDATE_PUBLIC_API_CLASS_NAMES = listOf(
     "cc.noharry.agent.runtime.RuntimeMemoryPolicy",
     "cc.noharry.agent.runtime.RuntimeMemoryRetriever",
     "cc.noharry.agent.runtime.RuntimeWorkspaceRef",
-    "cc.noharry.agent.runtime.SessionHistory",
-    "cc.noharry.agent.runtime.SessionToolActivations",
     "cc.noharry.agent.runtime.StandardTraceRedactor",
     "cc.noharry.agent.runtime.SubagentConfig",
     "cc.noharry.agent.runtime.SubagentLauncher",
@@ -322,16 +295,13 @@ private val CANDIDATE_PUBLIC_API_CLASS_NAMES = listOf(
     "cc.noharry.agent.spi.ServiceAnswerCheck",
     "cc.noharry.agent.spi.SessionAttachmentRef",
     "cc.noharry.agent.spi.SessionEvent",
-    "cc.noharry.agent.spi.SessionEventAppend",
-    "cc.noharry.agent.spi.SessionEventLog",
-    "cc.noharry.agent.spi.SessionEventLogDurability",
-    "cc.noharry.agent.spi.SessionEventLogHealth",
-    "cc.noharry.agent.spi.SessionEventLogHealthStatus",
     "cc.noharry.agent.spi.SessionEventPayload",
     "cc.noharry.agent.spi.SessionEventQuery",
     "cc.noharry.agent.spi.SessionEventType",
     "cc.noharry.agent.spi.SessionJson",
+    "cc.noharry.agent.spi.LogProjection",
     "cc.noharry.agent.spi.SessionRunConflictPolicy",
+    "cc.noharry.agent.spi.ThreadLogStatus",
     "cc.noharry.agent.spi.ToolCallContext",
     "cc.noharry.agent.spi.ToolCallResult",
     "cc.noharry.agent.spi.ToolCallTrace",

@@ -94,6 +94,22 @@ class OpenAiModelClient(
             normalized != "gpt-4" && !normalized.startsWith("gpt-4-0613") && !normalized.startsWith("gpt-4-0314")
     }
 
+    /**
+     * The endpoint, the model id, the output limit as the body names it, the server-side search setting, streaming and
+     * the fields the request's variant sends as this SDK maps it: `openai-chat model=… max_tokens=… search=… stream=…
+     * variant={…}`, or `openai-responses …`.
+     */
+    @ExperimentalAgentRuntimeApi
+    override fun wireProfile(request: ModelRequest): String {
+        val effectiveModel = request.modelRef?.modelId?.takeIf { it.isNotBlank() } ?: model
+        return when (endpointMode) {
+            OpenAiEndpointMode.RESPONSES ->
+                openAiResponsesWireProfile(effectiveModel, request, stream, serverSideSearch, searchCapability, maxOutputTokens)
+            OpenAiEndpointMode.CHAT_COMPLETIONS ->
+                openAiWireProfile(baseUrl, effectiveModel, request, stream, serverSideSearch, searchCapability, maxOutputTokens)
+        }
+    }
+
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
         val apiKey = requireProviderApiKey(OPENAI_PROVIDER_NAME, apiKeyProvider)
         val effectiveModel = request.modelRef?.modelId?.takeIf { it.isNotBlank() } ?: model
@@ -222,6 +238,17 @@ class AnthropicModelClient(
 
     /** DeepSeek, known by its model's name or by its own endpoint (a model behind another name), may write DSML. */
     private fun writesDsml(model: String): Boolean = isDeepSeekModel(model) || baseUrl.contains("deepseek.com", ignoreCase = true)
+
+    /**
+     * The model id, this request's `max_tokens`, the server-side search setting, prompt caching, streaming and the
+     * thinking fields the request's variant sends as this SDK maps it: `anthropic model=… max_tokens=… search=… cache=…
+     * stream=… variant={…}`.
+     */
+    @ExperimentalAgentRuntimeApi
+    override fun wireProfile(request: ModelRequest): String {
+        val effectiveModel = request.modelRef?.modelId?.takeIf { it.isNotBlank() } ?: model
+        return anthropicWireProfile(effectiveModel, request, stream, serverSideSearch, searchCapability, promptCaching, maxOutputTokens)
+    }
 
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
         val apiKey = requireProviderApiKey(ANTHROPIC_PROVIDER_NAME, apiKeyProvider)

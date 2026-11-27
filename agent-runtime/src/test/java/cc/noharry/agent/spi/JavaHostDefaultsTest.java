@@ -24,7 +24,7 @@ public class JavaHostDefaultsTest {
     @Test
     public void aJavaHostBuildsThroughTheImplementationFactory() {
         ModelClient model = request -> FlowKt.emptyFlow();
-        try (AgentRuntime runtime = AgentRuntimeBuilder.create().model(model).build()) {
+        try (AgentRuntime runtime = AgentRuntimeBuilder.create().model(model).inMemory().build()) {
             assertNotNull(runtime.startThread(new cc.noharry.agent.ThreadOptions()));
         }
     }

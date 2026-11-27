@@ -76,7 +76,7 @@ class RuntimeWorkspaceBindingTest {
 
     @Test fun unknownWorkspaceFailsBeforeModelCall() = runBlocking {
         val requests = mutableListOf<ModelRequest>()
-        AgentRuntimeBuilder.create().workspace(RuntimeWorkspaceRef("known", VfsFileSystem.singleFileRoot(workspace("content"))))
+        AgentRuntimeBuilder.create().inMemory().workspace(RuntimeWorkspaceRef("known", VfsFileSystem.singleFileRoot(workspace("content"))))
             .modelClient(readThenFinishModel(requests)).build().use { runtime ->
                 val result = runtime.startThread(ThreadOptions(workspace = "missing")).run("read note")
                 assertTrue(requests.isEmpty())
@@ -87,7 +87,7 @@ class RuntimeWorkspaceBindingTest {
     }
 
     private fun workspaceBuilder(alpha: File, beta: File, model: FakeModelClient): AgentRuntimeBuilder =
-        AgentRuntimeBuilder.create()
+        AgentRuntimeBuilder.create().inMemory()
             .workspace(RuntimeWorkspaceRef("alpha", VfsFileSystem.singleFileRoot(alpha)))
             .workspace(RuntimeWorkspaceRef("beta", VfsFileSystem.singleFileRoot(beta)))
             .defaultWorkspace("alpha")

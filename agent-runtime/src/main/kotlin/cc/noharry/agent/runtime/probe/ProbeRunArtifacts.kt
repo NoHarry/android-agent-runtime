@@ -158,6 +158,8 @@ internal class ProbeRunAttachment(
     val session: ProbeSession,
     private val reliabilityRoot: File?,
     private val runMetaBuilder: () -> RunMeta?,
+    /** Keeps the evidence root bounded once this run's files are written. */
+    private val retention: cc.noharry.agent.runtime.reliability.ProbeRunRetention? = null,
 ) {
     private val finished = java.util.concurrent.atomic.AtomicBoolean(false)
     private var lastCompleteness: ProbeCompleteness? = null
@@ -216,6 +218,7 @@ internal class ProbeRunAttachment(
                         }
                     writeRunMetaJson(root, finalized)
                 }
+                retention?.onRunWritten()
             } catch (_: Exception) {
                 // observe-only: meta failure must not affect runtime
             }
@@ -241,6 +244,7 @@ internal class ProbeRunAttachment(
             clock: ProbeClock = SystemProbeClock(),
             /** Bound case pack id for production case.bound emit; defaults to none. */
             casePackId: String = "none",
+            retention: cc.noharry.agent.runtime.reliability.ProbeRunRetention? = null,
         ): ProbeRunAttachment {
             if (reliabilityRoot == null || packs.isEmpty()) {
                 return disabled(runId)
@@ -255,7 +259,7 @@ internal class ProbeRunAttachment(
                     clock = clock,
                     casePackId = casePackId,
                 )
-                ProbeRunAttachment(session, reliabilityRoot, runMetaBuilder)
+                ProbeRunAttachment(session, reliabilityRoot, runMetaBuilder, retention)
             } catch (_: Exception) {
                 disabled(runId)
             }

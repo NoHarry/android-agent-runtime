@@ -1,16 +1,14 @@
 package cc.noharry.agent.runtime.reliability
-import cc.noharry.agent.spi.reliability.RuntimeRunEnvelope
-import cc.noharry.agent.spi.reliability.RuntimeRunPhase
-import cc.noharry.agent.spi.reliability.RuntimeRunSnapshot
-import cc.noharry.agent.spi.reliability.RuntimeRunStatus
+
 import cc.noharry.agent.kernel.core.state.RELIABILITY_CLEANUP_MARKER_FILE
+import cc.noharry.agent.kernel.core.state.RUNS_DIR
 import cc.noharry.agent.kernel.core.state.ReliabilityRetentionPolicy
-import cc.noharry.agent.runtime.scheduler
+import cc.noharry.agent.kernel.core.state.encodeFileName
+import cc.noharry.agent.runtime.probe.PROBES_JSONL
+import cc.noharry.agent.runtime.probe.RUN_META_JSON
 import java.io.File
 import java.nio.file.Files
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -19,7 +17,7 @@ class ReliabilityCleanupSchedulerTest {
     fun cleanupSchedulerWritesMarkerAndHonorsMutationCadence() {
         val storageRoot = Files.createTempDirectory("agent-runtime-cleanup-").toFile()
         val cleanupMarker = File(storageRoot, RELIABILITY_CLEANUP_MARKER_FILE)
-        val storage = FileBackedReliabilityStorage(
+        val retention = ProbeRunRetention(
             storageRoot,
             ReliabilityRetentionPolicy(
                 maxRunDirectories = 1,
@@ -29,14 +27,16 @@ class ReliabilityCleanupSchedulerTest {
             ),
         )
 
-        storage.saveRun(storageSnapshot("old-finished", RuntimeRunStatus.COMPLETED, 1L))
+        val old = probeRun(storageRoot, "old-finished", 1_000L)
+        retention.onRunWritten()
         assertFalse(cleanupMarker.exists())
 
-        storage.saveRun(storageSnapshot("new-finished", RuntimeRunStatus.COMPLETED, 2L))
+        val new = probeRun(storageRoot, "new-finished", 2_000L)
+        retention.onRunWritten()
         val markerText = cleanupMarker.readText()
 
-        assertNull(storage.readSnapshot("old-finished"))
-        assertEquals(RuntimeRunStatus.COMPLETED, storage.readSnapshot("new-finished")?.status)
+        assertFalse(old.exists())
+        assertTrue(new.isDirectory)
         assertTrue(markerText.contains("cleanupMode=ON_STORAGE_MUTATION"))
         assertTrue(markerText.contains("cleanupEveryMutations=2"))
         assertTrue(markerText.contains("cleanupSequence=1"))
@@ -82,29 +82,12 @@ class ReliabilityCleanupSchedulerTest {
         assertFalse(markerText.contains("lastCleanupSuccess=true"))
     }
 
-    private fun storageSnapshot(
-        runId: String,
-        status: RuntimeRunStatus,
-        updatedAtEpochMillis: Long,
-    ): Pair<RuntimeRunSnapshot, RuntimeRunEnvelope> =
-        RuntimeRunSnapshot(
-            runId = runId,
-            sessionId = "session-1",
-            status = status,
-            updatedAtEpochMillis = updatedAtEpochMillis,
-        ) to RuntimeRunEnvelope(
-            runId = runId,
-            requestId = "$runId-request",
-            sessionId = "session-1",
-            status = status,
-            phase = RuntimeRunPhase.TERMINAL,
-            createdAtEpochMillis = updatedAtEpochMillis,
-            updatedAtEpochMillis = updatedAtEpochMillis,
-        )
-
-    private fun FileBackedReliabilityStorage.saveRun(
-        runState: Pair<RuntimeRunSnapshot, RuntimeRunEnvelope>,
-    ) {
-        saveRun(runState.first, runState.second)
+    /** A finished probe run's folder, last changed at [modified]. */
+    private fun probeRun(root: File, runId: String, modified: Long): File {
+        val dir = File(File(root, RUNS_DIR), encodeFileName(runId)).apply { mkdirs() }
+        File(dir, PROBES_JSONL).writeText("{}\n")
+        File(dir, RUN_META_JSON).writeText("{}")
+        dir.setLastModified(modified)
+        return dir
     }
 }

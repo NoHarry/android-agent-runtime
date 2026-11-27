@@ -13,9 +13,8 @@ import cc.noharry.agent.kernel.core.state.ReliabilityStorage
 import cc.noharry.agent.kernel.core.state.RunStateController
 import cc.noharry.agent.kernel.core.state.RunStateLockRegistry
 import cc.noharry.agent.kernel.core.state.RuntimeStateRetentionPolicy
-import cc.noharry.agent.runtime.reliability.FileBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.RunLogFixture
 import java.io.IOException
-import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -52,13 +51,12 @@ class RunStateConcurrencyTest {
     @Test
     fun sameRunWorkpadUpdatesDoNotLoseConcurrentSummaries() = runBlocking {
         val clock = AtomicLong()
-        val storage = FileBackedReliabilityStorage(
-            Files.createTempDirectory("runtime-concurrent-workpad-").toFile(),
-        )
+        val fixture = RunLogFixture()
         val controller = RunStateController(
             nowEpochMillis = clock::incrementAndGet,
-            storage = storage,
+            storage = fixture.storage,
         )
+        fixture.start("shared-run", "session-shared-run")
         controller.startRun(request("shared-run"), "shared-run")
 
         coroutineScope {
@@ -73,22 +71,19 @@ class RunStateConcurrencyTest {
         }
 
         val attemptedTools = requireNotNull(controller.workpad("shared-run")).attemptedTools
-        val restoredTools = requireNotNull(
-            RunStateController(clock::incrementAndGet, storage = storage).workpad("shared-run"),
-        ).attemptedTools
         assertEquals(CONCURRENT_SUMMARIES, attemptedTools.size)
         assertEquals(CONCURRENT_SUMMARIES, attemptedTools.toSet().size)
-        assertEquals(attemptedTools.toSet(), restoredTools.toSet())
+        // A run's workpad is kept in the runtime's memory only (P7): a later runtime has none.
+        assertNull(RunStateController(clock::incrementAndGet, storage = fixture.reopened(listOf("shared-run"))).workpad("shared-run"))
     }
 
     @Test
     fun cacheRetentionKeepsWaitingRunsAndReloadsEvictedTerminalRuns() {
-        val storageRoot = Files.createTempDirectory("runtime-state-retention-").toFile()
-        val storage = FileBackedReliabilityStorage(storageRoot)
+        val fixture = RunLogFixture()
         val clock = AtomicLong()
         val controller = RunStateController(
             nowEpochMillis = clock::incrementAndGet,
-            storage = storage,
+            storage = fixture.storage,
             retentionPolicy = RuntimeStateRetentionPolicy(
                 maxTerminalRuns = 1,
                 maxTraceEntriesPerRun = 8,
@@ -96,9 +91,13 @@ class RunStateConcurrencyTest {
             ),
         )
 
+        fixture.start("waiting", "session-waiting")
         controller.startRun(request("waiting"), "waiting")
-        completeRun(controller, "old-terminal")
-        completeRun(controller, "new-terminal")
+        listOf("old-terminal", "new-terminal").forEach { runId ->
+            fixture.start(runId, "session-$runId")
+            completeRun(controller, runId)
+            fixture.finish(runId)
+        }
 
         assertEquals(1, controller.cachedTerminalRunCount())
         assertEquals(RuntimeRunStatus.RUNNING, controller.snapshot("waiting")?.status)
@@ -144,12 +143,11 @@ class RunStateConcurrencyTest {
 
     @Test
     fun duplicateTerminalResultRepairsPartialStorageFailure() {
-        val delegate = FileBackedReliabilityStorage(
-            Files.createTempDirectory("runtime-terminal-retry-").toFile(),
-        )
-        val storage = FailOnceTerminalWorkpadStorage(delegate)
+        val fixture = RunLogFixture()
+        val storage = FailOnceTerminalWorkpadStorage(fixture.storage)
         val clock = AtomicLong()
         val controller = RunStateController(clock::incrementAndGet, storage = storage)
+        fixture.start("retry-terminal", "session-retry-terminal")
         controller.startRun(request("retry-terminal"), "retry-terminal")
         storage.failNextTerminalWorkpad = true
 
@@ -162,12 +160,14 @@ class RunStateConcurrencyTest {
             RuntimeResult("retry-terminal", RuntimeRunStatus.FAILED, "late-result"),
         )
 
-        val restored = RunStateController(clock::incrementAndGet, storage = storage)
+        // The span ends with the result its run was ended with, as a thread's turn ends it; a later process reads it there.
+        fixture.finish("retry-terminal")
+        val restored = RunStateController(clock::incrementAndGet, storage = fixture.reopened(listOf("retry-terminal")))
         assertEquals(RuntimeRunStatus.COMPLETED, retried.status)
         assertEquals("first-result", retried.response)
         assertEquals(retried, restored.result("retry-terminal"))
         assertTrue(
-            restored.workpad("retry-terminal")
+            controller.workpad("retry-terminal")
                 ?.completionBar
                 ?.single { it.id == "terminal-result" }
                 ?.done == true,

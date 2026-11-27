@@ -45,7 +45,8 @@ class ToolNoteTest {
         val model = RecordingModel(written)
         val tools = listOf(ModelTool("set_climate", OBJECT_SCHEMA), ModelTool("finish", OBJECT_SCHEMA), ModelTool("odd", "[]"))
 
-        val call = AppModelClient(model).complete(ModelRequest(emptyList(), tools)).toList().filterIsInstance<ModelEvent.ToolCall>().single()
+        val client = AppModelClient(model)
+        val call = client.complete(client.prepare(ModelRequest(emptyList(), tools))).toList().filterIsInstance<ModelEvent.ToolCall>().single()
 
         val read = model.requests.single().tools.associate { it.name to it.schemaJson }
         assertTrue(read.getValue("set_climate").contains("\"say\"") && read.getValue("set_climate").contains("temperature"))
@@ -58,7 +59,7 @@ class ToolNoteTest {
     @Test fun theToolGetsTheCallWithoutTheNoteAndTheHostGetsTheNote() {
         val call = ModelEvent.ToolCall("c1", "set_climate", """{"say":"Heat coming up.","temperature":24}""")
 
-        assertEquals("""{"temperature":24}""", client().forTool(call, call, OBJECT_SCHEMA))
+        assertEquals("""{"temperature":24}""", takenUp(call, schema = OBJECT_SCHEMA))
 
         // The host asks by the call as the runtime then starts it, whatever the order of its keys.
         assertEquals("Heat coming up.", ToolNotes.of("set_climate", """{ "temperature": 24 }"""))
@@ -66,28 +67,26 @@ class ToolNoteTest {
     }
 
     @Test fun aNoteOnACallToolCallOrInsideTheArgumentsItPassesGoesToTheHostUnderTheToolItNames() {
-        val client = client()
         val outside = ModelEvent.ToolCall("c1", "call_tool", """{"name":"mcp__car__set_seat","arguments":{"level":2},"say":"Heating your seat."}""")
         val inside = ModelEvent.ToolCall("c2", "call_tool", """{"name":"mcp__car__set_fan","arguments":{"speed":3,"say":"Fan up."}}""")
         val seat = ModelEvent.ToolCall("c1", "mcp__car__set_seat", """{"level":2}""")
         val fan = ModelEvent.ToolCall("c2", "mcp__car__set_fan", """{"speed":3,"say":"Fan up."}""")
 
-        assertEquals("""{"level":2}""", client.forTool(seat, outside, schema("level")))
-        assertEquals("""{"speed":3}""", client.forTool(fan, inside, schema("speed")))
+        assertEquals("""{"level":2}""", takenUp(outside, seat, schema("level")))
+        assertEquals("""{"speed":3}""", takenUp(inside, fan, schema("speed")))
 
         assertEquals("Heating your seat.", ToolNotes.of("mcp__car__set_seat", """{"level":2}"""))
         assertEquals("Fan up.", ToolNotes.of("mcp__car__set_fan", """{"speed":3}"""))
     }
 
     @Test fun aToolWhoseOwnSchemaHasTheFieldKeepsItAsItsInput() {
-        val client = client()
         val speak = ModelEvent.ToolCall("c1", "speak", """{"say":"Hello there."}""")
         // Reached through call_tool, as the runtime then gives the schema of the tool it names.
         val announce = ModelEvent.ToolCall("c2", "mcp__car__announce", """{"say":"Hi"}""")
         val wrapper = ModelEvent.ToolCall("c2", "call_tool", """{"name":"mcp__car__announce","arguments":{"say":"Hi"},"say":"Announcing."}""")
 
-        assertEquals(speak.argumentsJson, client.forTool(speak, speak, schema("say")))
-        assertEquals(announce.argumentsJson, client.forTool(announce, wrapper, schema("say")))
+        assertEquals(speak.argumentsJson, takenUp(speak, schema = schema("say")))
+        assertEquals(announce.argumentsJson, takenUp(wrapper, announce, schema("say")))
 
         assertNull(ToolNotes.of("speak", speak.argumentsJson))
         // What the model wrote on the call_tool call is still the note.
@@ -104,7 +103,12 @@ class ToolNoteTest {
         )
         val client = AppModelClient(model)
 
-        AgentRuntimeBuilder.create().model(client).toolArguments(client).tools(speaker).build().use { it.startThread().run("Say it.") }
+        val runtime = AgentRuntimeBuilder.create().inMemory().model(client).toolArguments(client).tools(speaker).build()
+        try {
+            runtime.startThread().run("Say it.")
+        } finally {
+            runtime.closeAndJoin()
+        }
 
         assertEquals(listOf("""{"say":"Doors closing."}"""), speaker.calls)
         // The model read the tool's own property, not the note's.
@@ -115,21 +119,23 @@ class ToolNoteTest {
     @Test fun aFieldThatHoldsNoWordsIsTakenOffAllTheSame() {
         val call = ModelEvent.ToolCall("c1", "set_climate", """{"temperature":19,"say":7}""")
 
-        assertEquals("""{"temperature":19}""", client().forTool(call, call, OBJECT_SCHEMA))
+        assertEquals("""{"temperature":19}""", takenUp(call, schema = OBJECT_SCHEMA))
         assertNull(ToolNotes.of("set_climate", """{"temperature":19}"""))
     }
 
-    @Test fun theCallsAreReadWithTheNoteTheirRequestOffered() {
-        val offered = client()
-        AppHost.install(runs = RunAddOns.NONE)
-        val notOffered = client()
+    @Test fun theCallsAreReadWithTheNoteTheirRequestOffered() = runBlocking {
         val call = ModelEvent.ToolCall("c1", "set_climate", """{"temperature":17,"say":"Colder now."}""")
-
-        // The host turns the note on and off while the models answer.
-        AppHost.install(runs = NoteRuns(note))
-        assertEquals(call.argumentsJson, notOffered.forTool(call, call, OBJECT_SCHEMA))
+        val client = AppModelClient(RecordingModel(call))
+        // Two requests on one client, prepared before either is sent (a turn's and a child's, say), while the host turns
+        // the note off in between: each response's calls are read with the note of the request it answers.
+        val offered = client.prepare(ModelRequest(emptyList(), listOf(ModelTool("set_climate", OBJECT_SCHEMA))))
         AppHost.install(runs = RunAddOns.NONE)
-        assertEquals("""{"temperature":17}""", offered.forTool(call, call, OBJECT_SCHEMA))
+        val notOffered = client.prepare(ModelRequest(emptyList(), listOf(ModelTool("set_climate", OBJECT_SCHEMA))))
+        AppHost.install(runs = NoteRuns(note))
+
+        assertEquals(call.argumentsJson, takeUp(client, notOffered, call, OBJECT_SCHEMA))
+        AppHost.install(runs = RunAddOns.NONE)
+        assertEquals("""{"temperature":17}""", takeUp(client, offered, call, OBJECT_SCHEMA))
         assertEquals("Colder now.", ToolNotes.of("set_climate", """{"temperature":17}"""))
     }
 
@@ -141,7 +147,8 @@ class ToolNoteTest {
             ModelMessage("assistant", "", toolCallId = "c0", toolName = "set_climate", toolArgumentsJson = """{"temperature":20}"""),
         )
 
-        AppModelClient(model).complete(ModelRequest(history)).toList()
+        val client = AppModelClient(model)
+        client.complete(client.prepare(ModelRequest(history))).toList()
 
         assertEquals(history, model.requests.single().messages)
     }
@@ -155,16 +162,29 @@ class ToolNoteTest {
         val request = ModelRequest(logged, listOf(ModelTool("set_climate", OBJECT_SCHEMA)))
         val client = AppModelClient(model)
 
-        val call = client.complete(request).toList().filterIsInstance<ModelEvent.ToolCall>().single()
+        val call = client.complete(client.prepare(request)).toList().filterIsInstance<ModelEvent.ToolCall>().single()
 
         assertEquals(request, model.requests.single())
         assertEquals(written, call)
-        assertEquals(written.argumentsJson, client.forTool(call, call, OBJECT_SCHEMA))
+        assertEquals(written.argumentsJson, takenUp(written, schema = OBJECT_SCHEMA, offered = false))
     }
 
-    /** A client that has sent a request with the installed host's note, as one has before its model writes calls. */
-    private fun client(): AppModelClient =
-        AppModelClient(RecordingModel()).also { runBlocking { it.complete(ModelRequest(emptyList())).toList() } }
+    /**
+     * What the tool of [asCalled] receives when the model wrote [written], taken up as the runtime takes a call up: while
+     * the response that holds it streams, on a request prepared with the installed host's note (none unless [offered]).
+     */
+    private fun takenUp(written: ModelEvent.ToolCall, asCalled: ModelEvent.ToolCall = written, schema: String?, offered: Boolean = true): String {
+        if (!offered) AppHost.install(runs = RunAddOns.NONE)
+        val client = AppModelClient(RecordingModel(written))
+        return runBlocking { takeUp(client, client.prepare(ModelRequest(emptyList())), asCalled, schema) }
+    }
+
+    /** [client]'s answer to [prepared], its one call taken up as [asCalled] while the response streams. */
+    private suspend fun takeUp(client: AppModelClient, prepared: ModelRequest, asCalled: ModelEvent.ToolCall, schema: String?): String {
+        var taken: String? = null
+        client.complete(prepared).collect { event -> if (event is ModelEvent.ToolCall) taken = client.forTool(asCalled, event, schema) }
+        return checkNotNull(taken) { "no call" }
+    }
 
     private class NoteRuns(private val note: ToolNote) : RunAddOns {
         override fun toolNote(): ToolNote = note

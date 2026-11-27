@@ -3,7 +3,6 @@ import cc.noharry.agent.spi.reliability.RuntimeEvidence
 import cc.noharry.agent.spi.reliability.RuntimeEvidenceType
 import cc.noharry.agent.runtime.DefaultTraceRedactor
 import cc.noharry.agent.runtime.TraceRedactor
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 internal class RuntimeEvidenceController(
@@ -12,6 +11,8 @@ internal class RuntimeEvidenceController(
     private val storage: ReliabilityStorage? = null,
     private val locks: RunStateLockRegistry = RunStateLockRegistry(),
     private val retentionPolicy: RuntimeStateRetentionPolicy = RuntimeStateRetentionPolicy(),
+    /** The thread of a run, which its evidence ids name ([EvidenceIds]). */
+    private val threadOf: (String) -> String? = { null },
 ) {
     private val evidence = ConcurrentHashMap<String, RuntimeEvidence>()
     private val evidenceIdsByRun = ConcurrentHashMap<String, ArrayDeque<String>>()
@@ -23,7 +24,7 @@ internal class RuntimeEvidenceController(
         summary: String,
         traceEventName: String? = null,
     ): String {
-        val evidenceId = evidenceId(runId, type)
+        val evidenceId = EvidenceIds.make(runId, type, threadOf(runId))
         val record = RuntimeEvidence(
             evidenceId = evidenceId,
             runId = runId,
@@ -68,7 +69,4 @@ internal class RuntimeEvidenceController(
             }
         }
     }
-
-    private fun evidenceId(runId: String, type: RuntimeEvidenceType): String =
-        "evidence-$runId-${type.name.lowercase()}-${UUID.randomUUID()}"
 }

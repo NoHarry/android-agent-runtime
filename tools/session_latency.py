@@ -1,4 +1,4 @@
-"""Read canonical SessionEventLog v2; report timings without inferring task success."""
+"""Read a v3 log.db (or archived v2 events); report timings without inferring task success."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ import json
 import math
 from pathlib import Path
 import re
+from session_log import database_path, load_records, runs as log_runs
 
 
 def read_event(line, segment):
@@ -28,9 +29,12 @@ def read_event(line, segment):
     return json.loads(raw)
 
 
-def load_events(paths):
+def load_events(paths, thread=None):
     events = []
     for path in map(Path, paths):
+        if database_path(path).name == "log.db" and database_path(path).is_file():
+            events.extend(load_records(path, thread))
+            continue
         if path.is_dir() and (path / "segments").is_dir():
             path = path / "segments"
         files = sorted(path.glob("[0-9]*.jsonl")) if path.is_dir() else [path]
@@ -38,6 +42,13 @@ def load_events(paths):
             events.extend(read_event(line, file) for line in file.read_text(encoding="utf-8-sig").splitlines() if line.strip())
     if not events:
         raise ValueError("No canonical events found")
+    if all("seq" in event for event in events):
+        identities = [(e["thread"], e["seq"]) for e in events]
+        if len(set(identities)) != len(identities):
+            raise ValueError("Duplicate log record; do not mix original and copied databases")
+        return sorted(events, key=lambda e: (e["thread"], e["seq"]))
+    if any("seq" in event for event in events):
+        raise ValueError("Analyze native logs and archived events separately")
     identities = [(e["sessionId"], e["runId"], e["sequence"]) for e in events]
     if len(set(identities)) != len(identities):
         raise ValueError("Duplicate canonical sequence; do not mix original and copied segments")
@@ -181,6 +192,8 @@ def percentile(values, quantile):
 
 
 def analyze_run(events, health=None):
+    if events and "seq" in events[0]:
+        return analyze_log_run(events)
     spans, pending = tool_intervals(events)
     metadata = timing_metadata(events)
     windows = model_windows(events)
@@ -205,20 +218,71 @@ def analyze_run(events, health=None):
 
 
 def analyze(events, health=None):
+    if events and "seq" in events[0]:
+        groups = defaultdict(list)
+        for record in events:
+            groups[record["thread"]].append(record)
+        return {"runs": [analyze_log_run(span) for records in groups.values() for span in log_runs(records)]}
     groups = defaultdict(list)
     for event in events:
         groups[(event["sessionId"], event["runId"])].append(event)
     return {"runs": [analyze_run(sorted(rows, key=lambda e: e["sequence"]), health) for rows in groups.values()]}
 
 
+def analyze_log_run(records):
+    requests = {r["seq"]: r for r in records if r["type"] == "model.request"}
+    responses = {r["data"]["request"]: r for r in records if r["type"] == "model.response"}
+    started, intervals = {}, []
+    for record in records:
+        data = record["data"]
+        if record["type"] == "tool.started":
+            if data["callId"] in started:
+                raise ValueError("Duplicate tool-call ID")
+            started[data["callId"]] = record["t"]
+        elif record["type"] == "tool.result" and data["callId"] in started:
+            intervals.append((started.pop(data["callId"]), record["t"]))
+    calls = []
+    for seq, request in requests.items():
+        response = responses.get(seq)
+        data = response["data"] if response else {}
+        usage = data.get("usage")
+        end = response["t"] if response else None
+        overlaps = [(max(request["t"], a), min(end, b)) for a, b in intervals if end is not None and a < end and b > request["t"]]
+        calls.append(dict(callId=seq, status=data.get("status", "MISSING_TERMINAL"), source=request["data"].get("purpose"),
+                          modelRef=request.get("header", {}).get("model"),
+                          firstContentMs=data.get("firstEventMs"), recordedCallMs=data.get("durationMs"), flushMs=data.get("flushMs"),
+                          observedWindowMs=end - request["t"] if end is not None else None,
+                          overlappingToolMs=union_duration(overlaps) if end is not None else None,
+                          inputTokens=usage.get("in") if usage else None, outputTokens=usage.get("out") if usage else None))
+    finished = next((r["data"] for r in reversed(records) if r["type"] == "run.finished"), {})
+    backend = []
+    for record in records:
+        data = record["data"]
+        if record["type"] == "tool.result" and data.get("name", "").startswith(("mcp__", "command_")):
+            try:
+                result = json.loads(data.get("content", ""))
+            except (TypeError, ValueError):
+                result = {}
+            backend.append(dict(ok=data.get("ok"), result=result))
+    values = [call["observedWindowMs"] for call in calls if call["observedWindowMs"] is not None]
+    return dict(sessionId=records[0]["thread"], runId=records[0]["span"], eventHealth="COMMITTED_PREFIX",
+                sequenceContiguous=None, lifecycleStatus=finished.get("status", "MISSING_TERMINAL"), taskAcceptance="NOT_EVALUATED",
+                eventCount=len(records), modelCalls=calls, toolUnionMs=union_duration(intervals), unfinishedToolCalls=len(started),
+                preModelMs=next(iter(requests.values()))["t"] - records[0]["t"] if requests else None,
+                backendResultCounts=dict(Counter(map(classify_tool_result, backend))),
+                withinRunModelWindowP50Ms=percentile(values, .5), withinRunModelWindowP95Ms=percentile(values, .95),
+                note="Times come from model.response and tool records. A committed prefix does not establish task success; absent terminals and usage remain unknown.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("paths", nargs="+", help="Canonical numbered-segment directory or JSONL files")
+    parser.add_argument("paths", nargs="+", help="log.db or its directory; archived v2 segments or JSONL also supported")
+    parser.add_argument("--thread", help="Thread id in log.db (default: latest parent conversation)")
     parser.add_argument("--health", type=Path, help="Original per-run health JSON; missing evidence stays UNVERIFIED")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     health = json.loads(args.health.read_text(encoding="utf-8-sig")) if args.health else None
-    rendered = json.dumps(analyze(load_events(args.paths), health), ensure_ascii=False, indent=2)
+    rendered = json.dumps(analyze(load_events(args.paths, args.thread), health), ensure_ascii=False, indent=2)
     if args.output:
         args.output.write_text(rendered + "\n", encoding="utf-8")
     else:

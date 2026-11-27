@@ -1,7 +1,6 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.kernel.core.loop
-import cc.noharry.agent.spi.SessionEventPayload.UserInteraction
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelTool
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
@@ -26,9 +25,9 @@ internal class NativeUserInteraction(private val inputs: RuntimeSteeringQueue) {
             val title = question.string("title")
             require(title.isNotBlank() && title.length <= MAX_QUESTION_CHARS) { "Invalid question title" }
             val options = question["options"]?.let { parseOptions(it as? JsonArray ?: throw IllegalArgumentException("Invalid options")) }.orEmpty()
-            UserInteraction("QUESTION", "PENDING", text = title, options = options)
+            InteractionFact("QUESTION", "PENDING", text = title, options = options)
         }
-        val registered = inputs.questions(context.runId, questions)
+        val registered = inputs.questions(context.runId, questions, callId = event.id)
         inputs.projectPublic(context.runId, events)
         return buildJsonObject {
             put("accepted", true)

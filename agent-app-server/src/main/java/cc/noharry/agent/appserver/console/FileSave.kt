@@ -1,13 +1,16 @@
 package cc.noharry.agent.appserver.console
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import cc.noharry.agent.appserver.AppServerPluginApi
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
 /**
- * Writes [text] to [file] whole, through a temp file synced to disk before the rename: power cut at ACC off leaves the
- * old file or the new one, never an empty one. Throws [IOException] when it cannot (a full disk), so the caller can
- * say so instead of crashing. Plans and the memory plugin keep their books this way.
+ * Writes [text] to [file] whole, syncing the temp file before the rename and its parent directory afterward when
+ * the directory can be opened for sync. Throws [IOException] on save failure. Plans and the memory plugin keep
+ * their books this way.
  */
 @AppServerPluginApi
 fun saveFileAtomically(file: File, text: String) {
@@ -21,6 +24,24 @@ fun saveFileAtomically(file: File, text: String) {
     if (!temp.renameTo(file)) {
         file.delete()
         if (!temp.renameTo(file)) throw IOException("could not save ${file.name}")
+    }
+    syncParentDirectory(dir)
+}
+
+private fun syncParentDirectory(dir: File) {
+    val fd = try {
+        Os.open(dir.path, OsConstants.O_RDONLY, 0)
+    } catch (_: ErrnoException) {
+        return
+    }
+    try {
+        try {
+            Os.fsync(fd)
+        } finally {
+            Os.close(fd)
+        }
+    } catch (e: ErrnoException) {
+        throw IOException("could not sync ${dir.name}", e)
     }
 }
 
