@@ -1,15 +1,12 @@
 # The session log as the source: detailed design
 
-Status: implementation specification for the unreleased **0.6.0-SNAPSHOT** development line. Overview and rationale:
-`log-as-source.md`; source/API migration: `log-as-source-migration.md`. This document is the build spec: an
+This specification describes the session log shipped in SDK 0.6.0 on Maven Central. Overview and rationale are in
+`log-as-source.md`, and upgrade instructions are in `log-as-source-migration.md`. This document is the build spec: an
 implementer of one unit (section 12) reads sections 1 and 2, the sections its unit names, and nothing else needs
-deciding. Everything here ships in one release: SDK 0.6.0 and the Bothy release built on it.
+deciding.
 
-Current delivery status (2026-11-17): L0â€“L21 implementation has landed across the SDK and Bothy development branches,
-with unit gates and independent recovery reviews. L22 quick device verification and L23 cumulative cut-over checks
-are tracked by their reports; this status does not complete either acceptance list. Day/week measurements and twenty
-real ignition-off cycles require owner participation and remain pending. No release/tag is made here: keep SDK
-`0.6.0-SNAPSHOT`, released `0.5.0`, and Bothy's Maven dependency until publishing is explicitly authorized.
+The [validation note](log-as-source-validation.md) records the implementation checks and remaining day/week and
+physical-power-loss acceptance.
 
 Paths: `R/` is `agent-runtime/src/main/kotlin/cc/noharry/agent/`, `API/` is `agent-api/src/main/kotlin/cc/noharry/agent/`,
 `AS/` is `agent-app-server/src/main/java/cc/noharry/agent/appserver/`, `P/` is
@@ -3734,8 +3731,7 @@ L1 (the store on files, `bf4e28d`) is done; L2 and L3 build on its API, and L1â€
   repositories; `CHANGELOG.md` with every non-additive row of section 9; `agent-app-server/README.md`, the guides that
   mention the event log, history or storage, `AGENTS.md` (this design; the catalogue rule is there since L2);
   `log-as-source.md` marked implemented with remaining acceptance gates explicit; final `apiDump` and `logCatalogDump`.
-  Release actions are separate and require owner authorization: keep SDK `0.6.0-SNAPSHOT` until release, then publish
-  0.6.0 and change Bothy's `agentRuntimeVersion` to the published version. No push, tag or publish is implied by cut-over.
+  The release of SDK 0.6.0 on Maven Central and Bothy's switch to the published artifacts follow this cut-over.
 - Depends: all.
 - Accept: both gates from a clean build (`--rerun-tasks`); on the tablet, an install of SDK 0.5.0 / Bothy 0.4.0 with
   real data upgrades with nothing a person sees lost; the release checks of `CONTRIBUTING.md`.

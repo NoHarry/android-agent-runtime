@@ -45,7 +45,7 @@ An embeddable agent runtime for Android and the JVM. Gradle project at the repos
   `logCatalogCheck` (in `ciCheck`) fails when the codecs or the schema differ from it, `./gradlew logCatalogDump`
   writes it. A schema change is a `user_version` step with its migration. Within a log format a change is additive only: a new record type, or a new
   optional field. Removing, renaming, retyping (a new enum value included), moving or making a field required needs
-  the next format and its migration; until a release has written format 3 (0.6.0), dump and commit the change.
+  the next format and its migration. SDK 0.6.0 writes format 3. Dump and commit changes to the catalogue.
 - Public API changes need `./gradlew apiDump` (every published module but the BOM has an `api/*.api`;
   `agent-app-server`'s levels need `python3`) and a `CHANGELOG.md` note when breaking.
 - Host-visible messages default to English and are replaceable.

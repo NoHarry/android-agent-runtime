@@ -1,11 +1,8 @@
 # The session log as the source
 
-Status: implemented on the unreleased **0.6.0-SNAPSHOT** development line, with audit corrections undergoing
-cumulative validation. Earlier clean SDK/host builds, local Maven consumers and quick device checks passed;
-[the validation note](log-as-source-validation.md) records those earlier refs and
-remaining day/week and physical-power-loss acceptance. The build spec, record catalogue and
-unit acceptance criteria are in `log-as-source-detail.md`; the [migration guide](log-as-source-migration.md) covers
-source builds and API changes. Maven Central remains at 0.5.0; no 0.6.0 release or tag is authorized by this document.
+The session log ships in SDK 0.6.0 on Maven Central. The build spec, record catalogue and unit acceptance criteria
+are in `log-as-source-detail.md`. For upgrade instructions and validation history, see the
+[migration guide](log-as-source-migration.md) and [validation note](log-as-source-validation.md).
 
 The implemented rule: **everything the system knows about a conversation is derived from one
 append-only log of that conversation.** The next request to the model, the transcript a front end shows, the list of

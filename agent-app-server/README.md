@@ -25,13 +25,9 @@ own off and on in its test). A test keeps the quotes in step with them.
 
 ## Add it to your app
 
-Depend on `cc.noharry:agent-app-server` and `cc.noharry:agent-app-protocol`, on Maven Central from 0.5.0 and in
-`agent-bom` with the runtime's other modules, and on `cc.noharry:agent-app-models` for what is known of the common
-model services ([Model services](#model-services)). Before a version is released, build it from this repository's source:
-check the repository out beside your project, add `includeBuild("../android-agent-runtime")` to your
-`settings.gradle.kts`, and depend on the same coordinates at `VERSION_NAME` of this repository's `gradle.properties`;
-Gradle builds them, and the runtime modules they need, from the source. The samples, which build in this repository,
-name the same modules as projects.
+Use the 0.6.0 `agent-bom` on Maven Central to align `cc.noharry:agent-app-server` and `cc.noharry:agent-app-protocol`
+with the runtime's other modules. Add `cc.noharry:agent-app-models` for what is known of the common model services.
+The samples in this repository name the same modules as projects. See [Model services](#model-services).
 
 The repositories, in `settings.gradle.kts` (this repository's own):
 
@@ -139,7 +135,7 @@ id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
 ```kotlin
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
-    implementation(platform("cc.noharry:agent-bom:0.5.0"))
+    implementation(platform("cc.noharry:agent-bom:0.6.0"))
     implementation("cc.noharry:agent-app-server")
     implementation("cc.noharry:agent-app-protocol")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")

@@ -1,12 +1,11 @@
 # Moving to the conversation log in 0.6.0
 
-This guide describes upgrading from 0.5.0 to 0.6.0. The [changelog](../../CHANGELOG.md#060-unreleased) lists
+This guide describes upgrading from 0.5.0 to 0.6.0. The [changelog](../../CHANGELOG.md#060-2026-11-28) lists
 binary and source changes. The [detailed design](log-as-source-detail.md) describes the storage contract.
 
 ## Build and API migration
 
-Before 0.6.0 reaches Maven Central, build the SDK from source or use a locally published 0.6.0 build. Bothy's
-`includeBuild` can use a sibling checkout or an explicit `-PagentRuntimeDir=<sdk-checkout>`.
+Update `cc.noharry:agent-bom` or your explicit runtime dependencies to 0.6.0 on Maven Central.
 
 - **Breaking (device tools):** 0.6.0 no longer publishes `cc.noharry:agent-device-capabilities`, and the BOM no
   longer lists it. Bothy builds the device tools from source. To keep them, copy the Android providers and their
@@ -126,6 +125,6 @@ content + Doubao context actually sent to Xiaobo). Doubao-only exchanges not pas
 
 ## Verify a consumer build
 
-Use a separate local Maven repository to test the release artifacts before distribution. Build Bothy's debug and
-release variants against the local artifacts with `-PagentRuntimeVersion=0.6.0` and check device behavior as part
-of Bothy's own upgrade. See [Contributing](../../CONTRIBUTING.md#releasing) for the SDK build and release checks.
+Build Bothy's debug and release variants against 0.6.0 on Maven Central with `agentRuntimeDir` unset. Check device
+behavior as part of Bothy's own upgrade. See [Contributing](../../CONTRIBUTING.md#releasing) for the SDK build and
+release checks.

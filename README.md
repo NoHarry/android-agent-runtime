@@ -33,7 +33,7 @@ Anthropic-compatible model.
 
 ```kotlin
 dependencies {
-    implementation(platform("cc.noharry:agent-bom:0.5.0"))
+    implementation(platform("cc.noharry:agent-bom:0.6.0"))
     implementation("cc.noharry:agent-runtime-android") // an Android app
     // implementation("cc.noharry:agent-runtime")      // the JVM: a server, a desktop tool, tests
 }
@@ -43,9 +43,8 @@ Kotlin 2.0 or later (the artifacts are built at language level 2.1), JDK 17, And
 the event log use `java.nio.file`, which Android has from API 26: below that, enable core library desugaring with
 `com.android.tools:desugar_jdk_libs_nio` 2.1.5 or later (as `samples/quickstart-android` does).
 
-The dependency above is the published 0.5.0. Build this checkout from source to use the 0.6.0 APIs and storage
-behavior described below. Upgrading discards pre-0.6 conversation history. See the
-[migration guide](docs/design/log-as-source-migration.md) and [0.6.0 changelog](CHANGELOG.md#060-unreleased).
+Version 0.6.0 is available on Maven Central. Upgrading discards pre-0.6 conversation history. See the
+[migration guide](docs/design/log-as-source-migration.md) and [0.6.0 changelog](CHANGELOG.md#060-2026-11-28).
 
 ## Quickstart (Android)
 
