@@ -84,12 +84,18 @@ internal class SessionCoordinator(
     }
 
     internal fun isAdmitted(sessionId: String): Boolean = sessionId in fields.admittedSessionIds
-    suspend fun ensureReady(context: Context, sessionId: String = activeSessionId, create: Boolean = true): ConversationInputsCache {
+    suspend fun ensureReady(
+        context: Context,
+        sessionId: String = activeSessionId,
+        create: Boolean = true,
+        initializer: SessionFeedBinding? = null,
+    ): ConversationInputsCache {
         val source: AppConversations
         val cache: ConversationInputsCache
         val feed: TranscriptFeed
         val generation: Long
         synchronized(fields) {
+            initializer?.requireCurrentOwner()
             ensure(context)
             if (fields.conversations == null) bindFeed(context, fields.parentScope ?: defaultSessionScope(), fields.changed)
             source = checkNotNull(fields.conversations); cache = checkNotNull(fields.store)
@@ -121,11 +127,11 @@ internal class SessionCoordinator(
     }
 
     fun bindFeed(context: Context, scope: CoroutineScope, changed: () -> Unit) {
-        val source = AppConversationStores.forContext(context)
         val previous: TranscriptFeed?
         val ownedScope: CoroutineScope
         val binding: SessionFeedBinding
         synchronized(fields) {
+            val source = AppConversationStores.forContext(context)
             fields.changed = changed
             if (fields.conversations === source && fields.feed != null && fields.parentScope === scope) return
             previous = fields.feed
@@ -143,7 +149,7 @@ internal class SessionCoordinator(
         }
         ownedScope.launch {
             withContext(NonCancellable) { previous?.closeAndJoin() }
-            binding.initialize { ensureReady(context) }
+            binding.initialize { ensureReady(context, initializer = binding) }
         }
     }
 

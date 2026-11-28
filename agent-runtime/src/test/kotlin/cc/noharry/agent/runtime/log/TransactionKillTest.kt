@@ -67,7 +67,11 @@ class TransactionKillTest {
             script(logs, flushed, { deleting = true }) { deleted = true }
             eventually(2_000) { factory.dead || logs.openedStorage()?.logs()?.none { it.deleting } == true }
         } catch (failure: Throwable) {
-            if (!causedBy<CrashedException>(failure)) throw failure
+            // The loader retains a storage read failure as the read-only state's reason and text.
+            val readOnlyAfterCrash = factory.dead && failure is LogFailedException &&
+                ThreadLog.isReadOnlyFailure(failure) && failure.code == LogErrorCodes.STORAGE_FAILED &&
+                failure.message?.endsWith(": ${CrashedException.MESSAGE}") == true
+            if (!causedBy<CrashedException>(failure) && !readOnlyAfterCrash) throw failure
         }
         logs.abandon()
         leftovers += factory.opened

@@ -28,6 +28,10 @@ Before 0.6.0 reaches Maven Central, build the SDK from source or use a locally p
   `agent-runtime-android`.
 - Recompile callers of changed thread, protocol and plugin data classes. The app protocol is version 2; clients use
   `hasOlder` and `thread/readOlder` to page the transcript. Stable item ids identify rows; list order determines order.
+- With `AgentThread.runStreamed`, track parallel calls by item id. In 0.5.0 the runtime published all starts in model
+  response order before dispatching a parallel batch. In 0.6.0, starts and completions for different calls can
+  interleave as their records are appended. Apply each update to its own item, and use the order of item starts for
+  display. `AgentThread.items()` returns the same recorded item order after restart.
 - At startup, the app server fills the conversation list in the background, newest first. Treat the list as partial
   while `loading` is true in `thread/list` or `thread/list/changed`, or while `threadsLoading` is true in a snapshot.
   The flag stays true throughout the fill, including in a snapshot or list reply sent before the first list update.

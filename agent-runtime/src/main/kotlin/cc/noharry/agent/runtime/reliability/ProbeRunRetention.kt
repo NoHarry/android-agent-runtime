@@ -14,6 +14,7 @@ import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 
 /**
  * Keeps the host's evidence root (`runtimeEvidence`) bounded: the probe files of each run, in `runs/<run>/`, which are
@@ -21,8 +22,9 @@ import kotlinx.serialization.json.JsonPrimitive
  * run folders go past [ReliabilityRetentionPolicy.maxRunDirectories] and, when the root's size is known, past
  * [ReliabilityRetentionPolicy.maxStorageBytes] (never the newest). Only a folder whose probe run finished (its
  * `run-meta.json` is written as it ends) is deleted, as 0.5's store deleted only the folders of terminal runs. A deletion
- * that fails stops the pass and is reported in the cleanup marker ([ReliabilityCleanupScheduler]); the next pass tries
- * again. The runtimes of one root in a process take turns ([lockOf]); one process writes a root (1.9).
+ * that fails stops the pass and is reported in the cleanup marker ([ReliabilityCleanupScheduler]). Its target is
+ * recorded outside the run directory before the first child is removed, so the next pass retries it first, even
+ * after a restart. The runtimes of one root in a process take turns ([lockOf]); one process writes a root (1.9).
  */
 internal class ProbeRunRetention(
     private val root: File,
@@ -38,6 +40,7 @@ internal class ProbeRunRetention(
     )
 
     private val lock = lockOf(root)
+    private val pendingDeletes = File(root, "probe-retention-pending")
 
     /** A probe run's files were written. */
     fun onRunWritten() = synchronized(lock) {
@@ -64,13 +67,14 @@ internal class ProbeRunRetention(
 
     private fun enforceRetentionNow(): ReliabilityCleanupResult {
         val failures = mutableListOf<ReliabilityDeleteFailure>()
+        val retried = retryPendingDelete(failures)
         // Count retention is independent of disk-size measurement completeness.
-        val deletedByCount = enforceMaxRunDirectories(failures)
-        val deletedByDisk = enforceDiskLimit(failures)
+        val deletedByCount = if (failures.isEmpty()) enforceMaxRunDirectories(failures) else 0
+        val deletedByDisk = if (failures.isEmpty()) enforceDiskLimit(failures) else 0
         val after = root.measureStorageBytes(directoryLister)
         if (!after.complete) failures += measurementFailures(after.failures)
         return ReliabilityCleanupResult(
-            deletedRunDirectories = deletedByCount + deletedByDisk,
+            deletedRunDirectories = retried + deletedByCount + deletedByDisk,
             storageBytesAfter = after.bytes,
             deleteFailures = failures.toList(),
         )
@@ -85,7 +89,7 @@ internal class ProbeRunRetention(
             attempts += 1
             val target = records().asReversed().firstOrNull { it.canDelete } ?: return deleted
             // Fail-closed: a folder that does not go stops count-based deletes for this pass.
-            if (!delete(target, failures)) return deleted
+            if (!startDelete(target.runFolder, failures)) return deleted
             deleted += 1
         }
         return deleted
@@ -108,7 +112,7 @@ internal class ProbeRunRetention(
             val records = records()
             val newest = records.firstOrNull()?.runFolder
             val target = records.asReversed().firstOrNull { it.canDelete && it.runFolder != newest } ?: return deleted
-            if (!delete(target, failures)) return deleted
+            if (!startDelete(target.runFolder, failures)) return deleted
             deleted += 1
         }
         return deleted
@@ -121,26 +125,62 @@ internal class ProbeRunRetention(
     private fun records(): List<RunFolder> =
         runsDir().listFiles().orEmpty()
             .filter { it.isDirectory }
-            .map { RunFolder(it, it.lastModified(), canDelete = File(it, RUN_META_JSON).isFile) }
-            .sortedByDescending { it.updatedAtEpochMillis }
+            .map { folder ->
+                val meta = File(folder, RUN_META_JSON)
+                val finished = meta.isFile
+                RunFolder(folder, if (finished) runStartedAt(meta) else Long.MIN_VALUE, canDelete = finished)
+            }
+            .sortedWith(compareByDescending<RunFolder> { it.startedAtEpochMillis }.thenBy { it.runFolder.name })
 
-    private fun delete(folder: RunFolder, failures: MutableList<ReliabilityDeleteFailure>): Boolean {
-        val removed = try {
-            folder.runFolder.deleteTreeWith(fileDeleter, directoryLister)
+    private fun runStartedAt(meta: File): Long {
+        val recorded = runCatching {
+            val fields = Json.parseToJsonElement(meta.readText()) as? JsonObject
+            (fields?.get("startedAtEpochMillis") as? JsonPrimitive)?.longOrNull
+        }.getOrNull()
+        // Older evidence may lack the field. A sidecar deletion leaves the metadata file's time alone.
+        return recorded ?: meta.lastModified()
+    }
+
+    private fun retryPendingDelete(failures: MutableList<ReliabilityDeleteFailure>): Int {
+        if (!pendingDeletes.exists()) return 0
+        val markers = pendingDeletes.listFiles()
+        if (markers == null || markers.size > 1 || markers.any { !it.isDirectory }) {
+            failures += ReliabilityDeleteFailure(STORAGE_MEASUREMENT_FAILURE_RUN_ID, "probe_retention_intent_unreadable")
+            return 0
+        }
+        val marker = markers.singleOrNull() ?: return 0
+        val target = File(runsDir(), marker.name)
+        val wasPresent = target.exists()
+        return if (finishDelete(target, marker, failures) && wasPresent) 1 else 0
+    }
+
+    private fun startDelete(target: File, failures: MutableList<ReliabilityDeleteFailure>): Boolean {
+        val marker = File(pendingDeletes, target.name)
+        // mkdir records the name in one operation, with no partially written file to decode after interruption.
+        if ((!pendingDeletes.isDirectory && !pendingDeletes.mkdirs()) || !marker.mkdir()) {
+            failures += ReliabilityDeleteFailure(target.name, "probe_retention_intent_create_failed")
+            return false
+        }
+        return finishDelete(target, marker, failures)
+    }
+
+    private fun finishDelete(target: File, marker: File, failures: MutableList<ReliabilityDeleteFailure>): Boolean {
+        val reason = try {
+            when {
+                !target.deleteTreeWith(fileDeleter, directoryLister) || target.exists() -> "run_directory_still_present_after_delete"
+                !marker.delete() && marker.exists() -> "probe_retention_intent_clear_failed"
+                else -> return true
+            }
         } catch (error: Exception) {
-            failures += ReliabilityDeleteFailure(folder.runFolder.name, "run_dir_delete_exception:${error.javaClass.simpleName}")
-            return false
+            "run_dir_delete_exception:${error.javaClass.simpleName}"
         }
-        if (!removed || folder.runFolder.exists()) {
-            failures += ReliabilityDeleteFailure(folder.runFolder.name, "run_directory_still_present_after_delete")
-            return false
-        }
-        return true
+        failures += ReliabilityDeleteFailure(target.name, reason)
+        return false
     }
 
     private fun runsDir(): File = File(root, RUNS_DIR)
 
-    private data class RunFolder(val runFolder: File, val updatedAtEpochMillis: Long, val canDelete: Boolean)
+    private data class RunFolder(val runFolder: File, val startedAtEpochMillis: Long, val canDelete: Boolean)
 
     private companion object {
         private val LOCKS = java.util.concurrent.ConcurrentHashMap<String, Any>()

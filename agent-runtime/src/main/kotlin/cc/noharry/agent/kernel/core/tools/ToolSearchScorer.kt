@@ -119,7 +119,8 @@ private fun bm25Score(
     for (queryToken in queryTokens.toSet()) {
         val tf = docFreqs[queryToken]?.toDouble() ?: continue
         val df = (documentFrequency[queryToken] ?: 1).toDouble()
-        val idf = kotlin.math.ln(1.0 + (totalDocs.toDouble() - df + 0.5) / (df + 0.5))
+        // Search results expose the score in JSON. Use the reproducible JVM logarithm.
+        val idf = StrictMath.log(1.0 + (totalDocs.toDouble() - df + 0.5) / (df + 0.5))
         val denom = tf + k1 * (1.0 - b + b * docLength / avgDocLength)
         score += idf * (tf * (k1 + 1.0) / denom)
     }

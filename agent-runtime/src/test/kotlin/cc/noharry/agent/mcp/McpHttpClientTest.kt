@@ -9,6 +9,7 @@ import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -16,6 +17,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
@@ -31,7 +33,7 @@ import org.junit.Test
 /** A standard MCP server over Streamable HTTP: initialize and its session, JSON or SSE replies, a lost session. */
 class McpHttpClientTest {
     /** Answers each POST with what [reply] returns for the JSON-RPC method, echoing the request id. */
-    private class FakeServer(private val reply: (method: String, id: Int?, request: HttpRequest) -> HttpResponse) : HttpTransport {
+    private class FakeServer(private val reply: suspend (method: String, id: Int?, request: HttpRequest) -> HttpResponse) : HttpTransport {
         val requests: MutableList<HttpRequest> = java.util.Collections.synchronizedList(mutableListOf())
 
         override fun stream(request: HttpRequest): Flow<HttpEvent> = emptyFlow()
@@ -120,14 +122,15 @@ class McpHttpClientTest {
     fun callsInFlightTogetherThatLoseTheSessionOpenItAgainOnce() = runBlocking {
         val sessions = AtomicInteger()
         val lost = AtomicInteger()
+        val allCallsArrived = CompletableDeferred<Unit>()
         val server = FakeServer { method, id, request ->
             when {
                 method == "initialize" -> json("""{"jsonrpc":"2.0","id":$id,"result":{"protocolVersion":"2025-06-18"}}""", "Mcp-Session-Id" to "s-${sessions.incrementAndGet()}")
                 method == "notifications/initialized" -> HttpResponse(202)
                 // The server forgot s-1; it answers 404 only once all three calls have arrived.
                 request.headers["Mcp-Session-Id"] == "s-1" -> {
-                    lost.incrementAndGet()
-                    while (lost.get() < 3) Thread.sleep(1)
+                    if (lost.incrementAndGet() == 3) allCallsArrived.complete(Unit)
+                    allCallsArrived.await()
                     HttpResponse(404)
                 }
                 else -> json("""{"jsonrpc":"2.0","id":$id,"result":$toolsReply}""")
@@ -136,7 +139,9 @@ class McpHttpClientTest {
         val mcp = client(server)
         mcp.connect()
 
-        val replies = List(3) { async(Dispatchers.Default) { mcp.sendRequest("tools/list", JsonObject(emptyMap())) } }.awaitAll()
+        val replies = withTimeout(10_000) {
+            List(3) { async(Dispatchers.Default) { mcp.sendRequest("tools/list", JsonObject(emptyMap())) } }.awaitAll()
+        }
 
         assertTrue(replies.all { it.ok })
         assertEquals(2, sessions.get())

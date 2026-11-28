@@ -82,12 +82,10 @@ class ReliabilityCleanupSchedulerTest {
         assertFalse(markerText.contains("lastCleanupSuccess=true"))
     }
 
-    /** A finished probe run's folder, last changed at [modified]. */
-    private fun probeRun(root: File, runId: String, modified: Long): File {
+    private fun probeRun(root: File, runId: String, startedAt: Long): File {
         val dir = File(File(root, RUNS_DIR), encodeFileName(runId)).apply { mkdirs() }
         File(dir, PROBES_JSONL).writeText("{}\n")
-        File(dir, RUN_META_JSON).writeText("{}")
-        dir.setLastModified(modified)
+        File(dir, RUN_META_JSON).writeText("""{"startedAtEpochMillis":$startedAt}""")
         return dir
     }
 }

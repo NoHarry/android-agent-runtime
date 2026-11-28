@@ -9,21 +9,27 @@ import org.junit.Assert.*
  * exact. Event delivery may interleave only in h17/h18. Serial completions, result items and state snapshots keep
  * their order. All streaming deltas (including model-streamed replies that complete as FINAL) are compared after
  * joining chunks; only tool-synthesized text after `finish`/`ask` (which 0.6 emits directly as completed) is adapted
- * on the 0.5 expected side. Every completed item needs its start.
+ * on the 0.5 expected side. Every completed item needs its start in the same collector.
  */
 internal object HostViewGoldenOracle {
-    fun check(name: String, actual: String) {
+    fun check(name: String, actual: String, collectorEvents: List<List<String>>? = null) {
         val fixture = File(System.getProperty("user.dir"), "../tools/fixtures/host-view-0.5/$name.txt")
         assertTrue("Missing independent 0.5 golden: $name", fixture.isFile)
         if (name == "h28") assertListCounts(actual)
         if (name == "h19b") assertClosedReadErrorCodes(actual)
         assertEquals("0.5 host contract: $name (see docs/design/log-as-source-detail.md section 9)",
-            canonical(name, HostViewMemoryContract.expected(name, fixture.readText()), expected = true), canonical(name, actual))
+            canonical(name, HostViewMemoryContract.expected(name, fixture.readText()), expected = true),
+            canonical(name, actual, collectorEvents = collectorEvents))
     }
 
-    fun canonical(name: String, source: String, expected: Boolean = false): List<String> {
+    fun canonical(
+        name: String,
+        source: String,
+        expected: Boolean = false,
+        collectorEvents: List<List<String>>? = null,
+    ): List<String> {
         var text = if (name == "h19b") source.substringBefore("  -- after close") else source
-        if (!expected) assertLifecycle(text)
+        if (!expected) (collectorEvents ?: listOf(text.lines())).forEach(::assertLifecycle)
         for (value in if (expected) PRIVACY_EXAMPLES else PERSONAL_EXAMPLES) text = text.replace(value, "[R]")
         val transitions = extractTransitions(text, expected)
         val streams = streamSummary(text, expected, transitions.syntheticAgents)
@@ -88,8 +94,7 @@ internal object HostViewGoldenOracle {
         }
     }
 
-    private fun assertLifecycle(text: String) {
-        val lines = text.lines()
+    private fun assertLifecycle(lines: List<String>) {
         val hasTurnBoundaries = lines.any { it.startsWith("  E TurnStarted(") || it.startsWith("  E TurnCompleted ") }
         val activeTurns = HashSet<String>()
         val openItems = HashMap<String, String>()

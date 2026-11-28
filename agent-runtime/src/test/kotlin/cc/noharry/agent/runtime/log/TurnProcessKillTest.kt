@@ -33,14 +33,17 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 
 /**
@@ -64,32 +67,46 @@ class TurnProcessKillTest {
             val random = Random(seed)
             val perSeed = (runs / seeds.size).coerceAtLeast(1)
             repeat(perSeed) { step ->
-                val root = Files.createTempDirectory("turn-process-kill-").toFile()
-                try {
-                    val waitMs = random.nextLong(MIN_DELAY_MILLIS, MAX_DELAY_MILLIS)
-                    val report = killAfter(root, waitMs, seed + step, "seed $seed run ${runIndex++}")
-                    verify(root, report, "seed $seed run $step (killed after $waitMs ms)")
-                } finally {
-                    root.deleteRecursively()
-                }
+                val waitMs = random.nextLong(MIN_DELAY_MILLIS, MAX_DELAY_MILLIS)
+                runAndVerify(waitMs, seed + step, "seed $seed run ${runIndex++}")
             }
         }
-        println("TurnProcessKillTest: $runIndex runs across ${seeds.size} seeds $seeds, cut $cut")
+        if (cut.containsValue(0)) {
+            println("TurnProcessKillTest: random kills left coverage gaps $cut. Adding one coverage run with a pending approval, an active body and a running child.")
+            val waitMs = Random(baseSeed).nextLong(MIN_DELAY_MILLIS, MAX_DELAY_MILLIS)
+            runAndVerify(waitMs, baseSeed, "seed $baseSeed coverage run", waitForStages = true)
+        }
+        println("TurnProcessKillTest: $runIndex random runs across ${seeds.size} seeds $seeds, cut $cut")
         cut.forEach { (what, count) -> assertTrue("seeds $seeds: some death must cut $what ($cut)", count > 0) }
     }
 
-    private fun killAfter(root: File, delayMs: Long, seed: Long, what: String): List<List<String>> {
+    private suspend fun runAndVerify(delayMs: Long, seed: Long, what: String, waitForStages: Boolean = false) {
+        val root = Files.createTempDirectory("turn-process-kill-").toFile()
+        try {
+            val report = killAfter(root, delayMs, seed, what, waitForStages)
+            verify(root, report, "$what (killed after $delayMs ms)")
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun killAfter(root: File, delayMs: Long, seed: Long, what: String, waitForStages: Boolean): List<List<String>> {
         val report = File(root, "report")
         val output = File(root.parentFile, "${root.name}.out")
         val java = File(File(System.getProperty("java.home"), "bin"), "java").path
         val command = listOf(
             java, "-Djava.io.tmpdir=${System.getProperty("java.io.tmpdir")}", "-cp", System.getProperty("java.class.path"),
             TurnKillWorkload::class.java.name, File(root, "storage").path, report.path, seed.toString(), File(root, "workspace").path,
+            waitForStages.toString(),
         )
         val process = ProcessBuilder(command).redirectErrorStream(true).redirectOutput(output).start()
         try {
-            val started = eventually(60_000) { report.isFile && report.length() > 0 || !process.isAlive }
-            assertTrue("$what: the workload started: ${if (output.isFile) output.readText() else ""}", started && process.isAlive)
+            val started = eventually(60_000) { !process.isAlive || readyToKill(report, waitForStages) }
+            if (!started || !process.isAlive) {
+                val progress = report.takeIf(File::isFile)?.readText().orEmpty()
+                val diagnostics = output.takeIf(File::isFile)?.readText().orEmpty()
+                fail("$what: workload did not become ready to kill\n$progress\n$diagnostics")
+            }
             Thread.sleep(delayMs)
             process.destroyForcibly()
             assertTrue(process.waitFor(30, TimeUnit.SECONDS))
@@ -98,6 +115,11 @@ class TurnProcessKillTest {
             output.delete()
         }
         return report.readLines().filter { it.isNotBlank() }.map { it.split(' ') }
+    }
+
+    private fun readyToKill(report: File, waitForStages: Boolean): Boolean {
+        if (!report.isFile || report.length() == 0L) return false
+        return !waitForStages || report.readLines().containsAll(COVERAGE_STAGES)
     }
 
     private suspend fun verify(root: File, report: List<List<String>>, what: String) {
@@ -243,6 +265,7 @@ object TurnKillWorkload {
         val random = Random(args[2].toLong())
         val workspace = File(args[3]).apply { mkdirs() }
         val scenario = KillScenario()
+        val coverage = if (args.getOrNull(4).toBoolean()) LandingCoverage(report) else null
         lateinit var runtime: DefaultThreadRuntime
         val subagents = Subagents(launcher = SubagentLauncher { spec ->
             flow {
@@ -253,11 +276,21 @@ object TurnKillWorkload {
                 emitAll(child.runStreamed(spec.task))
             }
         })
-        val model = buildWorkloadModel()
-        scenario.onOpen = { arguments -> say(report, "ran ${field(arguments, "thread")} ${field(arguments, "call")}") }
+        val model = buildWorkloadModel(coverage)
+        scenario.onOpen = { arguments ->
+            val thread = field(arguments, "thread")
+            say(report, "ran $thread ${field(arguments, "call")}")
+            if (thread == "b") coverage?.bodyStarted()
+        }
         scenario.onOpened = { arguments -> say(report, "done ${field(arguments, "thread")} ${field(arguments, "call")}") }
-        scenario.bodyMillis = BODY_MILLIS
+        scenario.bodyMillis = if (coverage == null) BODY_MILLIS else COVERAGE_HOLD_MILLIS
         runtime = scenario.runtime(File(args[0]), model, JdbcLogStorage.Factory(), subagents = subagents, workspace = workspace) as DefaultThreadRuntime
+        runThreads(runtime, scenario, report, random, coverage)
+    }
+
+    private suspend fun runThreads(
+        runtime: DefaultThreadRuntime, scenario: KillScenario, report: FileOutputStream, random: Random, coverage: LandingCoverage?,
+    ) = coroutineScope {
         val deadline = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(1)
         THREADS.map { name ->
             async(kotlinx.coroutines.Dispatchers.IO) {
@@ -268,7 +301,11 @@ object TurnKillWorkload {
                     val fSeq = thread.appendFact(FactInput("kill", "note", SessionJson.Object(mapOf("turn" to SessionJson.Number(turn.toString())))))
                     say(report, "fact $name $fSeq")
                     val prompt = if (name == SUBAGENT_THREAD) "$name delegate ${turn++}" else "$name turn ${turn++}"
-                    scenario.turn(thread, prompt) { synchronized(random) { random.nextLong(200, 600) } }
+                    if (name == "a") coverage?.awaitRunningWork()
+                    scenario.turn(thread, prompt) {
+                        if (coverage != null && name == "a") coverage.holdApproval()
+                        else synchronized(random) { random.nextLong(200, 600) }
+                    }
                     say(report, "$name ${runtime.logs.logs.open(name)!!.durableSeq}")
                 }
             }
@@ -276,11 +313,12 @@ object TurnKillWorkload {
         Unit
     }
 
-    private fun buildWorkloadModel(): RecordingModel = RecordingModel { index, request ->
+    private fun buildWorkloadModel(coverage: LandingCoverage?): RecordingModel = RecordingModel { index, request ->
         val firstUser = request.messages.first { it.role == "user" }.content
         val last = request.messages.last()
         when {
             firstUser == CHILD_TASK && last.role == "user" -> {
+                coverage?.holdChild()
                 delay(80)
                 emitAll(ModelEvent.ToolCall("cr$index", "mcp__car__read_state", "{}"), ModelEvent.Completed)
             }
@@ -311,4 +349,38 @@ object TurnKillWorkload {
         report.write("$line\n".toByteArray())
         report.flush()
     }
+
+    private class LandingCoverage(private val report: FileOutputStream) {
+        private val bodyStarted = CompletableDeferred<Unit>()
+        private val childStarted = CompletableDeferred<Unit>()
+
+        fun bodyStarted() {
+            say(report, BODY_READY)
+            bodyStarted.complete(Unit)
+        }
+
+        suspend fun holdChild() {
+            say(report, CHILD_READY)
+            childStarted.complete(Unit)
+            delay(COVERAGE_HOLD_MILLIS)
+        }
+
+        // Ask last so the ordinary approval expiry starts after the other two stages are ready.
+        suspend fun awaitRunningWork() {
+            bodyStarted.await()
+            childStarted.await()
+        }
+
+        fun holdApproval(): Long {
+            say(report, APPROVAL_READY)
+            return COVERAGE_HOLD_MILLIS
+        }
+    }
 }
+
+// Three words keep these markers outside the durable sequence and call report entries.
+private const val BODY_READY = "stage body ready"
+private const val CHILD_READY = "stage child ready"
+private const val APPROVAL_READY = "stage approval ready"
+private val COVERAGE_STAGES = setOf(BODY_READY, CHILD_READY, APPROVAL_READY)
+private const val COVERAGE_HOLD_MILLIS = 120_000L

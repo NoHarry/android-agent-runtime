@@ -11,7 +11,13 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// A refresh can reach Android logging when a concurrent deletion interrupts a list read.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33], manifest = Config.NONE)
 class ConversationInputsCacheTest {
     @get:Rule val temporary = TemporaryFolder()
 

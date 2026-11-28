@@ -103,6 +103,8 @@ open class HostViewGoldenSupport {
         val name: String,
     ) {
         val out = StringBuilder()
+        // The two streams for t3 can overlap and replay the same turn and item ids.
+        internal val collectorEvents = if (name == "h17") mutableListOf<List<String>>() else null
         protected val ids = LinkedHashMap<String, String>()
         protected val updated = HashMap<String, Long>()
         val timings = ArrayList<String>()
@@ -178,6 +180,7 @@ open class HostViewGoldenSupport {
         state: Boolean = true,
     ): TurnResult? {
         line("== turn $turnId")
+        val events = collectorEvents?.let { streams -> mutableListOf<String>().also { streams.add(it) } }
         var result: TurnResult? = null
         val start = System.nanoTime()
         var first = -1L
@@ -187,7 +190,9 @@ open class HostViewGoldenSupport {
                 val at = (System.nanoTime() - start) / 1000
                 if (first < 0) first = at
                 if (firstDelta < 0 && event is ThreadEvent.ItemDelta) firstDelta = at
-                line("  E ${event(event)}")
+                val eventLine = "  E ${event(event)}"
+                line(eventLine)
+                events?.add(eventLine)
                 onEvent(event)
                 if (event is ThreadEvent.ItemStarted && event.item is Approval) {
                     val approval = event.item as Approval
@@ -213,7 +218,7 @@ open class HostViewGoldenSupport {
         val dir = File(DIFF_OUT).apply { mkdirs() }
         File(dir, "${host.name}.txt").writeText(host.out.toString())
         File(dir, "${host.name}.timings").writeText(host.timings.joinToString("\n") + "\n")
-        HostViewGoldenOracle.check(host.name, host.out.toString())
+        HostViewGoldenOracle.check(host.name, host.out.toString(), host.collectorEvents)
     }
 
     /**

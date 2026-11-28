@@ -1685,6 +1685,10 @@ public `ThreadItem`)
   script's output streams as deltas of its call). Nothing is shown before the span's start is durable (F10); an
   approval, and what follows it, only once its ask is (F5); a live approval is shown as the `ThreadApproval` a host
   answers, named by its ask. The engine's events still end the run and bound what is queued for a slow collector.
+  For parallel calls, workers can reach `tool.started` in a different order from the model response. Each item's
+  events follow its lifecycle and complete before the terminal turn event. Events for distinct calls can interleave
+  in append order. The fold preserves the order in which items started, both live and after reopening the log.
+  Model history keeps the response and result order from 2.3.
   `ItemsLiveEqualsFoldTest` holds them to P4 folded from scratch.
 - **Attempts and lookups.** A turn run again after its span was ended by repair is the turn's next span,
   `run.started.attempt` its span count plus one (4.2); a turn whose last span ended otherwise replays its `TurnResult`

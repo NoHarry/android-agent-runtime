@@ -16,6 +16,13 @@ internal class SessionFeedBinding(
 ) {
     private fun current() = owner.isActive && fields.generation.get() == generation && fields.conversations === source
 
+    /** Called under the coordinator's lock before admission may create or replace its owner. */
+    fun requireCurrentOwner() {
+        if (!current() || fields.scope?.coroutineContext?.get(Job) !== owner) {
+            throw CancellationException("The conversation owner was replaced.")
+        }
+    }
+
     suspend fun publish(id: String, snapshot: ThreadSnapshot, state: TranscriptState) {
         if (!current()) return
         val cache = fields.store ?: return
@@ -54,7 +61,7 @@ internal class SessionFeedBinding(
         try {
             fields.store?.refreshOne(fields.activeSessionId)
             showList()
-            // A binding replaced meanwhile never readies the conversation for its successor.
+            // Admission checks this binding again under the coordinator lock before it can change ownership.
             if (!current()) return@coroutineScope
             ready()
         } catch (cancelled: CancellationException) { throw cancelled }

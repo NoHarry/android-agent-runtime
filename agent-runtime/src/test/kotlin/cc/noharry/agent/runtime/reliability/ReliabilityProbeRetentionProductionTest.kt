@@ -116,6 +116,53 @@ class ReliabilityProbeRetentionProductionTest {
     }
 
     @Test
+    fun retryKeepsTheNewerRunAfterDeletingAnOlderRunsSidecar() =
+        retryAfterPartialDelete(PROBES_JSONL, RUN_META_JSON)
+
+    @Test
+    fun retryKeepsTheOriginalTargetAfterDeletingItsCompletionMarker() =
+        retryAfterPartialDelete(RUN_META_JSON, PROBES_JSONL)
+
+    private fun retryAfterPartialDelete(firstChild: String, blockedChild: String) {
+        val root = Files.createTempDirectory("ret-prod-retry-").toFile()
+        try {
+            val old = finishedProbeRun(root, "old", 1_000L)
+            val newer = finishedProbeRun(root, "newer", 2_000L)
+            var blocked = true
+            val lister = ReliabilityDirectoryLister { dir ->
+                val listed = dir.listFiles()
+                if (dir == old) listed?.sortedBy { it.name != firstChild }?.toTypedArray() else listed
+            }
+            val deleter = ReliabilityFileDeleter { file ->
+                if (blocked && file == File(old, blockedChild)) false else file.delete()
+            }
+            val marker = File(root, RELIABILITY_CLEANUP_MARKER_FILE)
+            fun cleanup() = ProbeRunRetention(root, tightPolicy(maxRuns = 1), deleter, lister).onRunWritten()
+
+            cleanup()
+            assertTrue(marker.readText().contains("lastCleanupSuccess=false"))
+            assertFalse(File(old, firstChild).exists())
+            assertTrue(File(old, blockedChild).isFile)
+            assertTrue("removing the first child advanced the directory mtime", old.lastModified() > newer.lastModified())
+
+            // Recreate the retention object to exercise recovery of a previously selected target.
+            cleanup()
+            assertTrue(marker.readText().contains("lastCleanupSuccess=false"))
+            assertTrue(old.isDirectory)
+            assertTrue(newer.isDirectory)
+
+            blocked = false
+            cleanup()
+            assertFalse(old.exists())
+            assertTrue(File(newer, RUN_META_JSON).isFile)
+            assertTrue(File(newer, PROBES_JSONL).isFile)
+            assertTrue(marker.readText().contains("lastCleanupSuccess=true"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun deleteTreeWithListFilesNullDoesNotTreatDirectoryAsEmpty() {
         val root = Files.createTempDirectory("ret-delete-tree-null-").toFile()
         try {
@@ -249,7 +296,7 @@ class ReliabilityProbeRetentionProductionTest {
 
     private fun finishedProbeRun(root: File, runId: String, modified: Long): File {
         val dir = unfinishedProbeRun(root, runId, modified)
-        File(dir, RUN_META_JSON).writeText("{}")
+        File(dir, RUN_META_JSON).writeText("""{"startedAtEpochMillis":$modified}""")
         dir.setLastModified(modified)
         return dir
     }

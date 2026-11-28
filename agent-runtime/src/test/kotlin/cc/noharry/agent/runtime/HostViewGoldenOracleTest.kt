@@ -6,6 +6,17 @@ import org.junit.Test
 
 /** The independent oracle must reject ordering/shape regressions, rather than accepting the current projector twice. */
 class HostViewGoldenOracleTest {
+    @Test fun overlappingCollectorsEachNeedTheirOwnTurnStart() {
+        val start = "  E TurnStarted(t3)"
+        val end = "  E TurnCompleted Result(t3 COMPLETED 'Slow.' usage=null pending=null error=null)"
+        val merged = listOf(start, start, end, end).joinToString("\n")
+        val oneCollector = listOf(start, end)
+        HostViewGoldenOracle.canonical("h17", merged, collectorEvents = listOf(oneCollector, oneCollector))
+        assertThrows(AssertionError::class.java) {
+            HostViewGoldenOracle.canonical("h17", merged, collectorEvents = listOf(listOf(start, start, end), listOf(end)))
+        }
+    }
+
     @Test fun actualCredentialsCannotBeNormalizedIntoAnAcceptedView() {
         val safe = "  E Started Tool(#1 turn=t1 read IN_PROGRESS)\n" +
             "  E Completed Tool(#1 turn=t1 read out=Bearer [redacted] COMPLETED)"

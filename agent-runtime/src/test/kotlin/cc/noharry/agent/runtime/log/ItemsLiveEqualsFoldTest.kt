@@ -18,6 +18,7 @@ import cc.noharry.agent.runtime.log.projections.ItemsProjection
 import cc.noharry.agent.runtime.thread.DefaultThreadRuntime
 import cc.noharry.agent.spi.ToolMatcher
 import cc.noharry.agent.spi.model.ModelEvent
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -66,6 +67,45 @@ class ItemsLiveEqualsFoldTest {
         val thread = scenario.runtime.startThread()
         checkTurn(scenario, thread, streamed(thread, "How warm is it?"))
         checkTurn(scenario, thread, streamed(thread, "Remember it."))
+    }
+
+    @Test
+    fun parallelCallsKeepTheirLiveItemOrderAfterReopening() = runBlocking {
+        val front = """{"sensor":"front"}"""
+        val rear = """{"sensor":"rear"}"""
+        val model = RecordingModel { index, _ ->
+            if (index == 0) emitAll(
+                ModelEvent.ToolCall("front", "mcp__car__read_state", front),
+                ModelEvent.ToolCall("rear", "mcp__car__read_state", rear),
+                ModelEvent.Completed,
+            ) else emitAll(finish("Both readings are ready."), ModelEvent.Completed)
+        }
+        val reads = AtomicInteger()
+        val bothStarted = CompletableDeferred<Unit>()
+        val scenario = RebuildScenario(model) {
+            tools(Car("read_state" to { arguments ->
+                // Each body waits for the other so the test exercises a parallel batch.
+                if (reads.incrementAndGet() == 2) bothStarted.complete(Unit)
+                bothStarted.await()
+                arguments
+            }))
+        }
+        try {
+            val thread = scenario.runtime.startThread()
+            val events = streamed(thread, "Read both sensors.")
+            checkTurn(scenario, thread, events)
+            val liveItems = live(events)
+            val calls = liveItems.filterIsInstance<ThreadItem.ToolCall>().filter { it.tool.endsWith("__read_state") }
+            assertEquals(setOf(front, rear), calls.map { it.arguments }.toSet())
+            assertEquals(2, reads.get())
+
+            scenario.reopen()
+            val reopened = scenario.runtime.resumeThread(thread.id)
+            assertEquals(liveItems.map(::shown), reopened.items().map(::shown))
+        } finally {
+            scenario.runtime.closeAndJoin()
+            scenario.root.deleteRecursively()
+        }
     }
 
     @Test

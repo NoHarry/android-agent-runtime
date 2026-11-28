@@ -17,7 +17,6 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -182,10 +181,14 @@ class SubagentOutageDeliveryTest {
             rig.gate(kid).complete(Unit)
             assertEquals(LogErrorCodes.STORAGE_FAILED, withTimeout(90_000) { turn.await() }.getOrThrow().error?.code)
             withContext(Dispatchers.IO) { rig.subagents.cancelSession("parent") }
-            // The host deletes the conversation as the storage heals, and a new one takes its id: its child is parent-sub-1 too.
-            val deleted = async(Dispatchers.IO) { rig.rt.deleteThread("parent") }
-            storage.outage = false
-            withTimeout(60_000) { deleted.await() }
+            // Keep the discard owed until the storage writer attempts to mark the parent deleted.
+            storage.beforeCommit = { batch ->
+                if (batch.deletions.isNotEmpty()) {
+                    storage.outage = false
+                    storage.beforeCommit = null
+                }
+            }
+            withTimeout(60_000) { withContext(Dispatchers.IO) { rig.rt.deleteThread("parent") } }
             delay(200)
             val again = rig.rt.startThread(ThreadOptions(threadId = "parent"))
             val second = withTimeout(60_000) { again.run("a new conversation with the same id") }

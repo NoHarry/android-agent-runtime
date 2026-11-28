@@ -510,6 +510,13 @@ class HostViewGoldenTurnsTest : HostViewGoldenSupport() {
     @Test fun h17_duplicates() {
         val gate = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
+        val firstStarted = CompletableDeferred<Unit>()
+        val firstMayFinish = CompletableDeferred<Unit>()
+        val holdFirstTerminalEvent = object : RuntimeHook {
+            override suspend fun onTurnFinished(result: TurnResult, context: HookContext) {
+                if (context.requestId == "t3") firstMayFinish.await()
+            }
+        }
         val model = Scripted { index, _ ->
             when (index) {
                 0 -> emitAll(finish("First."), ModelEvent.Completed)
@@ -518,21 +525,33 @@ class HostViewGoldenTurnsTest : HostViewGoldenSupport() {
                 else -> emitAll(finish("Done $index."), ModelEvent.Completed)
             }
         }
-        scenario("h17", model, { limits(LoopLimits(modelRetryAttempts = 1)) }, replay = listOf("t1", "t2", "t3", "t4")) { rt ->
+        scenario("h17", model, {
+            limits(LoopLimits(modelRetryAttempts = 1)).hook(holdFirstTerminalEvent, timeoutMillis = 60_000)
+        }, replay = listOf("t1", "t2", "t3", "t4")) { rt ->
             val t = rt.startThread(ThreadOptions(threadId = "th"))
             turn(t, rt, "t1", "one")
             turn(t, rt, "t1", "one again")
             turn(t, rt, "t2", "fails")
             turn(t, rt, "t2", "fails again")
             coroutineScope {
-                val slow = async { turn(t, rt, "t3", "slow", state = false) }
+                val slow = async {
+                    turn(t, rt, "t3", "slow", state = false,
+                        onEvent = { if (it is ThreadEvent.TurnStarted) firstStarted.complete(Unit) })
+                }
+                firstStarted.await()
                 gate.await()
                 val busy = async { turn(t, rt, "t4", TurnInput.text("busy"), TurnOptions(turnId = "t4", onConflict = SessionRunConflictPolicy.RESUME_CURRENT), state = false) }
                 busy.await()
                 val same = async { turn(t, rt, "t3", TurnInput.text("same id while running"), TurnOptions(turnId = "t3", onConflict = SessionRunConflictPolicy.RESUME_CURRENT), state = false) }
-                delay(100)
-                release.complete(Unit)
-                slow.await(); same.await()
+                try {
+                    rt.awaitQueued(1)
+                    release.complete(Unit)
+                    // The duplicate can replay the saved result while the original collector awaits its terminal event.
+                    same.await()
+                } finally {
+                    firstMayFinish.complete(Unit)
+                }
+                slow.await()
             }
             state(t, rt, "after concurrent")
             turn(t, rt, "t4", "the refused id again")

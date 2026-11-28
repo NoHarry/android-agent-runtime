@@ -52,6 +52,10 @@ See [Known limitations](docs/design/log-as-source-detail.md#known-limitations) f
   with unfinished background work. The app server now keeps conversations regardless of their count and ignores
   the legacy `max_sessions` setting. Abandoned empty drafts still have their own cleanup. Hosts
   can delete conversations explicitly with `thread/delete` or `AgentRuntime.deleteThread`.
+- **Behavior change for parallel tool events.** In 0.5.0, a parallel batch published every tool start in model response
+  order before dispatching the calls. In 0.6.0, `AgentThread.runStreamed` publishes tool item events in log append order.
+  Starts and completions for different calls can interleave. Each item still starts once, can receive updates, and
+  completes before the turn ends. Items read after restart follow their recorded start order.
 - **App server: a conversation that cannot be read is never cleaned up as an empty draft.** The maintenance cleanup
   a new chat or a wake runs judges only logs that loaded cleanly and take writes, and deletes nothing whose status it
   cannot read; before, a conversation whose log failed to read at that moment held an empty state, looked like an

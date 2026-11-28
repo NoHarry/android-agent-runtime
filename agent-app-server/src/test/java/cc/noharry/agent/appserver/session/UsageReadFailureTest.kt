@@ -13,7 +13,10 @@ import cc.noharry.agent.RecordedTurn
 import cc.noharry.agent.appserver.protocol.ClientInfo
 import cc.noharry.agent.appserver.protocol.ClientRequests
 import cc.noharry.agent.appserver.protocol.Empty
+import cc.noharry.agent.appserver.protocol.ServerNotifications
+import cc.noharry.agent.appserver.protocol.TurnStartParams
 import cc.noharry.agent.appserver.protocol.client.ServerClient
+import cc.noharry.agent.appserver.protocol.jsonrpc.ProtocolJson
 import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.server.AppServer
 import cc.noharry.agent.appserver.server.AppServerConfig
@@ -27,11 +30,13 @@ import cc.noharry.agent.runtime.log.store.SnapshotRow
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -128,7 +133,7 @@ class UsageReadFailureTest {
         model.input = 100; model.output = 10
         start()
         val id = onMain { client.request(ClientRequests.THREAD_START, Empty).threadId }
-        turn("first")
+        turn(id, "first")
         assertEquals(100, cc.noharry.agent.appserver.usage.UsageStore.sessionUsage(id).inputTokens)
         model.input = 50_000; model.output = 5_000
         val latch = java.util.concurrent.CountDownLatch(1)
@@ -148,9 +153,18 @@ class UsageReadFailureTest {
         assertEquals("no read-again loop on a log that read fine", 0, warnings)
     }
 
-    private fun turn(text: String) {
-        onMain { client.request(ClientRequests.TURN_START, cc.noharry.agent.appserver.protocol.TurnStartParams(text)) }
-        onMain { delay(100); withTimeout(30_000) { while (client.state.value.isRunning) delay(10) }; delay(300) }
+    private fun turn(threadId: String, text: String) = onMain {
+        withTimeout(30_000) {
+            val completed = async(start = CoroutineStart.UNDISPATCHED) {
+                client.notifications.first { notification ->
+                    if (notification.method != ServerNotifications.TURN_COMPLETED.name) return@first false
+                    val params = notification.params ?: return@first false
+                    ProtocolJson.decodeFromJsonElement(ServerNotifications.TURN_COMPLETED.params, params).threadId == threadId
+                }
+            }
+            client.request(ClientRequests.TURN_START, TurnStartParams(text, threadId))
+            completed.await()
+        }
     }
 
     /** [input] and [output] tokens, then finish; [onCall] runs as the call starts. */

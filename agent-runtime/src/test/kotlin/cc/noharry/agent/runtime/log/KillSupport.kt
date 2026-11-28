@@ -49,7 +49,11 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 /** The death of the process a kill test simulates: every storage call from it on throws this. */
-internal class CrashedException : IllegalStateException("The process died.")
+internal class CrashedException : IllegalStateException(MESSAGE) {
+    companion object {
+        const val MESSAGE = "The process died."
+    }
+}
 
 /** Whether [failure] or one of its causes is a [T]. */
 internal inline fun <reified T : Throwable> causedBy(failure: Throwable): Boolean = generateSequence(failure) { it.cause }.any { it is T }
