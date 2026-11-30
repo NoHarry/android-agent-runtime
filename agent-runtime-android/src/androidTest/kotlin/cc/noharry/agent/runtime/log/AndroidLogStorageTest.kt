@@ -27,9 +27,9 @@ import org.junit.runner.RunWith
 
 /**
  * What the platform's SQLite adds to the store's suites (`docs/design/log-as-source-detail.md` 1.2, 1.8, 1.10): the
- * driver found by name on ART, `synchronous` FULL made certain on the transaction's own connection, a corrupt file left
- * where it is, directories synced through `Os.fsync`, read-only opens of a WAL database being written, and the
- * maintenance pragmas.
+ * driver found by name on ART, `synchronous` FULL made certain on the transaction's own connection, the pool's other
+ * connections after the connection pragmas, a corrupt file left where it is, directories synced through `Os.fsync`,
+ * read-only opens of a WAL database being written, and the maintenance pragmas.
  */
 @RunWith(AndroidJUnit4::class)
 internal class AndroidLogStorageTest {
@@ -90,6 +90,37 @@ internal class AndroidLogStorageTest {
             session.rollback()
         } finally {
             storage.close()
+        }
+    }
+
+    /**
+     * The connection pragmas leave the pool able to open connections at every API level: a writer opens, commits,
+     * reads outside a transaction (on one of the pool's other connections) and opens again. From API 33 those
+     * connections carry the store's settings too; `journal_size_limit` is read there through its table-valued function.
+     */
+    @Test
+    fun thePoolsOtherConnectionsWorkAfterTheSettings() {
+        val factory = AndroidLogStorage.Factory()
+        val storage = factory.open(database, readOnly = false, ::initial)
+        try {
+            storage.commit(CommitBatch(rows = listOf(row(1))))
+            assertEquals(1L, storage.lastSeq(0))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val db = storage.javaClass.getDeclaredField("db").apply { isAccessible = true }.get(storage) as SQLiteDatabase
+                val limit = db.rawQuery("SELECT * FROM pragma_journal_size_limit", null).use { it.moveToFirst(); it.getLong(0) }
+                assertEquals(LogSchema.JOURNAL_SIZE_LIMIT, limit)
+            }
+        } finally {
+            storage.close()
+        }
+        val again = factory.open(database, readOnly = false) { error("no creation") }
+        try {
+            assertEquals(StorageMode.WRITER, again.mode)
+            assertEquals(again.settings().toString(), "0", again.settings()["wal_autocheckpoint"])
+            again.commit(CommitBatch(rows = listOf(row(2))))
+            assertEquals(2L, again.lastSeq(0))
+        } finally {
+            again.close()
         }
     }
 

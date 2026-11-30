@@ -137,11 +137,14 @@ internal class AndroidLogStorage private constructor(
         /**
          * `synchronous`, `wal_autocheckpoint`, `journal_size_limit` and `secure_delete` on the primary connection now
          * (a pragma's setting is applied where it is prepared, which for a pragma is the primary connection), and from
-         * API 30 on every connection the pool opens later. Every transaction checks `synchronous` again (1.7).
+         * API 33 on every connection the pool opens later. Before API 33 the framework runs a per-connection pragma as a
+         * statement that must not return a row, and three of these return one: the pool logs the failure, closes the
+         * connection and keeps the statement, so every connection it opens afterwards fails. Every transaction checks
+         * `synchronous` again (1.7).
          */
         private fun applySettings(db: SQLiteDatabase, session: AndroidSession) {
             CONNECTION_SETTINGS.forEach(session::execute)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 CONNECTION_SETTINGS.forEach { sql -> runCatching { db.execPerConnectionSQL(sql, null) } }
             }
         }

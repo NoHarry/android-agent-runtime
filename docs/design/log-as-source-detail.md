@@ -564,9 +564,13 @@ thread, which holds the primary connection until `endTransaction()`; it never ne
 `SQLiteStatement` is shared between threads. The framework sets `synchronous`, `journal_size_limit` and
 `wal_autocheckpoint` from the device's configuration whenever it opens a connection (`SQLiteConnection.open`), so the
 store sets them where the framework allows: `OpenParams.setJournalMode("WAL")` and `setSynchronousMode("FULL")` from
-API 28; the other settings through `execPerConnectionSQL`, which it runs on every connection it opens, from API 30;
-below those levels, right after open, while the primary is the only connection (the framework closes an idle
-connection only when an idle timeout is set, and the store sets none). A pragma's setting takes effect where the
+API 28; the other settings through `execPerConnectionSQL`, which it runs on every connection it opens, from API 33
+(before it the framework runs a per-connection pragma as a statement that must not return a row, and
+`wal_autocheckpoint`, `journal_size_limit` and `secure_delete` return one: the pool closes the connection, keeps the
+statement, and fails every connection it opens afterwards);
+below those levels, on the primary connection right after open (the framework closes an idle connection only when an
+idle timeout is set, and the store sets none), while the pool's other connections, which serve only reads outside
+transactions, keep the device's values. A pragma's setting takes effect where the
 statement is prepared, and the framework prepares a pragma on the primary connection (it is not a `SELECT`), so the
 store runs each one as a query stepped to its end, which also takes the pragmas that return a row on the API levels
 whose `execSQL` refuses them. The settings are read back inside a transaction, which runs on the primary. Step 1 of every transaction (1.7) reads

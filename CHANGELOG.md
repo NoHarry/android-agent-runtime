@@ -3,7 +3,13 @@
 All notable changes are listed here. The project is 0.x: a minor release may break the API, and every break is
 called out; a patch release does not break it.
 
-## Unreleased
+## 0.6.1 (unreleased)
+
+- **Android: the session log opens on Android 11 to 12L (API 30 to 32).** 0.6.0 registered its connection pragmas
+  with `SQLiteDatabase.execPerConnectionSQL` from API 30. Before API 33 the platform cannot run a per-connection pragma
+  that returns a row, so the store's connections failed and the log store did not open. The store now registers them
+  from API 33. Below that the pragmas are set on the primary connection at open, as they already were below API 30, and
+  `synchronous` stays `FULL` on every connection through the open parameters.
 
 ## 0.6.0 (2026-11-28)
 
