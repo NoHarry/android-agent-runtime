@@ -3,7 +3,9 @@
 All notable changes are listed here. The project is 0.x: a minor release may break the API, and every break is
 called out; a patch release does not break it.
 
-## 0.6.1 (unreleased)
+## Unreleased
+
+## 0.6.1 (2026-11-30)
 
 - **Android: the session log opens on Android 11 to 12L (API 30 to 32).** 0.6.0 registered its connection pragmas
   with `SQLiteDatabase.execPerConnectionSQL` from API 30. Before API 33 the platform cannot run a per-connection pragma

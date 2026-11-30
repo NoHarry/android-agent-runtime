@@ -5,7 +5,8 @@ binary and source changes. The [detailed design](log-as-source-detail.md) descri
 
 ## Build and API migration
 
-Update `cc.noharry:agent-bom` or your explicit runtime dependencies to 0.6.0 on Maven Central.
+Update `cc.noharry:agent-bom` or your explicit runtime dependencies to 0.6.1 on Maven Central (0.6.0 with a fix that
+lets the session log open on Android 11 to 12L).
 
 - **Breaking (device tools):** 0.6.0 no longer publishes `cc.noharry:agent-device-capabilities`, and the BOM no
   longer lists it. Bothy builds the device tools from source. To keep them, copy the Android providers and their

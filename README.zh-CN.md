@@ -24,7 +24,7 @@
 
 ```kotlin
 dependencies {
-    implementation(platform("cc.noharry:agent-bom:0.6.0"))
+    implementation(platform("cc.noharry:agent-bom:0.6.1"))
     implementation("cc.noharry:agent-runtime-android") // Android App
     // implementation("cc.noharry:agent-runtime")      // JVM：服务端、桌面工具、测试
     // runtimeOnly("org.xerial:sqlite-jdbc:<version>") // 纯 JVM 使用 .storage(dir) 时必须添加
@@ -33,7 +33,7 @@ dependencies {
 
 需要 Kotlin 2.0 及以上（构件按 2.1 语言级别编译）、JDK 17，Android `minSdk` 23。工作区和事件日志用到了 `java.nio.file`，Android 从 API 26 起才有：minSdk 低于 26 时，请用 `com.android.tools:desugar_jdk_libs_nio` 2.1.5 及以上开启 core library desugaring（`samples/quickstart-android` 就是这样配的）。
 
-0.6.0 已发布到 Maven Central。升级会删除 0.6 之前的对话历史。参见[迁移说明](docs/design/log-as-source-migration.md)和 [0.6.0 变更记录](CHANGELOG.md#060-2026-11-28)。
+0.6.1 已发布到 Maven Central。从 0.5 升级会删除 0.6 之前的对话历史。参见[迁移说明](docs/design/log-as-source-migration.md)以及 [0.6.1](CHANGELOG.md#061-2026-11-30) 和 [0.6.0](CHANGELOG.md#060-2026-11-28) 的变更记录。
 
 ## 快速开始（Android）
 

@@ -25,7 +25,7 @@ own off and on in its test). A test keeps the quotes in step with them.
 
 ## Add it to your app
 
-Use the 0.6.0 `agent-bom` on Maven Central to align `cc.noharry:agent-app-server` and `cc.noharry:agent-app-protocol`
+Use the 0.6.1 `agent-bom` on Maven Central to align `cc.noharry:agent-app-server` and `cc.noharry:agent-app-protocol`
 with the runtime's other modules. Add `cc.noharry:agent-app-models` for what is known of the common model services.
 The samples in this repository name the same modules as projects. See [Model services](#model-services).
 
@@ -135,7 +135,7 @@ id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
 ```kotlin
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
-    implementation(platform("cc.noharry:agent-bom:0.6.0"))
+    implementation(platform("cc.noharry:agent-bom:0.6.1"))
     implementation("cc.noharry:agent-app-server")
     implementation("cc.noharry:agent-app-protocol")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
