@@ -99,6 +99,29 @@ val runtime = AgentRuntime.builder()
     .build()
 ```
 
+The same pattern connects any remote MCP server. [Floo](https://getfloo.com/docs/guides/mcp) runs production web
+apps for agents: hosting, Postgres, auth, scheduled jobs and storage, managed through its remote MCP server. Swap
+the DeepWiki provider for Floo and pass your Floo API key as a bearer header (the `headers` lambda is read for each
+request, so a rotated key applies at once):
+
+```kotlin
+val floo = McpToolProvider(
+    McpHttpClient(
+        "https://api.getfloo.com/mcp",
+        headers = { mapOf("Authorization" to "Bearer ${System.getenv("FLOO_KEY")}") },
+        http = OkHttpHttpTransport(),
+        clientName = "my-app", clientVersion = "1.0",
+    ),
+    serverId = "floo",
+)
+
+// Add `.tools(floo)` to the builder above, then ask the agent to deploy and manage an app, for example:
+// "Create a Floo app for a signup form backed by Postgres, deploy it, and show me the latest deploy logs."
+```
+
+Set `FLOO_KEY` in the environment instead of hard-coding it, and keep it off the device in a real Android app:
+point the agent at your own backend, as with model keys above. Floo also supports OAuth for its MCP server.
+
 The [samples](samples) run as they are: `AGENT_API_KEY=… ./gradlew :samples:quickstart-jvm:run --args="…"`, and
 `samples/quickstart-android` is a one-screen app. `./gradlew :samples:extensions:run` needs no key or network: a model
 of your own (a scripted one standing in for an on-device model), tools from your code, and a hook that refuses a call.
