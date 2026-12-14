@@ -4,6 +4,7 @@ import cc.noharry.agent.runtime.log.store.CommitBatch
 import cc.noharry.agent.runtime.log.store.Maintenance
 import cc.noharry.agent.runtime.log.store.StorageByteStats
 import cc.noharry.agent.runtime.log.store.StorageCorruptException
+import java.io.File
 import java.util.concurrent.TimeUnit
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -122,6 +123,7 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
     }
 
     override fun idleWork(): (() -> Boolean)? {
+        if (store.closed) return null
         if (!store.writes()) {
             // A reader leaves corruption to the writer; a writer between databases (a salvage's reopen) keeps its report.
             if (store.openedStorage() != null) corruption = null
@@ -154,6 +156,7 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
     }
 
     override fun afterBatch(waited: Boolean) {
+        if (store.closed) return
         val pages = synchronized(lock) { walPages }
         val threshold = store.settings.checkpointPages
         val due = synchronized(lock) { (putOff[Task.CHECKPOINT] ?: Long.MIN_VALUE) <= System.nanoTime() }
@@ -251,14 +254,16 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
      * tried again later, commits staying stopped meanwhile.
      */
     private fun checkOrSalvage(failure: StorageCorruptException): Boolean {
+        if (store.closed) return false
         val storage = store.openedStorage() ?: return false
         val problems = try {
             storage.maintain(Maintenance.QuickCheck).problems
         } catch (e: StorageCorruptException) {
             listOf(e.toString())
         } catch (e: Exception) {
-            return uncheckable(e)
+            return if (store.closed) false else uncheckable(e)
         }
+        if (store.closed) return false
         if (problems.isEmpty()) {
             corruption = null
             checks = 0
@@ -268,12 +273,17 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
         val root = store.root ?: return false
         return try {
             store.writer.failQueued(failure)
+            if (store.closed) return false
             val salvage = Salvage(store, root, store.factory)
             salvage.build(failure, storage)
-            store.replaceAfterSalvage(salvage)
+            if (!store.replaceAfterSalvage(salvage, expectedStorage = storage)) return false
             corruption = null
             settle(Task.CHECK, progressed = true)
         } catch (e: Exception) {
+            if (store.closed) {
+                store.discardSalvageStaging()
+                return false
+            }
             LOG.log(Level.WARNING, "Salvaging the session log's database failed; it is tried again later.", e)
             settle(Task.CHECK, progressed = false)
         }
@@ -289,15 +299,22 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
         return settle(Task.CHECK, progressed = true)
     }
 
-    private companion object {
-        val LOG: Logger = Logger.getLogger("cc.noharry.agent.runtime.log")
-        const val PAGE = 4096L
-        const val BLOB_META_ROW_BYTES = 128L
-        const val FRAMES_PER_COMMIT = 3L
-        const val HARD_LIMIT_FACTOR = 4L
-        const val BACKOFF_START_MILLIS = 1_000L
-        const val BACKOFF_MAX_MILLIS = 60_000L
-        const val MAX_DOUBLINGS = 6
-        const val MAX_CHECKS = 5
+    internal companion object {
+        private val LOG: Logger = Logger.getLogger("cc.noharry.agent.runtime.log")
+        private const val PAGE = 4096L
+        private const val BLOB_META_ROW_BYTES = 128L
+        private const val FRAMES_PER_COMMIT = 3L
+        private const val HARD_LIMIT_FACTOR = 4L
+        private const val BACKOFF_START_MILLIS = 1_000L
+        private const val BACKOFF_MAX_MILLIS = 60_000L
+        private const val MAX_DOUBLINGS = 6
+        private const val MAX_CHECKS = 5
+
+        /** Removes un-marked salvage staging files (`log.db.salvage*` and `blobs.salvage`) while writer lock is held. */
+        fun discardSalvageStaging(root: File) {
+            if (File(root, Salvage.MARKER).exists()) return
+            listOf("", "-wal", "-shm").forEach { File(root, Salvage.SALVAGE_DATABASE + it).delete() }
+            File(root, Salvage.SALVAGE_BLOBS).deleteRecursively()
+        }
     }
 }

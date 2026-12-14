@@ -150,6 +150,8 @@ internal class LogWriter(
     private val lingerMillis: Long = LINGER_MILLIS,
     private val batchBytes: Long = BATCH_BYTES,
     private val threadName: String = "agent-log-writer",
+    private val closeMillis: Long = CLOSE_MILLIS,
+    private val joinMillis: Long = JOIN_MILLIS,
 ) {
     private val lock = ReentrantLock()
     private val wake = lock.newCondition()
@@ -166,6 +168,8 @@ internal class LogWriter(
     private var busy = false
     private var closed = false
     private var thread: Thread? = null
+    private var activeThreads = 0
+    private val deferredStops = ArrayList<() -> Unit>()
 
     /** Flushes waiting now; while any does, the writer lingers for nothing and runs no idle work. */
     val waiting = AtomicInteger()
@@ -281,25 +285,75 @@ internal class LogWriter(
             queue.any { it.log === log || (it is WriteItem.Group && it.items.any { member -> member.log === log }) }
     }
 
-    /** Commits what is queued, waiting up to [millis]; then the thread stops, and whatever is left fails. */
-    fun close(millis: Long = CLOSE_MILLIS) {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis)
-        val left = lock.withLock {
-            urgent = true
-            ensureRunning()
-            wake.signalAll()
-            while ((hasAnyQueued() || busy) && thread?.isAlive == true) {
-                val remaining = deadline - System.nanoTime()
-                if (remaining <= 0) break
-                idle.awaitNanos(remaining)
+    /**
+     * Commits what is queued, waiting up to [millis]; then closes the writer, fails whatever is left, and waits up to
+     * [joinMillis] for active writer threads to stop. Returns true once no writer thread is active; false if a writer
+     * thread is still running (use [runWhenStopped] to defer storage teardown and lock release until it exits).
+     */
+    fun close(millis: Long = closeMillis, joinMillis: Long = this.joinMillis): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis.coerceAtLeast(0L))
+        var interrupted = false
+        val (left, currentThread) = lock.withLock {
+            if (!closed) {
+                urgent = true
+                if (hasAnyQueued()) ensureRunning()
+                wake.signalAll()
+                interrupted = awaitWhileLocked(deadline) { (hasAnyQueued() || busy) && activeThreads > 0 }
             }
             closed = true
             wake.signalAll()
             space.signalAll()
-            drainAllLocked()
+            drainAllLocked() to thread
         }
         resolve(left, LogFailedException(LogErrorCodes.STORAGE_FAILED, "The log's store closed before this was committed."), failLogs = true)
-        thread?.join(JOIN_MILLIS)
+        val joinDeadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(joinMillis.coerceAtLeast(0L))
+        val stopped = lock.withLock {
+            if (!interrupted) {
+                interrupted = awaitWhileLocked(joinDeadline) { activeThreads > 0 && Thread.currentThread() !== thread }
+            }
+            activeThreads == 0
+        }
+        if (stopped && !interrupted && currentThread != null && currentThread !== Thread.currentThread()) {
+            val remainingMillis = TimeUnit.NANOSECONDS.toMillis(joinDeadline - System.nanoTime())
+            if (remainingMillis > 0L) interrupted = joinQuietly(currentThread, remainingMillis)
+        }
+        if (interrupted) Thread.currentThread().interrupt()
+        return stopped
+    }
+
+    /**
+     * Runs [action] synchronously if no writer thread is active (returning true), or defers it to run when the last
+     * active writer thread exits (returning false). Atomic with writer exit under [lock].
+     */
+    fun runWhenStopped(action: () -> Unit): Boolean {
+        val runNow = lock.withLock {
+            if (activeThreads == 0) true else {
+                deferredStops += action
+                false
+            }
+        }
+        if (runNow) action()
+        return runNow
+    }
+
+    private fun awaitWhileLocked(deadlineNanos: Long, predicate: () -> Boolean): Boolean {
+        while (predicate()) {
+            val remaining = deadlineNanos - System.nanoTime()
+            if (remaining <= 0L) return false
+            try {
+                idle.awaitNanos(remaining)
+            } catch (_: InterruptedException) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun joinQuietly(target: Thread, millis: Long): Boolean = try {
+        target.join(millis)
+        false
+    } catch (_: InterruptedException) {
+        true
     }
 
     /** Stops the thread without committing what is queued, as a process that died would. */
@@ -330,20 +384,41 @@ internal class LogWriter(
 
     private fun ensureRunning() {
         if (closed || thread?.isAlive == true) return
-        thread = Thread(::run, threadName).apply {
-            isDaemon = true
-            // The Error ends this thread only: its batch has failed and the next enqueue starts a new writer.
-            setUncaughtExceptionHandler { _, failure -> LOG.log(Level.SEVERE, "The session log's writer stopped; it starts again on the next write.", failure) }
-            start()
+        activeThreads++
+        val started = try {
+            Thread(::run, threadName).apply {
+                isDaemon = true
+                // The Error ends this thread only: its batch has failed and the next enqueue starts a new writer.
+                setUncaughtExceptionHandler { _, failure -> LOG.log(Level.SEVERE, "The session log's writer stopped; it starts again on the next write.", failure) }
+                start()
+            }
+        } catch (failure: Throwable) {
+            activeThreads--
+            idle.signalAll()
+            throw failure
         }
+        thread = started
     }
 
     private fun run() {
-        while (true) {
-            when (val next = next() ?: return) {
-                is Next.Batch -> commit(next.items, next.waited)
-                is Next.Idle -> runIdle(next.work)
+        try {
+            while (true) {
+                when (val next = next() ?: return) {
+                    is Next.Batch -> commit(next.items, next.waited)
+                    is Next.Idle -> runIdle(next.work)
+                }
             }
+        } finally {
+            val callbacks = lock.withLock {
+                if (thread === Thread.currentThread()) thread = null
+                activeThreads--
+                if (activeThreads == 0) busy = false
+                idle.signalAll()
+                if (activeThreads == 0 && deferredStops.isNotEmpty()) {
+                    deferredStops.toList().also { deferredStops.clear() }
+                } else emptyList()
+            }
+            callbacks.forEach { callback -> runCatching { callback() } }
         }
     }
 
@@ -707,8 +782,8 @@ internal class LogWriter(
         const val LINGER_MILLIS = 200L
         const val BATCH_BYTES = 4L * 1024 * 1024
         const val MAX_QUEUED_BYTES = 8L * 1024 * 1024
-        private const val CLOSE_MILLIS = 10_000L
-        private const val JOIN_MILLIS = 5_000L
+        const val CLOSE_MILLIS = 10_000L
+        const val JOIN_MILLIS = 5_000L
         private val SNAPSHOT_STARVATION_NANOS = TimeUnit.SECONDS.toNanos(5)
     }
 }

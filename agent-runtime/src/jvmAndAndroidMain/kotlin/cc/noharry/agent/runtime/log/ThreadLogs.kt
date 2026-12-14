@@ -37,6 +37,8 @@ internal data class LogSettings(
     val checkpointPages: Long = CHECKPOINT_PAGES,
     val lockRetryMillis: Long = LOCK_RETRY_MILLIS,
     val deleteWaitMillis: Long = DELETE_WAIT_MILLIS,
+    val writerCloseMillis: Long = LogWriter.CLOSE_MILLIS,
+    val writerJoinMillis: Long = LogWriter.JOIN_MILLIS,
 ) {
     companion object {
         const val IDLE_EVICT_MILLIS = 5L * 60 * 1000
@@ -122,7 +124,7 @@ internal class ThreadLogs(
     private var storage: LogStorage? = null
     private var storageEpoch: String? = null
     private var seenAside: String? = null
-    private var held: HeldWriterLock? = null
+    @Volatile private var held: HeldWriterLock? = null
     private var allocated = -1L
     private var lastLockTry = 0L
     /** Live threadId -> logId cache in WRITER mode (refreshed on every openStorage, bypassed in read-only modes). */
@@ -133,6 +135,7 @@ internal class ThreadLogs(
 
     /** Complete once this store's [close] has finished and released `writer.lock`. */
     private val closedSignal = Completion()
+    private val storageClosed = AtomicBoolean(false)
 
     /** The closing of the store this one replaced on its root ([forRoot]); its first open waits for it. */
     @Volatile
@@ -169,7 +172,7 @@ internal class ThreadLogs(
 
     val secrets = SecretValues(clock, refresher = null)
     internal val encoder = RecordEncoder(RecordRedactor(secrets))
-    internal val writer = LogWriter(maintenance, settings.lingerMillis, settings.batchBytes)
+    internal val writer = LogWriter(maintenance, settings.lingerMillis, settings.batchBytes, closeMillis = settings.writerCloseMillis, joinMillis = settings.writerJoinMillis)
     internal val delivery = LogDelivery()
 
     init {
@@ -604,7 +607,7 @@ internal class ThreadLogs(
         if (current.mode != StorageMode.LOCKED || root == null) return
         storeLock.withLock {
             val now = clock()
-            if (storage !== current || now - lastLockTry < settings.lockRetryMillis) return
+            if (closed || storage !== current || now - lastLockTry < settings.lockRetryMillis) return
             lastLockTry = now
             val lock = locks.tryAcquire(File(root, WRITER_LOCK))
             if (lock == null) {
@@ -768,28 +771,32 @@ internal class ThreadLogs(
      * opens again whether the moves succeeded or not, with the `writer.lock` this process holds, which finishes a
      * replacement its marker names ([Salvage.rollForward]); the salvage failed only when that left the old database.
      */
-    internal fun replaceAfterSalvage(salvage: Salvage) = storeLock.withLock {
+    internal fun replaceAfterSalvage(salvage: Salvage, expectedStorage: LogStorage? = null): Boolean = storeLock.withLock {
         val old = storage
+        val owns = !closed && root != null && held != null && old?.mode == StorageMode.WRITER && (expectedStorage == null || old === expectedStorage)
+        if (!owns) {
+            if (held != null) root?.let(StoreMaintenance::discardSalvageStaging)
+            return false
+        }
         val oldEpoch = storageEpoch
         storage = null
-        runCatching { old?.close() }
+        runCatching { old!!.close() }
         val replaced = runCatching { salvage.replace() }
         openStorage(held)
         replaced.exceptionOrNull()?.let { failure -> if (storageEpoch == oldEpoch) throw failure }
         corrupt = false
+        true
     }
 
-    internal fun syncRoot() {
-        root?.let(factory::syncDirectory)
-    }
+    internal fun discardSalvageStaging() = storeLock.withLock { if (held != null) root?.let(StoreMaintenance::discardSalvageStaging) }
+
+    internal fun syncRoot() { root?.let(factory::syncDirectory) }
 
     /** The loaded logs, as last published under the store's lock; read without it (H1). */
     internal fun loadedLogs(): List<ThreadLog> = loaded
 
     /** Publishes [handles] for [loadedLogs]; under the store's lock, after each change. */
-    private fun publishHandles() {
-        loaded = handles.values.toList()
-    }
+    private fun publishHandles() { loaded = handles.values.toList() }
 
     /**
      * Runs [block], which resumes flush waiters, off the writer's thread, on a pool that adds a thread when every one is
@@ -826,7 +833,7 @@ internal class ThreadLogs(
         try {
             shutDown(logs)
         } finally {
-            if (root != null) closingDone()
+            writer.runWhenStopped(::finishStorageClose)
         }
     }
 
@@ -837,14 +844,22 @@ internal class ThreadLogs(
         delivery.close()
         secrets.close()
         listOf(housekeeping, evictor, resumer).forEach { it.shutdownNow() }
-        storeLock.withLock {
-            storage?.let { current ->
-                if (current.mode == StorageMode.WRITER) runCatching { current.maintain(Maintenance.Checkpoint(truncate = true)) }
-                runCatching { current.close() }
+    }
+
+    private fun finishStorageClose() {
+        if (!storageClosed.compareAndSet(false, true)) return
+        try {
+            storeLock.withLock {
+                storage?.let { current ->
+                    if (!corrupt && current.mode == StorageMode.WRITER) runCatching { current.maintain(Maintenance.Checkpoint(truncate = true)) }
+                    runCatching { current.close() }
+                }
+                storage = null
+                held?.release()
+                held = null
             }
-            storage = null
-            held?.release()
-            held = null
+        } finally {
+            if (root != null) closingDone()
         }
     }
 
@@ -882,9 +897,7 @@ internal class ThreadLogs(
         if (root != null) closingDone()
     }
 
-    private fun checkOpen() {
-        if (closed) throw LogFailedException(LogErrorCodes.STORAGE_FAILED, "The log store is closed.")
-    }
+    private fun checkOpen() { if (closed) throw LogFailedException(LogErrorCodes.STORAGE_FAILED, "The log store is closed.") }
 
     private fun readOnlyCode(current: LogStorage): String = when (current.mode) {
         StorageMode.NEWER_FORMAT -> LogErrorCodes.LOG_NEWER_FORMAT
