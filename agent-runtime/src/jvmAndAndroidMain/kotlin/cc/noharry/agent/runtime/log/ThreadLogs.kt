@@ -39,6 +39,7 @@ internal data class LogSettings(
     val deleteWaitMillis: Long = DELETE_WAIT_MILLIS,
     val writerCloseMillis: Long = LogWriter.CLOSE_MILLIS,
     val writerJoinMillis: Long = LogWriter.JOIN_MILLIS,
+    val predecessorWaitMillis: Long = PREDECESSOR_WAIT_MILLIS,
 ) {
     companion object {
         const val IDLE_EVICT_MILLIS = 5L * 60 * 1000
@@ -48,6 +49,7 @@ internal data class LogSettings(
         const val LOCK_RETRY_MILLIS = 1_000L
         const val VACUUM_PAGES = 256
         const val DELETE_WAIT_MILLIS = 60_000L
+        const val PREDECESSOR_WAIT_MILLIS = 60_000L
     }
 }
 
@@ -59,20 +61,6 @@ internal class CreatedChild(val child: ThreadLog, val parentRecord: LogRecord)
 
 /** A deletion in progress: its mark, and the log it marks (H2). */
 internal class Tombstone(val marked: Completion, val logId: Long)
-
-/**
- * One runtime's hold on its root's shared store ([ThreadLogs.forRoot]). [close] gives it back once however often it is
- * called; when the store's last lease goes, the store closes.
- */
-internal class StoreLease internal constructor(
-    val logs: ThreadLogs,
-) : AutoCloseable {
-    private val released = AtomicBoolean(false)
-
-    override fun close() {
-        if (released.compareAndSet(false, true)) ThreadLogs.release(logs)
-    }
-}
 
 /**
  * The log store of one storage root (`docs/design/log-as-source-detail.md` 1.2, 1.9, 1.10): its database through a
@@ -130,16 +118,17 @@ internal class ThreadLogs(
     /** Live threadId -> logId cache in WRITER mode (refreshed on every openStorage, bypassed in read-only modes). */
     private var knownThreads: HashMap<String, Long>? = null
 
-    /** The [StoreLease]s of this store not given back; under the roots' lock. */
-    private var leases = 0
+    /** The [StoreLease]s of this store not given back; under [StoreRootRegistry]'s lock. */
+    internal var leases = 0
 
-    /** Complete once this store's [close] has finished and released `writer.lock`. */
-    private val closedSignal = Completion()
+    /** Complete once this store's [close] (and any predecessor close chain) has finished and released `writer.lock`. */
+    internal val closedSignal = CloseSignal()
     private val storageClosed = AtomicBoolean(false)
+    private val closingChained = AtomicBoolean(false)
 
     /** The closing of the store this one replaced on its root ([forRoot]); its first open waits for it. */
     @Volatile
-    private var predecessor: Completion? = null
+    internal var predecessor: CloseSignal? = null
 
     @Volatile
     internal var closed = false
@@ -655,12 +644,7 @@ internal class ThreadLogs(
     private fun newestAside(): String? = root?.list()?.filter { it.startsWith(Salvage.CORRUPT_PREFIX) }?.maxOrNull()
 
     private fun openStorage(taken: HeldWriterLock? = null): LogStorage {
-        predecessor?.let { previous ->
-            if (!previous.await(PREDECESSOR_WAIT_MILLIS)) {
-                throw LogFailedException(LogErrorCodes.STORAGE_FAILED, "The store this root had before is still closing.")
-            }
-            predecessor = null
-        }
+        awaitPredecessor()
         seenAside = newestAside()
         val opened = StoreOpening(this, root, factory, locks).open(taken, ::initialBatch)
         unsyncedAtOpen = opened.storage.mode == StorageMode.WRITER && !syncOpened(opened.storage)
@@ -683,6 +667,24 @@ internal class ThreadLogs(
             knownThreads = null
         }
         return opened.storage
+    }
+
+    private fun awaitPredecessor() {
+        val previous = predecessor ?: return
+        val completed = try {
+            previous.await(settings.predecessorWaitMillis)
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw LogFailedException(
+                LogErrorCodes.STORAGE_FAILED,
+                "Interrupted while waiting for the previous store on this root to close.",
+                interrupted,
+            )
+        }
+        if (!completed) {
+            throw LogFailedException(LogErrorCodes.STORAGE_FAILED, "The store this root had before is still closing.")
+        }
+        predecessor = null
     }
 
     /**
@@ -824,7 +826,7 @@ internal class ThreadLogs(
      * call does nothing.
      */
     override fun close() {
-        if (root != null) retire(this)
+        if (root != null) StoreRootRegistry.retire(this)
         val logs = storeLock.withLock {
             if (closed) return
             closed = true
@@ -855,7 +857,7 @@ internal class ThreadLogs(
                     runCatching { current.close() }
                 }
                 storage = null
-                held?.release()
+                runCatching { held?.release() }
                 held = null
             }
         } finally {
@@ -863,11 +865,27 @@ internal class ThreadLogs(
         }
     }
 
-    /** This store, off its root, closed and its lock released: the store that replaced it may open (after its own predecessor). */
+    /**
+     * Completes this store's root-closing signal once both this store's teardown and any [predecessor] chain have
+     * finished. Chains asynchronously onto [predecessor] instead of assuming completion after a finite wait.
+     */
     private fun closingDone() {
-        predecessor?.await(PREDECESSOR_WAIT_MILLIS)
-        closedSignal.complete()
-        synchronized(roots) { if (closing[root!!.path] === closedSignal) closing.remove(root.path) }
+        if (!closingChained.compareAndSet(false, true)) return
+        val previous = predecessor
+        predecessor = null
+        if (previous == null) {
+            completeSelfAndReleaseRoot()
+        } else {
+            previous.whenComplete(::completeSelfAndReleaseRoot)
+        }
+    }
+
+    private fun completeSelfAndReleaseRoot() {
+        try {
+            root?.let { StoreRootRegistry.releaseClosing(it.path, closedSignal) }
+        } finally {
+            closedSignal.complete()
+        }
     }
 
     private fun finalSnapshot(log: ThreadLog) = log.lock.withLock {
@@ -884,14 +902,14 @@ internal class ThreadLogs(
      * committed, and `writer.lock` is released. For tests that kill the store at a point.
      */
     internal fun abandon() {
-        if (root != null) retire(this)
+        if (root != null) StoreRootRegistry.retire(this)
         closed = true
         writer.abandon()
         delivery.close()
         secrets.close()
         listOf(housekeeping, evictor, resumer).forEach { it.shutdownNow() }
         storeLock.withLock {
-            held?.release()
+            runCatching { held?.release() }
             held = null
         }
         if (root != null) closingDone()
@@ -916,22 +934,12 @@ internal class ThreadLogs(
         const val WRITER_LOCK = "writer.lock"
         private const val MIN_SWEEP_MILLIS = 1_000L
         private const val MAX_SWEEP_MILLIS = 60_000L
-        private const val PREDECESSOR_WAIT_MILLIS = 60_000L
 
         /** How long an opening waits for its barrier ([syncOpened]): one fsync, not another connection's lock. */
         private const val OPEN_BARRIER_MILLIS = 250L
 
-        /** The open store of each root, by canonical path. */
-        private val roots = HashMap<String, ThreadLogs>()
-
-        /** The closing of a root's store that left [roots] and has not finished: a new store of the root waits for it. */
-        private val closing = HashMap<String, Completion>()
-
-        /** Roots whose database has already been opened in this process (off-main-thread check for first build). */
-        private val openedRoots = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-
-        internal fun isRootOpened(root: File): Boolean = root.canonicalFile.path in openedRoots
-        internal fun markRootOpened(root: File) { openedRoots += root.canonicalFile.path }
+        internal fun isRootOpened(root: File): Boolean = StoreRootRegistry.isRootOpened(root)
+        internal fun markRootOpened(root: File) = StoreRootRegistry.markRootOpened(root)
 
         /**
          * A lease on the process's store of [root], made on first use with [factory]: every runtime on the root shares
@@ -940,52 +948,17 @@ internal class ThreadLogs(
          * which opens once the old one has closed. A runtime asking for another driver than the store of its root has
          * fails.
          */
-        fun forRoot(root: File, factory: LogStorageFactory, settings: LogSettings = LogSettings()): StoreLease {
-            val canonical = root.canonicalFile
-            val store = synchronized(roots) {
-                val existing = roots[canonical.path]
-                check(existing == null || existing.factory.name == factory.name) {
-                    "The storage root ${canonical.path} is open with the ${existing?.factory?.name} driver, not ${factory.name}."
-                }
-                val shared = existing ?: ThreadLogs(canonical, factory, settings = settings).also { made ->
-                    made.predecessor = closing[canonical.path]
-                    roots[canonical.path] = made
-                }
-                shared.leases++
-                shared
-            }
-            return StoreLease(store)
-        }
+        fun forRoot(root: File, factory: LogStorageFactory, settings: LogSettings = LogSettings()): StoreLease =
+            StoreRootRegistry.forRoot(root, factory, settings)
 
         /** A store of its own, kept in memory, for a runtime without storage. */
         fun inMemory(): ThreadLogs = ThreadLogs(root = null)
 
         /** The roots, [dir] itself or under it, with a store of this process open or still closing (5.6). */
-        internal fun busyUnder(dir: File): List<File> {
-            val base = dir.canonicalFile.path
-            return synchronized(roots) {
-                (roots.keys + closing.keys).filter { it == base || it.startsWith(base + File.separator) }.distinct().map(::File)
-            }
-        }
+        internal fun busyUnder(dir: File): List<File> = StoreRootRegistry.busyUnder(dir)
 
         /** Gives back a lease of [store]; the last one takes it off its root and closes it. */
-        internal fun release(store: ThreadLogs) {
-            synchronized(roots) {
-                store.leases--
-                if (store.leases > 0) return
-                retire(store)
-            }
-            store.close()
-        }
-
-        /** [store] leaves [roots], in the same step its closing is noted, so it is never handed out again. */
-        private fun retire(store: ThreadLogs) = synchronized(roots) {
-            val path = store.root!!.path
-            if (roots[path] === store) {
-                roots.remove(path)
-                closing[path] = store.closedSignal
-            }
-        }
+        internal fun release(store: ThreadLogs) = StoreRootRegistry.release(store)
 
         private fun daemonScheduler(name: String) = ScheduledThreadPoolExecutor(1, ThreadFactory { task ->
             Thread(task, name).apply { isDaemon = true }
