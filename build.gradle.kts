@@ -2,8 +2,14 @@ import com.vanniktech.maven.publish.JavadocJar
 import com.vanniktech.maven.publish.KotlinMultiplatform
 import com.vanniktech.maven.publish.MavenPublishBaseExtension
 import com.vanniktech.maven.publish.SourcesJar
+import groovy.json.JsonSlurper
+import java.io.File
+import java.util.zip.ZipFile
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
+import org.gradle.api.publish.tasks.GenerateModuleMetadata
+import org.gradle.api.tasks.bundling.Zip
 import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
@@ -32,6 +38,7 @@ plugins {
     id("org.jetbrains.dokka-javadoc") version "2.2.0" apply false
 }
 
+val sdkGroup = providers.gradleProperty("GROUP").get()
 val sdkVersion = providers.gradleProperty("VERSION_NAME").get()
 
 /** Lint checks that look dependencies up online. */
@@ -49,17 +56,47 @@ val KMP_PUBLISHED_MODULES = setOf(
     "agent-runtime", "agent-app-server", "agent-app-models",
 )
 
+/** Non-KMP published modules (JVM, Android libraries, and BOM). */
+val NON_KMP_PUBLISHED_MODULES = setOf(
+    "agent-a2a", "agent-android-use", "agent-exec-js", "agent-bom",
+)
+
+/** All 10 published modules contributing the 34 Maven Central coordinates (30 KMP + 4 non-KMP). */
+val ALL_PUBLISHED_MODULES = KMP_PUBLISHED_MODULES + NON_KMP_PUBLISHED_MODULES
+
+/** All 5 publication artifact suffixes expected for every KMP module in a complete release. */
+val KMP_ALL_ARTIFACT_SUFFIXES = listOf("", "-jvm", "-android", "-iosarm64", "-iossimulatorarm64")
+
+/** Artifact suffixes published on non-macOS hosts for iOS cinterop and cinterop-dependent KMP modules. */
+val KMP_NON_IOS_ARTIFACT_SUFFIXES = listOf("", "-jvm", "-android")
+
+/** iOS Kotlin/Native targets required for every KMP module in complete releases. */
+val KMP_IOS_TARGETS = listOf("iosArm64", "iosSimulatorArm64")
+
 /** KMP modules with iOS cinterops whose iOS publications are disabled by KGP on non-macOS hosts. */
 val KMP_IOS_CINTEROP_MODULES = setOf("agent-runtime")
 
 /** KMP modules whose iOS targets require macOS due to transitively depending on a cinterop module. */
 val KMP_IOS_CINTEROP_DEPENDENT_MODULES = setOf("agent-app-server", "agent-app-models")
 
+/** Maven Central publishing entry points gated unconditionally behind [verifyCentralReleaseReady]. */
+val CENTRAL_PUBLISH_TASK_NAMES = setOf(
+    "publishToMavenCentral",
+    "publishAndReleaseToMavenCentral",
+    "publishAllPublicationsToMavenCentralRepository",
+    "prepareMavenCentralPublishing",
+    "enableAutomaticMavenCentralPublishing",
+    "publish",
+)
+
+/** Current host OS name, tracked as a configuration input. */
+val HOST_OS_NAME = providers.systemProperty("os.name").getOrElse("")
+
 /** Whether the current host is macOS (able to compile iOS cinterops and run iOS simulator tests). */
-val IS_MAC_OS = System.getProperty("os.name", "").lowercase(java.util.Locale.ROOT).contains("mac")
+val IS_MAC_OS = HOST_OS_NAME.lowercase(java.util.Locale.ROOT).contains("mac")
 
 allprojects {
-    group = providers.gradleProperty("GROUP").get()
+    group = sdkGroup
     version = sdkVersion
 }
 
@@ -152,6 +189,17 @@ fun Project.configurePublishing(isBaseOnly: Boolean) {
         }
         if (isBaseOnly && pluginManager.hasPlugin("org.jetbrains.kotlin.multiplatform")) {
             configure(KotlinMultiplatform(javadocJar = JavadocJar.Empty(), sourcesJar = SourcesJar.Sources(), androidVariantsToPublish = emptyList()))
+        }
+    }
+    configureCentralReleaseGuard()
+}
+
+/** Wires every Maven Central publish task on this module to require [verifyCentralReleaseReady]. */
+fun Project.configureCentralReleaseGuard() {
+    val centralGate = rootProject.tasks.named("verifyCentralReleaseReady")
+    tasks.configureEach {
+        if (name in CENTRAL_PUBLISH_TASK_NAMES || name.endsWith("ToMavenCentralRepository")) {
+            dependsOn(centralGate)
         }
     }
 }
@@ -278,8 +326,12 @@ fun Project.configureKmpCiTasks() {
     rootProject.tasks.named("ciCheck") {
         dependsOn(tasks.named("check"))
         dependsOn(tasks.named("jvmTest"))
+    }
+    afterEvaluate {
+        val iosArm64Compile = tasks.named("compileKotlinIosArm64")
+        val iosSimulatorTest = tasks.named("iosSimulatorArm64Test")
         if (IS_MAC_OS) {
-            dependsOn(tasks.matching { it.name in setOf("compileKotlinIosArm64", "iosSimulatorArm64Test") })
+            rootProject.tasks.named("ciCheck") { dependsOn(iosArm64Compile, iosSimulatorTest) }
         }
     }
     plugins.withId("com.android.kotlin.multiplatform.library") {
@@ -390,34 +442,339 @@ MODULES_WITH_A_PLUGIN.forEach { (path, pluginPackage) ->
     }
 }
 
-/** Verifies every KMP module defines expected unique GAVs (30 on macOS; cinterop/dependent modules omit iOS on non-macOS). */
-val verifyKmpBuildGates by tasks.registering {
-    group = "verification"
-    description = "Asserts unique KMP Maven publications (30 on macOS; cinterop and dependent modules omit iOS on non-macOS) and ABI check wiring across all 6 KMP modules."
-    val allSuffixes = listOf("", "-jvm", "-android", "-iosarm64", "-iossimulatorarm64")
-    val nonIosSuffixes = listOf("", "-jvm", "-android")
-    val nonMacNonIosModules = KMP_IOS_CINTEROP_MODULES + KMP_IOS_CINTEROP_DEPENDENT_MODULES
-    val isMacOs = IS_MAC_OS
-    val moduleGavs = KMP_PUBLISHED_MODULES.sorted().map { mod ->
-        mod to project(":$mod").provider {
-            val pub = project(":$mod").extensions.getByType<PublishingExtension>()
-            pub.publications.filterIsInstance<MavenPublication>().map { "${it.groupId}:${it.artifactId}:${it.version}" }
+/** Configuration-cache-safe verifier for Maven coordinates, retired-module absence, and KMP ABI/iOS task wiring. */
+abstract class VerifyPublicationGatesTask : DefaultTask() {
+    @get:Input abstract val requireMacOs: Property<Boolean>
+    @get:Input abstract val macOsHost: Property<Boolean>
+    @get:Input abstract val hostOsName: Property<String>
+    @get:Input abstract val retiredAgentRuntimeAndroidPresent: Property<Boolean>
+    @get:Input abstract val expectedModuleGavs: MapProperty<String, Set<String>>
+    @get:Input abstract val actualModuleGavs: MapProperty<String, List<String>>
+    @get:Input abstract val kmpModules: SetProperty<String>
+    @get:Input abstract val expectedKmpCoordinates: Property<Int>
+    @get:Input abstract val expectedTotalCoordinates: Property<Int>
+    @get:Input abstract val wiringProblems: ListProperty<String>
+
+    @TaskAction
+    fun verify() {
+        val problems = mutableListOf<String>()
+        if (requireMacOs.get() && !macOsHost.get()) {
+            problems += "Maven Central releases require macOS (Apple Silicon with Xcode) so all 6 iOS targets build and publish; " +
+                "current host is '${hostOsName.get()}'. Use publishToMavenLocal for non-macOS local development."
+        }
+        if (retiredAgentRuntimeAndroidPresent.get()) {
+            problems += ":agent-runtime-android must remain merged into :agent-runtime."
+        }
+        problems += wiringProblems.get()
+        problems += verifyCoordinates()
+        if (problems.isNotEmpty()) {
+            throw GradleException("Publication gate '$name' failed:\n" + problems.joinToString("\n") { " - $it" })
         }
     }
-    doLast {
-        check(findProject(":agent-runtime-android") == null) { ":agent-runtime-android must remain merged into :agent-runtime." }
-        val allGavs = mutableListOf<String>()
-        moduleGavs.forEach { (mod, prov) ->
-            val gavs = prov.get()
-            val expectedSuffixes = if (!isMacOs && mod in nonMacNonIosModules) nonIosSuffixes else allSuffixes
-            val expected = expectedSuffixes.map { "cc.noharry:$mod$it:$sdkVersion" }.toSet()
-            check(gavs.toSet() == expected) { "$mod GAVs mismatch: expected $expected, actual ${gavs.toSet()}" }
-            allGavs += gavs
+
+    private fun verifyCoordinates(): List<String> {
+        val problems = mutableListOf<String>()
+        val expectedMap = expectedModuleGavs.get()
+        val actualMap = actualModuleGavs.get()
+        val extraModules = actualMap.keys - expectedMap.keys
+        if (extraModules.isNotEmpty()) {
+            problems += "Unexpected published modules outside release manifest: ${extraModules.sorted()}"
         }
-        val dupes = allGavs.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
-        check(dupes.isEmpty()) { "Duplicate Maven coordinates across KMP modules: $dupes" }
+        val allActual = mutableListOf<String>()
+        val kmpActual = mutableListOf<String>()
+        val kmpSet = kmpModules.get()
+        expectedMap.toSortedMap().forEach { (mod, expected) ->
+            val actual = actualMap[mod].orEmpty()
+            val missing = expected - actual.toSet()
+            val unexpected = actual.toSet() - expected
+            if (missing.isNotEmpty() || unexpected.isNotEmpty()) {
+                problems += "$mod GAVs mismatch: missing=${missing.sorted()}, unexpected=${unexpected.sorted()}"
+            }
+            allActual += actual
+            if (mod in kmpSet) kmpActual += actual
+        }
+        val dupes = allActual.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
+        if (dupes.isNotEmpty()) problems += "Duplicate Maven coordinates across published modules: ${dupes.sorted()}"
+        if (kmpActual.size != expectedKmpCoordinates.get()) {
+            problems += "Expected ${expectedKmpCoordinates.get()} KMP coordinates, found ${kmpActual.size}"
+        }
+        if (allActual.size != expectedTotalCoordinates.get()) {
+            problems += "Expected ${expectedTotalCoordinates.get()} total published coordinates, found ${allActual.size}"
+        }
+        return problems
     }
 }
+
+/** Configuration-cache-safe verifier for KMP `module.json` `available-at` integrity and macOS iOS KLIB outputs. */
+abstract class VerifyKmpReleaseArtifactsTask : DefaultTask() {
+    @get:Input abstract val macOsHost: Property<Boolean>
+    @get:Input abstract val publicationGroup: Property<String>
+    @get:Input abstract val publicationVersion: Property<String>
+    @get:Input abstract val kmpModules: SetProperty<String>
+    @get:Input abstract val kmpPlatformSuffixes: ListProperty<String>
+    @get:Input abstract val registeredCoordinates: SetProperty<String>
+    @get:Input abstract val expectedMetadataFilesCount: Property<Int>
+    @get:Input abstract val expectedIosKlibFileNames: MapProperty<String, String>
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val moduleMetadataFiles: ConfigurableFileCollection
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val iosKlibFiles: ConfigurableFileCollection
+
+    @TaskAction
+    fun verify() {
+        val problems = mutableListOf<String>()
+        verifyModuleMetadata(problems)
+        if (macOsHost.get()) verifyIosKlibs(problems)
+        if (problems.isNotEmpty()) {
+            throw GradleException("KMP release artifact verification failed:\n" + problems.joinToString("\n") { " - $it" })
+        }
+    }
+
+    private fun verifyModuleMetadata(problems: MutableList<String>) {
+        val files = moduleMetadataFiles.files.filter { it.isFile }.sortedBy { it.path }
+        val registered = registeredCoordinates.get()
+        if (files.isEmpty()) {
+            problems += "No KMP module.json metadata files were generated."
+            return
+        }
+        if (macOsHost.get() && files.size != expectedMetadataFilesCount.get()) {
+            problems += "Expected ${expectedMetadataFilesCount.get()} KMP module.json files on macOS, found ${files.size}."
+        }
+        val seenComponents = mutableSetOf<String>()
+        val availableAtByComponent = mutableMapOf<String, MutableSet<String>>()
+        files.forEach { file ->
+            val parsed = inspectModuleMetadataFile(file, registered, problems) ?: return@forEach
+            seenComponents += parsed.first
+            availableAtByComponent.getOrPut(parsed.first) { mutableSetOf() } += parsed.second
+        }
+        val group = publicationGroup.get()
+        val version = publicationVersion.get()
+        val platformSuffixes = kmpPlatformSuffixes.get()
+        kmpModules.get().sorted().forEach { mod ->
+            val rootGav = "$group:$mod:$version"
+            if (rootGav !in seenComponents) problems += "Missing root module.json for $rootGav."
+            val targets = availableAtByComponent[rootGav].orEmpty()
+            if (targets.isEmpty()) problems += "Root module.json for $rootGav declares no available-at variants."
+            if (macOsHost.get()) {
+                platformSuffixes.map { "$group:$mod$it:$version" }.forEach { expectedTarget ->
+                    if (expectedTarget !in targets) problems += "Root module.json for $rootGav is missing available-at '$expectedTarget'."
+                    if (expectedTarget !in seenComponents) problems += "Missing platform module.json for $expectedTarget."
+                }
+            }
+        }
+    }
+
+    private fun inspectModuleMetadataFile(
+        file: File,
+        registered: Set<String>,
+        problems: MutableList<String>,
+    ): Pair<String, Set<String>>? {
+        val root = JsonSlurper().parse(file) as? Map<*, *>
+        val component = root?.get("component") as? Map<*, *>
+        val compGroup = component?.get("group") as? String
+        val compModule = component?.get("module") as? String
+        val compVersion = component?.get("version") as? String
+        if (compGroup.isNullOrBlank() || compModule.isNullOrBlank() || compVersion.isNullOrBlank()) {
+            problems += "${file.path}: malformed component coordinates in module.json."
+            return null
+        }
+        val compGav = "$compGroup:$compModule:$compVersion"
+        if (compGav !in registered) {
+            problems += "${file.path}: component '$compGav' is not in registered publications."
+        }
+        val targets = mutableSetOf<String>()
+        val variants = root["variants"] as? List<*> ?: emptyList<Any?>()
+        variants.forEach { rawVariant ->
+            val variant = rawVariant as? Map<*, *> ?: return@forEach
+            val availableAt = variant["available-at"] as? Map<*, *> ?: return@forEach
+            val g = availableAt["group"] as? String
+            val m = availableAt["module"] as? String
+            val v = availableAt["version"] as? String
+            val url = availableAt["url"] as? String
+            val variantName = variant["name"] as? String ?: "<unnamed>"
+            if (g.isNullOrBlank() || m.isNullOrBlank() || v.isNullOrBlank() || url.isNullOrBlank()) {
+                problems += "$compGav (${file.name}): variant '$variantName' has incomplete available-at metadata."
+                return@forEach
+            }
+            val targetGav = "$g:$m:$v"
+            targets += targetGav
+            if (targetGav !in registered) {
+                problems += "$compGav (${file.name}): variant '$variantName' has dangling available-at '$targetGav' (no registered publication)."
+            }
+        }
+        return compGav to targets
+    }
+
+    private fun verifyIosKlibs(problems: MutableList<String>) {
+        val expected = expectedIosKlibFileNames.get()
+        if (expected.size != kmpModules.get().size * 2) {
+            problems += "Expected ${kmpModules.get().size * 2} iOS KLIB targets, configured ${expected.size}."
+        }
+        val actualByName = iosKlibFiles.files.filter { it.isFile }.associateBy { it.name }
+        expected.toSortedMap().forEach { (targetKey, fileName) ->
+            val klib = actualByName[fileName]
+            if (klib == null || !klib.isFile || klib.length() == 0L) {
+                problems += "Missing or empty iOS KLIB for $targetKey (expected '$fileName')."
+                return@forEach
+            }
+            val hasManifest = ZipFile(klib).use { zip -> zip.getEntry("default/manifest") != null }
+            if (!hasManifest) {
+                problems += "Invalid iOS KLIB archive for $targetKey ('${klib.name}' lacks default/manifest)."
+            }
+        }
+    }
+}
+
+fun expectedPublicationGavs(strictAllTargets: Boolean): Map<String, Set<String>> {
+    val nonMacNonIosModules = KMP_IOS_CINTEROP_MODULES + KMP_IOS_CINTEROP_DEPENDENT_MODULES
+    val kmpExpected = KMP_PUBLISHED_MODULES.sorted().associateWith { mod ->
+        val suffixes = if (!strictAllTargets && !IS_MAC_OS && mod in nonMacNonIosModules) {
+            KMP_NON_IOS_ARTIFACT_SUFFIXES
+        } else {
+            KMP_ALL_ARTIFACT_SUFFIXES
+        }
+        suffixes.map { "$sdkGroup:$mod$it:$sdkVersion" }.toSet()
+    }
+    val nonKmpExpected = NON_KMP_PUBLISHED_MODULES.sorted().associateWith { mod ->
+        setOf("$sdkGroup:$mod:$sdkVersion")
+    }
+    return kmpExpected + nonKmpExpected
+}
+
+fun hasTaskDependency(owner: Task, targetPath: String): Boolean {
+    val targetName = targetPath.substringAfterLast(':')
+    val targetProjectPath = targetPath.substringBeforeLast(':', "")
+    return owner.dependsOn.any { dep ->
+        when (dep) {
+            is String -> dep == targetPath || (owner.project.path == targetProjectPath && dep == targetName)
+            is Task -> dep.path == targetPath
+            is TaskProvider<*> -> dep.name == targetName && dep.get().path == targetPath
+            else -> false
+        }
+    }
+}
+
+fun collectKmpWiringProblems(): List<String> {
+    val problems = mutableListOf<String>()
+    val ciCheckTask = rootProject.tasks.named("ciCheck").get()
+    KMP_PUBLISHED_MODULES.sorted().forEach { mod ->
+        val modProject = project(":$mod")
+        if (mod !in apiValidation.ignoredProjects) {
+            problems += ":$mod must be excluded from legacy BCV apiValidation.ignoredProjects."
+        }
+        val names = modProject.tasks.names
+        listOf("apiCheck", "checkKotlinAbi", "compileKotlinIosArm64", "iosSimulatorArm64Test", "iosArm64Klib", "iosSimulatorArm64Klib")
+            .filter { it !in names }
+            .forEach { missing -> problems += ":$mod is missing required KMP task '$missing'." }
+        if ("apiCheck" in names && !hasTaskDependency(modProject.tasks.named("apiCheck").get(), ":$mod:checkKotlinAbi")) {
+            problems += ":$mod:apiCheck must depend on :$mod:checkKotlinAbi."
+        }
+        if ("apiCheck" in names && !hasTaskDependency(modProject.tasks.named("check").get(), ":$mod:apiCheck")) {
+            problems += ":$mod:check must depend on :$mod:apiCheck."
+        }
+        if (!hasTaskDependency(ciCheckTask, ":$mod:apiCheck")) {
+            problems += ":ciCheck must depend on :$mod:apiCheck."
+        }
+        if (IS_MAC_OS) {
+            listOf("compileKotlinIosArm64", "iosSimulatorArm64Test").forEach { iosTask ->
+                if (!hasTaskDependency(ciCheckTask, ":$mod:$iosTask")) {
+                    problems += ":ciCheck on macOS must depend on :$mod:$iosTask."
+                }
+            }
+        }
+    }
+    return problems
+}
+
+val verifyKmpBuildGates = tasks.register<VerifyPublicationGatesTask>("verifyKmpBuildGates") {
+    group = "verification"
+    description = "Asserts unique published coordinates (24 KMP / 28 total on non-macOS; 30 KMP / 34 total on macOS), retired :agent-runtime-android absence, and KMP ABI/iOS task wiring."
+    val expected = expectedPublicationGavs(strictAllTargets = false)
+    requireMacOs.set(false)
+    macOsHost.set(IS_MAC_OS)
+    hostOsName.set(HOST_OS_NAME)
+    retiredAgentRuntimeAndroidPresent.set(findProject(":agent-runtime-android") != null)
+    expectedModuleGavs.set(expected)
+    kmpModules.set(KMP_PUBLISHED_MODULES)
+    expectedKmpCoordinates.set(KMP_PUBLISHED_MODULES.sumOf { expected.getValue(it).size })
+    expectedTotalCoordinates.set(expected.values.sumOf { it.size })
+}
+
+val verifyKmpReleaseGates = tasks.register<VerifyPublicationGatesTask>("verifyKmpReleaseGates") {
+    group = "verification"
+    description = "Strict Maven Central release gate: requires macOS host, all 30 KMP GAVs and 34 total coordinates, retired :agent-runtime-android absence, and KMP ABI/iOS task wiring."
+    val expected = expectedPublicationGavs(strictAllTargets = true)
+    requireMacOs.set(true)
+    macOsHost.set(IS_MAC_OS)
+    hostOsName.set(HOST_OS_NAME)
+    retiredAgentRuntimeAndroidPresent.set(findProject(":agent-runtime-android") != null)
+    expectedModuleGavs.set(expected)
+    kmpModules.set(KMP_PUBLISHED_MODULES)
+    expectedKmpCoordinates.set(KMP_PUBLISHED_MODULES.size * KMP_ALL_ARTIFACT_SUFFIXES.size)
+    expectedTotalCoordinates.set(expected.values.sumOf { it.size })
+}
+
+val verifyKmpMetadataAndKlibs = tasks.register<VerifyKmpReleaseArtifactsTask>("verifyKmpMetadataAndKlibs") {
+    group = "verification"
+    description = "Validates that every KMP module.json available-at coordinate resolves to a registered publication and, on macOS, that all 12 iOS KLIB archives exist."
+    macOsHost.set(IS_MAC_OS)
+    publicationGroup.set(sdkGroup)
+    publicationVersion.set(sdkVersion)
+    kmpModules.set(KMP_PUBLISHED_MODULES)
+    kmpPlatformSuffixes.set(KMP_ALL_ARTIFACT_SUFFIXES.filter { it.isNotEmpty() })
+    expectedMetadataFilesCount.set(KMP_PUBLISHED_MODULES.size * KMP_ALL_ARTIFACT_SUFFIXES.size)
+    mustRunAfter(verifyKmpReleaseGates)
+}
+
+val verifyCentralReleaseReady = tasks.register("verifyCentralReleaseReady") {
+    group = "verification"
+    description = "Unconditional Maven Central release guard combining strict host/coordinate/wiring gates with KMP module.json and iOS KLIB verification."
+    dependsOn(verifyKmpReleaseGates, verifyKmpMetadataAndKlibs)
+}
+
+fun wirePublicationGateInputs() {
+    val actualByModule = subprojects
+        .filter { it.extensions.findByType<PublishingExtension>() != null }
+        .associate { sub ->
+            val gavs = sub.extensions.getByType<PublishingExtension>().publications
+                .filterIsInstance<MavenPublication>()
+                .map { "${it.groupId}:${it.artifactId}:${it.version}" }
+            sub.name to gavs
+        }
+    val allRegistered = actualByModule.values.flatten().toSet()
+    val wiring = collectKmpWiringProblems()
+    listOf(verifyKmpBuildGates, verifyKmpReleaseGates).forEach { gate ->
+        gate.configure {
+            actualModuleGavs.set(actualByModule)
+            wiringProblems.set(wiring)
+        }
+    }
+    verifyKmpMetadataAndKlibs.configure {
+        registeredCoordinates.set(allRegistered)
+        KMP_PUBLISHED_MODULES.sorted().forEach { mod ->
+            val modProject = project(":$mod")
+            modProject.tasks.withType(GenerateModuleMetadata::class.java).names.sorted().forEach { taskName ->
+                moduleMetadataFiles.from(modProject.tasks.named(taskName))
+            }
+            KMP_IOS_TARGETS.forEach { target ->
+                val klibTask = modProject.tasks.named<Zip>("${target}Klib")
+                expectedIosKlibFileNames.put("$mod:$target", klibTask.flatMap { it.archiveFileName })
+                if (IS_MAC_OS) iosKlibFiles.from(klibTask)
+            }
+        }
+    }
+    subprojects.forEach { sub ->
+        sub.tasks.withType(PublishToMavenRepository::class.java).configureEach {
+            if (repository?.name?.contains("central", ignoreCase = true) == true) {
+                dependsOn(verifyCentralReleaseReady)
+            }
+        }
+    }
+}
+
+gradle.projectsEvaluated { wirePublicationGateInputs() }
 tasks.named("ciCheck") { dependsOn(verifyKmpBuildGates) }
 
 if (providers.gradleProperty("samplesFromMavenLocal").orNull.let { it != null && it != "false" }) {

@@ -1,7 +1,8 @@
 name: Release
 
-# Pushing a tag vX.Y.Z checks the build and uploads X.Y.Z to the Maven Central Portal, signed. The deployment waits
-# there for a manual "Publish": nothing reaches Maven Central until it is released by hand.
+# Pushing a tag vX.Y.Z builds and verifies all JVM, Android, and iOS targets (including cinterop modules) on Apple
+# Silicon macOS, runs the strict Maven Central release gates, and uploads all 34 signed artifacts to the Maven Central
+# Portal. The deployment waits there for a manual "Publish": nothing reaches Maven Central until it is released by hand.
 on:
   push:
     tags: ["v*"]
@@ -11,16 +12,37 @@ permissions:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
+      - name: Verify macOS, Xcode, and Android SDK toolchains
+        run: |
+          set -euo pipefail
+          uname -sm
+          test "$(uname -s)" = "Darwin"
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          xcrun --sdk iphonesimulator --show-sdk-path
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$SDK_ROOT" && test -d "$SDK_ROOT"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK_ROOT"
+          if [ ! -d "$SDK_ROOT/platforms/android-34" ]; then
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+            test -x "$SDKMANAGER"
+            set +o pipefail
+            yes | "$SDKMANAGER" --licenses >/dev/null
+            set -o pipefail
+            "$SDKMANAGER" "platforms;android-34"
+          fi
       - uses: gradle/actions/setup-gradle@v4
-      - name: Check
-        run: ./gradlew ciCheck --stacktrace
+      - name: Check and verify strict Maven Central release gates
+        run: ./gradlew ciCheck verifyCentralReleaseReady -PVERSION_NAME="${GITHUB_REF_NAME#v}" --stacktrace
       - name: Upload to the Maven Central Portal
         run: ./gradlew publishToMavenCentral -PVERSION_NAME="${GITHUB_REF_NAME#v}" --stacktrace
         env:
