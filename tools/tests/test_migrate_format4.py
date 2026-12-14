@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -457,6 +458,86 @@ class MigrateFormat4Tests(unittest.TestCase):
         self.assertTrue(root.is_dir())
         self.assertEqual(v1_before, (root / "log.db").read_bytes())
         self.assertEqual(["fsync-fail-store"], [p.name for p in self.base.iterdir()])
+
+    def test_recreated_empty_root_with_active_marker_promotes_valid_staging(self):
+        root = self.base / "empty-root-recover"
+        expected = _build_rich_v1_store(root)
+        staged = self.base / "empty-root-recover.migrating-abcdef123456"
+        migrate(root, staged)
+        backup = self.base / "empty-root-recover.v1-backup-20261214T000010Z"
+        marker = migrate_format4._write_swap_marker(root, staged, backup)
+        os.replace(root, backup)
+        root.mkdir()
+        self.assertEqual([], list(root.iterdir()))
+
+        res = migrate(root)
+        self.assertEqual("already_migrated", res.status)
+        self.assertTrue(root.is_dir())
+        self.assertFalse(marker.exists())
+        self.assertFalse(staged.exists())
+        self.assertTrue(backup.is_dir())
+        self.assertEqual(expected["inline_6k"], load_records(root, "thread-alpha")[2]["data"]["text"])
+        self.assertEqual(2, verify_store(root).thread_count)
+
+        # Already-promoted Format 4 root + active marker + stale staging + backup cleans stale staging & marker.
+        stale = self.base / "empty-root-recover.migrating-stale9999999"
+        stale.mkdir()
+        (stale / "leftover").write_text("stale", encoding="utf-8")
+        marker2 = migrate_format4._write_swap_marker(root, stale, backup)
+        self.assertTrue(recover_interrupted_swap(root))
+        self.assertFalse(stale.exists())
+        self.assertFalse(marker2.exists())
+        self.assertTrue(backup.is_dir())
+
+    def test_ambiguous_non_empty_root_with_active_marker_refuses_and_preserves_state(self):
+        cases = ("stray_file", "empty_db", "v1_with_backup")
+        for case in cases:
+            with self.subTest(case=case):
+                root = self.base / f"ambig-{case}"
+                _build_rich_v1_store(root)
+                staged = self.base / f"ambig-{case}.migrating-valid1234567"
+                migrate(root, staged)
+                backup = self.base / f"ambig-{case}.v1-backup-20261214T000020Z"
+                marker = migrate_format4._write_swap_marker(root, staged, backup)
+                os.replace(root, backup)
+                root.mkdir()
+                if case == "stray_file":
+                    (root / "stray.txt").write_text("unexpected", encoding="utf-8")
+                elif case == "empty_db":
+                    with closing(sqlite3.connect(root / "log.db")) as conn:
+                        conn.execute("CREATE TABLE t (x INTEGER)")
+                        conn.commit()
+                else:
+                    (root / "log.db").write_bytes((backup / "log.db").read_bytes())
+
+                with self.assertRaisesRegex(MigrationError, "Ambiguous"):
+                    recover_interrupted_swap(root)
+                self.assertTrue(staged.is_dir())
+                self.assertTrue(backup.is_dir())
+                self.assertTrue(marker.is_file())
+
+    def test_fsync_dir_enotsup_einval_ebadf_fail_migration_loudly_and_preserve_v1(self):
+        real_fsync = os.fsync
+        for err_code in (getattr(errno, "ENOTSUP", errno.EINVAL), errno.EINVAL, errno.EBADF):
+            with self.subTest(errno=err_code):
+                root = self.base / f"fsync-err-{err_code}"
+                _build_rich_v1_store(root)
+                v1_before = (root / "log.db").read_bytes()
+
+                def fail_dir_fsync(fd: int, code: int = err_code) -> None:
+                    if stat.S_ISDIR(os.fstat(fd).st_mode):
+                        raise OSError(code, f"injected directory fsync errno={code}")
+                    real_fsync(fd)
+
+                with mock.patch("migrate_format4.os.fsync", side_effect=fail_dir_fsync):
+                    with self.assertRaises(OSError) as ctx:
+                        migrate(root)
+                    self.assertEqual(err_code, ctx.exception.errno)
+
+                self.assertTrue(root.is_dir())
+                self.assertEqual(v1_before, (root / "log.db").read_bytes())
+                leftovers = [p.name for p in self.base.iterdir() if p.name.startswith(f"fsync-err-{err_code}") or p.name.startswith(f".fsync-err-{err_code}")]
+                self.assertEqual([f"fsync-err-{err_code}"], leftovers)
 
 
 if __name__ == "__main__":

@@ -67,6 +67,7 @@ class CasBlobStore(
     private val activePins = HashMap<BlobPinKey, Int>()
     private val syncLock = Any()
     private val confirmedSynced = HashSet<String>()
+    private val confirmedDirs = HashSet<String>()
 
     /** Physical path of [sha256] inside [blobsDir]. */
     fun blobFile(sha256: String): File = companionBlobFile(blobsDir, sha256)
@@ -94,6 +95,7 @@ class CasBlobStore(
     private fun ensureSynced(shaHex: String, shardDir: File?) {
         if (synchronized(syncLock) { shaHex in confirmedSynced }) return
         val dir = shardDir ?: throw IOException("CAS blob target has no parent directory for $shaHex.")
+        ensureShardDir(dir)
         syncDirectory(dir)
         markSynced(shaHex)
     }
@@ -108,8 +110,8 @@ class CasBlobStore(
 
     private fun writeAtomically(target: File, shaHex: String, bytes: ByteArray) {
         val shardDir = target.parentFile ?: throw IOException("CAS blob target has no parent: ${target.path}")
-        ensureDirectory(tmpDir)
-        ensureDirectory(shardDir)
+        ensureShardDir(shardDir)
+        ensureTmpDir()
         val temp = File(tmpDir, "$shaHex-${tmpCounter.incrementAndGet()}.tmp")
         try {
             FileOutputStream(temp).use { out ->
@@ -132,19 +134,56 @@ class CasBlobStore(
         }
     }
 
-    private fun ensureDirectory(dir: File) {
-        if (dir.isDirectory) return
-        val missing = generateSequence(dir.absoluteFile) { it.parentFile }
-            .takeWhile { !it.exists() }
-            .toList()
-            .asReversed()
-        for (created in missing) {
-            if (!created.mkdir() && !created.isDirectory) {
-                throw IOException("Cannot create CAS directory ${created.path}.")
-            }
-            syncDirectory(created)
-            created.parentFile?.let(syncDirectory)
+    private fun ensureShardDir(shardDir: File) {
+        val blobsKey = dirKey(blobsDir)
+        if (!isDirConfirmed(blobsKey) || !blobsDir.isDirectory) {
+            createDirWithAncestors(blobsDir)
+            blobsDir.absoluteFile.parentFile?.let(syncDirectory)
+            confirmDir(blobsKey)
         }
+        val shardKey = dirKey(shardDir)
+        if (!isDirConfirmed(shardKey) || !shardDir.isDirectory) {
+            if (!shardDir.isDirectory && !shardDir.mkdir() && !shardDir.isDirectory) {
+                throw IOException("Cannot create CAS directory ${shardDir.path}.")
+            }
+            syncDirectory(blobsDir)
+            confirmDir(shardKey)
+        }
+    }
+
+    private fun ensureTmpDir() {
+        if (!tmpDir.isDirectory && !tmpDir.mkdirs() && !tmpDir.isDirectory) {
+            throw IOException("Cannot create CAS temp directory ${tmpDir.path}.")
+        }
+    }
+
+    private fun createDirWithAncestors(dir: File) {
+        if (dir.isDirectory) return
+        val absDir = dir.absoluteFile
+        val parent = absDir.parentFile
+        if (parent != null && !parent.isDirectory) {
+            val missingParents = generateSequence(parent) { it.parentFile }
+                .takeWhile { !it.exists() }
+                .toList()
+                .asReversed()
+            for (created in missingParents) {
+                if (!created.mkdir() && !created.isDirectory) {
+                    throw IOException("Cannot create CAS directory ${created.path}.")
+                }
+                created.parentFile?.let(syncDirectory)
+            }
+        }
+        if (!absDir.mkdir() && !absDir.isDirectory) {
+            throw IOException("Cannot create CAS directory ${absDir.path}.")
+        }
+    }
+
+    private fun dirKey(dir: File): String = dir.toPath().toAbsolutePath().normalize().toString()
+
+    private fun isDirConfirmed(key: String): Boolean = synchronized(syncLock) { key in confirmedDirs }
+
+    private fun confirmDir(key: String) {
+        synchronized(syncLock) { confirmedDirs += key }
     }
 
     /** Executes [block] while holding an active read pin on `(sha256, generation)`. */

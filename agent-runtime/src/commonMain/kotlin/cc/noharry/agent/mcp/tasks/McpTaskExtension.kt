@@ -5,6 +5,7 @@ import cc.noharry.agent.mcp.McpCallOptions
 import cc.noharry.agent.mcp.McpCallOutcome
 import cc.noharry.agent.mcp.McpClient
 import cc.noharry.agent.mcp.McpProtocolVersions
+import cc.noharry.agent.mcp.McpRpcErrorCodes
 import cc.noharry.agent.mcp.McpServerDiscovery
 import cc.noharry.agent.mcp.intField
 import cc.noharry.agent.mcp.stringField
@@ -132,33 +133,93 @@ class McpTaskRpcException(
     val data: JsonElement? = null,
     val method: String? = null,
 ) : McpTaskException(message) {
-    /** True when the error code or message indicates an unknown or server-expired task. */
-    val isTaskNotFound: Boolean
-        get() = code in TASK_NOT_FOUND_RPC_CODES ||
-            TASK_NOT_FOUND_HINTS.any { message.lowercase().contains(it) }
-
-    /** True when the error message explicitly indicates the task was cancelled. */
-    val isTaskCancelled: Boolean
-        get() = message.lowercase().let { it.contains("cancelled") || it.contains("canceled") }
-
     /** True when the error code indicates a transient server/internal error safe to retry without finalizing the task. */
     val isTransientServerError: Boolean
-        get() = code == CODE_INTERNAL_ERROR
+        get() = code == CODE_INTERNAL_ERROR ||
+            (code in SERVER_ERROR_CODE_RANGE && code !in NON_TRANSIENT_SERVER_CODES && !hasStructuredTaskNotFoundData())
+
+    /** True when the error code, structured error data, or explicit message indicates an unknown or server-expired task. */
+    val isTaskNotFound: Boolean
+        get() {
+            if (isTransientServerError) return false
+            if (code in EXPLICIT_TASK_NOT_FOUND_CODES || hasStructuredTaskNotFoundData()) return true
+            val normalized = message.lowercase()
+            if (code == CODE_INVALID_PARAMS) {
+                return INVALID_PARAMS_TASK_NOT_FOUND_HINTS.any { normalized.contains(it) }
+            }
+            return EXPLICIT_TASK_NOT_FOUND_PHRASES.any { normalized.contains(it) }
+        }
+
+    /** True when the error message explicitly indicates the task was cancelled and is not a transient server error. */
+    val isTaskCancelled: Boolean
+        get() = !isTransientServerError &&
+            message.lowercase().let { it.contains("cancelled") || it.contains("canceled") }
+
+    internal fun isTransientTaskResultError(): Boolean =
+        code == CODE_INTERNAL_ERROR ||
+            code == CODE_REQUEST_TIMEOUT ||
+            hasStructuredRetryableFlag()
+
+    private fun hasStructuredTaskNotFoundData(): Boolean {
+        val obj = data as? JsonObject ?: return false
+        if (obj.booleanField("taskNotFound") == true || obj.booleanField("taskExpired") == true) {
+            return true
+        }
+        return STRUCTURED_ERROR_KEYS.any { key ->
+            val value = obj.stringField(key)?.trim()?.lowercase()?.replace('-', '_')?.replace(' ', '_')
+            value != null && value in TASK_NOT_FOUND_DATA_VALUES
+        }
+    }
+
+    private fun hasStructuredRetryableFlag(): Boolean {
+        val obj = data as? JsonObject ?: return false
+        return obj.booleanField("retryable") == true || obj.booleanField("transient") == true
+    }
 
     companion object {
         const val CODE_INVALID_PARAMS: Int = -32602
         const val CODE_INTERNAL_ERROR: Int = -32603
         const val CODE_TASK_NOT_FOUND: Int = -32002
-        private val TASK_NOT_FOUND_RPC_CODES = setOf(CODE_INVALID_PARAMS, CODE_TASK_NOT_FOUND, -32004, -32040)
-        private val TASK_NOT_FOUND_HINTS = listOf(
+        private const val CODE_REQUEST_TIMEOUT: Int = -32001
+        private val SERVER_ERROR_CODE_RANGE = -32099..-32000
+        private val EXPLICIT_TASK_NOT_FOUND_CODES = setOf(CODE_TASK_NOT_FOUND, -32004, -32040)
+        private val NON_TRANSIENT_SERVER_CODES = EXPLICIT_TASK_NOT_FOUND_CODES + setOf(
+            McpRpcErrorCodes.HEADER_MISMATCH,
+            McpRpcErrorCodes.CAPABILITY_UNSATISFIED,
+            McpRpcErrorCodes.UNSUPPORTED_PROTOCOL_VERSION,
+            McpRpcErrorCodes.URL_ELICITATION_REQUIRED,
+        )
+        private val INVALID_PARAMS_TASK_NOT_FOUND_HINTS = listOf(
+            "task",
             "not found",
-            "unknown task",
+            "unknown",
             "expired",
+            "no such",
+        )
+        private val EXPLICIT_TASK_NOT_FOUND_PHRASES = listOf(
+            "task not found",
+            "unknown task",
+            "task expired",
+            "task has expired",
             "no such task",
-            "does not exist",
+            "task does not exist",
+        )
+        private val STRUCTURED_ERROR_KEYS = listOf("code", "error", "errorCode", "reason", "type", "kind")
+        private val TASK_NOT_FOUND_DATA_VALUES = setOf(
+            "task_not_found",
+            "tasknotfound",
+            "task_expired",
+            "taskexpired",
+            "unknown_task",
+            "unknowntask",
+            "no_such_task",
+            "nosuchtask",
         )
     }
 }
+
+private fun JsonObject.booleanField(key: String): Boolean? =
+    (this[key] as? JsonPrimitive)?.booleanOrNull
 
 /** HTTP or transport error while executing a task RPC request. */
 class McpTaskTransportException(

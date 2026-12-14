@@ -140,6 +140,7 @@ class AgentRuntimeBuilder {
     internal var historyLimit: Int = cc.noharry.agent.kernel.core.loop.DEFAULT_HISTORY_LIMIT_BYTES
     internal val secretSources = mutableListOf<() -> Collection<String>>()
     internal val hostProjections = mutableListOf<cc.noharry.agent.runtime.log.HostRegistration>()
+    internal val registeredCloseables = mutableListOf<AutoCloseable>()
 
     /** The settings of the log store this build opens anew: a test's (a writer that commits only at flush points). */
     internal var logSettings: cc.noharry.agent.runtime.log.LogSettings = cc.noharry.agent.runtime.log.LogSettings()
@@ -281,6 +282,16 @@ class AgentRuntimeBuilder {
     @cc.noharry.agent.spi.InternalAgentRuntimeApi
     fun legacyCleanup(targets: List<Pair<File, File>>): AgentRuntimeBuilder = apply {
         targets.forEach { (path, base) -> legacyCleanupTargets += cc.noharry.agent.runtime.log.LegacyDataCleanup.Target(path, base) }
+    }
+
+    /**
+     * Registers an [AutoCloseable] whose lifecycle is owned by the built runtime.
+     * Released idempotently when the runtime closes, or if [build] / [buildStore] fails before returning.
+     */
+    /** @suppress */
+    @cc.noharry.agent.spi.InternalAgentRuntimeApi
+    fun registerCloseable(resource: AutoCloseable): AgentRuntimeBuilder = apply {
+        registeredCloseables += resource
     }
 
     internal fun logStorageDriver(): cc.noharry.agent.runtime.log.store.LogStorageFactory =
@@ -765,9 +776,42 @@ class AgentRuntimeBuilder {
     fun buildStore(): cc.noharry.agent.AgentRuntime = build(requireModel = false)
 
     private fun build(requireModel: Boolean): cc.noharry.agent.AgentRuntime {
-        val model = configuredModel
-        require(!requireModel || model != null) { "Configure a model with model(...) before building a runtime." }
-        check(threadStorageRoot != null || inMemoryStorage) { STORAGE_REQUIRED }
+        val closeables = registeredCloseables.toList()
+        var logs: cc.noharry.agent.runtime.log.RuntimeLogs? = null
+        var engine: DefaultAgentRuntime? = null
+        var runtime: cc.noharry.agent.runtime.thread.DefaultThreadRuntime? = null
+        try {
+            val model = configuredModel
+            require(!requireModel || model != null) { "Configure a model with model(...) before building a runtime." }
+            check(threadStorageRoot != null || inMemoryStorage) { STORAGE_REQUIRED }
+            val openedLogs = openRuntimeLogs()
+            logs = openedLogs
+            val coordination = cc.noharry.agent.runtime.thread.ThreadCoordination.forStore(openedLogs.logs)
+            val builtEngine = buildEngine() as DefaultAgentRuntime
+            engine = builtEngine
+            val builtRuntime = cc.noharry.agent.runtime.thread.DefaultThreadRuntime(
+                builtEngine, coordination, loopBudget.imageInputEnabled,
+                confirmationTemplate?.expiresInMillis ?: DEFAULT_CONFIRMATION_TIMEOUT_MILLIS,
+                nowEpochMillis, { selected -> model?.supportsImageInput(selected) ?: false }, sessionRunSchedulerConfig, openedLogs,
+                cc.noharry.agent.runtime.thread.MEMORY_THREADS * historyLimit.toLong(), traceRedactor, historyLimit,
+                closeables,
+            )
+            runtime = builtRuntime
+            attachSubagents(builtRuntime)
+            return builtRuntime
+        } catch (failure: Throwable) {
+            if (runtime != null) {
+                runCatching { runtime.close() }
+            } else {
+                engine?.let { runCatching { it.close() } }
+                logs?.let { runCatching { it.close() } }
+                closeables.forEach { runCatching { it.close() } }
+            }
+            throw failure
+        }
+    }
+
+    private fun openRuntimeLogs(): cc.noharry.agent.runtime.log.RuntimeLogs {
         val driver = logStorageDriver()
         threadStorageRoot?.let { root ->
             check(!driver.onMainThread() || cc.noharry.agent.runtime.log.ThreadLogs.isRootOpened(root)) { MAIN_THREAD_BUILD }
@@ -781,25 +825,12 @@ class AgentRuntimeBuilder {
                 requireSdkSignature = true,
             )
         })
-        val logs = if (threadStorageRoot == null && subagents != null) {
+        return if (threadStorageRoot == null && subagents != null) {
             checkNotNull(subagents).memoryRuntimeLogs(secretSources.toList(), hostProjections.toList())
         } else cc.noharry.agent.runtime.log.RuntimeLogs.open(
             threadStorageRoot, driver, todoTargets + legacyCleanupTargets, secretSources.toList(), logSettings,
             hostProjections.toList(),
         )
-        try {
-            val coordination = cc.noharry.agent.runtime.thread.ThreadCoordination.forStore(logs.logs)
-            val engine = buildEngine() as DefaultAgentRuntime
-            return cc.noharry.agent.runtime.thread.DefaultThreadRuntime(
-                engine, coordination, loopBudget.imageInputEnabled,
-                confirmationTemplate?.expiresInMillis ?: DEFAULT_CONFIRMATION_TIMEOUT_MILLIS,
-                nowEpochMillis, { selected -> model?.supportsImageInput(selected) ?: false }, sessionRunSchedulerConfig, logs,
-                cc.noharry.agent.runtime.thread.MEMORY_THREADS * historyLimit.toLong(), traceRedactor, historyLimit,
-            ).also(::attachSubagents)
-        } catch (failure: Throwable) {
-            logs.close()
-            throw failure
-        }
     }
 
     private fun attachSubagents(runtime: cc.noharry.agent.runtime.thread.DefaultThreadRuntime) {

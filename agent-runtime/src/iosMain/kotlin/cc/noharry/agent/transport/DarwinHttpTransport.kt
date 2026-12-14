@@ -1,18 +1,19 @@
 package cc.noharry.agent.transport
 
 import cc.noharry.agent.platform.PlatformReentrantLock
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.launch
+import okio.Buffer
 import okio.IOException
 import platform.Foundation.NSData
 import platform.Foundation.NSError
@@ -31,7 +32,6 @@ import platform.Foundation.NSURLSessionResponseCancel
 import platform.Foundation.NSURLSessionResponseDisposition
 import platform.Foundation.NSURLSessionTask
 import platform.Foundation.addValue
-import platform.Foundation.dataTaskWithRequest
 import platform.Foundation.dataWithBytes
 import platform.Foundation.setHTTPBody
 import platform.Foundation.setHTTPMethod
@@ -50,26 +50,29 @@ class DarwinHttpTransport(
     val connectTimeoutMillis: Long = CONNECT_TIMEOUT_MILLIS,
     val readTimeoutMillis: Long = READ_TIMEOUT_MILLIS,
 ) : HttpTransport {
-    private val session: NSURLSession
-    private val effectiveRequestTimeoutMillis: Long
-
     override val supportsStreaming: Boolean = true
 
     init {
         require(connectTimeoutMillis > 0L && readTimeoutMillis > 0L) { "HTTP timeouts must be positive." }
-        effectiveRequestTimeoutMillis = minOf(connectTimeoutMillis, readTimeoutMillis)
-        val isDefault = connectTimeoutMillis == CONNECT_TIMEOUT_MILLIS && readTimeoutMillis == READ_TIMEOUT_MILLIS
-        session = if (isDefault) defaultSession else createSession(effectiveRequestTimeoutMillis)
     }
 
     override fun stream(request: HttpRequest): Flow<HttpEvent> = callbackFlow {
-        val urlRequest = request.toNSURLRequest(effectiveRequestTimeoutMillis)
+        val urlRequest = request.toNSURLRequest(readTimeoutMillis)
         val delegateQueue = createDelegateQueue()
         val delegate = StreamingSessionDelegate(scope = this)
-        val streamSession = createStreamingSession(effectiveRequestTimeoutMillis, delegate, delegateQueue)
+        val streamSession = createStreamingSession(readTimeoutMillis, delegate, delegateQueue)
         val task = streamSession.dataTaskWithRequest(urlRequest)
+        val connectWatcher = launch {
+            delay(connectTimeoutMillis)
+            if (delegate.tryTriggerConnectTimeout(connectTimeoutMillis)) {
+                task.cancel()
+                streamSession.invalidateAndCancel()
+            }
+        }
+        delegate.attachConnectWatcher(connectWatcher)
         task.resume()
         awaitClose {
+            connectWatcher.cancel()
             delegate.markCancelled()
             task.cancel()
             streamSession.invalidateAndCancel()
@@ -78,49 +81,37 @@ class DarwinHttpTransport(
     }
 
     override suspend fun execute(request: HttpRequest): HttpResponse {
-        val urlRequest = request.toNSURLRequest(effectiveRequestTimeoutMillis)
-        return suspendCancellableCoroutine { continuation ->
-            val task = session.dataTaskWithRequest(urlRequest) { data, response, error ->
-                if (!continuation.isActive) return@dataTaskWithRequest
-                if (error != null) {
-                    continuation.resumeWithException(IOException(error.localizedDescription))
-                    return@dataTaskWithRequest
+        var statusCode = -1
+        var responseHeaders: Map<String, List<String>> = emptyMap()
+        val buffer = Buffer()
+        var sawResponse = false
+        stream(request).collect { event ->
+            when (event) {
+                is HttpEvent.Response -> {
+                    sawResponse = true
+                    statusCode = event.statusCode
+                    responseHeaders = event.headers
                 }
-                val httpResponse = response as? NSHTTPURLResponse
-                if (httpResponse == null) {
-                    continuation.resumeWithException(IOException("Expected NSHTTPURLResponse."))
-                    return@dataTaskWithRequest
-                }
-                continuation.resume(
-                    HttpResponse(
-                        statusCode = httpResponse.statusCode.toInt(),
-                        headers = httpResponse.toHeaderMap(),
-                        body = data?.toByteArray() ?: ByteArray(0),
-                    ),
-                )
+                is HttpEvent.Data -> buffer.write(event.bytes)
+                HttpEvent.Done -> Unit
             }
-            continuation.invokeOnCancellation { task.cancel() }
-            task.resume()
         }
+        if (!sawResponse) throw IOException("Expected NSHTTPURLResponse.")
+        return HttpResponse(
+            statusCode = statusCode,
+            headers = responseHeaders,
+            body = buffer.readByteArray(),
+        )
     }
 
     private companion object {
-        private val defaultSession: NSURLSession =
-            createSession(minOf(CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS))
-
-        private fun createSession(requestTimeoutMillis: Long): NSURLSession {
-            val config = NSURLSessionConfiguration.ephemeralSessionConfiguration
-            config.timeoutIntervalForRequest = requestTimeoutMillis.toDouble() / MILLIS_PER_SECOND
-            return NSURLSession.sessionWithConfiguration(config)
-        }
-
         private fun createStreamingSession(
-            requestTimeoutMillis: Long,
+            readTimeoutMillis: Long,
             delegate: NSURLSessionDataDelegateProtocol,
             delegateQueue: NSOperationQueue,
         ): NSURLSession {
             val config = NSURLSessionConfiguration.ephemeralSessionConfiguration
-            config.timeoutIntervalForRequest = requestTimeoutMillis.toDouble() / MILLIS_PER_SECOND
+            config.timeoutIntervalForRequest = readTimeoutMillis.toDouble() / MILLIS_PER_SECOND
             config.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
             config.URLCache = null
             return NSURLSession.sessionWithConfiguration(
@@ -143,10 +134,41 @@ private class StreamingSessionDelegate(
 ) : NSObject(), NSURLSessionDataDelegateProtocol {
     private val stateLock = PlatformReentrantLock()
     private var cancelled = false
+    private var headersReceived = false
     private var responseEmitted = false
+    private var connectWatcher: Job? = null
+
+    fun attachConnectWatcher(watcher: Job) {
+        val shouldCancel = stateLock.withLock {
+            connectWatcher = watcher
+            headersReceived || cancelled
+        }
+        if (shouldCancel) watcher.cancel()
+    }
+
+    fun tryTriggerConnectTimeout(connectTimeoutMillis: Long): Boolean {
+        val won = stateLock.withLock {
+            if (headersReceived || cancelled) {
+                false
+            } else {
+                headersReceived = true
+                cancelled = true
+                true
+            }
+        }
+        if (won) {
+            scope.close(IOException("HTTP connect/response-header timeout after ${connectTimeoutMillis}ms"))
+        }
+        return won
+    }
 
     fun markCancelled() {
-        stateLock.withLock { cancelled = true }
+        val watcher = stateLock.withLock {
+            cancelled = true
+            headersReceived = true
+            connectWatcher
+        }
+        watcher?.cancel()
     }
 
     override fun URLSession(
@@ -155,7 +177,16 @@ private class StreamingSessionDelegate(
         didReceiveResponse: NSURLResponse,
         completionHandler: (NSURLSessionResponseDisposition) -> Unit,
     ) {
-        if (isCancelled()) {
+        val (accepted, watcher) = stateLock.withLock {
+            if (cancelled || headersReceived) {
+                false to connectWatcher
+            } else {
+                headersReceived = true
+                true to connectWatcher
+            }
+        }
+        watcher?.cancel()
+        if (!accepted) {
             completionHandler(NSURLSessionResponseCancel)
             return
         }
@@ -203,6 +234,7 @@ private class StreamingSessionDelegate(
         task: NSURLSessionTask,
         didCompleteWithError: NSError?,
     ) {
+        disarmConnectWatcher()
         session.finishTasksAndInvalidate()
         if (isCancelled()) {
             scope.close()
@@ -221,11 +253,19 @@ private class StreamingSessionDelegate(
         scope.close()
     }
 
+    private fun disarmConnectWatcher() {
+        val watcher = stateLock.withLock {
+            headersReceived = true
+            connectWatcher
+        }
+        watcher?.cancel()
+    }
+
     private fun isCancelled(): Boolean = stateLock.withLock { cancelled }
 }
 
 @OptIn(ExperimentalForeignApi::class)
-internal fun HttpRequest.toNSURLRequest(timeoutMillis: Long = CONNECT_TIMEOUT_MILLIS): NSMutableURLRequest {
+internal fun HttpRequest.toNSURLRequest(timeoutMillis: Long = READ_TIMEOUT_MILLIS): NSMutableURLRequest {
     val nsUrl = NSURL.URLWithString(url) ?: throw IllegalArgumentException("Invalid URL: $url")
     val urlRequest = NSMutableURLRequest(uRL = nsUrl)
     val methodName = method.uppercase()

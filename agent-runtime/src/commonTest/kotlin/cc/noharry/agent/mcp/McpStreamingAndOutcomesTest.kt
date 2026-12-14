@@ -347,6 +347,40 @@ class McpStreamingAndOutcomesTest {
     }
 
     @Test
+    fun legacyNegotiationRejectsMissingProtocolVersionAndUnconfiguredSupportedVersion() = runTest {
+        val missingVersionTransport = RecordingStreamTransport { req ->
+            jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"capabilities":{}}}""", headers = mapOf("Mcp-Session-Id" to "s-missing"))
+        }
+        val missingClient = McpClient.http("https://mcp.test/rpc", missingVersionTransport, "app", "1.0", protocolMode = McpProtocolMode.LEGACY_2025)
+        val missingRes = missingClient.connect()
+        assertFalse(missingRes.ok)
+        assertTrue(missingRes.errorMessage!!.contains("Missing legacy MCP protocolVersion"))
+        assertEquals(null, missingClient.negotiatedDialect)
+        assertEquals(1, missingVersionTransport.requests.size)
+
+        val unconfiguredVersionTransport = RecordingStreamTransport { req ->
+            when (req.rpcMethod()) {
+                "initialize" -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"2025-03-26"}}""", headers = mapOf("Mcp-Session-Id" to "s-old"))
+                "notifications/initialized" -> statusEvents(202)
+                else -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{}}""")
+            }
+        }
+        val pinnedClient = McpClient.http(
+            url = "https://mcp.test/rpc",
+            http = unconfiguredVersionTransport,
+            clientName = "app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.LEGACY_2025,
+            supportedProtocolVersions = listOf(McpProtocolVersions.LEGACY_2025_06),
+        )
+        val unconfiguredRes = pinnedClient.connect()
+        assertFalse(unconfiguredRes.ok)
+        assertTrue(unconfiguredRes.errorMessage!!.contains("Unsupported legacy MCP protocolVersion '2025-03-26'"))
+        assertEquals(null, pinnedClient.negotiatedDialect)
+        assertEquals(1, unconfiguredVersionTransport.requests.size)
+    }
+
+    @Test
     fun nonIdempotentWriteTransportLossReturnsUnknownOutcomeWithZeroRetries() = runTest {
         val transport = RecordingStreamTransport {
             flow { throw IOException("socket reset after write") }

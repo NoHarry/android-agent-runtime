@@ -307,6 +307,62 @@ class IosLogStorageTest {
     }
 
     @Test
+    fun casPutRetriesBlobsDirSyncWhenNewShardParentSyncFails() {
+        val root = newTestRoot("cas-shard-parent-retry")
+        val blobsDir = joinStoragePath(root, IosLogSchema.BLOBS_DIR)
+        val bytes = "ios-new-shard-parent-sync-retry".encodeToByteArray()
+        val sha = PlatformSha256.hex(bytes)
+        val shardDir = joinStoragePath(blobsDir, sha.substring(0, 2))
+        var failBlobsSync = true
+        var rootSyncCalls = 0
+        var blobsSyncCalls = 0
+        var shardSyncCalls = 0
+        val cas = IosCasBlobStore(blobsDir) { dir ->
+            when (dir.trimEnd('/')) {
+                root.trimEnd('/') -> rootSyncCalls++
+                blobsDir.trimEnd('/') -> {
+                    blobsSyncCalls++
+                    if (failBlobsSync) {
+                        failBlobsSync = false
+                        throw IllegalStateException("injected iOS blobs/ F_FULLFSYNC failure")
+                    }
+                }
+                shardDir.trimEnd('/') -> shardSyncCalls++
+            }
+        }
+
+        assertFalse(DurableFileOps.exists(blobsDir))
+        assertFailsWith<IllegalStateException> { cas.put(bytes, sha) }
+        assertTrue(DurableFileOps.exists(shardDir))
+        assertFalse(DurableFileOps.exists(cas.blobPath(sha)))
+        assertEquals(1, rootSyncCalls)
+        assertEquals(1, blobsSyncCalls)
+        assertEquals(0, shardSyncCalls)
+
+        // Retry MUST re-sync blobs/ even though shardDir already exists on disk.
+        cas.put(bytes, sha)
+        assertEquals(1, rootSyncCalls)
+        assertEquals(2, blobsSyncCalls)
+        assertEquals(1, shardSyncCalls)
+        val ok = cas.readVerified(sha, bytes.size.toLong()) as IosCasReadResult.Ok
+        assertContentEquals(bytes, ok.bytes)
+        cas.put(bytes, sha)
+        assertEquals(2, blobsSyncCalls)
+    }
+
+    @Test
+    fun durableMkdirsCreatesNestedDirectoriesAndRejectsFileParent() {
+        val root = newTestRoot("nested-mkdirs")
+        val nested = joinStoragePath(root, "a/b/c")
+        DurableFileOps.mkdirs(nested)
+        assertTrue(DurableFileOps.exists(nested))
+        DurableFileOps.writeAtomically(nested, "blocker", "x".encodeToByteArray())
+        assertFailsWith<IllegalStateException> {
+            DurableFileOps.mkdirs(joinStoragePath(nested, "blocker/child"))
+        }
+    }
+
+    @Test
     fun casGcUnlinkProtectsSharedPhysicalFilePinnedByNewerGeneration() {
         val blobsDir = joinStoragePath(newTestRoot("cas-gen-pin"), IosLogSchema.BLOBS_DIR)
         val cas = IosCasBlobStore(blobsDir)

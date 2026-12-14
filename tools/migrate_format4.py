@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
-import errno
 import hashlib
 import json
 import os
@@ -133,11 +132,7 @@ def _fsync_dir(directory: Path) -> None:
         return
     fd = os.open(directory, os.O_RDONLY)
     try:
-        try:
-            os.fsync(fd)
-        except OSError as exc:
-            if exc.errno not in (errno.EINVAL, errno.EBADF, getattr(errno, "ENOTSUP", -1)):
-                raise
+        os.fsync(fd)
     finally:
         os.close(fd)
 
@@ -863,6 +858,39 @@ def _default_backup_path(root: Path) -> Path:
 
 SWAP_MARKER_SUFFIX = ".format4-migration.json"
 SWAP_PHASE = "SWAPPING"
+SQLITE_MAGIC = b"SQLite format 3\x00"
+SQLITE_HEADER_BYTES = 100
+
+
+def _probe_sqlite_header(directory: Path) -> tuple[int, int] | None:
+    """Strictly read-only 100-byte SQLite header probe returning (application_id, user_version) or None."""
+    if directory.is_symlink() or not directory.is_dir():
+        return None
+    db_path = directory / "log.db"
+    if not db_path.is_file():
+        return None
+    try:
+        if db_path.stat().st_size < SQLITE_HEADER_BYTES:
+            return None
+        with open(db_path, "rb") as handle:
+            header = handle.read(SQLITE_HEADER_BYTES)
+    except OSError:
+        return None
+    if len(header) < SQLITE_HEADER_BYTES or header[:16] != SQLITE_MAGIC:
+        return None
+    user_version = int.from_bytes(header[60:64], "big")
+    application_id = int.from_bytes(header[68:72], "big")
+    return application_id, user_version
+
+
+def _is_format4_db(directory: Path) -> bool:
+    return _probe_sqlite_header(directory) == (APPLICATION_ID, FORMAT4_USER_VERSION)
+
+
+def _is_empty_dir(path: Path) -> bool:
+    if path.is_symlink() or not path.is_dir():
+        return False
+    return not any(path.iterdir())
 
 
 def _swap_marker_path(root: Path) -> Path:
@@ -914,9 +942,37 @@ def _move_dir_for_recovery(source: Path, target: Path, parent: Path) -> None:
     try:
         os.replace(source, target)
     except OSError:
-        if not target.exists():
+        if source.exists() or not target.exists():
             raise
     _fsync_dir(parent)
+
+
+def _recover_existing_root(abs_root: Path, staging: Path, backup: Path, marker: Path, parent: Path) -> None:
+    if _is_empty_dir(abs_root) and _is_format4_db(staging):
+        try:
+            abs_root.rmdir()
+        except OSError as exc:
+            raise MigrationError(
+                f"Cannot remove empty recreated root {abs_root} during migration recovery: {exc}"
+            ) from exc
+        _move_dir_for_recovery(staging, abs_root, parent)
+        _delete_swap_marker(marker, parent)
+        return
+
+    root_header = _probe_sqlite_header(abs_root)
+    is_root_format4 = root_header == (APPLICATION_ID, FORMAT4_USER_VERSION)
+    is_root_v1_without_backup = root_header == (APPLICATION_ID, LEGACY_USER_VERSION) and not backup.exists()
+    if is_root_format4 or is_root_v1_without_backup:
+        if staging.exists():
+            shutil.rmtree(staging)
+        _delete_swap_marker(marker, parent)
+        return
+
+    raise MigrationError(
+        f"Ambiguous Format 4 migration recovery state for {abs_root}: marker {marker} is active while root exists "
+        f"in an unexpected state (header={root_header}, staging_exists={staging.exists()}, "
+        f"backup_exists={backup.exists()}). Preserving staging, backup, and marker untouched."
+    )
 
 
 def recover_interrupted_swap(root: str | Path) -> bool:
@@ -943,10 +999,8 @@ def recover_interrupted_swap(root: str | Path) -> bool:
     staging = parent / staging_name
     backup = Path(backup_path_raw) if isinstance(backup_path_raw, str) and backup_path_raw else parent / backup_name
 
-    if abs_root.exists():
-        if staging.exists():
-            shutil.rmtree(staging)
-        _delete_swap_marker(marker, parent)
+    if abs_root.exists() or abs_root.is_symlink():
+        _recover_existing_root(abs_root, staging, backup, marker, parent)
         return True
     if staging.exists():
         _move_dir_for_recovery(staging, abs_root, parent)

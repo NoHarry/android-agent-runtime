@@ -1,5 +1,6 @@
 package cc.noharry.agent.transport
 
+import cc.noharry.agent.platform.PlatformClock
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -104,13 +105,71 @@ class DarwinHttpTransportTest {
         }
         try {
             val transport = DarwinHttpTransport(connectTimeoutMillis = 300L, readTimeoutMillis = 30_000L)
-            withTimeout(5_000L) {
+            val started = PlatformClock.monotonicMillis()
+            val error = withTimeout(5_000L) {
                 assertFailsWith<IOException> {
                     transport.execute(HttpRequest("GET", "http://127.0.0.1:${server.port}/silent"))
                 }
             }
+            val elapsed = PlatformClock.monotonicMillis() - started
+            assertTrue(error.message!!.contains("HTTP connect/response-header timeout"))
+            assertTrue(elapsed < 3_000L, "Expected prompt connect timeout, took ${elapsed}ms")
         } finally {
             dispatch_semaphore_signal(releaseServer)
+            server.close()
+        }
+    }
+
+    @Test
+    fun enforcesConnectTimeoutOnStreamWhenHeadersStall() = runBlocking<Unit>(Dispatchers.Default) {
+        val releaseServer = dispatch_semaphore_create(0)
+        val server = LoopbackHttpServer.start { clientFd ->
+            drainHttpRequest(clientFd)
+            dispatch_semaphore_wait(releaseServer, dispatch_time(0uL, 5_000_000_000L))
+        }
+        try {
+            val transport = DarwinHttpTransport(connectTimeoutMillis = 250L, readTimeoutMillis = 5_000L)
+            val started = PlatformClock.monotonicMillis()
+            val error = withTimeout(4_000L) {
+                assertFailsWith<IOException> {
+                    transport.stream(HttpRequest("GET", "http://127.0.0.1:${server.port}/stall-headers")).toList()
+                }
+            }
+            val elapsed = PlatformClock.monotonicMillis() - started
+            assertTrue(error.message!!.contains("HTTP connect/response-header timeout after 250ms"))
+            assertTrue(elapsed < 2_500L, "Expected stream header timeout near 250ms, took ${elapsed}ms")
+        } finally {
+            dispatch_semaphore_signal(releaseServer)
+            server.close()
+        }
+    }
+
+    @Test
+    fun allowsStreamBodyPauseLongerThanConnectTimeoutWithinReadTimeout() = runBlocking<Unit>(Dispatchers.Default) {
+        val stopServer = dispatch_semaphore_create(0)
+        val server = LoopbackHttpServer.start { clientFd ->
+            drainHttpRequest(clientFd)
+            sendText(
+                clientFd,
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n",
+            )
+            sendChunk(clientFd, "data: chunk-1\n\n")
+            dispatch_semaphore_wait(stopServer, dispatch_time(0uL, 450_000_000L))
+            sendChunk(clientFd, "data: chunk-2\n\n")
+            sendText(clientFd, "0\r\n\r\n")
+        }
+        try {
+            val transport = DarwinHttpTransport(connectTimeoutMillis = 200L, readTimeoutMillis = 5_000L)
+            val events = withTimeout(5_000L) {
+                transport.stream(HttpRequest("GET", "http://127.0.0.1:${server.port}/slow-chunks")).toList()
+            }
+            val response = events.first() as HttpEvent.Response
+            assertEquals(200, response.statusCode)
+            val body = events.filterIsInstance<HttpEvent.Data>().joinToString("") { it.bytes.decodeToString() }
+            assertEquals("data: chunk-1\n\ndata: chunk-2\n\n", body)
+            assertEquals(HttpEvent.Done, events.last())
+        } finally {
+            dispatch_semaphore_signal(stopServer)
             server.close()
         }
     }

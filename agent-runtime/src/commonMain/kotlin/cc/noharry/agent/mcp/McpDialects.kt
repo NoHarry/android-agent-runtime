@@ -467,6 +467,7 @@ internal class Legacy2025Dialect(
     private val clientVersion: String,
     private val clientCapabilities: JsonObject,
     private val preferredVersion: String = McpProtocolVersions.LEGACY_2025_11,
+    private val supportedLegacyVersions: Set<String> = McpProtocolVersions.SUPPORTED_LEGACY.toSet(),
     private val initializeTimeoutMillis: Long,
     private val closeDeleteTimeoutMillis: Long = DEFAULT_CLOSE_DELETE_TIMEOUT_MS,
     private val onNotification: (McpServerNotification) -> Unit,
@@ -633,12 +634,11 @@ internal class Legacy2025Dialect(
             idempotent = true,
             interactive = interactive,
         )
-        return finishInitialize(reply, targetVersion, interactive)
+        return finishInitialize(reply, interactive)
     }
 
     private suspend fun finishInitialize(
         reply: McpHttpExchangeResult,
-        fallbackVersion: String,
         interactive: Boolean,
     ): ConnectAttempt {
         val problem = reply.problem ?: executor.messages.httpProblem(reply.statusCode)
@@ -657,12 +657,20 @@ internal class Legacy2025Dialect(
                         ?: executor.messages.initializeRefused(reply.rawBody.trim().take(RAW_HINT_CHARS)),
                 ),
             )
-        val negotiatedVersion = validateLegacyProtocolVersion(result, fallbackVersion)
+        val rawVersion = result.stringField("protocolVersion")?.trim()?.takeIf(String::isNotEmpty)
             ?: return ConnectAttempt(
                 McpConnectResult(
                     McpStatus.CONNECT_ERROR,
                     reply.rawBody,
-                    "Unsupported legacy MCP protocolVersion '${result.stringField("protocolVersion") ?: fallbackVersion}'.",
+                    "Missing legacy MCP protocolVersion in initialize response.",
+                ),
+            )
+        val negotiatedVersion = validateLegacyProtocolVersion(rawVersion)
+            ?: return ConnectAttempt(
+                McpConnectResult(
+                    McpStatus.CONNECT_ERROR,
+                    reply.rawBody,
+                    "Unsupported legacy MCP protocolVersion '$rawVersion'.",
                 ),
             )
         val established = Session(id = reply.header("Mcp-Session-Id"), protocolVersion = negotiatedVersion)
@@ -672,10 +680,8 @@ internal class Legacy2025Dialect(
         return ConnectAttempt(OK_CONNECT_RESULT)
     }
 
-    private fun validateLegacyProtocolVersion(result: JsonObject, fallbackVersion: String): String? {
-        val version = result.stringField("protocolVersion")?.trim() ?: fallbackVersion.trim()
-        return version.takeIf(McpProtocolVersions::isLegacy)
-    }
+    private fun validateLegacyProtocolVersion(version: String): String? =
+        version.takeIf { it in supportedLegacyVersions && McpProtocolVersions.isLegacy(it) }
 
     private suspend fun sendInitializedNotification(
         established: Session,

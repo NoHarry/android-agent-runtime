@@ -65,26 +65,3 @@ internal fun bindTrajectorySubscription(
         joinRuntime = { resources.closeAndJoin() },
     )
 }
-
-/** Releases per-run [AutoCloseable] resources (such as [cc.noharry.agent.mcp.McpToolProvider] listeners) on teardown. */
-internal class ClosingResourcesRuntime(
-    private val delegate: AgentRuntime,
-    private val owned: List<AutoCloseable>,
-) : AgentRuntime by delegate {
-    private val released = AtomicBoolean(false)
-
-    private fun releaseOwned() {
-        if (!released.compareAndSet(false, true)) return
-        owned.forEach { runCatching { it.close() } }
-    }
-
-    override fun close() {
-        releaseOwned()
-        delegate.close()
-    }
-
-    override suspend fun closeAndJoin() {
-        releaseOwned()
-        delegate.closeAndJoin()
-    }
-}

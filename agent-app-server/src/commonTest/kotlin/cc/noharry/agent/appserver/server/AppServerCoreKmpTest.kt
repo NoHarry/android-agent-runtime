@@ -37,13 +37,17 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AppServerCoreKmpTest {
@@ -218,6 +222,138 @@ class AppServerCoreKmpTest {
             val stopped = client.state.first { !it.isRunning && it.lastRun != null }
             assertTrue(interrupted)
             assertEquals(RunOutcome.STOPPED, stopped.lastRun?.outcome)
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun earlyInterruptBeforeTurnBodyRunsCleansUpAndAllowsNextTurn() = runTest {
+        val mainDispatcher = UnconfinedTestDispatcher(testScheduler)
+        val ioDispatcher = StandardTestDispatcher(testScheduler)
+        val executedInputs = mutableListOf<String>()
+        val interruptedTurns = mutableListOf<String>()
+        val executor = object : CoreTurnExecutor {
+            override suspend fun executeTurn(threadId: String, turnId: String, input: String, emitEvent: suspend (CoreTurnEvent) -> Unit) {
+                executedInputs += input
+                emitEvent(CoreTurnEvent.Message("reply:$input"))
+            }
+
+            override fun interrupt(threadId: String, turnId: String) {
+                interruptedTurns += turnId
+            }
+        }
+        val server = AppServer.start(
+            platform = testPlatform(mainDispatcher, ioDispatcher = ioDispatcher),
+            config = CoreAppServerConfig(name = "early-interrupt-server", turnExecutor = executor),
+        )
+        try {
+            val thread = server.request(ClientRequests.THREAD_START, Empty)
+            server.request(ClientRequests.TURN_START, TurnStartParams("first"))
+            assertTrue(executedInputs.isEmpty())
+            assertTrue(server.hub.published!!.isRunning)
+
+            server.request(ClientRequests.TURN_INTERRUPT, TurnInterruptParams(thread.threadId))
+            testScheduler.advanceUntilIdle()
+            val stopped = server.hub.published!!
+            assertTrue(executedInputs.isEmpty())
+            assertEquals(1, interruptedTurns.size)
+            assertFalse(stopped.isRunning)
+            assertTrue(stopped.runningThreads.isEmpty())
+            assertEquals(0, stopped.activeSessionCount)
+            assertEquals(RunOutcome.STOPPED, stopped.lastRun?.outcome)
+            assertEquals(RunOutcome.STOPPED.name, stopped.board.recentTurns.single().finalStatus)
+
+            server.request(ClientRequests.TURN_START, TurnStartParams("second"))
+            testScheduler.advanceUntilIdle()
+            val completed = server.hub.published!!
+            assertEquals(listOf("second"), executedInputs)
+            assertFalse(completed.isRunning)
+            assertEquals(RunOutcome.COMPLETED, completed.lastRun?.outcome)
+            assertEquals(2, completed.board.recentTurns.size)
+            assertEquals("reply:second", completed.board.recentTurns.last().finalResponse)
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun rejectedSteeringReturnsJsonRpcErrorWithoutPersistingSteeringItem() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val entered = CompletableDeferred<Unit>()
+        val executor = CoreTurnExecutor { _, _, _, _ ->
+            entered.complete(Unit)
+            awaitCancellation()
+        }
+        val server = AppServer.start(testPlatform(dispatcher), CoreAppServerConfig(name = "reject-steer-server", turnExecutor = executor))
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            val thread = client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("long task"))
+            entered.await()
+
+            val rejected = assertFailsWith<JsonRpcException> {
+                client.request(ClientRequests.TURN_STEER, TurnSteerParams("rejected steer", thread.threadId))
+            }
+            assertEquals(JsonRpcErrorCodes.REJECTED, rejected.code)
+            assertEquals("Active turn rejected steering.", rejected.message)
+
+            val items = client.request(ClientRequests.THREAD_READ, ThreadIdParams(thread.threadId)).items
+            assertEquals(1, items.size)
+            assertTrue(items.none { it is ConversationItem.TurnHeader && it.label == USER_STEERING_LABEL })
+
+            client.request(ClientRequests.TURN_INTERRUPT, TurnInterruptParams(thread.threadId))
+            client.state.first { !it.isRunning && it.lastRun != null }
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun dataClearRejectsConcurrentAdmissionsWhileSuspendedAndRecoversAfterward() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val entered = CompletableDeferred<Unit>()
+        val cleanupEntered = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        var pluginClearCount = 0
+        val executor = CoreTurnExecutor { _, _, input, emit ->
+            if (input == "blocking") {
+                entered.complete(Unit)
+                try { awaitCancellation() } finally { withContext(NonCancellable) { cleanupEntered.complete(Unit); releaseCleanup.await() } }
+            } else emit(CoreTurnEvent.Message("after:$input"))
+        }
+        val server = AppServer.start(
+            testPlatform(dispatcher),
+            CoreAppServerConfig("clear-race-server", plugins = listOf(clearablePlugin("guard") { pluginClearCount++; true }), turnExecutor = executor),
+        )
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            val thread = client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("blocking"))
+            entered.await()
+            val firstClear = async(dispatcher) { client.request(SettingsRequests.DATA_CLEAR, DataClearParams()) }
+            cleanupEntered.await()
+            assertFalse(firstClear.isCompleted)
+            assertClearRejected { client.request(ClientRequests.THREAD_START, Empty) }
+            assertClearRejected { client.request(ClientRequests.TURN_START, TurnStartParams("sneak")) }
+            assertClearRejected { client.request(ClientRequests.TURN_START, TurnStartParams("sneak-in", thread.threadId)) }
+            assertClearRejected { client.request(ClientRequests.TURN_STEER, TurnSteerParams("sneak-steer", thread.threadId)) }
+            val secondClear = async(dispatcher) { client.request(SettingsRequests.DATA_CLEAR, DataClearParams()) }
+            releaseCleanup.complete(Unit)
+            assertTrue(firstClear.await().cleared && secondClear.await().cleared)
+            assertEquals(2, pluginClearCount)
+            assertTrue(client.request(ClientRequests.THREAD_LIST, Empty).threads.isEmpty())
+            assertFalse(client.state.value.isRunning)
+            assertTrue(client.state.value.runningThreads.isEmpty())
+            client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("recovered"))
+            val settled = client.state.first { !it.isRunning && it.lastRun != null }
+            assertEquals(RunOutcome.COMPLETED, settled.lastRun?.outcome)
+            assertEquals("after:recovered", settled.board.recentTurns.single().finalResponse)
             client.close()
         } finally {
             server.close()
@@ -421,8 +557,15 @@ class AppServerCoreKmpTest {
         }
     }
 
+    private suspend fun assertClearRejected(call: suspend () -> Any?) {
+        val error = assertFailsWith<JsonRpcException> { call() }
+        assertEquals(JsonRpcErrorCodes.REJECTED, error.code)
+        assertEquals("Server data clear is in progress.", error.message)
+    }
+
     private fun testPlatform(
         dispatcher: CoroutineDispatcher,
+        ioDispatcher: CoroutineDispatcher = dispatcher,
         storage: String = "/tmp/kmp-storage",
         strings: AppServerStrings = AppServerStrings.DEFAULT,
         assets: Map<String, ByteArray> = emptyMap(),
@@ -433,7 +576,7 @@ class AppServerCoreKmpTest {
         override val workspaceRootPath: String = "$storage/workspace"
         override val strings: AppServerStrings = strings
         override val mainDispatcher: CoroutineDispatcher = dispatcher
-        override val ioDispatcher: CoroutineDispatcher = dispatcher
+        override val ioDispatcher: CoroutineDispatcher = ioDispatcher
         override val pluginSwitches: PluginSwitches = switches
         override val hooks: AppServerPlatformHooks = hooks
         override fun readAssetOrNull(path: String): ByteArray? = normalizeAssetPathOrNull(path)?.let { assets[it] }

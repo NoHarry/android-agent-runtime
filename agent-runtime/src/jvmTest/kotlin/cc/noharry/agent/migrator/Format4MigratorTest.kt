@@ -429,6 +429,77 @@ class Format4MigratorTest {
     }
 
     @Test
+    fun recreatedEmptyRootWithActiveMarkerPromotesValidStagingAndPreservesAlreadyPromotedFormat4() {
+        // Case 1: kill between root->backup and staging->root, host recreates empty root dir -> promotes staging.
+        val base = tempDir("f4-marker-empty-root-")
+        val root = File(base, "store")
+        val fixture = createRichV1Store(root)
+        val staging = File(base, "store.migrating-abcdef123456")
+        assertEquals(Format4MigrationStatus.MIGRATED, Format4Migrator.migrate(root, staging).status)
+        val backup = File(base, "store.v1-backup-20261214T000010Z")
+        val marker = Format4SwapMarker.write(root, staging, backup, Format4Migrator::defaultSyncDirectory)
+        assertTrue(root.renameTo(backup))
+        assertTrue(root.mkdir())
+        assertEquals(emptyList<String>(), root.list().orEmpty().toList())
+
+        assertLiveFormat4ThreadLogsAndAppend(root, fixture)
+        assertFalse("marker must be removed after promoting staging", marker.exists())
+        assertFalse("staging must be moved into root", staging.exists())
+        assertTrue("backup must remain preserved", backup.isDirectory)
+        assertEquals(3, Format4Migrator.verifyFormat4(root).threadCount)
+
+        // Case 2: already-promoted Format 4 root + active marker + stale staging + backup -> cleans staging & marker.
+        val staleStaging = File(base, "store.migrating-stale9999999").apply { mkdirs(); File(this, "x").writeText("1") }
+        val marker2 = Format4SwapMarker.write(root, staleStaging, backup, Format4Migrator::defaultSyncDirectory)
+        assertTrue(Format4Migrator.recoverInterruptedSwap(root))
+        assertFalse(staleStaging.exists())
+        assertFalse(marker2.exists())
+        assertTrue(backup.isDirectory)
+        assertEquals(3, Format4Migrator.verifyFormat4(root).threadCount)
+    }
+
+    @Test
+    fun ambiguousNonEmptyRootWithActiveMarkerRefusesWithoutDeletingState() {
+        // 1. Stray file in recreated root.
+        assertAmbiguousRootRefused("f4-marker-ambig-stray-") { root, _ ->
+            assertTrue(root.mkdir())
+            File(root, "stray.txt").writeText("unexpected")
+        }
+        // 2. Fresh empty SQLite DB (user_version=0, application_id=0) in recreated root.
+        assertAmbiguousRootRefused("f4-marker-ambig-emptydb-") { root, _ ->
+            assertTrue(root.mkdir())
+            DriverManager.getConnection("jdbc:sqlite:${File(root, LogSchema.DATABASE).absolutePath}").use { c ->
+                c.createStatement().use { st -> st.execute("CREATE TABLE t (x INTEGER)") }
+            }
+        }
+        // 3. Valid legacy v1 DB at root while backup ALSO exists.
+        assertAmbiguousRootRefused("f4-marker-ambig-v1-and-backup-") { root, backup ->
+            assertTrue(root.mkdir())
+            File(backup, LogSchema.DATABASE).copyTo(File(root, LogSchema.DATABASE))
+        }
+    }
+
+    private fun assertAmbiguousRootRefused(prefix: String, populateRoot: (root: File, backup: File) -> Unit) {
+        val base = tempDir(prefix)
+        val root = File(base, "store")
+        createRichV1Store(root)
+        val staging = File(base, "store.migrating-valid1234567")
+        assertEquals(Format4MigrationStatus.MIGRATED, Format4Migrator.migrate(root, staging).status)
+        val backup = File(base, "store.v1-backup-20261214T000020Z")
+        val marker = Format4SwapMarker.write(root, staging, backup, Format4Migrator::defaultSyncDirectory)
+        assertTrue(root.renameTo(backup))
+        populateRoot(root, backup)
+
+        val err = assertThrows(Format4MigrationException::class.java) {
+            Format4Migrator.recoverInterruptedSwap(root)
+        }
+        assertTrue(err.message.orEmpty(), err.message.orEmpty().contains("Ambiguous"))
+        assertTrue("staging must be preserved on refusal", staging.isDirectory)
+        assertTrue("backup must be preserved on refusal", backup.isDirectory)
+        assertTrue("marker must be preserved on refusal", marker.isFile)
+    }
+
+    @Test
     fun verifierRejectsUndecodableModelRequestAndRequestHeader() {
         val base = tempDir("f4-bad-req-")
         val badReqRoot = File(base, "bad-model-req")

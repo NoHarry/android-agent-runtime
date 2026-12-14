@@ -4,6 +4,7 @@ import cc.noharry.agent.mcp.interaction.McpInputMode
 import cc.noharry.agent.mcp.interaction.McpInputRequest
 import cc.noharry.agent.platform.DurableFileOps
 import cc.noharry.agent.platform.PlatformClock
+import cc.noharry.agent.platform.PlatformStoreLocks
 import cc.noharry.agent.platform.platformTempDirectoryPath
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -13,7 +14,12 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import okio.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -261,6 +267,28 @@ class McpTaskStoreTest {
 
             val surviving = FileMcpTaskStore(dir).list().map { it.descriptor.taskId }.toSet()
             assertEquals(setOf("task-a", "task-b"), surviving)
+        }
+    }
+
+    @Test
+    fun fileStoreCanonicalizesPathsAndWaitsOnCrossProcessLockFile() = runBlocking(Dispatchers.Default) {
+        withTempDir("file-xproc-lock") { dir ->
+            val storeA = FileMcpTaskStore(dir)
+            val storeB = FileMcpTaskStore("$dir/./sub/..")
+            assertEquals(storeA.canonicalPath, storeB.canonicalPath)
+            assertEquals(storeA.lockFilePath, storeB.lockFilePath)
+
+            val externalLock = assertNotNull(PlatformStoreLocks.tryAcquire(storeA.lockFilePath))
+            val task = McpTaskState.Active(descriptor("srv", "t-locked", McpTaskStatus.WORKING, createdAt = 100L, updatedAt = 100L))
+            val saveJob = async(Dispatchers.Default) { storeA.save(task) }
+            try {
+                delay(60L)
+                assertFalse(saveJob.isCompleted, "Mutation must wait while external cross-process lock is held.")
+            } finally {
+                externalLock.close()
+            }
+            withTimeout(5_000L) { saveJob.await() }
+            assertEquals(task, FileMcpTaskStore(dir).get("srv", "t-locked"))
         }
     }
 

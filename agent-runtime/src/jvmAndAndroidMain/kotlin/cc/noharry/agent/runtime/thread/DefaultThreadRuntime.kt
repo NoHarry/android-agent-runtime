@@ -49,8 +49,11 @@ internal class DefaultThreadRuntime(
     internal val redactor: TraceRedactor = DefaultTraceRedactor,
     /** The per-thread history guard, applied before model and host-recorded turns alike. */
     internal val historyLimit: Int = cc.noharry.agent.kernel.core.loop.DEFAULT_HISTORY_LIMIT_BYTES,
+    /** Additional resources owned by this runtime and closed idempotently on [close] / [closeAndJoin]. */
+    private val registeredCloseables: List<AutoCloseable> = emptyList(),
 ) : AgentRuntime {
     private val closed = AtomicBoolean()
+    private val registeredCloseablesClosed = AtomicBoolean()
     private val logsClosed = AtomicBoolean()
     private val logsClosedSignal = kotlinx.coroutines.CompletableDeferred<Unit>()
     private val turnsWriting = java.util.concurrent.atomic.AtomicInteger()
@@ -398,19 +401,32 @@ internal class DefaultThreadRuntime(
             threads.values.forEach { it.cancel() }
             engine.close()
         } finally {
-            if (turnsWriting.get() == 0) closeLogs()
+            try {
+                closeRegisteredCloseables()
+            } finally {
+                if (turnsWriting.get() == 0) closeLogs()
+            }
         }
     }
 
     override suspend fun closeAndJoin() {
-        close()
-        // Wait briefly for cooperative turns to finish closing their spans (F4); if a non-cancellable tool or
-        // external caller refuses to leave turnsWriting, force-close storage so closeAndJoin stays bounded and
-        // releases writer.lock for the next runtime on the same root (R2 / C5 / i7).
-        if (kotlinx.coroutines.withTimeoutOrNull(CLOSE_JOIN_GRACE_MILLIS) { logsClosedSignal.await() } == null) {
-            closeLogs()
-            logsClosedSignal.await()
+        try {
+            close()
+            // Wait briefly for cooperative turns to finish closing their spans (F4); if a non-cancellable tool or
+            // external caller refuses to leave turnsWriting, force-close storage so closeAndJoin stays bounded and
+            // releases writer.lock for the next runtime on the same root (R2 / C5 / i7).
+            if (kotlinx.coroutines.withTimeoutOrNull(CLOSE_JOIN_GRACE_MILLIS) { logsClosedSignal.await() } == null) {
+                closeLogs()
+                logsClosedSignal.await()
+            }
+        } finally {
+            closeRegisteredCloseables()
         }
+    }
+
+    private fun closeRegisteredCloseables() {
+        if (!registeredCloseablesClosed.compareAndSet(false, true)) return
+        registeredCloseables.forEach { resource -> runCatching { resource.close() } }
     }
 
     /** A log operation holds the store and its memory log from here to [leaveLog]. */

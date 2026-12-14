@@ -97,6 +97,53 @@ class Format4DurabilityFixTest {
     }
 
     @Test
+    fun casPutRetriesBlobsDirSyncWhenNewShardCreationParentSyncFails() {
+        val root = tempRoot("cas-shard-parent-retry-")
+        val blobsDir = File(root, LogSchema.BLOBS_DIR)
+        val bytes = "new-shard-parent-sync-retry-payload".encodeToByteArray()
+        val sha = LogSchema.sha256Hex(bytes)
+        val shardDir = File(blobsDir, sha.substring(0, 2))
+        val failNextBlobsSync = AtomicBoolean(true)
+        val rootSyncAttempts = AtomicInteger(0)
+        val blobsSyncAttempts = AtomicInteger(0)
+        val shardSyncAttempts = AtomicInteger(0)
+        val cas = CasBlobStore(blobsDir) { dir ->
+            when (dir.toPath().toAbsolutePath().normalize()) {
+                root.toPath().toAbsolutePath().normalize() -> rootSyncAttempts.incrementAndGet()
+                blobsDir.toPath().toAbsolutePath().normalize() -> {
+                    blobsSyncAttempts.incrementAndGet()
+                    if (failNextBlobsSync.getAndSet(false)) {
+                        throw IOException("injected blobs/ parent fsync failure")
+                    }
+                }
+                shardDir.toPath().toAbsolutePath().normalize() -> shardSyncAttempts.incrementAndGet()
+            }
+        }
+
+        // Do NOT pre-create blobs/ or shard dir: first put creates shard dir, then fails syncing blobs/.
+        assertFalse(blobsDir.exists())
+        assertFalse(shardDir.exists())
+        assertThrows(IOException::class.java) { cas.put(bytes, sha) }
+        assertTrue("shard dir already exists on disk after failed parent sync", shardDir.isDirectory)
+        assertFalse("blob must not be committed before shard parent sync succeeds", cas.blobFile(sha).exists())
+        assertEquals(1, rootSyncAttempts.get())
+        assertEquals(1, blobsSyncAttempts.get())
+        assertEquals(0, shardSyncAttempts.get())
+
+        // Retry without failure MUST sync blobs/ again even though shardDir already exists on disk.
+        cas.put(bytes, sha)
+        assertEquals(1, rootSyncAttempts.get())
+        assertEquals(2, blobsSyncAttempts.get())
+        assertEquals(1, shardSyncAttempts.get())
+        val ok = cas.readVerified(sha, bytes.size.toLong()) as CasReadResult.Ok
+        assertArrayEquals(bytes, ok.bytes)
+
+        // Subsequent put into the same confirmed shard does not redundantly re-sync blobs/.
+        cas.put(bytes, sha)
+        assertEquals(2, blobsSyncAttempts.get())
+    }
+
+    @Test
     fun casGcUnlinkChecksActiveReadPinsAcrossAllGenerations() {
         val root = tempRoot("cas-gen-pin-")
         val db = File(root, LogSchema.DATABASE)

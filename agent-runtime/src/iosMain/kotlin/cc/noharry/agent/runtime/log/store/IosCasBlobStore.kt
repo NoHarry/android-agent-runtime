@@ -11,6 +11,7 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
+import platform.posix.EEXIST
 import platform.posix.EINTR
 import platform.posix.EINVAL
 import platform.posix.ENOTSUP
@@ -21,12 +22,14 @@ import platform.posix.O_DIRECTORY
 import platform.posix.O_EXCL
 import platform.posix.O_RDONLY
 import platform.posix.O_WRONLY
+import platform.posix.S_IFDIR
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
 import platform.posix.close
 import platform.posix.errno
 import platform.posix.fcntl
 import platform.posix.fsync
+import platform.posix.mkdir
 import platform.posix.open
 import platform.posix.rename
 import platform.posix.stat
@@ -73,6 +76,7 @@ class IosCasBlobStore(
     private val activePins = HashMap<IosBlobPinKey, Int>()
     private val syncLock = PlatformReentrantLock()
     private val confirmedSynced = HashSet<String>()
+    private val confirmedDirs = HashSet<String>()
     private var syncDirectoryOverride: ((String) -> Unit)? = null
 
     internal constructor(blobsDir: String, syncDirectory: (String) -> Unit) : this(blobsDir) {
@@ -102,6 +106,7 @@ class IosCasBlobStore(
 
     private fun ensureSynced(shaHex: String, shardDir: String) {
         if (syncLock.withLock { shaHex in confirmedSynced }) return
+        ensureShardDir(shardDir)
         syncDirectory(shardDir)
         markSynced(shaHex)
     }
@@ -243,8 +248,8 @@ class IosCasBlobStore(
 
     private fun writeAtomically(targetPath: String, shaHex: String, bytes: ByteArray) {
         val shardDir = parentPathOf(targetPath)
-        DurableFileOps.mkdirs(tmpDir)
-        DurableFileOps.mkdirs(shardDir)
+        ensureShardDir(shardDir)
+        createDirectoryIfMissing(tmpDir)
         val tmpPath = joinStoragePath(tmpDir, "$shaHex-${PlatformClock.monotonicNanos()}-${nextTempId()}.tmp")
         var renamed = false
         try {
@@ -257,6 +262,41 @@ class IosCasBlobStore(
         } finally {
             if (!renamed) unlink(tmpPath)
         }
+    }
+
+    private fun ensureShardDir(shardDir: String) {
+        val blobsKey = normalizeDirPath(blobsDir)
+        if (!isDirConfirmed(blobsKey) || !isDirectoryPath(blobsDir)) {
+            val rootDir = parentPathOf(blobsDir)
+            if (!isDirectoryPath(rootDir)) {
+                DurableFileOps.mkdirs(rootDir)
+            }
+            createDirectoryIfMissing(blobsDir)
+            syncDirectory(rootDir)
+            confirmDir(blobsKey)
+        }
+        val shardKey = normalizeDirPath(shardDir)
+        if (!isDirConfirmed(shardKey) || !isDirectoryPath(shardDir)) {
+            createDirectoryIfMissing(shardDir)
+            syncDirectory(blobsDir)
+            confirmDir(shardKey)
+        }
+    }
+
+    private fun createDirectoryIfMissing(dirPath: String) {
+        if (isDirectoryPath(dirPath)) return
+        if (mkdir(dirPath, DIR_MODE_0755.convert()) != 0) {
+            val err = errno
+            if (err != EEXIST || !isDirectoryPath(dirPath)) {
+                throw IllegalStateException("mkdir('$dirPath') failed: ${posixError(err)}")
+            }
+        }
+    }
+
+    private fun isDirConfirmed(key: String): Boolean = syncLock.withLock { key in confirmedDirs }
+
+    private fun confirmDir(key: String) {
+        syncLock.withLock { confirmedDirs += key }
     }
 
     private fun writeAndFullFsyncTemp(tmpPath: String, bytes: ByteArray) {
@@ -338,6 +378,25 @@ class IosCasBlobStore(
             st.st_size
         }
 
+        private fun isDirectoryPath(path: String): Boolean = memScoped {
+            val st = alloc<stat>()
+            stat(path, st.ptr) == 0 && (st.st_mode.toInt() and S_IFMT) == S_IFDIR
+        }
+
+        private fun normalizeDirPath(path: String): String {
+            val absolute = path.startsWith('/')
+            val parts = ArrayList<String>()
+            for (part in path.split('/')) {
+                if (part.isEmpty() || part == ".") continue
+                if (part == ".." && parts.isNotEmpty() && parts.last() != "..") {
+                    parts.removeAt(parts.lastIndex)
+                } else {
+                    parts += part
+                }
+            }
+            return if (absolute) "/" + parts.joinToString("/") else parts.joinToString("/").ifEmpty { "." }
+        }
+
         private inline fun retryOpen(call: () -> Int): Int {
             while (true) {
                 val fd = call()
@@ -346,5 +405,6 @@ class IosCasBlobStore(
         }
 
         private const val FILE_MODE_0600 = 0x180
+        private const val DIR_MODE_0755 = 0x1ED
     }
 }

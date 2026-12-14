@@ -344,14 +344,15 @@ class McpTaskManager(
         loop: AwaitLoopContext,
         rpcError: McpTaskRpcException,
     ): PollFetchResult {
+        if (rpcError.isTransientServerError) {
+            if (++loop.consecutiveTransportErrors <= loop.pollPolicy.maxConsecutiveTransportErrors) {
+                val delayMs = loop.pollPolicy.effectivePollDelayMillis(loop.stateHolder.state.descriptor.pollIntervalMillis)
+                return PollFetchResult.RetryWithPush(waitForPushOrDelay(loop.updates, delayMs))
+            }
+            throw rpcError
+        }
         if (rpcError.isTaskNotFound || rpcError.isTaskCancelled) {
             return PollFetchResult.Outcome(persistRpcError(loop.stateHolder.state.descriptor, rpcError, loop.onUpdate))
-        }
-        if (rpcError.isTransientServerError &&
-            ++loop.consecutiveTransportErrors <= loop.pollPolicy.maxConsecutiveTransportErrors
-        ) {
-            val delayMs = loop.pollPolicy.effectivePollDelayMillis(loop.stateHolder.state.descriptor.pollIntervalMillis)
-            return PollFetchResult.RetryWithPush(waitForPushOrDelay(loop.updates, delayMs))
         }
         throw rpcError
     }
@@ -429,20 +430,7 @@ class McpTaskManager(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (rpcError: McpTaskRpcException) {
-            if (rpcError.isTaskNotFound || rpcError.isTaskCancelled) {
-                val outcome = persistRpcError(record.state.descriptor, rpcError, onUpdate)
-                val updated = store.getRecord(serverId, taskId) ?: record.copy(state = outcome.state)
-                McpTaskRecoveredTask(updated, McpTaskRecoveryStatus.Finalized(outcome))
-            } else {
-                McpTaskRecoveredTask(
-                    record = record,
-                    status = McpTaskRecoveryStatus.Unreachable(
-                        state = record.state,
-                        errorMessage = rpcError.message,
-                        retryable = isRetryableRecoveryRpcError(rpcError),
-                    ),
-                )
-            }
+            reconcileRpcError(serverId, record, rpcError, onUpdate)
         } catch (transportError: McpTaskTransportException) {
             if (transportError.isHttpGoneOrNotFound) {
                 val outcome = persistHttpGoneFailure(record.state.descriptor, transportError, onUpdate)
@@ -459,6 +447,38 @@ class McpTaskManager(
                 )
             }
         }
+    }
+
+    private suspend fun reconcileRpcError(
+        serverId: String,
+        record: McpTaskRecord,
+        rpcError: McpTaskRpcException,
+        onUpdate: (suspend (McpTaskState) -> Unit)?,
+    ): McpTaskRecoveredTask {
+        if (rpcError.isTransientServerError) {
+            return McpTaskRecoveredTask(
+                record = record,
+                status = McpTaskRecoveryStatus.Unreachable(
+                    state = record.state,
+                    errorMessage = rpcError.message,
+                    retryable = true,
+                ),
+            )
+        }
+        if (rpcError.isTaskNotFound || rpcError.isTaskCancelled) {
+            val taskId = record.state.descriptor.taskId
+            val outcome = persistRpcError(record.state.descriptor, rpcError, onUpdate)
+            val updated = store.getRecord(serverId, taskId) ?: record.copy(state = outcome.state)
+            return McpTaskRecoveredTask(updated, McpTaskRecoveryStatus.Finalized(outcome))
+        }
+        return McpTaskRecoveredTask(
+            record = record,
+            status = McpTaskRecoveryStatus.Unreachable(
+                state = record.state,
+                errorMessage = rpcError.message,
+                retryable = isRetryableRecoveryRpcError(rpcError),
+            ),
+        )
     }
 
     private suspend fun reconcileLiveDescriptor(
@@ -503,7 +523,7 @@ class McpTaskManager(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (rpcError: McpTaskRpcException) {
-            if (rpcError.isTransientServerError) throw rpcError
+            if (rpcError.isTransientTaskResultError()) throw rpcError
             return persistRpcError(descriptor, rpcError, onUpdate)
         }
         val completed = McpTaskState.Completed(descriptor = descriptor, result = resultPayload)

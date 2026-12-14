@@ -1,12 +1,19 @@
 package cc.noharry.agent.mcp.tasks
 
+import cc.noharry.agent.platform.PlatformStoreLocks
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,6 +77,66 @@ class McpTaskConcurrencyJvmTest {
             val reloaded = FileMcpTaskStore(dir.toString())
             assertEquals(16, reloaded.list().size)
             assertEquals((1..16).map { "multi-$it" }.toSet(), reloaded.list().map { it.descriptor.taskId }.toSet())
+        } finally {
+            Files.walk(dir).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    @Test
+    fun relativeAbsoluteAndSymlinkPathsShareCanonicalLockAndNeverLoseTasks() = runBlocking {
+        val parent = Files.createTempDirectory("mcp-tasks-canonical")
+        val realDir = Files.createDirectory(parent.resolve("real-store"))
+        val symlinkDir = Files.createSymbolicLink(parent.resolve("link-store"), realDir)
+        val relativeDir = Path.of("").toAbsolutePath().relativize(realDir)
+        try {
+            val realStore = FileMcpTaskStore(realDir.toString())
+            val symlinkStore = FileMcpTaskStore(symlinkDir.toString())
+            val relativeStore = FileMcpTaskStore(relativeDir.toString())
+            assertEquals(realStore.canonicalPath, symlinkStore.canonicalPath)
+            assertEquals(realStore.canonicalPath, relativeStore.canonicalPath)
+
+            val paths = listOf(realDir.toString(), symlinkDir.toString(), relativeDir.toString(), "$symlinkDir/./")
+            coroutineScope {
+                (1..20).map { idx ->
+                    async(Dispatchers.IO) {
+                        val instance = FileMcpTaskStore(paths[idx % paths.size])
+                        val desc = McpTaskDescriptor(
+                            taskId = "alias-$idx",
+                            serverId = "srv",
+                            status = McpTaskStatus.WORKING,
+                            createdAtMillis = 1_000L + idx,
+                            lastUpdatedAtMillis = 1_000L + idx,
+                        )
+                        instance.saveRecord(McpTaskRecord(McpTaskState.Active(desc), McpTaskMetadata(toolName = "tool-$idx")))
+                    }
+                }.awaitAll()
+            }
+
+            val reloaded = FileMcpTaskStore(realDir.toString())
+            assertEquals((1..20).map { "alias-$it" }.toSet(), reloaded.list().map { it.descriptor.taskId }.toSet())
+        } finally {
+            Files.deleteIfExists(symlinkDir)
+            Files.walk(parent).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    @Test
+    fun crossProcessLockContentionSerializesMutationUntilReleased() = runBlocking {
+        val dir = Files.createTempDirectory("mcp-tasks-xproc")
+        try {
+            val store = FileMcpTaskStore(dir.toString())
+            val held = PlatformStoreLocks.tryAcquire(store.lockFilePath)
+            assertNotNull("Expected to acquire external advisory lock", held)
+            val desc = McpTaskDescriptor("t-xproc", "srv", McpTaskStatus.WORKING, createdAtMillis = 1_000L, lastUpdatedAtMillis = 1_000L)
+            val saveJob = async(Dispatchers.IO) { store.save(McpTaskState.Active(desc)) }
+            try {
+                delay(80L)
+                assertFalse("Store mutation must block while external lock file is held", saveJob.isCompleted)
+            } finally {
+                held!!.close()
+            }
+            withTimeout(5_000L) { saveJob.await() }
+            assertEquals(listOf("t-xproc"), FileMcpTaskStore(dir.toString()).list().map { it.descriptor.taskId })
         } finally {
             Files.walk(dir).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
         }

@@ -183,69 +183,74 @@ internal fun buildRuntime(
         },
         onPromptPrefix = diagnostics::recordPromptPrefix,
     )
-    return runtimeAssembly(
-    model = model,
-    prompt = prompt.system,
-    workspace = workspaceVfs(context, workspaceRoot, skills),
-    eventLogRoot = sessionEventLogRoot,
-    )
-    // Install host instructions before NativeRoundRunner builds and records ModelRequest.
-    // AppModelClient must not enrich after SessionEventLog capture or Raw would diverge
-    // from the provider-visible request.
-    .applyMcpProviders(context, mcpProviders, wrapTools, workflows, pluginServers, hostTools, gatedPluginTools, servers, ownedCloseables)
-    .register(servers, runTools)
-    // The running plugins' gates that read the run (a hand-off only when the person named the agent), before the host's.
-    .apply { plugins.runHooks.flatMap { provide -> isolatePluginList("runHooks") { provide(facts) } }.forEach(::hook) }
-    // What the running plugins give each round (today's date and the plans going, what is remembered about the person).
-    .apply { plugins.contextProviders.flatMap { provide -> isolatePluginList("contextProviders") { provide(facts) } }.forEach(::contextProvider) }
-    // Semantic VFS stays the workspace; the EventLog gets its own no-backup root so the
-    // sample keeps a durable lossless v2 stream instead of falling back to in-memory.
-    // Hide web_fetch only when the provider exposes a model-visible web_search server tool and no fetch fallback is on
-    // (with one, the main agent opens pages that refuse the device, as subagents do).
-    // Chat Completions' search options are request-side and opaque, so web_fetch remains the fallback.
-    .limits(runLimits(loadContextWindow(context, config.editState(profile)), serviceAt(profile.baseUrl)?.second?.retry))
-    .settings(AppHost.runs.loopSettings(LoopSettings(
-        imageInputEnabled = imageInput,
-        nativeWebFetchEnabled = subagentChild || fetchFallback != null || !profile.usesVisibleWebSearchTool(),
-        disabledNativeTools = runtimeDisabledTools(basicTools),
-        networkConfirmationPolicy = networkConfirmationPolicy,
-        backendTools = if (nativeUpdates) BackendTools.NATIVE_DEFERRED else BackendTools.SEARCH,
-        runContextAsSystem = nativeUpdates,
-    )))
-    .protocolRules(AppHost.runs.protocolRules())
-    // The host's note on tool calls ([RunAddOns.toolNote]) stays on the calls the session keeps; tools get them without it.
-    .toolArguments(model)
-    // The model service's key is a credential: the conversation's log keeps it as [redacted] wherever it shows up. A
-    // local server's placeholder (LM Studio's `lm-studio`) is a word people also write: it is not named.
-    .redact { listOf(profile.apiKey).filter(::looksLikeACredential) }
-    .let { cc.noharry.agent.appserver.server.PluginLogBindings.configure(it, plugins.credentialSources) }
-    .webSearch(webSearch)
-    .webFetchFallback(fetchFallback)
-    // Backend tools through call_tool: the tool list stays the same all session, so the history stays cached. A service
-    // with native updates ([ProviderAdapter.nativeUpdates]: a service's own endpoint that takes them, or a relay its
-    // check found passing them on) loads deferred tools natively instead (schema-checked calls) and takes the context as a system
-    // update; gateways drop those fields, so they keep call_tool and a user-role context.
-    .runContext(prompt.runContext)
-    // A child's runtime gets the same instance, so its tool list matches its parent's; depth 1 refuses its spawns.
-    .subagents(subagents)
-    .apply {
-        hostHook?.let(::hook)
-        // The host's gates: its own on every call, then those that read the run (an order waiting for the user's yes).
-        AppHost.hooks.forEach(::hook)
-        AppHost.runs.runHooks(facts).forEach(::hook)
-        // A plugin's tools that act wait for the person's yes, every time; the others that act, as the mode says.
-        val pluginGate = pluginToolGate(pluginServers, gatedPluginTools)?.also { hook(it) }
-        hook(ActingToolGate(servers, AppHost.unaskedTools, pluginGate?.asking.orEmpty(), approvalMode, outsideAnswer, plugins::acts))
-        // The scripts built-in needs agent-exec-js in the app, which AppServer.install checks.
-        if (basicTools.any { it.name == "exec_js" && it.enabled } && JsSandbox.available) execEngine(JsSandbox.execEngine())
-        // Production entry: only when host explicitly sets caseBound=true.
-        // Hash [userInput] as-is (same bytes as RuntimeTurnRequest.input) — no trim/normalize.
-        if (caseBound) {
-            runtimeEvidence(caseEvidenceConfig(context, userInput))
-        }
+    return try {
+        runtimeAssembly(
+            model = model,
+            prompt = prompt.system,
+            workspace = workspaceVfs(context, workspaceRoot, skills),
+            eventLogRoot = sessionEventLogRoot,
+        )
+            // Install host instructions before NativeRoundRunner builds and records ModelRequest.
+            // AppModelClient must not enrich after SessionEventLog capture or Raw would diverge
+            // from the provider-visible request.
+            .applyMcpProviders(context, mcpProviders, wrapTools, workflows, pluginServers, hostTools, gatedPluginTools, servers, ownedCloseables)
+            .register(servers, runTools)
+            // The running plugins' gates that read the run (a hand-off only when the person named the agent), before the host's.
+            .apply { plugins.runHooks.flatMap { provide -> isolatePluginList("runHooks") { provide(facts) } }.forEach(::hook) }
+            // What the running plugins give each round (today's date and the plans going, what is remembered about the person).
+            .apply { plugins.contextProviders.flatMap { provide -> isolatePluginList("contextProviders") { provide(facts) } }.forEach(::contextProvider) }
+            // Semantic VFS stays the workspace; the EventLog gets its own no-backup root so the
+            // sample keeps a durable lossless v2 stream instead of falling back to in-memory.
+            // Hide web_fetch only when the provider exposes a model-visible web_search server tool and no fetch fallback is on
+            // (with one, the main agent opens pages that refuse the device, as subagents do).
+            // Chat Completions' search options are request-side and opaque, so web_fetch remains the fallback.
+            .limits(runLimits(loadContextWindow(context, config.editState(profile)), serviceAt(profile.baseUrl)?.second?.retry))
+            .settings(AppHost.runs.loopSettings(LoopSettings(
+                imageInputEnabled = imageInput,
+                nativeWebFetchEnabled = subagentChild || fetchFallback != null || !profile.usesVisibleWebSearchTool(),
+                disabledNativeTools = runtimeDisabledTools(basicTools),
+                networkConfirmationPolicy = networkConfirmationPolicy,
+                backendTools = if (nativeUpdates) BackendTools.NATIVE_DEFERRED else BackendTools.SEARCH,
+                runContextAsSystem = nativeUpdates,
+            )))
+            .protocolRules(AppHost.runs.protocolRules())
+            // The host's note on tool calls ([RunAddOns.toolNote]) stays on the calls the session keeps; tools get them without it.
+            .toolArguments(model)
+            // The model service's key is a credential: the conversation's log keeps it as [redacted] wherever it shows up. A
+            // local server's placeholder (LM Studio's `lm-studio`) is a word people also write: it is not named.
+            .redact { listOf(profile.apiKey).filter(::looksLikeACredential) }
+            .let { cc.noharry.agent.appserver.server.PluginLogBindings.configure(it, plugins.credentialSources) }
+            .webSearch(webSearch)
+            .webFetchFallback(fetchFallback)
+            // Backend tools through call_tool: the tool list stays the same all session, so the history stays cached. A service
+            // with native updates ([ProviderAdapter.nativeUpdates]: a service's own endpoint that takes them, or a relay its
+            // check found passing them on) loads deferred tools natively instead (schema-checked calls) and takes the context as a system
+            // update; gateways drop those fields, so they keep call_tool and a user-role context.
+            .runContext(prompt.runContext)
+            // A child's runtime gets the same instance, so its tool list matches its parent's; depth 1 refuses its spawns.
+            .subagents(subagents)
+            .apply {
+                hostHook?.let(::hook)
+                // The host's gates: its own on every call, then those that read the run (an order waiting for the user's yes).
+                AppHost.hooks.forEach(::hook)
+                AppHost.runs.runHooks(facts).forEach(::hook)
+                // A plugin's tools that act wait for the person's yes, every time; the others that act, as the mode says.
+                val pluginGate = pluginToolGate(pluginServers, gatedPluginTools)?.also { hook(it) }
+                hook(ActingToolGate(servers, AppHost.unaskedTools, pluginGate?.asking.orEmpty(), approvalMode, outsideAnswer, plugins::acts))
+                // The scripts built-in needs agent-exec-js in the app, which AppServer.install checks.
+                if (basicTools.any { it.name == "exec_js" && it.enabled } && JsSandbox.available) execEngine(JsSandbox.execEngine())
+                // Production entry: only when host explicitly sets caseBound=true.
+                // Hash [userInput] as-is (same bytes as RuntimeTurnRequest.input) — no trim/normalize.
+                if (caseBound) {
+                    runtimeEvidence(caseEvidenceConfig(context, userInput))
+                }
+                attachOwnedCloseables(ownedCloseables)
+            }
+            .build()
+    } catch (failure: Throwable) {
+        ownedCloseables.forEach { runCatching { it.close() } }
+        throw failure
     }
-    .build()
-    .let { runtime -> if (ownedCloseables.isEmpty()) runtime else ClosingResourcesRuntime(runtime, ownedCloseables) }
 }
 
 internal fun ProviderProfile.usesVisibleWebSearchTool(): Boolean {
@@ -311,6 +316,10 @@ private fun AgentRuntimeBuilder.applyMcpProviders(
 /** Registers [providers] with the run, noted in [servers]. */
 private fun AgentRuntimeBuilder.register(servers: MutableList<ToolProvider>, providers: List<ToolProvider>): AgentRuntimeBuilder =
     tools(providers.also { servers += it })
+
+private fun AgentRuntimeBuilder.attachOwnedCloseables(owned: List<AutoCloseable>) {
+    owned.forEach(::registerCloseable)
+}
 
 /** A run's limits: the model's context [window], and how a failed model call is tried again when its service says ([retry]). */
 internal fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits = LoopLimits(

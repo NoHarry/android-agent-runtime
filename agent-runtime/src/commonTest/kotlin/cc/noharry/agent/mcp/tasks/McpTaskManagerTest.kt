@@ -338,6 +338,65 @@ class McpTaskManagerTest {
         }
     }
 
+    @Test
+    fun recoverPendingTasksDoesNotFinalizeOnInternalErrorContainingExpiredMessage() = runTest {
+        withTempDir("mgr-transient-expired") { dir ->
+            val store = FileMcpTaskStore(dir)
+            val manager = McpTaskManager(store, wallClockMillis = { 10_000L }, monotonicMillis = { currentTime })
+            val desc = McpTaskDescriptor("t-db-exp", "srv", McpTaskStatus.WORKING, createdAtMillis = 10_000L)
+            manager.trackAccepted("srv", "sync_data", desc, threadId = "th-2", callId = "c-2")
+
+            var attempt = 0
+            val rpc = McpTaskRpcTransport { method, _ ->
+                when (method) {
+                    McpTaskExtension.METHOD_TASKS_GET -> when (++attempt) {
+                        1 -> throw McpTaskRpcException(McpTaskRpcException.CODE_INTERNAL_ERROR, "Database connection expired")
+                        2 -> throw McpTaskRpcException(-32000, "Backend pool lease expired")
+                        3 -> throw McpTaskRpcException(McpTaskRpcException.CODE_INVALID_PARAMS, "Invalid cursor header")
+                        else -> jsonObj("""{"taskId":"t-db-exp","status":"completed"}""")
+                    }
+                    McpTaskExtension.METHOD_TASKS_RESULT -> jsonObj("""{"content":[{"type":"text","text":"synced-ok"}]}""")
+                    else -> error("unexpected $method")
+                }
+            }
+
+            repeat(3) {
+                val recovered = manager.recoverPendingTasks("srv", rpc).single()
+                assertIs<McpTaskRecoveryStatus.Unreachable>(recovered.status)
+                assertEquals(listOf("t-db-exp"), store.listPendingRecords("srv").map { it.state.descriptor.taskId })
+            }
+
+            val finalRecovered = manager.recoverPendingTasks("srv", rpc).single()
+            val completed = assertIs<McpTaskOutcome.Completed>(assertIs<McpTaskRecoveryStatus.Finalized>(finalRecovered.status).outcome)
+            assertTrue(completed.resultPayload.toString().contains("synced-ok"))
+            assertTrue(store.listPendingRecords("srv").isEmpty())
+        }
+    }
+
+    @Test
+    fun rpcExceptionClassificationSeparatesTransientErrorsFromDefinitiveTaskNotFound() {
+        val dbExpired = McpTaskRpcException(McpTaskRpcException.CODE_INTERNAL_ERROR, "Database connection expired")
+        assertTrue(dbExpired.isTransientServerError)
+        assertTrue(!dbExpired.isTaskNotFound)
+        assertTrue(!dbExpired.isTaskCancelled)
+
+        val serverExpired = McpTaskRpcException(-32000, "Upstream session expired")
+        assertTrue(serverExpired.isTransientServerError)
+        assertTrue(!serverExpired.isTaskNotFound)
+
+        val invalidNonTask = McpTaskRpcException(McpTaskRpcException.CODE_INVALID_PARAMS, "Invalid page limit")
+        assertTrue(!invalidNonTask.isTransientServerError)
+        assertTrue(!invalidNonTask.isTaskNotFound)
+
+        val invalidTask = McpTaskRpcException(McpTaskRpcException.CODE_INVALID_PARAMS, "Unknown task t-9")
+        assertTrue(!invalidTask.isTransientServerError)
+        assertTrue(invalidTask.isTaskNotFound)
+
+        val structuredNotFound = McpTaskRpcException(-32000, "Gone", data = jsonObj("""{"reason":"task_expired"}"""))
+        assertTrue(!structuredNotFound.isTransientServerError)
+        assertTrue(structuredNotFound.isTaskNotFound)
+    }
+
     private suspend fun seedInFlightTasksBeforeCrash(dir: String) {
         val process1Store = FileMcpTaskStore(dir)
         val process1Manager = McpTaskManager(process1Store, wallClockMillis = { 10_000L })

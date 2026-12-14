@@ -1,6 +1,8 @@
 package cc.noharry.agent.migrator
 
+import cc.noharry.agent.runtime.log.store.LogSchema
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
@@ -80,7 +82,8 @@ internal object Format4SwapMarker {
         val staging = File(parent, payload.stagingName)
         val backup = payload.backupPath?.let(::File) ?: File(parent, payload.backupName)
         when {
-            absRoot.exists() -> recoverCaseExistingRoot(staging, marker, parent, syncDir)
+            absRoot.exists() || Files.isSymbolicLink(absRoot.toPath()) ->
+                recoverCaseExistingRoot(absRoot, staging, backup, marker, parent, syncDir)
             staging.exists() -> recoverCaseMoveIntoRoot(staging, absRoot, marker, parent, syncDir)
             backup.exists() -> recoverCaseMoveIntoRoot(backup, absRoot, marker, parent, syncDir)
             else -> throw Format4MigrationException(
@@ -91,12 +94,111 @@ internal object Format4SwapMarker {
         return true
     }
 
-    private fun recoverCaseExistingRoot(staging: File, marker: File, parent: File, syncDir: (File) -> Unit) {
-        if (staging.exists()) {
-            staging.deleteRecursively()
+    private data class DbHeader(val applicationId: Int, val userVersion: Int)
+
+    private fun recoverCaseExistingRoot(
+        absRoot: File,
+        staging: File,
+        backup: File,
+        marker: File,
+        parent: File,
+        syncDir: (File) -> Unit,
+    ) {
+        if (isEmptyDirectory(absRoot) && isFormat4Db(staging)) {
+            deleteEmptyRootForPromotion(absRoot)
+            recoverCaseMoveIntoRoot(staging, absRoot, marker, parent, syncDir)
+            return
         }
-        delete(marker, parent, syncDir)
+        val rootHeader = probeDbHeader(absRoot)
+        val isRootFormat4 = rootHeader != null &&
+            rootHeader.applicationId == LogSchema.APPLICATION_ID &&
+            rootHeader.userVersion == LogSchema.USER_VERSION
+        val isRootLegacyV1WithoutBackup = rootHeader != null &&
+            rootHeader.applicationId == LogSchema.APPLICATION_ID &&
+            rootHeader.userVersion == LogSchema.LEGACY_USER_VERSION &&
+            !backup.exists()
+        if (isRootFormat4 || isRootLegacyV1WithoutBackup) {
+            if (staging.exists() && !staging.deleteRecursively()) {
+                throw Format4MigrationException("Cannot remove stale staging directory ${staging.path}.")
+            }
+            delete(marker, parent, syncDir)
+            return
+        }
+        throw Format4MigrationException(
+            "Ambiguous Format 4 migration recovery state for ${absRoot.path}: marker ${marker.path} is active " +
+                "while root exists in an unexpected state (header=$rootHeader, stagingExists=${staging.exists()}, " +
+                "backupExists=${backup.exists()}). Preserving staging, backup, and marker untouched.",
+        )
     }
+
+    private fun deleteEmptyRootForPromotion(absRoot: File) {
+        try {
+            Files.delete(absRoot.toPath())
+        } catch (io: IOException) {
+            throw Format4MigrationException(
+                "Cannot remove empty directory ${absRoot.path} during migration recovery: ${io.message}",
+                io,
+            )
+        }
+    }
+
+    private fun isEmptyDirectory(dir: File): Boolean {
+        val path = dir.toPath()
+        if (Files.isSymbolicLink(path) || !dir.isDirectory) return false
+        return try {
+            Files.newDirectoryStream(path).use { stream -> !stream.iterator().hasNext() }
+        } catch (_: IOException) {
+            false
+        }
+    }
+
+    private fun isFormat4Db(dir: File): Boolean {
+        val header = probeDbHeader(dir) ?: return false
+        return header.applicationId == LogSchema.APPLICATION_ID && header.userVersion == LogSchema.USER_VERSION
+    }
+
+    private fun probeDbHeader(dir: File): DbHeader? {
+        val path = dir.toPath()
+        if (Files.isSymbolicLink(path) || !dir.isDirectory) return null
+        val dbFile = File(dir, LogSchema.DATABASE)
+        if (!dbFile.isFile || dbFile.length() < SQLITE_HEADER_BYTES) return null
+        val header = readHeaderBytes(dbFile) ?: return null
+        if (!hasSqliteMagic(header)) return null
+        return DbHeader(
+            applicationId = readIntBigEndian(header, OFFSET_APPLICATION_ID),
+            userVersion = readIntBigEndian(header, OFFSET_USER_VERSION),
+        )
+    }
+
+    private fun readHeaderBytes(dbFile: File): ByteArray? {
+        val header = ByteArray(SQLITE_HEADER_BYTES)
+        return try {
+            FileInputStream(dbFile).use { input ->
+                var offset = 0
+                while (offset < header.size) {
+                    val read = input.read(header, offset, header.size - offset)
+                    if (read < 0) return null
+                    offset += read
+                }
+            }
+            header
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    private fun hasSqliteMagic(header: ByteArray): Boolean {
+        for (index in SQLITE_MAGIC.indices) {
+            if (header[index] != SQLITE_MAGIC[index]) return false
+        }
+        return true
+    }
+
+    private fun readIntBigEndian(bytes: ByteArray, offset: Int): Int =
+        ((bytes[offset].toInt() and 0xFF) shl 24) or
+            ((bytes[offset + 1].toInt() and 0xFF) shl 16) or
+            ((bytes[offset + 2].toInt() and 0xFF) shl 8) or
+            (bytes[offset + 3].toInt() and 0xFF)
 
     private fun recoverCaseMoveIntoRoot(
         source: File,
@@ -108,7 +210,7 @@ internal object Format4SwapMarker {
         try {
             moveAtomicDir(source, absRoot)
         } catch (failure: Throwable) {
-            if (!absRoot.exists()) throw failure
+            if (source.exists() || !absRoot.exists()) throw failure
         }
         syncDir(parent)
         delete(marker, parent, syncDir)
@@ -179,11 +281,20 @@ internal object Format4SwapMarker {
         } catch (_: AtomicMoveNotSupportedException) {
             Files.move(from.toPath(), to.toPath())
         } catch (race: NoSuchFileException) {
-            if (!to.exists()) throw Format4MigrationException("Cannot move ${from.path} to ${to.path}: ${race.message}", race)
+            if (from.exists() || !to.exists()) {
+                throw Format4MigrationException("Cannot move ${from.path} to ${to.path}: ${race.message}", race)
+            }
         } catch (race: FileAlreadyExistsException) {
-            if (!to.exists()) throw Format4MigrationException("Cannot move ${from.path} to ${to.path}: ${race.message}", race)
+            if (from.exists() || !to.exists()) {
+                throw Format4MigrationException("Cannot move ${from.path} to ${to.path}: ${race.message}", race)
+            }
         } catch (io: IOException) {
             throw Format4MigrationException("Cannot move ${from.path} to ${to.path}: ${io.message}", io)
         }
     }
+
+    private const val SQLITE_HEADER_BYTES = 100
+    private const val OFFSET_USER_VERSION = 60
+    private const val OFFSET_APPLICATION_ID = 68
+    private val SQLITE_MAGIC = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
 }

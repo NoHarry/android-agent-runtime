@@ -266,12 +266,26 @@ class StreamableMcpClient(
         maxReconnectDelayMillis = maxReconnectDelayMillis,
     )
 
+    private val supportedLegacyVersions: Set<String> = supportedProtocolVersions
+        .asSequence()
+        .map(String::trim)
+        .filter(McpProtocolVersions::isLegacy)
+        .toSet()
+
+    private val effectivePreferredLegacyVersion: String =
+        if (preferredLegacyProtocolVersion in supportedLegacyVersions || supportedLegacyVersions.isEmpty()) {
+            preferredLegacyProtocolVersion
+        } else {
+            supportedLegacyVersions.max()
+        }
+
     private val legacyDialect = Legacy2025Dialect(
         executor = executor,
         clientName = clientName,
         clientVersion = clientVersion,
         clientCapabilities = clientCapabilities,
-        preferredVersion = preferredLegacyProtocolVersion,
+        preferredVersion = effectivePreferredLegacyVersion,
+        supportedLegacyVersions = supportedLegacyVersions,
         initializeTimeoutMillis = initializeTimeoutMillis,
         closeDeleteTimeoutMillis = closeDeleteTimeoutMillis,
         onNotification = ::dispatchNotification,
@@ -463,7 +477,7 @@ class StreamableMcpClient(
         val result = attempt.result
         if (result.ok) {
             clearUnreachable()
-            val version = legacyDialect.activeSession?.protocolVersion ?: preferredLegacyProtocolVersion
+            val version = legacyDialect.activeSession?.protocolVersion ?: effectivePreferredLegacyVersion
             setDialect(McpDialectKind.Legacy2025(version), markModernConnected = false)
         } else if (attempt.transportError) {
             recordUnreachableIfNoHttp(0, result)

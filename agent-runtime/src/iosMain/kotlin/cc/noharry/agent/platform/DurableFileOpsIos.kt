@@ -137,8 +137,12 @@ actual object DurableFileOps {
         val segments = normalized.split('/').filter { it.isNotEmpty() }
         var current = if (absolute) "" else "."
         for (segment in segments) {
+            val parent = if (current.isEmpty()) "/" else current
             current = if (current.isEmpty()) "/$segment" else "$current/$segment"
-            if (mkdir(current, DIR_MODE_0755.convert()) != 0) {
+            if (isDirectoryPath(current)) continue
+            if (mkdir(current, DIR_MODE_0755.convert()) == 0) {
+                syncDirectory(parent)
+            } else {
                 val err = errno
                 if (err != EEXIST || !isDirectoryPath(current)) {
                     throw IllegalStateException("mkdir('$current') failed: ${posixError(err)}")

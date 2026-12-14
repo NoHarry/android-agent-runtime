@@ -37,6 +37,9 @@ import cc.noharry.agent.appserver.protocol.jsonrpc.NotificationMethod
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
 import cc.noharry.agent.platform.PlatformClock
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.AtomicInt
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -44,6 +47,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** What the server does when a client asks; every call comes on the hub's main dispatcher. */
@@ -184,6 +189,7 @@ internal class PresentationLink(
 }
 
 /** Default in-memory backend backing standalone KMP `AppServer.start(platform, config)` instances. */
+@OptIn(ExperimentalAtomicApi::class)
 internal class InMemoryCoreBackend(
     private val strings: AppServerStrings,
     private val defaultConfirmationMode: ConfirmationMode,
@@ -200,12 +206,15 @@ internal class InMemoryCoreBackend(
     private var nextTurnNumber = 1L
     private var nextItemId = 1L
     private var clearGeneration = 0L
+    private val clearMutex = Mutex()
+    private val clearingDepth = AtomicInt(0)
     private val threadItems = LinkedHashMap<String, MutableList<ConversationItem>>()
     private val threadTurns = LinkedHashMap<String, MutableList<SessionTurn>>()
     private val followedThreads = LinkedHashSet<String>()
-    private val activeTurns = LinkedHashMap<String, ActiveCoreTurn>()
+    private val activeTurns = LinkedHashMap<String, TurnHandle>()
 
     override fun startThread() {
+        requireNotClearing()
         val id = "thread-${nextThreadNumber++}"
         threadItems[id] = mutableListOf()
         threadTurns[id] = mutableListOf()
@@ -280,7 +289,7 @@ internal class InMemoryCoreBackend(
                     activeSessionId = active,
                     items = if (active.isEmpty()) emptyList() else readThread(active),
                     threads = liveBackgroundThreads(active, now.threads - threadId),
-                    runningThreads = activeTurns.mapValues { it.value.turnId },
+                    runningThreads = activeTurns.mapValues { it.value.turn.turnId },
                     activeSessionCount = activeTurns.size,
                 ),
                 active,
@@ -291,10 +300,12 @@ internal class InMemoryCoreBackend(
     }
 
     override fun ensureTurnExecutionAvailable() {
+        requireNotClearing()
         requireTurnExecutor()
     }
 
     override fun startTurn(text: String) {
+        requireNotClearing()
         val executor = requireTurnExecutor()
         if (currentState().activeSessionId.isEmpty()) startThread()
         val target = currentState().activeSessionId
@@ -302,6 +313,7 @@ internal class InMemoryCoreBackend(
     }
 
     override fun startTurnIn(threadId: String, text: String) {
+        requireNotClearing()
         val executor = requireTurnExecutor()
         if (threadId !in threadItems) {
             throw JsonRpcException(JsonRpcErrorCodes.INVALID_PARAMS, "${strings.threadNotFound} $threadId")
@@ -312,10 +324,18 @@ internal class InMemoryCoreBackend(
     override fun steer(text: String) = steerIn(null, text)
 
     override fun steerIn(threadId: String?, text: String) {
+        requireNotClearing()
         val executor = requireTurnExecutor()
         val target = threadId ?: currentState().activeSessionId
         val running = activeTurns[target]
             ?: throw JsonRpcException(JsonRpcErrorCodes.REJECTED, "No active turn in thread $target.")
+        val accepted = executor.steer(target, running.turn.turnId, text)
+        if (!accepted) {
+            throw JsonRpcException(JsonRpcErrorCodes.REJECTED, "Active turn rejected steering.")
+        }
+        if (running.turn.generation != clearGeneration || activeTurns[target] !== running) {
+            throw JsonRpcException(JsonRpcErrorCodes.REJECTED, "No active turn in thread $target.")
+        }
         val items = threadItems.getOrPut(target) { mutableListOf() }
         val nowMillis = PlatformClock.currentTimeMillis()
         items += ConversationItem.TurnHeader(
@@ -323,19 +343,22 @@ internal class InMemoryCoreBackend(
             label = USER_STEERING_LABEL,
             preview = turnPreview(text),
             fullText = text,
-            turnId = running.turnId,
+            turnId = running.turn.turnId,
             at = nowMillis,
         )
-        executor.steer(target, running.turnId, text)
-        publishThreadItems(target, running)
+        publishThreadItems(target, running.turn)
     }
 
     override fun interrupt(threadId: String?) {
         val executor = requireTurnExecutor()
         val target = threadId ?: currentState().activeSessionId
         val running = activeTurns[target] ?: return
-        runCatching { executor.interrupt(target, running.turnId) }
-        running.job?.cancel(CancellationException("Turn interrupted"))
+        val cancelledBeforeEntry = running.entered.compareAndSet(expectedValue = false, newValue = true)
+        runCatching { executor.interrupt(target, running.turn.turnId) }
+        running.turn.job?.cancel(CancellationException("Turn interrupted"))
+        if (cancelledBeforeEntry) {
+            finalizeTurn(running, RunOutcome.STOPPED, errorMessage = null)
+        }
     }
 
     override fun respondApproval(pendingId: String, decision: ApprovalDecision) {
@@ -362,15 +385,26 @@ internal class InMemoryCoreBackend(
     }
 
     override suspend fun clearData(also: Set<String>): Boolean {
+        clearingDepth.fetchAndAdd(1)
+        try {
+            return clearMutex.withLock { executeClearData(also) }
+        } finally {
+            clearingDepth.fetchAndAdd(-1)
+        }
+    }
+
+    private suspend fun executeClearData(also: Set<String>): Boolean {
         clearGeneration++
         val executor = turnExecutorProvider()
         val running = activeTurns.values.toList()
         activeTurns.clear()
-        running.forEach { turn ->
-            runCatching { executor?.interrupt(turn.threadId, turn.turnId) }
-            turn.job?.cancel(CancellationException("Data cleared"))
+        running.forEach { handle ->
+            handle.entered.store(true)
+            handle.finalized.store(true)
+            runCatching { executor?.interrupt(handle.turn.threadId, handle.turn.turnId) }
+            handle.turn.job?.cancel(CancellationException("Data cleared"))
         }
-        running.forEach { turn -> turn.job?.cancelAndJoin() }
+        running.forEach { handle -> handle.turn.job?.cancelAndJoin() }
         threadItems.clear()
         threadTurns.clear()
         followedThreads.clear()
@@ -380,17 +414,25 @@ internal class InMemoryCoreBackend(
 
     fun initialState(): ServerState = ServerState(confirmationMode = defaultConfirmationMode)
 
+    private fun requireNotClearing() {
+        if (clearingDepth.load() > 0) {
+            throw JsonRpcException(JsonRpcErrorCodes.REJECTED, "Server data clear is in progress.")
+        }
+    }
+
     private fun requireTurnExecutor(): CoreTurnExecutor =
         turnExecutorProvider() ?: throw UnsupportedOperationException(TURN_EXECUTION_NOT_CONFIGURED)
 
     private fun launchTurn(threadId: String, text: String, executor: CoreTurnExecutor) {
+        requireNotClearing()
         if (threadId in activeTurns) {
             throw JsonRpcException(JsonRpcErrorCodes.REJECTED, "A turn is already running in thread $threadId.")
         }
         val turnId = "turn-${nextTurnNumber++}"
         val startedAt = PlatformClock.currentTimeMillis()
         val turn = ActiveCoreTurn(clearGeneration, threadId, turnId, text, startedAt)
-        activeTurns[threadId] = turn
+        val handle = TurnHandle(turn)
+        activeTurns[threadId] = handle
         val items = threadItems.getOrPut(threadId) { mutableListOf() }
         items += ConversationItem.TurnHeader(
             id = allocateItemId(),
@@ -402,35 +444,57 @@ internal class InMemoryCoreBackend(
         )
         publishTurnStarted(turn, startedAt)
         val job = scope.launch(ioDispatcher, start = CoroutineStart.LAZY) {
-            runTurnJob(turn, executor)
+            runTurnJob(handle, executor)
         }
         turn.job = job
+        job.invokeOnCompletion { cause -> onTurnJobCompleted(handle, cause) }
         job.start()
+        if (job.isCancelled && handle.entered.compareAndSet(expectedValue = false, newValue = true)) {
+            finalizeTurn(handle, RunOutcome.STOPPED, errorMessage = null)
+        }
     }
 
-    private suspend fun runTurnJob(turn: ActiveCoreTurn, executor: CoreTurnExecutor) {
+    private suspend fun runTurnJob(handle: TurnHandle, executor: CoreTurnExecutor) {
+        if (!handle.entered.compareAndSet(expectedValue = false, newValue = true)) return
+        val turn = handle.turn
         var outcome = RunOutcome.COMPLETED
         var errorMessage: String? = null
         try {
             executor.executeTurn(turn.threadId, turn.turnId, turn.input) { event ->
-                withContext(mainDispatcher) { applyTurnEvent(turn, event) }
+                withContext(mainDispatcher) { applyTurnEvent(handle, event) }
             }
         } catch (cancelled: CancellationException) {
             outcome = RunOutcome.STOPPED
             throw cancelled
         } catch (failure: Throwable) {
-            if (isVmFailure(failure)) throw failure
             outcome = RunOutcome.FAILED
+            if (isVmFailure(failure)) throw failure
             errorMessage = failure.message?.takeIf { it.isNotBlank() } ?: "Turn execution failed."
         } finally {
             withContext(NonCancellable + mainDispatcher) {
-                finishTurn(turn, outcome, errorMessage)
+                finalizeTurn(handle, outcome, errorMessage)
             }
         }
     }
 
-    private fun applyTurnEvent(turn: ActiveCoreTurn, event: CoreTurnEvent) {
-        if (turn.generation != clearGeneration || activeTurns[turn.threadId] !== turn) return
+    private fun onTurnJobCompleted(handle: TurnHandle, cause: Throwable?) {
+        if (handle.finalized.load()) return
+        val outcome = when (cause) {
+            null -> RunOutcome.COMPLETED
+            is CancellationException -> RunOutcome.STOPPED
+            else -> RunOutcome.FAILED
+        }
+        val errorMessage = if (outcome == RunOutcome.FAILED) {
+            cause?.message?.takeIf { it.isNotBlank() } ?: "Turn execution failed."
+        } else null
+        scope.launch(mainDispatcher) {
+            finalizeTurn(handle, outcome, errorMessage)
+        }
+    }
+
+    private fun applyTurnEvent(handle: TurnHandle, event: CoreTurnEvent) {
+        val turn = handle.turn
+        if (turn.generation != clearGeneration || activeTurns[turn.threadId] !== handle) return
         val items = threadItems.getOrPut(turn.threadId) { mutableListOf() }
         val now = PlatformClock.currentTimeMillis()
         when (event) {
@@ -531,8 +595,10 @@ internal class InMemoryCoreBackend(
         }
     }
 
-    private fun finishTurn(turn: ActiveCoreTurn, rawOutcome: RunOutcome, errorMessage: String?) {
-        if (turn.generation != clearGeneration || activeTurns[turn.threadId] !== turn) return
+    private fun finalizeTurn(handle: TurnHandle, rawOutcome: RunOutcome, errorMessage: String?) {
+        val turn = handle.turn
+        if (turn.generation != clearGeneration || activeTurns[turn.threadId] !== handle) return
+        if (!handle.finalized.compareAndSet(expectedValue = false, newValue = true)) return
         activeTurns.remove(turn.threadId)
         val outcome = turn.explicitOutcome ?: rawOutcome
         val items = threadItems.getOrPut(turn.threadId) { mutableListOf() }
@@ -599,7 +665,7 @@ internal class InMemoryCoreBackend(
                 activityTool = if (isActive) turn.activityTool else now.activityTool,
                 currentRequest = if (isActive) turn.request else now.currentRequest,
                 runStartedAtEpochMillis = if (isActive) startedAt else now.runStartedAtEpochMillis,
-                runningThreads = activeTurns.mapValues { it.value.turnId },
+                runningThreads = activeTurns.mapValues { it.value.turn.turnId },
                 activeSessionCount = activeTurns.size,
                 board = buildBoardState(now.activeSessionId, sessions, threadTurns[now.activeSessionId].orEmpty()),
             ),
@@ -651,7 +717,7 @@ internal class InMemoryCoreBackend(
                 currentRequest = if (isActive) null else now.currentRequest,
                 runStartedAtEpochMillis = if (isActive) null else now.runStartedAtEpochMillis,
                 lastRun = if (isActive) runResult else now.lastRun,
-                runningThreads = activeTurns.mapValues { it.value.turnId },
+                runningThreads = activeTurns.mapValues { it.value.turn.turnId },
                 activeSessionCount = activeTurns.size,
                 board = buildBoardState(now.activeSessionId, sessions, threadTurns[now.activeSessionId].orEmpty()),
             ),
@@ -659,7 +725,7 @@ internal class InMemoryCoreBackend(
     }
 
     private fun applySelectedThread(state: ServerState, threadId: String, sessions: List<SessionSummary>): ServerState {
-        val running = activeTurns[threadId]
+        val running = activeTurns[threadId]?.turn
         return state.copy(
             isRunning = running != null,
             activity = running?.activity ?: RunActivity.IDLE,
@@ -685,8 +751,10 @@ internal class InMemoryCoreBackend(
 
     private fun cancelTurnForThread(threadId: String, reason: String) {
         val running = activeTurns.remove(threadId) ?: return
-        runCatching { turnExecutorProvider()?.interrupt(threadId, running.turnId) }
-        running.job?.cancel(CancellationException(reason))
+        running.entered.store(true)
+        running.finalized.store(true)
+        runCatching { turnExecutorProvider()?.interrupt(threadId, running.turn.turnId) }
+        running.turn.job?.cancel(CancellationException(reason))
     }
 
     private fun allocateItemId(): Long = nextItemId++
@@ -696,4 +764,10 @@ internal class InMemoryCoreBackend(
         if (candidate >= nextItemId) nextItemId = candidate + 1L
         return candidate
     }
+}
+
+@OptIn(ExperimentalAtomicApi::class)
+private class TurnHandle(val turn: ActiveCoreTurn) {
+    val entered = AtomicBoolean(false)
+    val finalized = AtomicBoolean(false)
 }

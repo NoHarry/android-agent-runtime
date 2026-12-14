@@ -1,7 +1,10 @@
 package cc.noharry.agent.mcp.tasks
 
 import cc.noharry.agent.platform.DurableFileOps
+import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.PlatformReentrantLock
+import cc.noharry.agent.platform.PlatformStoreLocks
+import cc.noharry.agent.platform.StoreLock
 
 /**
  * Crash-safe, multiplatform durable [McpTaskStore] persisting task snapshots atomically to
@@ -24,23 +27,25 @@ class FileMcpTaskStore(
         }
     }
 
-    private val targetPath: String = joinStorePath(rootDir, fileName)
-    private val canonicalPath: String = canonicalizeStorePath(rootDir, fileName)
+    internal val canonicalPath: String = canonicalizeStorePath(rootDir, fileName)
+    private val canonicalRootDir: String = parentDirectoryOfPath(canonicalPath)
+    internal val lockFilePath: String = "$canonicalPath.lock"
     private val lock: PlatformReentrantLock = lockForCanonicalPath(canonicalPath)
     private var loaded: Boolean = false
     private var document: PersistedTaskDocument = PersistedTaskDocument()
     internal var readFileBytesForTest: ((String) -> ByteArray?)? = null
+    internal var lockAcquireTimeoutMillisForTest: Long = DEFAULT_LOCK_ACQUIRE_TIMEOUT_MILLIS
 
     /** Forces a fresh load from disk (cleaning up any stale temp files left by a prior crash). */
     fun reload() {
-        lock.withLock {
-            loadFromDiskLocked(cleanStaleTempFiles = true)
+        withMutationLock {
+            loadFromDiskLocked(cleanStaleTempFiles = true, holdsCrossProcessLock = true)
         }
     }
 
     override suspend fun save(state: McpTaskState) {
-        lock.withLock {
-            loadFromDiskLocked()
+        withMutationLock {
+            loadFromDiskLocked(holdsCrossProcessLock = true)
             val key = TaskStorageKey(state.descriptor.serverId, state.descriptor.taskId)
             val previous = document.entries[key]
             val mergedRecord = McpTaskRecord(
@@ -57,8 +62,8 @@ class FileMcpTaskStore(
     }
 
     override suspend fun saveRecord(record: McpTaskRecord) {
-        lock.withLock {
-            loadFromDiskLocked()
+        withMutationLock {
+            loadFromDiskLocked(holdsCrossProcessLock = true)
             val key = TaskStorageKey(record.state.descriptor.serverId, record.state.descriptor.taskId)
             val previous = document.entries[key]
             val mergedMetadata = mergeMetadataExtras(previous?.record?.metadata, record.metadata)
@@ -106,43 +111,72 @@ class FileMcpTaskStore(
             .toList()
     }
 
-    override suspend fun delete(serverId: String, taskId: String): Boolean = lock.withLock {
-        loadFromDiskLocked()
+    override suspend fun delete(serverId: String, taskId: String): Boolean = withMutationLock {
+        loadFromDiskLocked(holdsCrossProcessLock = true)
         val key = TaskStorageKey(serverId, taskId)
-        if (key !in document.entries) return@withLock false
+        if (key !in document.entries) return@withMutationLock false
         commitEntriesLocked { next -> next.remove(key) }
         true
     }
 
-    override suspend fun pruneTerminal(olderThanEpochMillis: Long): Int = lock.withLock {
-        loadFromDiskLocked()
+    override suspend fun pruneTerminal(olderThanEpochMillis: Long): Int = withMutationLock {
+        loadFromDiskLocked(holdsCrossProcessLock = true)
         val toRemove = document.entries.entries
             .filter { (_, entry) ->
                 val state = entry.record.state
                 state.isTerminal && state.descriptor.lastUpdatedAtMillis < olderThanEpochMillis
             }
             .map { it.key }
-        if (toRemove.isEmpty()) return@withLock 0
+        if (toRemove.isEmpty()) return@withMutationLock 0
         commitEntriesLocked { next -> toRemove.forEach(next::remove) }
         toRemove.size
     }
 
-    override suspend fun pruneExpired(nowEpochMillis: Long): Int = lock.withLock {
-        loadFromDiskLocked()
+    override suspend fun pruneExpired(nowEpochMillis: Long): Int = withMutationLock {
+        loadFromDiskLocked(holdsCrossProcessLock = true)
         val toRemove = document.entries.entries
             .filter { (_, entry) -> entry.record.state.descriptor.isExpiredAt(nowEpochMillis) }
             .map { it.key }
-        if (toRemove.isEmpty()) return@withLock 0
+        if (toRemove.isEmpty()) return@withMutationLock 0
         commitEntriesLocked { next -> toRemove.forEach(next::remove) }
         toRemove.size
     }
 
-    private fun loadFromDiskLocked(cleanStaleTempFiles: Boolean = !loaded) {
+    private inline fun <T> withMutationLock(block: () -> T): T = lock.withLock {
+        val fileLock = acquireCrossProcessLock()
+        try {
+            block()
+        } finally {
+            runCatching { fileLock.close() }
+        }
+    }
+
+    private fun acquireCrossProcessLock(): StoreLock {
+        val timeoutMillis = lockAcquireTimeoutMillisForTest
+        val deadline = PlatformClock.monotonicMillis() + timeoutMillis
+        var backoffMillis = INITIAL_LOCK_BACKOFF_MILLIS
+        while (true) {
+            PlatformStoreLocks.tryAcquire(lockFilePath)?.let { return it }
+            val remaining = deadline - PlatformClock.monotonicMillis()
+            if (remaining <= 0L) {
+                throw IllegalStateException(
+                    "Timed out acquiring MCP task store lock '$lockFilePath' after ${timeoutMillis}ms.",
+                )
+            }
+            sleepTaskStoreLockBackoffMillis(minOf(backoffMillis, remaining))
+            backoffMillis = (backoffMillis * 2L).coerceAtMost(MAX_LOCK_BACKOFF_MILLIS)
+        }
+    }
+
+    private fun loadFromDiskLocked(
+        cleanStaleTempFiles: Boolean = !loaded,
+        holdsCrossProcessLock: Boolean = false,
+    ) {
         if (cleanStaleTempFiles) {
-            cleanupStaleTempFilesLocked()
+            cleanupStaleTempFilesLocked(holdsCrossProcessLock)
         }
         val reader = readFileBytesForTest ?: DurableFileOps::readBytesOrNull
-        val bytes = reader(targetPath)
+        val bytes = reader(canonicalPath)
         document = if (bytes == null) {
             PersistedTaskDocument()
         } else {
@@ -156,25 +190,41 @@ class FileMcpTaskStore(
         mutate(nextEntries)
         val candidate = document.copy(entries = nextEntries)
         val encoded = McpTaskStoreCodec.encode(candidate)
-        DurableFileOps.writeAtomically(rootDir, fileName, encoded)
+        DurableFileOps.writeAtomically(canonicalRootDir, fileName, encoded)
         document = candidate
     }
 
-    private fun cleanupStaleTempFilesLocked() {
+    private fun cleanupStaleTempFilesLocked(holdsCrossProcessLock: Boolean) {
         val names = try {
-            DurableFileOps.listFileNames(rootDir)
+            DurableFileOps.listFileNames(canonicalRootDir)
         } catch (_: Exception) {
             return
         }
-        for (name in names) {
-            if (isStaleTempFile(name, fileName)) {
-                runCatching { DurableFileOps.deleteIfExists(joinStorePath(rootDir, name)) }
-            }
+        val stale = names.filter { isStaleTempFile(it, fileName) }
+        if (stale.isEmpty()) return
+        if (holdsCrossProcessLock) {
+            deleteStaleTempFiles(stale)
+            return
+        }
+        val advisory = runCatching { PlatformStoreLocks.tryAcquire(lockFilePath) }.getOrNull() ?: return
+        try {
+            deleteStaleTempFiles(stale)
+        } finally {
+            runCatching { advisory.close() }
+        }
+    }
+
+    private fun deleteStaleTempFiles(staleNames: List<String>) {
+        for (name in staleNames) {
+            runCatching { DurableFileOps.deleteIfExists(joinStorePath(canonicalRootDir, name)) }
         }
     }
 
     companion object {
         const val DEFAULT_FILE_NAME: String = "mcp-tasks.json"
+        private const val DEFAULT_LOCK_ACQUIRE_TIMEOUT_MILLIS = 10_000L
+        private const val INITIAL_LOCK_BACKOFF_MILLIS = 5L
+        private const val MAX_LOCK_BACKOFF_MILLIS = 25L
         private val registryLock = PlatformReentrantLock()
         private val pathLocks = mutableMapOf<String, PlatformReentrantLock>()
 
@@ -205,21 +255,14 @@ private fun joinStorePath(rootDir: String, child: String): String {
     return if (clean.isEmpty()) "/$child" else "$clean/$child"
 }
 
-internal fun canonicalizeStorePath(rootDir: String, fileName: String): String {
-    val raw = joinStorePath(rootDir, fileName).replace('\\', '/')
-    val isAbsolute = raw.startsWith('/')
-    val segments = ArrayList<String>()
-    for (part in raw.split('/')) {
-        when {
-            part.isEmpty() || part == "." -> Unit
-            part == ".." -> if (segments.isNotEmpty() && segments.last() != "..") {
-                segments.removeAt(segments.lastIndex)
-            } else if (!isAbsolute) {
-                segments.add(part)
-            }
-            else -> segments.add(part)
-        }
+private fun parentDirectoryOfPath(path: String): String {
+    val lastSep = maxOf(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+    return when {
+        lastSep < 0 -> "."
+        lastSep == 0 -> "/"
+        else -> path.substring(0, lastSep)
     }
-    val joined = segments.joinToString("/")
-    return if (isAbsolute) "/$joined" else joined
 }
+
+internal fun canonicalizeStorePath(rootDir: String, fileName: String): String =
+    canonicalizeTaskStorePath(joinStorePath(rootDir, fileName))
