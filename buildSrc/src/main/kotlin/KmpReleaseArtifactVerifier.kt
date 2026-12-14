@@ -34,6 +34,9 @@ data class IosKlibSpec(
  * Kept Gradle-task-free so every positive and negative release gate case runs in `buildSrc` unit tests on every host.
  */
 object KmpReleaseArtifactVerifier {
+    private const val ATTR_KOTLIN_PLATFORM_TYPE = "org.jetbrains.kotlin.platform.type"
+    private const val ATTR_KOTLIN_NATIVE_TARGET = "org.jetbrains.kotlin.native.target"
+
     fun expectedModuleUrl(module: String, version: String): String =
         "../../$module/$version/$module-$version.module"
 
@@ -184,7 +187,16 @@ object KmpReleaseArtifactVerifier {
             val variant = rawVariant as? Map<*, *> ?: return@forEach
             val availableAt = variant["available-at"] as? Map<*, *> ?: return@forEach
             val variantName = variant["name"] as? String ?: "<unnamed>"
-            val targetGav = validateAvailableAt(entry, file, variantName, availableAt, registered, expectedPlatformModules, problems)
+            val targetGav = validateAvailableAt(
+                entry = entry,
+                file = file,
+                variantName = variantName,
+                variant = variant,
+                availableAt = availableAt,
+                registered = registered,
+                expectedPlatformModules = expectedPlatformModules,
+                problems = problems,
+            )
             if (targetGav != null) targets += targetGav
         }
         return targets
@@ -194,6 +206,7 @@ object KmpReleaseArtifactVerifier {
         entry: ModuleMetadataSpec,
         file: File,
         variantName: String,
+        variant: Map<*, *>,
         availableAt: Map<*, *>,
         registered: Set<String>,
         expectedPlatformModules: Set<String>,
@@ -216,12 +229,80 @@ object KmpReleaseArtifactVerifier {
             problems += "${entry.coordinate} (${file.name}): variant '$variantName' available-at '$targetGav' " +
                 "does not target a platform publication of '${entry.rootCoordinate}'."
         }
+        validateAvailableAtPlatformMatch(entry, file, variantName, variant, m, problems)
         val expectedUrl = expectedModuleUrl(m, v)
         if (url != expectedUrl) {
             problems += "${entry.coordinate} (${file.name}): variant '$variantName' available-at url '$url' " +
                 "does not match expected '$expectedUrl'."
         }
         return targetGav
+    }
+
+    private fun validateAvailableAtPlatformMatch(
+        entry: ModuleMetadataSpec,
+        file: File,
+        variantName: String,
+        variant: Map<*, *>,
+        actualModule: String,
+        problems: MutableList<String>,
+    ) {
+        val expectedSuffix = expectedPlatformSuffixForVariant(entry, file, variantName, variant, problems) ?: return
+        val expectedModule = "${entry.rootModule}$expectedSuffix"
+        if (actualModule != expectedModule) {
+            problems += "${entry.coordinate} (${file.name}): variant '$variantName' available-at module '$actualModule' " +
+                "does not match variant platform attributes (expected '$expectedModule')."
+        }
+    }
+
+    private fun expectedPlatformSuffixForVariant(
+        entry: ModuleMetadataSpec,
+        file: File,
+        variantName: String,
+        variant: Map<*, *>,
+        problems: MutableList<String>,
+    ): String? {
+        val attributes = variant["attributes"] as? Map<*, *>
+        if (attributes == null) {
+            problems += "${entry.coordinate} (${file.name}): variant '$variantName' with available-at is missing attributes."
+            return null
+        }
+        val platformType = attributes[ATTR_KOTLIN_PLATFORM_TYPE] as? String
+        val nativeTarget = attributes[ATTR_KOTLIN_NATIVE_TARGET] as? String
+        return when (platformType) {
+            "jvm" -> rejectUnexpectedNativeTarget(entry, file, variantName, platformType, nativeTarget, "-jvm", problems)
+            "androidJvm" -> rejectUnexpectedNativeTarget(entry, file, variantName, platformType, nativeTarget, "-android", problems)
+            "native" -> when (nativeTarget) {
+                "ios_arm64" -> "-iosarm64"
+                "ios_simulator_arm64" -> "-iossimulatorarm64"
+                else -> {
+                    problems += "${entry.coordinate} (${file.name}): variant '$variantName' has unsupported " +
+                        "$ATTR_KOTLIN_NATIVE_TARGET='${nativeTarget ?: "<missing>"}' for native platform."
+                    null
+                }
+            }
+            else -> {
+                problems += "${entry.coordinate} (${file.name}): variant '$variantName' has unsupported " +
+                    "$ATTR_KOTLIN_PLATFORM_TYPE='${platformType ?: "<missing>"}'."
+                null
+            }
+        }
+    }
+
+    private fun rejectUnexpectedNativeTarget(
+        entry: ModuleMetadataSpec,
+        file: File,
+        variantName: String,
+        platformType: String,
+        nativeTarget: String?,
+        suffix: String,
+        problems: MutableList<String>,
+    ): String? {
+        if (!nativeTarget.isNullOrBlank()) {
+            problems += "${entry.coordinate} (${file.name}): variant '$variantName' has unexpected " +
+                "$ATTR_KOTLIN_NATIVE_TARGET='$nativeTarget' for platform '$platformType'."
+            return null
+        }
+        return suffix
     }
 
     private fun verifyMetadataCompleteness(

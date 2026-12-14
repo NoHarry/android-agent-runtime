@@ -195,6 +195,113 @@ class KmpReleaseMetadataVerifierTest {
         )
     }
 
+    @Test
+    fun iosArm64VariantRedirectingToSimulatorSiblingFails() {
+        val fixture = buildFixture(omittedIosModules = emptySet())
+        val rootEntry = fixture.entries.first { it.coordinate == "$group:agent-api:$version" }
+        val file = rootEntry.metadataFile!!
+        val originalVariant = availableAtVariantJson(
+            variantName = "iosArm64ApiElements-published",
+            targetModule = "agent-api-iosarm64",
+            attributes = variantAttributesForSuffix("-iosarm64"),
+        )
+        val misdirectedVariant = availableAtVariantJson(
+            variantName = "iosArm64ApiElements-published",
+            targetModule = "agent-api-iossimulatorarm64",
+            attributes = variantAttributesForSuffix("-iosarm64"),
+        )
+        val updated = file.readText().replace(originalVariant, misdirectedVariant)
+        assertTrue("Fixture replacement must mutate iosArm64ApiElements-published", updated != file.readText())
+        file.writeText(updated)
+
+        val problems = KmpReleaseArtifactVerifier.verifyModuleMetadata(
+            macOsHost = true,
+            publicationGroup = group,
+            publicationVersion = version,
+            kmpModules = kmpModules,
+            kmpPlatformSuffixes = platformSuffixes,
+            registeredCoordinates = fixture.registered,
+            entries = fixture.entries,
+        )
+        assertEquals("Expected exact single attribute-mismatch error: $problems", 1, problems.size)
+        assertTrue("Expected variant name in error: $problems", "iosArm64ApiElements-published" in problems.single())
+        assertTrue("Expected actual/expected sibling modules in error: $problems", "available-at module 'agent-api-iossimulatorarm64'" in problems.single())
+        assertTrue("Expected iosarm64 target in error: $problems", "expected 'agent-api-iosarm64'" in problems.single())
+    }
+
+    @Test
+    fun jvmAndAndroidSiblingRedirectionFails() {
+        val fixture = buildFixture(omittedIosModules = emptySet())
+        val rootEntry = fixture.entries.first { it.coordinate == "$group:agent-api:$version" }
+        val file = rootEntry.metadataFile!!
+        var content = file.readText()
+        content = content.replace(
+            availableAtVariantJson("jvmApiElements-published", "agent-api-jvm", variantAttributesForSuffix("-jvm")),
+            availableAtVariantJson("jvmApiElements-published", "agent-api-android", variantAttributesForSuffix("-jvm")),
+        )
+        content = content.replace(
+            availableAtVariantJson("androidApiElements-published", "agent-api-android", variantAttributesForSuffix("-android")),
+            availableAtVariantJson("androidApiElements-published", "agent-api-jvm", variantAttributesForSuffix("-android")),
+        )
+        file.writeText(content)
+
+        val problems = KmpReleaseArtifactVerifier.verifyModuleMetadata(
+            macOsHost = true,
+            publicationGroup = group,
+            publicationVersion = version,
+            kmpModules = kmpModules,
+            kmpPlatformSuffixes = platformSuffixes,
+            registeredCoordinates = fixture.registered,
+            entries = fixture.entries,
+        )
+        assertEquals("Expected exact two sibling-redirect errors: $problems", 2, problems.size)
+        assertTrue(
+            "Expected jvm -> android mismatch: $problems",
+            problems.any { "jvmApiElements-published" in it && "'agent-api-android'" in it && "expected 'agent-api-jvm'" in it },
+        )
+        assertTrue(
+            "Expected android -> jvm mismatch: $problems",
+            problems.any { "androidApiElements-published" in it && "'agent-api-jvm'" in it && "expected 'agent-api-android'" in it },
+        )
+    }
+
+    @Test
+    fun availableAtVariantWithMissingOrUnsupportedPlatformAttributesFails() {
+        val fixture = buildFixture(omittedIosModules = emptySet())
+        val rootEntry = fixture.entries.first { it.coordinate == "$group:agent-api:$version" }
+        val file = rootEntry.metadataFile!!
+        var content = file.readText()
+        content = content.replace(
+            availableAtVariantJson("jvmApiElements-published", "agent-api-jvm", variantAttributesForSuffix("-jvm")),
+            availableAtVariantJson("jvmApiElements-published", "agent-api-jvm", attributes = null),
+        )
+        content = content.replace(
+            availableAtVariantJson("iosArm64ApiElements-published", "agent-api-iosarm64", variantAttributesForSuffix("-iosarm64")),
+            availableAtVariantJson(
+                "iosArm64ApiElements-published",
+                "agent-api-iosarm64",
+                attributes = mapOf(
+                    "org.jetbrains.kotlin.platform.type" to "native",
+                    "org.jetbrains.kotlin.native.target" to "macos_arm64",
+                ),
+            ),
+        )
+        file.writeText(content)
+
+        val problems = KmpReleaseArtifactVerifier.verifyModuleMetadata(
+            macOsHost = true,
+            publicationGroup = group,
+            publicationVersion = version,
+            kmpModules = kmpModules,
+            kmpPlatformSuffixes = platformSuffixes,
+            registeredCoordinates = fixture.registered,
+            entries = fixture.entries,
+        )
+        assertEquals("Expected exact two attribute-validation errors: $problems", 2, problems.size)
+        assertTrue("Expected missing attributes diagnostic: $problems", problems.any { "jvmApiElements-published" in it && "missing attributes" in it })
+        assertTrue("Expected unsupported native target diagnostic: $problems", problems.any { "iosArm64ApiElements-published" in it && "macos_arm64" in it })
+    }
+
     private data class MetadataFixture(
         val registered: Set<String>,
         val entries: List<ModuleMetadataSpec>,
@@ -242,7 +349,8 @@ class KmpReleaseMetadataVerifierTest {
                 "-jvm" to listOf("jvmApiElements-published", "jvmRuntimeElements-published", "jvmSourcesElements-published"),
             ).forEach { (suffix, names) ->
                 val targetMod = "$mod$suffix"
-                names.forEach { name -> add(availableAtVariantJson(name, targetMod)) }
+                val attrs = variantAttributesForSuffix(suffix)
+                names.forEach { name -> add(availableAtVariantJson(name, targetMod, attrs)) }
             }
         }.joinToString(",\n")
         return """
@@ -269,9 +377,32 @@ class KmpReleaseMetadataVerifierTest {
         }
     """.trimIndent()
 
-    private fun availableAtVariantJson(variantName: String, targetModule: String): String = """
+    private fun variantAttributesForSuffix(suffix: String): Map<String, String> = when (suffix) {
+        "-android" -> mapOf("org.jetbrains.kotlin.platform.type" to "androidJvm")
+        "-jvm" -> mapOf("org.jetbrains.kotlin.platform.type" to "jvm")
+        "-iosarm64" -> mapOf(
+            "org.jetbrains.kotlin.platform.type" to "native",
+            "org.jetbrains.kotlin.native.target" to "ios_arm64",
+        )
+        "-iossimulatorarm64" -> mapOf(
+            "org.jetbrains.kotlin.platform.type" to "native",
+            "org.jetbrains.kotlin.native.target" to "ios_simulator_arm64",
+        )
+        else -> error("Unsupported test suffix: $suffix")
+    }
+
+    private fun availableAtVariantJson(
+        variantName: String,
+        targetModule: String,
+        attributes: Map<String, String>?,
+    ): String {
+        val attrsBlock = attributes?.let { map ->
+            val entries = map.entries.joinToString(", ") { (k, v) -> "\"$k\": \"$v\"" }
+            "\n          \"attributes\": { $entries },"
+        }.orEmpty()
+        return """
         {
-          "name": "$variantName",
+          "name": "$variantName",$attrsBlock
           "available-at": {
             "url": "../../$targetModule/$version/$targetModule-$version.module",
             "group": "$group",
@@ -279,7 +410,8 @@ class KmpReleaseMetadataVerifierTest {
             "version": "$version"
           }
         }
-    """.trimIndent()
+        """.trimIndent()
+    }
 
     private fun platformModuleJson(
         rootModule: String,

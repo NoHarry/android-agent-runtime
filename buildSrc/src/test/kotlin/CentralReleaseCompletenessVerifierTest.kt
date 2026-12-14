@@ -12,20 +12,33 @@ class CentralReleaseCompletenessVerifierTest {
     private val nonKmpModules = setOf("agent-a2a", "agent-android-use", "agent-exec-js", "agent-bom")
     private val kmpSuffixes = listOf("", "-jvm", "-android", "-iosarm64", "-iossimulatorarm64")
 
+    private val rootGateTasks = setOf(
+        ":verifyCentralPublishCompleteness",
+        ":verifyKmpReleaseGates",
+        ":verifyKmpMetadataAndKlibs",
+        ":verifyCentralReleaseReady",
+    )
+
     private fun expectedFullRelease(): Map<String, Set<String>> {
         val kmp = kmpModules.associateWith { mod -> kmpSuffixes.map { "$group:$mod$it:$version" }.toSet() }
         val nonKmp = nonKmpModules.associateWith { mod -> setOf("$group:$mod:$version") }
         return kmp + nonKmp
     }
 
+    private fun requiredCentralTasks(): Set<String> =
+        rootGateTasks + CentralReleaseCompletenessVerifier.expectedPrepareTaskPaths(kmpModules + nonKmpModules)
+
     @Test
     fun fullRootPublishToMavenCentralOnMacOsPasses() {
         val expected = expectedFullRelease()
         val triggers = expected.keys.map { ":$it:publishToMavenCentral" }.toSet()
+        val required = requiredCentralTasks()
         val problems = CentralReleaseCompletenessVerifier.verify(
             scheduledTriggerTasks = triggers,
             scheduledPublishGavsByModule = expected,
             expectedModuleGavs = expected,
+            enabledScheduledTaskPaths = required,
+            requiredTaskPaths = required,
             macOsHost = true,
             hostOsName = "Mac OS X",
         )
@@ -39,6 +52,8 @@ class CentralReleaseCompletenessVerifierTest {
             scheduledTriggerTasks = emptySet(),
             scheduledPublishGavsByModule = emptyMap(),
             expectedModuleGavs = expected,
+            enabledScheduledTaskPaths = emptySet(),
+            requiredTaskPaths = requiredCentralTasks(),
             macOsHost = false,
             hostOsName = "Linux",
         )
@@ -53,6 +68,8 @@ class CentralReleaseCompletenessVerifierTest {
             scheduledTriggerTasks = setOf(":agent-api:publishToMavenCentral"),
             scheduledPublishGavsByModule = partialScheduled,
             expectedModuleGavs = expected,
+            enabledScheduledTaskPaths = rootGateTasks + ":agent-api:prepareMavenCentralPublishing",
+            requiredTaskPaths = requiredCentralTasks(),
             macOsHost = true,
             hostOsName = "Mac OS X",
         )
@@ -60,6 +77,7 @@ class CentralReleaseCompletenessVerifierTest {
         assertTrue("Expected 1/10 modules and 5/34 coordinates count: $problems", problems.any { "1/10 modules (5/34 coordinates)" in it })
         assertTrue("Expected 9 missing modules: $problems", problems.any { "Missing Maven Central publish tasks for 9 module(s)" in it })
         assertTrue("Expected 29 missing coordinates: $problems", problems.any { "Missing 29 of 34 expected Maven Central coordinates" in it })
+        assertTrue("Expected 9 missing preparation tasks: $problems", problems.any { "preparation task(s) (9/10)" in it })
     }
 
     @Test
@@ -70,6 +88,8 @@ class CentralReleaseCompletenessVerifierTest {
             scheduledTriggerTasks = setOf(":agent-runtime:publishKotlinMultiplatformPublicationToMavenCentralRepository"),
             scheduledPublishGavsByModule = singleCoord,
             expectedModuleGavs = expected,
+            enabledScheduledTaskPaths = rootGateTasks + ":agent-runtime:prepareMavenCentralPublishing",
+            requiredTaskPaths = requiredCentralTasks(),
             macOsHost = true,
             hostOsName = "Mac OS X",
         )
@@ -86,6 +106,8 @@ class CentralReleaseCompletenessVerifierTest {
             scheduledTriggerTasks = expected.keys.map { ":$it:publishToMavenCentral" }.toSet(),
             scheduledPublishGavsByModule = missingBom,
             expectedModuleGavs = expected,
+            enabledScheduledTaskPaths = requiredCentralTasks(),
+            requiredTaskPaths = requiredCentralTasks(),
             macOsHost = true,
             hostOsName = "Mac OS X",
         )
@@ -100,6 +122,8 @@ class CentralReleaseCompletenessVerifierTest {
             scheduledTriggerTasks = setOf(":agent-api:prepareMavenCentralPublishing"),
             scheduledPublishGavsByModule = emptyMap(),
             expectedModuleGavs = expected,
+            enabledScheduledTaskPaths = rootGateTasks + ":agent-api:prepareMavenCentralPublishing",
+            requiredTaskPaths = requiredCentralTasks(),
             macOsHost = true,
             hostOsName = "Mac OS X",
         )
@@ -108,27 +132,58 @@ class CentralReleaseCompletenessVerifierTest {
     }
 
     @Test
-    fun excludedRequiredGateTasksAreRejectedDuringCentralPublish() {
-        val required = setOf(
-            ":verifyCentralPublishCompleteness",
-            ":verifyKmpReleaseGates",
-            ":verifyKmpMetadataAndKlibs",
+    fun missingSingleProjectPrepareTaskFailsEvenWhenAllThirtyFourGavsAndRootGatesPresent() {
+        val expected = expectedFullRelease()
+        val required = requiredCentralTasks()
+        val missingBomPrepare = ":agent-bom:prepareMavenCentralPublishing"
+        val enabledWithoutBomPrepare = required - missingBomPrepare
+        val triggers = expected.keys.map { ":$it:publishToMavenCentral" }.toSet()
+
+        val verifyProblems = CentralReleaseCompletenessVerifier.verify(
+            scheduledTriggerTasks = triggers,
+            scheduledPublishGavsByModule = expected,
+            expectedModuleGavs = expected,
+            enabledScheduledTaskPaths = enabledWithoutBomPrepare,
+            requiredTaskPaths = required,
+            macOsHost = true,
+            hostOsName = "Mac OS X",
+        )
+        assertTrue("Expected missing prepare task diagnostic: $verifyProblems", verifyProblems.any { missingBomPrepare in it })
+        assertTrue("Expected 1/10 missing preparation tasks: $verifyProblems", verifyProblems.any { "preparation task(s) (1/10)" in it })
+
+        val graphProblems = CentralReleaseCompletenessVerifier.verifyRequiredGatesNotExcluded(
+            scheduledTriggerTasks = triggers,
+            enabledScheduledTaskPaths = enabledWithoutBomPrepare,
+            requiredTaskPaths = required,
+        )
+        assertEquals(1, graphProblems.size)
+        assertTrue("Expected task-graph guard to reject excluded/disabled prepare task: $graphProblems", missingBomPrepare in graphProblems.single())
+    }
+
+    @Test
+    fun excludedOrDisabledRequiredTasksAreRejectedDuringCentralPublish() {
+        val required = requiredCentralTasks()
+        val enabledMissingGatesAndPrepare = required - setOf(
             ":verifyCentralReleaseReady",
+            ":verifyKmpMetadataAndKlibs",
+            ":verifyKmpReleaseGates",
+            ":agent-runtime:prepareMavenCentralPublishing",
         )
         val problems = CentralReleaseCompletenessVerifier.verifyRequiredGatesNotExcluded(
             scheduledTriggerTasks = setOf(":agent-api:publishToMavenCentral"),
-            scheduledTaskPaths = setOf(":agent-api:publishToMavenCentral", ":verifyCentralPublishCompleteness"),
-            requiredGateTaskPaths = required,
+            enabledScheduledTaskPaths = enabledMissingGatesAndPrepare,
+            requiredTaskPaths = required,
         )
         assertEquals(1, problems.size)
         assertTrue(problems.single().contains(":verifyCentralReleaseReady"))
         assertTrue(problems.single().contains(":verifyKmpMetadataAndKlibs"))
         assertTrue(problems.single().contains(":verifyKmpReleaseGates"))
+        assertTrue(problems.single().contains(":agent-runtime:prepareMavenCentralPublishing"))
 
         val nonCentralProblems = CentralReleaseCompletenessVerifier.verifyRequiredGatesNotExcluded(
             scheduledTriggerTasks = emptySet(),
-            scheduledTaskPaths = setOf(":agent-api:publishToMavenLocal"),
-            requiredGateTaskPaths = required,
+            enabledScheduledTaskPaths = setOf(":agent-api:publishToMavenLocal"),
+            requiredTaskPaths = required,
         )
         assertEquals(emptyList<String>(), nonCentralProblems)
     }

@@ -163,12 +163,16 @@ abstract class VerifyCentralPublishCompletenessTask : DefaultTask() {
     @get:Input abstract val macOsHost: Property<Boolean>
     @get:Input abstract val hostOsName: Property<String>
     @get:Input abstract val expectedModuleGavs: MapProperty<String, Set<String>>
+    @get:Input abstract val requiredTaskPaths: SetProperty<String>
     @get:Input abstract val scheduledTriggerTasks: SetProperty<String>
     @get:Input abstract val scheduledPublishGavsByModule: MapProperty<String, Set<String>>
+    @get:Input abstract val enabledScheduledTaskPaths: SetProperty<String>
 
     init {
+        requiredTaskPaths.convention(emptySet())
         scheduledTriggerTasks.convention(emptySet())
         scheduledPublishGavsByModule.convention(emptyMap())
+        enabledScheduledTaskPaths.convention(emptySet())
     }
 
     @TaskAction
@@ -177,6 +181,8 @@ abstract class VerifyCentralPublishCompletenessTask : DefaultTask() {
             scheduledTriggerTasks = scheduledTriggerTasks.get(),
             scheduledPublishGavsByModule = scheduledPublishGavsByModule.get(),
             expectedModuleGavs = expectedModuleGavs.get(),
+            enabledScheduledTaskPaths = enabledScheduledTaskPaths.get(),
+            requiredTaskPaths = requiredTaskPaths.get(),
             macOsHost = macOsHost.get(),
             hostOsName = hostOsName.get(),
         )

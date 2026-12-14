@@ -298,7 +298,7 @@ class WriterShutdownLifecycleTest {
 
         factory.releasePurge.countDown()
         assertTrue("awaitClosed completes once A exits", runBlocking { LogStoreRoots.awaitClosed(root, 10_000) }.isEmpty())
-        assertTrue("B close signal resolved", leaseB.logs.closedSignal.isCompleted)
+        assertTrue("B close signal resolved", leaseB.logs.closedSignal.await(5_000))
         assertTrue("root cleared", LogStoreRoots.busyUnder(root).isEmpty())
         ThreadLogs.forRoot(root, JdbcLogStorage.Factory(), LogFixture.QUICK).use { next ->
             assertEquals(StorageMode.WRITER, next.logs.mode)
@@ -336,7 +336,7 @@ class WriterShutdownLifecycleTest {
 
         factory.releasePurge.countDown()
         assertTrue("awaitClosed completes once A exits", runBlocking { LogStoreRoots.awaitClosed(root, 10_000) }.isEmpty())
-        assertTrue("B close signal resolved", leaseB.logs.closedSignal.isCompleted)
+        assertTrue("B close signal resolved", leaseB.logs.closedSignal.await(5_000))
         assertTrue("root no longer busy", LogStoreRoots.busyUnder(root).isEmpty())
         ThreadLogs.forRoot(root, JdbcLogStorage.Factory(), LogFixture.QUICK).use { next ->
             assertEquals(StorageMode.WRITER, next.logs.mode)

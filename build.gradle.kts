@@ -92,13 +92,21 @@ val CENTRAL_PUBLISH_TASK_NAMES = setOf(
     "publish",
 )
 
-/** Required root gate tasks that cannot be excluded via `-x` during a Maven Central publish invocation. */
+/** Required root gate tasks that cannot be excluded or disabled during a Maven Central publish invocation. */
 val REQUIRED_CENTRAL_GATE_TASK_PATHS = setOf(
     ":verifyCentralPublishCompleteness",
     ":verifyKmpReleaseGates",
     ":verifyKmpMetadataAndKlibs",
     ":verifyCentralReleaseReady",
 )
+
+/** Required per-module preparation tasks registering every published project into the Maven Central bundle. */
+val REQUIRED_CENTRAL_PREPARE_TASK_PATHS = ALL_PUBLISHED_MODULES.sorted().mapTo(linkedSetOf()) {
+    ":$it:prepareMavenCentralPublishing"
+}
+
+/** All enabled root gate and per-module preparation tasks required whenever publishing to Maven Central. */
+val REQUIRED_CENTRAL_TASK_PATHS = REQUIRED_CENTRAL_GATE_TASK_PATHS + REQUIRED_CENTRAL_PREPARE_TASK_PATHS
 
 /** Current host OS name, tracked as a configuration input. */
 val HOST_OS_NAME = providers.systemProperty("os.name").getOrElse("")
@@ -522,10 +530,11 @@ fun collectKmpWiringProblems(): List<String> {
 
 val verifyCentralPublishCompleteness = tasks.register<VerifyCentralPublishCompletenessTask>("verifyCentralPublishCompleteness") {
     group = "verification"
-    description = "Rejects partial Maven Central publication invocations unless all 10 published modules (34 coordinates) are scheduled together."
+    description = "Rejects partial Maven Central publication invocations unless all 10 published modules (34 coordinates) and enabled gate/preparation tasks are scheduled together."
     macOsHost.set(IS_MAC_OS)
     hostOsName.set(HOST_OS_NAME)
     expectedModuleGavs.set(expectedPublicationGavs(strictAllTargets = true))
+    requiredTaskPaths.set(REQUIRED_CENTRAL_TASK_PATHS)
 }
 
 val verifyKmpBuildGates = tasks.register<VerifyPublicationGatesTask>("verifyKmpBuildGates") {
@@ -643,11 +652,11 @@ fun configureCentralTaskGraphGuard() {
         val scheduledTasks = allTasks
         val triggerTasks = scheduledTasks.filter(::isCentralPublishTask).mapTo(linkedSetOf()) { it.path }
         if (triggerTasks.isEmpty()) return@whenReady
-        val scheduledPaths = scheduledTasks.mapTo(linkedSetOf()) { it.path }
+        val enabledScheduledPaths = scheduledTasks.filter { it.enabled }.mapTo(linkedSetOf()) { it.path }
         val gateExclusionProblems = CentralReleaseCompletenessVerifier.verifyRequiredGatesNotExcluded(
             scheduledTriggerTasks = triggerTasks,
-            scheduledTaskPaths = scheduledPaths,
-            requiredGateTaskPaths = REQUIRED_CENTRAL_GATE_TASK_PATHS,
+            enabledScheduledTaskPaths = enabledScheduledPaths,
+            requiredTaskPaths = REQUIRED_CENTRAL_TASK_PATHS,
         )
         if (gateExclusionProblems.isNotEmpty()) {
             throw GradleException(gateExclusionProblems.joinToString("\n"))
@@ -666,6 +675,7 @@ fun configureCentralTaskGraphGuard() {
             .single { it.path == ":verifyCentralPublishCompleteness" }
         gateTask.scheduledTriggerTasks.set(triggerTasks)
         gateTask.scheduledPublishGavsByModule.set(scheduledGavsByModule.mapValues { it.value.toSet() })
+        gateTask.enabledScheduledTaskPaths.set(enabledScheduledPaths.filterTo(linkedSetOf()) { it in REQUIRED_CENTRAL_TASK_PATHS })
     }
 }
 
