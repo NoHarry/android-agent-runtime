@@ -523,9 +523,11 @@ class MigrateFormat4Tests(unittest.TestCase):
 
     def test_fsync_dir_enotsup_einval_ebadf_fail_migration_loudly_and_preserve_v1(self):
         real_fsync = os.fsync
-        for err_code in (getattr(errno, "ENOTSUP", errno.EINVAL), errno.EINVAL, errno.EBADF):
+        for idx, err_code in enumerate((getattr(errno, "ENOTSUP", errno.EINVAL), errno.EINVAL, errno.EBADF)):
             with self.subTest(errno=err_code):
-                root = self.base / f"fsync-err-{err_code}"
+                case_dir = self.base / f"case-{idx}-{err_code}"
+                case_dir.mkdir()
+                root = case_dir / f"fsync-err-{err_code}"
                 _build_rich_v1_store(root)
                 v1_before = (root / "log.db").read_bytes()
 
@@ -541,8 +543,7 @@ class MigrateFormat4Tests(unittest.TestCase):
 
                 self.assertTrue(root.is_dir())
                 self.assertEqual(v1_before, (root / "log.db").read_bytes())
-                leftovers = [p.name for p in self.base.iterdir() if p.name.startswith(f"fsync-err-{err_code}") or p.name.startswith(f".fsync-err-{err_code}")]
-                self.assertEqual([f"fsync-err-{err_code}"], leftovers)
+                self.assertEqual([root.name], sorted(p.name for p in case_dir.iterdir()))
 
     def test_recovery_io_error_or_corrupt_staging_db_refuses_and_preserves_state(self):
         # 1. Format 4 root + corrupt/truncated staging/log.db -> refuses as Ambiguous without deleting staging.
