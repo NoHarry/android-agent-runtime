@@ -281,6 +281,9 @@ class CasBlobStorageTest {
             log.append(RecordType.TOOL_RESULT, obj("blob" to liveSha))
             log.flushNow()
             oldEpoch = logs.storage().meta(LogSchema.META_EPOCH)!!
+            // Production salvage runs on the single writer thread; stop the writer before dropping an orphan and
+            // calling manual salvage on the test thread so startup sweepOrphans cannot unlink orphanSha or race storage.
+            logs.writer.close()
             // Drop an unreferenced orphan file into old blobs/ to verify it gets quarantined, not copied.
             CasBlobStore.blobFile(File(root, LogSchema.BLOBS_DIR), orphanSha).apply {
                 parentFile.mkdirs(); writeBytes(orphanBytes)
