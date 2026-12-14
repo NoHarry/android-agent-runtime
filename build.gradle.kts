@@ -52,7 +52,7 @@ val KMP_PUBLISHED_MODULES = setOf(
 /** KMP modules with iOS cinterops whose iOS publications are disabled by KGP on non-macOS hosts. */
 val KMP_IOS_CINTEROP_MODULES = setOf("agent-runtime")
 
-/** KMP modules whose iOS klib compilation is skipped on non-macOS due to depending on a cinterop module. */
+/** KMP modules whose iOS targets require macOS due to transitively depending on a cinterop module. */
 val KMP_IOS_CINTEROP_DEPENDENT_MODULES = setOf("agent-app-server", "agent-app-models")
 
 /** Whether the current host is macOS (able to compile iOS cinterops and run iOS simulator tests). */
@@ -73,6 +73,13 @@ apiValidation {
 }
 
 subprojects {
+    if (!IS_MAC_OS && name in KMP_IOS_CINTEROP_DEPENDENT_MODULES) {
+        // KGP's crossCompilationOnCurrentHostSupported only checks direct local cinterops and misses transitive
+        // dependencies on :agent-runtime's sqlite3 cinterop. Disabling klib cross-compilation on non-macOS makes KGP
+        // treat these modules identically to :agent-runtime (skipping host-specific iOS metadata compilation, omitting
+        // broken NO-SOURCE iOS publications, and preserving iOS entries natively in ABI validation).
+        extra["kotlin.native.enableKlibsCrossCompilation"] = "false"
+    }
     configureKotlinCompilerOptions()
     configureTestTmpDirs()
     plugins.withId("com.vanniktech.maven.publish") {
@@ -173,32 +180,6 @@ fun Project.configureKmpAbiValidation() {
     }
     tasks.named("check") { dependsOn(checkTask) }
     rootProject.tasks.named("ciCheck") { dependsOn(checkTask) }
-    configureNonMacTransitiveCinteropAbi(kmp)
-}
-
-fun Project.configureNonMacTransitiveCinteropAbi(kmp: KotlinMultiplatformExtension) {
-    if (IS_MAC_OS || name !in KMP_IOS_CINTEROP_DEPENDENT_MODULES) return
-    // On non-macOS hosts, KGP skips iOS klib compilation for modules that transitively depend on :agent-runtime's
-    // sqlite3 cinterop, but KGP ABI validation only checks local cinterop support and writes a 0-byte .klib.api file.
-    // When no iOS klib was produced (leaving a 0-byte dump), preserve the committed reference .klib.api (matching
-    // KGP's keepLocallyUnsupportedTargets behavior on :agent-runtime) while still validating JVM and Android ABIs live.
-    val klibDumpName = "$name.klib.api"
-    val reference = layout.projectDirectory.file("api/$klibDumpName").asFile
-    afterEvaluate {
-        val iosKlibDirs = kmp.targets
-            .filter { it.name.startsWith("ios") }
-            .flatMap { it.compilations.getByName("main").output.classesDirs.files }
-        tasks.matching { it.name == "internalDumpKotlinAbi" }.configureEach {
-            doLast {
-                val iosCompiled = iosKlibDirs.any { it.exists() && (!it.isDirectory || !it.list().isNullOrEmpty()) }
-                if (iosCompiled || !reference.exists()) return@doLast
-                outputs.files.files
-                    .map { it.resolve(klibDumpName) }
-                    .firstOrNull { it.exists() && it.length() == 0L }
-                    ?.let { reference.copyTo(it, overwrite = true) }
-            }
-        }
-    }
 }
 
 val checkSourceRules by tasks.registering(SourceRulesTask::class) {
@@ -409,12 +390,13 @@ MODULES_WITH_A_PLUGIN.forEach { (path, pluginPackage) ->
     }
 }
 
-/** Verifies every KMP module defines expected unique GAVs (30 on macOS; cinterop modules omit iOS on non-macOS). */
+/** Verifies every KMP module defines expected unique GAVs (30 on macOS; cinterop/dependent modules omit iOS on non-macOS). */
 val verifyKmpBuildGates by tasks.registering {
     group = "verification"
-    description = "Asserts unique KMP Maven publications (30 on macOS; cinterop modules omit iOS on non-macOS) and ABI check wiring across all 6 KMP modules."
+    description = "Asserts unique KMP Maven publications (30 on macOS; cinterop and dependent modules omit iOS on non-macOS) and ABI check wiring across all 6 KMP modules."
     val allSuffixes = listOf("", "-jvm", "-android", "-iosarm64", "-iossimulatorarm64")
     val nonIosSuffixes = listOf("", "-jvm", "-android")
+    val nonMacNonIosModules = KMP_IOS_CINTEROP_MODULES + KMP_IOS_CINTEROP_DEPENDENT_MODULES
     val isMacOs = IS_MAC_OS
     val moduleGavs = KMP_PUBLISHED_MODULES.sorted().map { mod ->
         mod to project(":$mod").provider {
@@ -427,9 +409,9 @@ val verifyKmpBuildGates by tasks.registering {
         val allGavs = mutableListOf<String>()
         moduleGavs.forEach { (mod, prov) ->
             val gavs = prov.get()
-            val expectedSuffixes = if (!isMacOs && mod in KMP_IOS_CINTEROP_MODULES) nonIosSuffixes else allSuffixes
+            val expectedSuffixes = if (!isMacOs && mod in nonMacNonIosModules) nonIosSuffixes else allSuffixes
             val expected = expectedSuffixes.map { "cc.noharry:$mod$it:$sdkVersion" }.toSet()
-            check(gavs.toSet().containsAll(expected)) { "$mod missing expected GAVs: ${expected - gavs.toSet()} (actual: $gavs)" }
+            check(gavs.toSet() == expected) { "$mod GAVs mismatch: expected $expected, actual ${gavs.toSet()}" }
             allGavs += gavs
         }
         val dupes = allGavs.groupingBy { it }.eachCount().filterValues { it > 1 }.keys
