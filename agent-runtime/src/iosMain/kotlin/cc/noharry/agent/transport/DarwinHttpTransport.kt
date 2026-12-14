@@ -21,6 +21,7 @@ import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSMutableURLRequest
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLRequest
 import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
 import platform.Foundation.NSURLResponse
 import platform.Foundation.NSURLSession
@@ -44,6 +45,8 @@ import platform.posix.memcpy
  * [stream] delivers HTTP headers and response body chunks incrementally via
  * [NSURLSessionDataDelegateProtocol] into a [callbackFlow] without buffering the full body in memory,
  * cancelling the active [NSURLSessionDataTask] and invalidating its delegate session on cancellation.
+ * Non-retryable requests issued through [forStrictSingleAttempt] (or carrying MCP protocol headers)
+ * refuse HTTP redirects so non-idempotent bodies are never replayed.
  */
 @OptIn(ExperimentalForeignApi::class)
 class DarwinHttpTransport(
@@ -56,10 +59,21 @@ class DarwinHttpTransport(
         require(connectTimeoutMillis > 0L && readTimeoutMillis > 0L) { "HTTP timeouts must be positive." }
     }
 
-    override fun stream(request: HttpRequest): Flow<HttpEvent> = callbackFlow {
+    override fun stream(request: HttpRequest): Flow<HttpEvent> =
+        streamRequest(request, strictSingleAttempt = false)
+
+    override suspend fun execute(request: HttpRequest): HttpResponse =
+        executeRequest(request, strictSingleAttempt = false)
+
+    internal fun strictSingleAttemptView(): HttpTransport = StrictSingleAttemptDarwinHttpTransport(this)
+
+    private fun streamRequest(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> = callbackFlow {
         val urlRequest = request.toNSURLRequest(readTimeoutMillis)
         val delegateQueue = createDelegateQueue()
-        val delegate = StreamingSessionDelegate(scope = this)
+        val delegate = StreamingSessionDelegate(
+            scope = this,
+            disableRedirects = shouldDisableDarwinRedirects(request, strictSingleAttempt),
+        )
         val streamSession = createStreamingSession(readTimeoutMillis, delegate, delegateQueue)
         val task = streamSession.dataTaskWithRequest(urlRequest)
         val connectWatcher = launch {
@@ -80,12 +94,12 @@ class DarwinHttpTransport(
         }
     }
 
-    override suspend fun execute(request: HttpRequest): HttpResponse {
+    private suspend fun executeRequest(request: HttpRequest, strictSingleAttempt: Boolean): HttpResponse {
         var statusCode = -1
         var responseHeaders: Map<String, List<String>> = emptyMap()
         val buffer = Buffer()
         var sawResponse = false
-        stream(request).collect { event ->
+        streamRequest(request, strictSingleAttempt).collect { event ->
             when (event) {
                 is HttpEvent.Response -> {
                     sawResponse = true
@@ -102,6 +116,18 @@ class DarwinHttpTransport(
             headers = responseHeaders,
             body = buffer.readByteArray(),
         )
+    }
+
+    private class StrictSingleAttemptDarwinHttpTransport(
+        private val delegate: DarwinHttpTransport,
+    ) : HttpTransport {
+        override val supportsStreaming: Boolean = delegate.supportsStreaming
+
+        override fun stream(request: HttpRequest): Flow<HttpEvent> =
+            delegate.streamRequest(request, strictSingleAttempt = true)
+
+        override suspend fun execute(request: HttpRequest): HttpResponse =
+            delegate.executeRequest(request, strictSingleAttempt = true)
     }
 
     private companion object {
@@ -128,11 +154,18 @@ class DarwinHttpTransport(
     }
 }
 
-internal actual fun HttpTransport.forStrictSingleAttempt(): HttpTransport = this
+internal actual fun HttpTransport.forStrictSingleAttempt(): HttpTransport =
+    if (this is DarwinHttpTransport) strictSingleAttemptView() else this
+
+internal fun shouldDisableDarwinRedirects(
+    request: HttpRequest,
+    strictSingleAttempt: Boolean,
+): Boolean = !request.retryable && (strictSingleAttempt || request.hasMcpProtocolHeaders())
 
 @OptIn(ExperimentalForeignApi::class)
 private class StreamingSessionDelegate(
     private val scope: ProducerScope<HttpEvent>,
+    private val disableRedirects: Boolean = false,
 ) : NSObject(), NSURLSessionDataDelegateProtocol {
     private val stateLock = PlatformReentrantLock()
     private var cancelled = false
@@ -171,6 +204,20 @@ private class StreamingSessionDelegate(
             connectWatcher
         }
         watcher?.cancel()
+    }
+
+    override fun URLSession(
+        session: NSURLSession,
+        task: NSURLSessionTask,
+        willPerformHTTPRedirection: NSHTTPURLResponse,
+        newRequest: NSURLRequest,
+        completionHandler: (NSURLRequest?) -> Unit,
+    ) {
+        if (disableRedirects || isCancelled()) {
+            completionHandler(null)
+        } else {
+            completionHandler(newRequest)
+        }
     }
 
     override fun URLSession(
