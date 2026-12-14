@@ -540,6 +540,46 @@ class AppServerCoreKmpTest {
         }
     }
 
+    @Test
+    fun cancelledClearDataStillCompletesResetAndPluginCleanupBeforeReleasingAdmission() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val entered = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        var pluginCleared = false
+        val executor = CoreTurnExecutor { _, _, _, _ ->
+            try {
+                entered.complete(Unit)
+                awaitCancellation()
+            } finally {
+                withContext(NonCancellable) { releaseCleanup.await() }
+            }
+        }
+        val cleanerPlugin = clearablePlugin("clear-on-cancel") { pluginCleared = true; true }
+        val server = AppServer.start(
+            platform = testPlatform(dispatcher),
+            config = CoreAppServerConfig(name = "cancel-clear", plugins = listOf(cleanerPlugin), turnExecutor = executor),
+        )
+        try {
+            val threadId = server.request(ClientRequests.THREAD_START, Empty).threadId
+            server.request(ClientRequests.TURN_START, TurnStartParams(text = "in-flight"))
+            entered.await()
+
+            val clearJob = launch(dispatcher) { server.request(SettingsRequests.DATA_CLEAR, DataClearParams()) }
+            assertClearRejected { server.request(ClientRequests.THREAD_START, Empty) }
+            clearJob.cancel()
+            assertClearRejected { server.request(ClientRequests.THREAD_START, Empty) }
+            releaseCleanup.complete(Unit)
+            clearJob.join()
+
+            assertTrue(pluginCleared)
+            val threads = server.request(ClientRequests.THREAD_LIST, Empty).threads
+            assertTrue(threads.isEmpty())
+            assertFalse(threadId in threads.map { it.sessionId })
+        } finally {
+            server.close()
+        }
+    }
+
     private fun echoPlugin(log: MutableList<String>, feed: MutableStateFlow<String>) = object : CoreAppServerPlugin {
         override val id = "echo-plugin"
         override fun apply(ctx: CorePluginContext) {

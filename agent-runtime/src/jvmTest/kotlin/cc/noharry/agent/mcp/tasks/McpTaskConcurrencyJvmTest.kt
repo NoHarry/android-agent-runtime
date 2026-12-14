@@ -121,6 +121,29 @@ class McpTaskConcurrencyJvmTest {
     }
 
     @Test
+    fun fileLevelSymlinkReadsLocksAndWritesSameCanonicalTarget() = runBlocking {
+        val parent = Files.createTempDirectory("mcp-tasks-file-symlink")
+        val targetFile = parent.resolve("actual-tasks.json")
+        Files.writeString(targetFile, """{"schemaVersion":1,"tasks":[]}""")
+        val linkFile = Files.createSymbolicLink(parent.resolve("mcp-tasks.json"), targetFile)
+        try {
+            val viaLink = FileMcpTaskStore(parent.toString(), fileName = "mcp-tasks.json")
+            val direct = FileMcpTaskStore(parent.toString(), fileName = "actual-tasks.json")
+            assertEquals(direct.canonicalPath, viaLink.canonicalPath)
+            val d1 = McpTaskDescriptor("sym-1", "srv", McpTaskStatus.WORKING, createdAtMillis = 1_000L)
+            val d2 = McpTaskDescriptor("sym-2", "srv", McpTaskStatus.WORKING, createdAtMillis = 2_000L)
+            viaLink.save(McpTaskState.Active(d1))
+            direct.save(McpTaskState.Active(d2))
+            assertTrue("Symlink must not be replaced by a regular file", Files.isSymbolicLink(linkFile))
+            assertEquals(setOf("sym-1", "sym-2"), viaLink.list().map { it.descriptor.taskId }.toSet())
+            assertEquals(setOf("sym-1", "sym-2"), direct.list().map { it.descriptor.taskId }.toSet())
+        } finally {
+            Files.deleteIfExists(linkFile)
+            Files.walk(parent).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    @Test
     fun crossProcessLockContentionSerializesMutationUntilReleased() = runBlocking {
         val dir = Files.createTempDirectory("mcp-tasks-xproc")
         try {

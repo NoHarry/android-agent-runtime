@@ -168,7 +168,11 @@ class McpTaskManagerTest {
                     getCalls++
                     jsonObj("""{"taskId":"t-buf","status":"working"}""")
                 }
-                McpTaskExtension.METHOD_TASKS_RESULT -> throw McpTaskRpcException(-32050, "Execution threw error")
+                McpTaskExtension.METHOD_TASKS_RESULT -> throw McpTaskRpcException(
+                    code = -32050,
+                    message = "Execution threw error",
+                    data = jsonObj("""{"retryable":false}"""),
+                )
                 else -> error("unexpected $method")
             }
         }
@@ -405,6 +409,37 @@ class McpTaskManagerTest {
             val desc = McpTaskDescriptor(id, "srv", McpTaskStatus.WORKING, createdAtMillis = 10_000L + index, ttlMillis = 30_000L)
             process1Manager.trackAccepted("srv", "generate_report", desc, threadId = "thread-1", callId = "call-$id")
         }
+    }
+
+    @Test
+    fun recoverPendingTasksPreservesPendingTaskOnTransientTasksResultServerError() = runTest {
+        val store = InMemoryMcpTaskStore()
+        val manager = McpTaskManager(store, wallClockMillis = { 10_000L })
+        val desc = McpTaskDescriptor("t-res-transient", "srv", McpTaskStatus.WORKING, createdAtMillis = 9_000L)
+        manager.trackAccepted("srv", "report", desc)
+
+        var resultAttempt = 0
+        val rpc = McpTaskRpcTransport { method, _ ->
+            when (method) {
+                McpTaskExtension.METHOD_TASKS_GET -> jsonObj("""{"taskId":"t-res-transient","status":"completed"}""")
+                McpTaskExtension.METHOD_TASKS_RESULT -> {
+                    resultAttempt++
+                    if (resultAttempt == 1) {
+                        throw McpTaskRpcException(-32000, "Backend pool lease expired")
+                    }
+                    jsonObj("""{"content":[{"type":"text","text":"recovered-result"}]}""")
+                }
+                else -> error("unexpected $method")
+            }
+        }
+        val first = manager.recoverPendingTasks("srv", rpc).single()
+        assertIs<McpTaskRecoveryStatus.Unreachable>(first.status)
+        assertEquals(listOf("t-res-transient"), store.listPendingRecords("srv").map { it.state.descriptor.taskId })
+
+        val second = manager.recoverPendingTasks("srv", rpc).single()
+        val done = assertIs<McpTaskOutcome.Completed>(assertIs<McpTaskRecoveryStatus.Finalized>(second.status).outcome)
+        assertTrue(done.resultPayload.toString().contains("recovered-result"))
+        assertEquals(emptyList(), store.listPendingRecords("srv"))
     }
 
     private fun restartRecoveryRpc(): McpTaskRpcTransport = McpTaskRpcTransport { method, params ->

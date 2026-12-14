@@ -29,6 +29,7 @@ class FileMcpTaskStore(
 
     internal val canonicalPath: String = canonicalizeStorePath(rootDir, fileName)
     private val canonicalRootDir: String = parentDirectoryOfPath(canonicalPath)
+    private val canonicalFileName: String = fileNameOfPath(canonicalPath, fileName)
     internal val lockFilePath: String = "$canonicalPath.lock"
     private val lock: PlatformReentrantLock = lockForCanonicalPath(canonicalPath)
     private var loaded: Boolean = false
@@ -190,7 +191,7 @@ class FileMcpTaskStore(
         mutate(nextEntries)
         val candidate = document.copy(entries = nextEntries)
         val encoded = McpTaskStoreCodec.encode(candidate)
-        DurableFileOps.writeAtomically(canonicalRootDir, fileName, encoded)
+        DurableFileOps.writeAtomically(canonicalRootDir, canonicalFileName, encoded)
         document = candidate
     }
 
@@ -200,7 +201,7 @@ class FileMcpTaskStore(
         } catch (_: Exception) {
             return
         }
-        val stale = names.filter { isStaleTempFile(it, fileName) }
+        val stale = names.filter { isStaleTempFile(it, canonicalFileName) }
         if (stale.isEmpty()) return
         if (holdsCrossProcessLock) {
             deleteStaleTempFiles(stale)
@@ -262,6 +263,12 @@ private fun parentDirectoryOfPath(path: String): String {
         lastSep == 0 -> "/"
         else -> path.substring(0, lastSep)
     }
+}
+
+private fun fileNameOfPath(path: String, fallback: String): String {
+    val lastSep = maxOf(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+    val base = if (lastSep >= 0) path.substring(lastSep + 1) else path
+    return base.ifBlank { fallback }
 }
 
 internal fun canonicalizeStorePath(rootDir: String, fileName: String): String =

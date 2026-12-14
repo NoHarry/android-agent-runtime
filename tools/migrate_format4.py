@@ -960,9 +960,11 @@ def _recover_existing_root(abs_root: Path, staging: Path, backup: Path, marker: 
         return
 
     root_header = _probe_sqlite_header(abs_root)
-    is_root_format4 = root_header == (APPLICATION_ID, FORMAT4_USER_VERSION)
+    is_root_format4_unambiguous = (
+        root_header == (APPLICATION_ID, FORMAT4_USER_VERSION) and not _is_format4_db(staging)
+    )
     is_root_v1_without_backup = root_header == (APPLICATION_ID, LEGACY_USER_VERSION) and not backup.exists()
-    if is_root_format4 or is_root_v1_without_backup:
+    if is_root_format4_unambiguous or is_root_v1_without_backup:
         if staging.exists():
             shutil.rmtree(staging)
         _delete_swap_marker(marker, parent)

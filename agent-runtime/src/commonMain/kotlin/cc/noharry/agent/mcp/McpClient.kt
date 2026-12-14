@@ -419,7 +419,7 @@ class StreamableMcpClient(
                 OK_CONNECT_RESULT
             }
             is McpDialectKind.Legacy2025 -> {
-                legacyDialect.setPreferredVersion(cached.protocolVersion)
+                legacyDialect.setPreferredVersion(compatibleLegacyVersion(cached.protocolVersion))
                 connectLegacyLocked(interactive)
             }
             null -> connectModernLocked(allowFallback = true, interactive = interactive)
@@ -437,7 +437,7 @@ class StreamableMcpClient(
             )
         ) {
             is ModernAttemptResult.DowngradeToLegacy -> {
-                legacyDialect.setPreferredVersion(attempt.negotiatedVersion)
+                legacyDialect.setPreferredVersion(compatibleLegacyVersion(attempt.negotiatedVersion))
                 connectLegacyLocked(interactive)
             }
             is ModernAttemptResult.FallbackToLegacy -> connectLegacyLocked(interactive)
@@ -495,7 +495,7 @@ class StreamableMcpClient(
     ): McpDetailedCallResult {
         val cached = negotiatedDialect
         if (cached is McpDialectKind.Legacy2025) {
-            legacyDialect.setPreferredVersion(cached.protocolVersion)
+            legacyDialect.setPreferredVersion(compatibleLegacyVersion(cached.protocolVersion))
             return callLegacy(method, params, options, timeoutMillis)
         }
         if (cached is McpDialectKind.Modern2026) {
@@ -603,6 +603,9 @@ class StreamableMcpClient(
         }
         return result
     }
+
+    private fun compatibleLegacyVersion(candidate: String): String =
+        if (candidate in supportedLegacyVersions) candidate else effectivePreferredLegacyVersion
 
     private fun cachedDialect(): McpDialectKind? =
         if (protocolMode == McpProtocolMode.AUTO) dialectCache.get(dialectCacheKey) else null

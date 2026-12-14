@@ -490,7 +490,7 @@ class MigrateFormat4Tests(unittest.TestCase):
         self.assertTrue(backup.is_dir())
 
     def test_ambiguous_non_empty_root_with_active_marker_refuses_and_preserves_state(self):
-        cases = ("stray_file", "empty_db", "v1_with_backup")
+        cases = ("stray_file", "empty_db", "v1_with_backup", "initialized_format4_with_staging")
         for case in cases:
             with self.subTest(case=case):
                 root = self.base / f"ambig-{case}"
@@ -506,6 +506,11 @@ class MigrateFormat4Tests(unittest.TestCase):
                 elif case == "empty_db":
                     with closing(sqlite3.connect(root / "log.db")) as conn:
                         conn.execute("CREATE TABLE t (x INTEGER)")
+                        conn.commit()
+                elif case == "initialized_format4_with_staging":
+                    with closing(sqlite3.connect(root / "log.db")) as conn:
+                        conn.execute(f"PRAGMA application_id = {migrate_format4.APPLICATION_ID}")
+                        conn.execute(f"PRAGMA user_version = {migrate_format4.FORMAT4_USER_VERSION}")
                         conn.commit()
                 else:
                     (root / "log.db").write_bytes((backup / "log.db").read_bytes())

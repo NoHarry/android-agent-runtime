@@ -477,6 +477,16 @@ class Format4MigratorTest {
             assertTrue(root.mkdir())
             File(backup, LogSchema.DATABASE).copyTo(File(root, LogSchema.DATABASE))
         }
+        // 4. Freshly initialized empty Format 4 DB at root while populated Format 4 staging ALSO exists.
+        assertAmbiguousRootRefused("f4-marker-ambig-f4-and-staging-") { root, _ ->
+            assertTrue(root.mkdir())
+            DriverManager.getConnection("jdbc:sqlite:${File(root, LogSchema.DATABASE).absolutePath}").use { c ->
+                c.createStatement().use { st ->
+                    st.execute("PRAGMA application_id = ${LogSchema.APPLICATION_ID}")
+                    st.execute("PRAGMA user_version = ${LogSchema.USER_VERSION}")
+                }
+            }
+        }
     }
 
     private fun assertAmbiguousRootRefused(prefix: String, populateRoot: (root: File, backup: File) -> Unit) {

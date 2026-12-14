@@ -428,6 +428,50 @@ class McpStreamingAndOutcomesTest {
         client.close()
         assertTrue(transport.requests.any { it.method == "DELETE" })
     }
+
+    @Test
+    fun sharedDialectCacheFiltersIncompatibleCachedLegacyVersion() = runTest {
+        val sharedCache = McpDialectCache()
+        val seenInitVersions = mutableListOf<String>()
+        val transport = RecordingStreamTransport { req ->
+            when (req.rpcMethod()) {
+                "server/discover" -> statusEvents(404)
+                "initialize" -> {
+                    val requested = req.jsonBody()["params"]!!.jsonObject["protocolVersion"]!!.jsonPrimitive.content
+                    seenInitVersions += requested
+                    jsonEvents(
+                        """{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"$requested"}}""",
+                        headers = mapOf("Mcp-Session-Id" to "s-${seenInitVersions.size}"),
+                    )
+                }
+                "notifications/initialized" -> statusEvents(202)
+                else -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{}}""")
+            }
+        }
+        val client1 = McpClient.http(
+            url = "https://mcp.shared.test/rpc",
+            http = transport,
+            clientName = "app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.AUTO,
+            supportedProtocolVersions = listOf(McpProtocolVersions.LEGACY_2025_03),
+            dialectCache = sharedCache,
+        )
+        assertTrue(client1.connect().ok)
+        assertEquals(McpProtocolVersions.LEGACY_2025_03, seenInitVersions.last())
+
+        val client2 = McpClient.http(
+            url = "https://mcp.shared.test/rpc",
+            http = transport,
+            clientName = "app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.AUTO,
+            supportedProtocolVersions = listOf(McpProtocolVersions.LEGACY_2025_06),
+            dialectCache = sharedCache,
+        )
+        assertTrue(client2.connect().ok)
+        assertEquals(McpProtocolVersions.LEGACY_2025_06, seenInitVersions.last())
+    }
 }
 
 private class FakeTaskStore : McpTaskStore {

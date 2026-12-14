@@ -135,8 +135,10 @@ class McpTaskRpcException(
 ) : McpTaskException(message) {
     /** True when the error code indicates a transient server/internal error safe to retry without finalizing the task. */
     val isTransientServerError: Boolean
-        get() = code == CODE_INTERNAL_ERROR ||
-            (code in SERVER_ERROR_CODE_RANGE && code !in NON_TRANSIENT_SERVER_CODES && !hasStructuredTaskNotFoundData())
+        get() = !hasStructuredNonRetryableFlag() && (
+            code == CODE_INTERNAL_ERROR ||
+                (code in SERVER_ERROR_CODE_RANGE && code !in NON_TRANSIENT_SERVER_CODES && !hasStructuredTaskNotFoundData())
+            )
 
     /** True when the error code, structured error data, or explicit message indicates an unknown or server-expired task. */
     val isTaskNotFound: Boolean
@@ -156,9 +158,12 @@ class McpTaskRpcException(
             message.lowercase().let { it.contains("cancelled") || it.contains("canceled") }
 
     internal fun isTransientTaskResultError(): Boolean =
-        code == CODE_INTERNAL_ERROR ||
-            code == CODE_REQUEST_TIMEOUT ||
-            hasStructuredRetryableFlag()
+        isTransientServerError || hasStructuredRetryableFlag()
+
+    private fun hasStructuredNonRetryableFlag(): Boolean {
+        val obj = data as? JsonObject ?: return false
+        return obj.booleanField("retryable") == false || obj.booleanField("transient") == false
+    }
 
     private fun hasStructuredTaskNotFoundData(): Boolean {
         val obj = data as? JsonObject ?: return false

@@ -384,10 +384,10 @@ internal class InMemoryCoreBackend(
         publishState(currentState().copy(confirmationMode = mode))
     }
 
-    override suspend fun clearData(also: Set<String>): Boolean {
+    override suspend fun clearData(also: Set<String>): Boolean = withContext(NonCancellable) {
         clearingDepth.fetchAndAdd(1)
         try {
-            return clearMutex.withLock { executeClearData(also) }
+            clearMutex.withLock { executeClearData(also) }
         } finally {
             clearingDepth.fetchAndAdd(-1)
         }

@@ -110,14 +110,15 @@ internal object Format4SwapMarker {
             return
         }
         val rootHeader = probeDbHeader(absRoot)
-        val isRootFormat4 = rootHeader != null &&
+        val isRootFormat4Unambiguous = rootHeader != null &&
             rootHeader.applicationId == LogSchema.APPLICATION_ID &&
-            rootHeader.userVersion == LogSchema.USER_VERSION
+            rootHeader.userVersion == LogSchema.USER_VERSION &&
+            !isFormat4Db(staging)
         val isRootLegacyV1WithoutBackup = rootHeader != null &&
             rootHeader.applicationId == LogSchema.APPLICATION_ID &&
             rootHeader.userVersion == LogSchema.LEGACY_USER_VERSION &&
             !backup.exists()
-        if (isRootFormat4 || isRootLegacyV1WithoutBackup) {
+        if (isRootFormat4Unambiguous || isRootLegacyV1WithoutBackup) {
             if (staging.exists() && !staging.deleteRecursively()) {
                 throw Format4MigrationException("Cannot remove stale staging directory ${staging.path}.")
             }
