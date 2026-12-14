@@ -47,6 +47,8 @@ internal class FakeDevice : AndroidUseDevice {
     var activityName = "com.example.music.MainActivity"
     var connected = true
     var clickResult = true
+    var longClickResult = true
+    var longPressTimeoutMs = DEFAULT_LONG_PRESS_TIMEOUT_MILLIS
     var strokeResult = true
     var width = 2560
     var height = 1216
@@ -122,7 +124,11 @@ internal class FakeDevice : AndroidUseDevice {
 
     private fun currentSignature(): ByteArray = ByteArray(TEST_SIGNATURE_PIXELS) { (signatureSeed * TEST_SIGNATURE_STEP).toByte() }
 
+    override fun longPressTimeoutMillis(): Long = longPressTimeoutMs
+
     override suspend fun click(handle: Int): Boolean = clickResult.also { checkFresh(handle); calls += "click:$handle" }
+
+    override suspend fun longClick(handle: Int): Boolean = longClickResult.also { checkFresh(handle); calls += "longClick:$handle" }
 
     override suspend fun stroke(displayId: Int, path: GesturePath): Boolean {
         delay(strokeDelayMillis)

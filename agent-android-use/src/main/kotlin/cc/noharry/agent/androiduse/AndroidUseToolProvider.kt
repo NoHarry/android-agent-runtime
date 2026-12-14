@@ -113,7 +113,7 @@ class AndroidUseToolProvider internal constructor(
         val action = AndroidUseAction.fromWire(args.string("action"))
             ?: return failureResult(ARGUMENT_INVALID, "Unknown action: ${args.string("action")}")
         val latest = book.latest(context.runId, displayId)
-        if (latest == null || args.string("observationId") != latest.id) {
+        if (action.requiresObservation() && (latest == null || args.string("observationId") != latest.id)) {
             val fresh = freshStaleObservation(context.runId, displayId, mode, latest)
             return failureResult(STALE_OBSERVATION, "Act on the latest observation. A fresh one is attached.", fresh)
         }
@@ -132,7 +132,7 @@ class AndroidUseToolProvider internal constructor(
         displayId: Int,
         action: AndroidUseAction,
         done: ActionOutcome.Done,
-        latest: Observation,
+        latest: Observation?,
         mode: ScreenshotMode,
     ): ToolCallResult {
         device.awaitSettled(SETTLE_QUIET_MILLIS, SETTLE_MAX_MILLIS)
@@ -166,13 +166,13 @@ class AndroidUseToolProvider internal constructor(
     }
 
     private suspend fun verifyPostAction(
-        latest: Observation,
+        latest: Observation?,
         action: AndroidUseAction,
         done: ActionOutcome.Done,
         displayId: Int,
     ): PostActionRead {
         val first = readDraft(displayId)
-        if (treeOrViewportChanged(latest, first)) {
+        if (latest == null || treeOrViewportChanged(latest, first)) {
             return PostActionRead(first, visualSig = null, changed = true, visualChange = VisualChange.NOT_CHECKED)
         }
         if (!options.screenshots) {

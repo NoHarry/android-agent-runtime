@@ -8,10 +8,13 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -350,5 +353,157 @@ class AndroidUseToolProviderTest {
         assertEquals(false, visuallyChanged(ByteArray(cells), iconFlip))
         assertEquals(true, visuallyChangedNear(ByteArray(cells), iconFlip, PixelRect(1240, 690, 1320, 770), 2560, 1440))
         assertEquals(false, visuallyChangedNear(ByteArray(cells), iconFlip, PixelRect(0, 0, 80, 80), 2560, 1440))
+    }
+
+    @Test
+    fun longPressByElementTriesAccessibilityLongClickBeforeStroke() = runTest {
+        val tools = provider()
+        tools.callTool(ANDROID_OBSERVE, "{}", TEST_CONTEXT)
+
+        val result = tools.callTool(ANDROID_ACTION, """{"observationId":"obs_1","action":"long_press","elementId":"e3"}""", TEST_CONTEXT)
+
+        assertTrue(result.success)
+        assertTrue("longClick:1" in device.calls)
+        assertFalse("stroke" in device.calls)
+        assertEquals("e3", result.json()["target"]!!.jsonObject.text("elementId"))
+        assertEquals(AndroidUseGesturePreview.Kind.LONG_PRESS, presenter.previews.last().kind)
+        assertEquals(800L, presenter.previews.last().durationMs)
+    }
+
+    @Test
+    fun longPressFallsBackToStrokeWithCustomAndClampedDuration() = runTest {
+        device.longClickResult = false
+        val tools = provider()
+        tools.callTool(ANDROID_OBSERVE, "{}", TEST_CONTEXT)
+
+        val fallback = tools.callTool(ANDROID_ACTION, """{"observationId":"obs_1","action":"long_press","elementId":"e3"}""", TEST_CONTEXT)
+        assertTrue(fallback.success)
+        assertTrue("longClick:1" in device.calls)
+        val viewport = AndroidUseViewport.forDisplay(2560, 1216)
+        val (lx, ly) = viewport.toLogical(2300, 350)
+        val (px, py) = viewport.toPhysical(lx, ly)
+        assertEquals(GesturePath.tap(px, py, 800L), device.lastPath)
+
+        val custom = tools.callTool(
+            ANDROID_ACTION,
+            """{"observationId":"obs_2","action":"long_press","x":120,"y":80,"durationMs":1500}""",
+            TEST_CONTEXT,
+        )
+        assertTrue(custom.success)
+        val (cpx, cpy) = viewport.toPhysical(120, 80)
+        assertEquals(GesturePath.tap(cpx, cpy, 1500L), device.lastPath)
+        assertEquals(1500L, presenter.previews.last().durationMs)
+
+        tools.callTool(ANDROID_ACTION, """{"observationId":"obs_3","action":"long_press","x":120,"y":80,"durationMs":200}""", TEST_CONTEXT)
+        assertEquals(500L, device.lastPath!!.durationMs)
+
+        tools.callTool(ANDROID_ACTION, """{"observationId":"obs_4","action":"long_press","x":120,"y":80,"durationMs":9000}""", TEST_CONTEXT)
+        assertEquals(5000L, device.lastPath!!.durationMs)
+
+        val negative = tools.callTool(ANDROID_ACTION, """{"observationId":"obs_5","action":"long_press","x":120,"y":80,"durationMs":-1}""", TEST_CONTEXT)
+        val badType = tools.callTool(ANDROID_ACTION, """{"observationId":"obs_5","action":"long_press","x":120,"y":80,"durationMs":"slow"}""", TEST_CONTEXT)
+        assertEquals(ARGUMENT_INVALID, negative.json().text("code"))
+        assertEquals(ARGUMENT_INVALID, badType.json().text("code"))
+    }
+
+    @Test
+    fun longPressDefaultDurationAdaptsToDeviceTimeoutWithinBounds() = runTest {
+        device.longPressTimeoutMs = 600L
+        val tools = provider()
+        tools.callTool(ANDROID_OBSERVE, "{}", TEST_CONTEXT)
+
+        tools.callTool(ANDROID_ACTION, """{"observationId":"obs_1","action":"long_press","x":100,"y":60}""", TEST_CONTEXT)
+        assertEquals(1200L, device.lastPath!!.durationMs)
+
+        device.longPressTimeoutMs = 1200L
+        tools.callTool(ANDROID_ACTION, """{"observationId":"obs_2","action":"long_press","x":100,"y":60}""", TEST_CONTEXT)
+        assertEquals(1500L, device.lastPath!!.durationMs)
+    }
+
+    @Test
+    fun launchAppKeyAndWaitSucceedOnTurnOneWithoutPriorObservation() = runTest {
+        val cases = listOf(
+            """{"action":"launch_app","app":"音乐"}""" to "launch:音乐",
+            """{"observationId":"","action":"launch_app","app":"音乐"}""" to "launch:音乐",
+            """{"action":"key","key":"home"}""" to "key:home",
+            """{"observationId":"","action":"key","key":"back"}""" to "key:back",
+            """{"action":"wait","durationMs":10}""" to "settle",
+            """{"observationId":"","action":"wait","durationMs":10}""" to "settle",
+        )
+        for ((index, pair) in cases.withIndex()) {
+            val (args, expectedCall) = pair
+            device.calls.clear()
+            val tools = provider()
+            val ctx = ToolCallContext(sessionId = "s", runId = "fresh-$index", requestId = "q-$index")
+
+            val result = tools.callTool(ANDROID_ACTION, args, ctx)
+
+            assertTrue(result.resultJson, result.success)
+            assertTrue("Expected $expectedCall in ${device.calls}", expectedCall in device.calls)
+            assertEquals("true", result.json().text("changed"))
+            assertNull(result.json()["progressHint"])
+            assertEquals("obs_1", result.observation().text("observationId"))
+            assertEquals(1, result.images.size)
+            assertEquals(REASON_FIRST_OBSERVATION, result.observation().text("screenshotReason"))
+        }
+    }
+
+    @Test
+    fun launchAppKeyAndWaitSucceedWithOmittedOrStaleObservationId() = runTest {
+        val tools = provider()
+        tools.callTool(ANDROID_OBSERVE, "{}", TEST_CONTEXT)
+        tools.callTool(ANDROID_OBSERVE, "{}", TEST_CONTEXT)
+
+        val launched = tools.callTool(ANDROID_ACTION, """{"action":"launch_app","app":"音乐"}""", TEST_CONTEXT)
+        val keyed = tools.callTool(ANDROID_ACTION, """{"observationId":"obs_1","action":"key","key":"back"}""", TEST_CONTEXT)
+        val waited = tools.callTool(ANDROID_ACTION, """{"observationId":"obs_stale","action":"wait","durationMs":10}""", TEST_CONTEXT)
+
+        assertTrue(launched.resultJson, launched.success)
+        assertTrue(keyed.resultJson, keyed.success)
+        assertTrue(waited.resultJson, waited.success)
+        assertEquals("obs_5", waited.observation().text("observationId"))
+    }
+
+    @Test
+    fun screenTargetedActionsStillRequireFreshObservationId() = runTest {
+        val payloads = listOf(
+            """{"action":"tap","x":50,"y":50}""",
+            """{"action":"long_press","x":50,"y":50}""",
+            """{"action":"swipe","x":10,"y":10,"toX":100,"toY":10}""",
+            """{"action":"scroll","direction":"down"}""",
+            """{"action":"input_text","text":"hello"}""",
+            """{"action":"set_value","elementId":"e1","value":5}""",
+            """{"action":"draw_path","points":[{"x":10,"y":10},{"x":40,"y":40}]}""",
+        )
+        for ((index, payload) in payloads.withIndex()) {
+            val tools = provider()
+            val ctx = ToolCallContext(sessionId = "s", runId = "guard-$index", requestId = "q-$index")
+            val turnOne = tools.callTool(ANDROID_ACTION, payload, ctx)
+            assertFalse(turnOne.success)
+            assertEquals(STALE_OBSERVATION, turnOne.json().text("code"))
+
+            val stalePayload = payload.replaceFirst("{", """{"observationId":"obs_wrong",""")
+            val stale = tools.callTool(ANDROID_ACTION, stalePayload, ctx)
+            assertFalse(stale.success)
+            assertEquals(STALE_OBSERVATION, stale.json().text("code"))
+        }
+
+        val unknown = provider().callTool(ANDROID_ACTION, """{"action":"bogus"}""", TEST_CONTEXT)
+        val missing = provider().callTool(ANDROID_ACTION, """{}""", TEST_CONTEXT)
+        assertEquals(ARGUMENT_INVALID, unknown.json().text("code"))
+        assertEquals(ARGUMENT_INVALID, missing.json().text("code"))
+    }
+
+    @Test
+    fun actionSchemaMakesObservationIdOptionalAndDocumentsLongPressDuration() = runTest {
+        val actionTool = provider().listTools().single { it.name == ANDROID_ACTION }
+        val schema = Json.parseToJsonElement(actionTool.inputSchemaJson).jsonObject
+        val required = schema["required"]!!.jsonArray.map { it.jsonPrimitive.content }
+        assertEquals(listOf("action"), required)
+        val props = schema["properties"]!!.jsonObject
+        val obsDesc = props["observationId"]!!.jsonObject.text("description").orEmpty()
+        assertTrue("launch_app" in obsDesc && "key" in obsDesc && "wait" in obsDesc)
+        val durationDesc = props["durationMs"]!!.jsonObject.text("description").orEmpty()
+        assertTrue("Long-press" in durationDesc || "long_press" in durationDesc)
     }
 }

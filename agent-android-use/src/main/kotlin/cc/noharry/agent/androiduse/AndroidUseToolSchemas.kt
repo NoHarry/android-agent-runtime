@@ -63,8 +63,8 @@ private val OBSERVE_SCHEMA = """
 """.trimIndent()
 
 private val ACTION_SCHEMA = """
-    {"type":"object","required":["observationId","action"],"properties":{
-      "observationId":{"type":"string","description":"observationId of the latest observation of this display."},
+    {"type":"object","required":["action"],"properties":{
+      "observationId":{"type":"string","description":"observationId of the latest observation of this display. Required for screen-targeted actions (tap, long_press, swipe, draw_path, scroll, input_text, set_value); optional and ignored for launch_app, key, and wait."},
       "action":{"type":"string","enum":["tap","long_press","swipe","draw_path","scroll","input_text","set_value","key","launch_app","wait"]},
       "elementId":{"type":"string","description":"Element id such as e3. Preferred over x/y for tap, long_press and input_text; for scroll, the list to scroll (default: the largest scrollable)."},
       "direction":{"type":"string","enum":["up","down","left","right"],"description":"For scroll: where the content you want is; down shows what is below."},
@@ -73,7 +73,7 @@ private val ACTION_SCHEMA = """
       "toX":{"type":"integer","minimum":0,"description":"Swipe end viewport x."},
       "toY":{"type":"integer","minimum":0,"description":"Swipe end viewport y."},
       "points":{"type":"array","minItems":2,"maxItems":64,"items":{"type":"object","required":["x","y"],"properties":{"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0}},"additionalProperties":false},"description":"Ordered viewport waypoints [{x,y}, ...] for draw_path (2 to 64 points)."},
-      "durationMs":{"type":"integer","minimum":0,"maximum":5000,"description":"Swipe duration, draw_path duration (50-5000 ms), or how long to wait."},
+      "durationMs":{"type":"integer","minimum":0,"maximum":5000,"description":"Long-press duration (500-5000 ms), swipe duration, draw_path duration (50-5000 ms), or how long to wait."},
       "text":{"type":"string","description":"Text for input_text; replaces the field's content."},
       "value":{"type":"number","description":"Target value for set_value on a slider element that has a range."},
       "key":{"type":"string","enum":["back","home","recents","notifications"]},

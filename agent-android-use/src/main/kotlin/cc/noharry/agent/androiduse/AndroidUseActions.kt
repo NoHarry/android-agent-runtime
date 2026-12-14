@@ -6,6 +6,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -30,6 +31,9 @@ internal enum class AndroidUseAction(val wireName: String) {
         fun fromWire(value: String?): AndroidUseAction? = entries.firstOrNull { it.wireName == value }
     }
 }
+
+internal fun AndroidUseAction.requiresObservation(): Boolean =
+    this != AndroidUseAction.LAUNCH_APP && this != AndroidUseAction.WAIT && this != AndroidUseAction.KEY
 
 internal sealed interface ActionOutcome {
     /**
@@ -60,14 +64,14 @@ internal class AndroidUseActionRunner(
     var presenterFailures: Int = 0
         private set
 
-    suspend fun perform(action: AndroidUseAction, args: JsonObject, observation: Observation): ActionOutcome =
+    suspend fun perform(action: AndroidUseAction, args: JsonObject, observation: Observation?): ActionOutcome =
         when (action) {
-            AndroidUseAction.TAP, AndroidUseAction.LONG_PRESS -> press(action, args, observation)
-            AndroidUseAction.SWIPE -> swipe(args, observation)
-            AndroidUseAction.DRAW_PATH -> drawPath(args, observation)
-            AndroidUseAction.SCROLL -> scroll(args, observation)
-            AndroidUseAction.INPUT_TEXT -> inputText(args, observation)
-            AndroidUseAction.SET_VALUE -> setValue(args, observation)
+            AndroidUseAction.TAP, AndroidUseAction.LONG_PRESS -> press(action, args, requireNotNull(observation))
+            AndroidUseAction.SWIPE -> swipe(args, requireNotNull(observation))
+            AndroidUseAction.DRAW_PATH -> drawPath(args, requireNotNull(observation))
+            AndroidUseAction.SCROLL -> scroll(args, requireNotNull(observation))
+            AndroidUseAction.INPUT_TEXT -> inputText(args, requireNotNull(observation))
+            AndroidUseAction.SET_VALUE -> setValue(args, requireNotNull(observation))
             AndroidUseAction.KEY -> key(args)
             AndroidUseAction.LAUNCH_APP -> launch(args)
             AndroidUseAction.WAIT -> wait(args)
@@ -101,8 +105,13 @@ internal class AndroidUseActionRunner(
         if (target is PressLookup.Error) return target.refused
         val hit = (target as PressLookup.Found).target
         if (observation.isBlockedPoint(hit.logicalX, hit.logicalY)) return systemAreaRefused()
+        val duration = if (action == AndroidUseAction.TAP) {
+            TAP_MILLIS
+        } else {
+            resolveLongPressDuration(args)
+                ?: return ActionOutcome.Refused(ARGUMENT_INVALID, "long_press durationMs must be a non-negative integer.")
+        }
         val viewport = observation.viewport
-        val duration = if (action == AndroidUseAction.TAP) TAP_MILLIS else LONG_PRESS_MILLIS
         val kind = if (action == AndroidUseAction.TAP) AndroidUseGesturePreview.Kind.TAP else AndroidUseGesturePreview.Kind.LONG_PRESS
         val logicalPath = GesturePath.tap(hit.logicalX, hit.logicalY, duration)
         val preview = AndroidUseGesturePreview(kind, viewport, hit.logicalX, hit.logicalY, hit.logicalX, hit.logicalY, duration, logicalPath)
@@ -111,10 +120,24 @@ internal class AndroidUseActionRunner(
                 hit.element?.let { device.click(it.node.handle) } == true ||
                     device.stroke(viewport.displayId, GesturePath.tap(hit.displayX, hit.displayY, TAP_MILLIS))
             } else {
-                device.stroke(viewport.displayId, GesturePath.tap(hit.displayX, hit.displayY, LONG_PRESS_MILLIS))
+                hit.element?.let { device.longClick(it.node.handle) } == true ||
+                    device.stroke(viewport.displayId, GesturePath.tap(hit.displayX, hit.displayY, duration))
             }
         }
         return ActionOutcome.Done(ok, hit.json(), around(hit.displayX, hit.displayY))
+    }
+
+    private fun resolveLongPressDuration(args: JsonObject): Long? {
+        val raw = args["durationMs"] ?: return defaultLongPressMillis()
+        if (raw is JsonNull) return defaultLongPressMillis()
+        val parsed = args.long("durationMs") ?: return null
+        if (parsed < 0L) return null
+        return parsed.coerceIn(MIN_LONG_PRESS_MILLIS, MAX_LONG_PRESS_MILLIS)
+    }
+
+    private fun defaultLongPressMillis(): Long {
+        val scaled = device.longPressTimeoutMillis().coerceIn(0L, MAX_DEFAULT_LONG_PRESS_MILLIS) * 2L
+        return maxOf(LONG_PRESS_MILLIS, scaled).coerceIn(LONG_PRESS_MILLIS, MAX_DEFAULT_LONG_PRESS_MILLIS)
     }
 
     private suspend fun swipe(args: JsonObject, observation: Observation): ActionOutcome {
@@ -346,6 +369,9 @@ private const val TAP_MILLIS = 80L
 private const val FOCUS_RADIUS = 40
 private const val MIN_RANGE_SPAN = 1e-6f
 private const val LONG_PRESS_MILLIS = 800L
+private const val MIN_LONG_PRESS_MILLIS = 500L
+private const val MAX_LONG_PRESS_MILLIS = 5_000L
+private const val MAX_DEFAULT_LONG_PRESS_MILLIS = 1_500L
 private const val DEFAULT_SWIPE_MILLIS = 300L
 private const val SCROLL_SPAN = 0.6
 private const val SCROLL_MILLIS = 450L

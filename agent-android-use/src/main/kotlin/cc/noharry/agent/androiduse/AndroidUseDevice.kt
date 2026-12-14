@@ -30,6 +30,12 @@ internal interface AndroidUseDevice {
     /** Clicks the live node behind [handle] or its nearest clickable ancestor; false lets the caller tap. */
     suspend fun click(handle: Int): Boolean
 
+    /** Long-clicks the live node behind [handle] or its nearest long-clickable ancestor; false lets the caller press. */
+    suspend fun longClick(handle: Int): Boolean
+
+    /** Platform long-press timeout in milliseconds, used to size synthetic fallback gestures. */
+    fun longPressTimeoutMillis(): Long = DEFAULT_LONG_PRESS_TIMEOUT_MILLIS
+
     /** Dispatches a single continuous gesture path (tap, swipe, or multi-point draw_path) in physical display pixels. */
     suspend fun stroke(displayId: Int, path: GesturePath): Boolean
 
@@ -208,6 +214,7 @@ internal fun visuallyChangedNear(
 private fun cellDiff(before: ByteArray, after: ByteArray, index: Int): Int =
     kotlin.math.abs((before[index].toInt() and BYTE_MASK) - (after[index].toInt() and BYTE_MASK))
 
+internal const val DEFAULT_LONG_PRESS_TIMEOUT_MILLIS = 400L
 internal const val SIGNATURE_WIDTH = 256
 internal const val SIGNATURE_HEIGHT = 144
 private const val BYTE_MASK = 0xFF

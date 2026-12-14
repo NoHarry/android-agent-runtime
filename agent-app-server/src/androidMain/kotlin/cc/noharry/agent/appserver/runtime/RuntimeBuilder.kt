@@ -322,17 +322,22 @@ private fun AgentRuntimeBuilder.attachOwnedCloseables(owned: List<AutoCloseable>
 }
 
 /** A run's limits: the model's context [window], and how a failed model call is tried again when its service says ([retry]). */
-internal fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits = LoopLimits(
-    contextWindowTokens = window,
-    newestImages = when {
-        window >= 500_000L -> 10
-        window >= 200_000L -> 6
-        else -> defaultLimits.newestImages
-    },
-    modelRetryAttempts = retry?.attempts ?: defaultLimits.modelRetryAttempts,
-    retryInitialBackoffMillis = retry?.initialBackoffMillis ?: defaultLimits.retryInitialBackoffMillis,
-    retryMaxBackoffMillis = retry?.maxBackoffMillis ?: defaultLimits.retryMaxBackoffMillis,
-)
+internal fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits {
+    val (newestImages, imageFoldStep) = when {
+        window >= 500_000L -> 32 to 32
+        window >= 200_000L -> 24 to 24
+        window >= 100_000L -> 12 to 12
+        else -> defaultLimits.newestImages to defaultLimits.imageFoldStep
+    }
+    return LoopLimits(
+        contextWindowTokens = window,
+        newestImages = newestImages,
+        imageFoldStep = imageFoldStep,
+        modelRetryAttempts = retry?.attempts ?: defaultLimits.modelRetryAttempts,
+        retryInitialBackoffMillis = retry?.initialBackoffMillis ?: defaultLimits.retryInitialBackoffMillis,
+        retryMaxBackoffMillis = retry?.maxBackoffMillis ?: defaultLimits.retryMaxBackoffMillis,
+    )
+}
 
 private val defaultLimits = LoopLimits()
 

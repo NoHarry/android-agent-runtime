@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.Display
+import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
@@ -74,6 +75,16 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
         val node = reader.node(handle) ?: throw StaleNodeException(handle)
         return withContext(Dispatchers.IO) { clickChain(node, SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS) }
     }
+
+    override suspend fun longClick(handle: Int): Boolean {
+        val node = reader.node(handle) ?: throw StaleNodeException(handle)
+        return withContext(Dispatchers.IO) { longClickChain(node, SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS) }
+    }
+
+    override fun longPressTimeoutMillis(): Long =
+        runCatching { ViewConfiguration.getLongPressTimeout().toLong() }
+            .getOrDefault(DEFAULT_LONG_PRESS_TIMEOUT_MILLIS)
+            .coerceAtLeast(1L)
 
     override suspend fun stroke(displayId: Int, path: GesturePath): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
@@ -155,6 +166,24 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
         }
         return false
     }
+
+    internal fun longClickChain(
+        start: AccessibilityNodeInfo,
+        deadline: Long = SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS,
+    ): Boolean {
+        if (!start.refresh()) return false
+        var current: AccessibilityNodeInfo? = start
+        repeat(MAX_CLICK_ANCESTORS) {
+            val node = current ?: return false
+            if (SystemClock.uptimeMillis() > deadline) return false
+            if (supportsLongClick(node) && node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) return true
+            current = node.parent
+        }
+        return false
+    }
+
+    private fun supportsLongClick(node: AccessibilityNodeInfo): Boolean =
+        node.isLongClickable || node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_LONG_CLICK }
 
     @TargetApi(Build.VERSION_CODES.N)
     internal fun gestureOf(displayId: Int, path: GesturePath): GestureDescription {
