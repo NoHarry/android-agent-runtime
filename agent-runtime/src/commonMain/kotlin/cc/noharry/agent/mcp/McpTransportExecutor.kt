@@ -30,6 +30,7 @@ internal data class McpHttpExchangeResult(
     val timedOut: Boolean = false,
     val transportError: Boolean = false,
     val causeMessage: String? = null,
+    val invalidResponseReason: String? = null,
 ) {
     fun header(name: String): String? =
         headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
@@ -75,10 +76,11 @@ internal class McpTransportExecutor(
         method: String?,
         protocolHeaders: Map<String, String>,
         overrideAuthHeader: String? = null,
+        interactive: Boolean = true,
     ): Map<String, String> {
         val sanitizedUser = sanitizeUserHeaders(headersProvider())
         val authHeader = overrideAuthHeader ?: authProvider?.authorizationHeader(
-            McpAuthContext(serverUrl = url, method = method),
+            McpAuthContext(serverUrl = url, method = method, interactive = interactive),
         )
         return buildMap {
             putAll(sanitizedUser)
@@ -96,16 +98,29 @@ internal class McpTransportExecutor(
         message: JsonObject,
         protocolHeaders: Map<String, String>,
         timeoutMillis: Long,
+        idempotent: Boolean = false,
+        interactive: Boolean = true,
         reverseRpcHeaders: Map<String, String> = protocolHeaders,
         onSseMeta: ((lastEventId: String?, retryMs: Long?) -> Unit)? = null,
     ): McpHttpExchangeResult {
-        val first = executePostOnce(method, message, protocolHeaders, timeoutMillis, null, reverseRpcHeaders, onSseMeta)
+        val first = executePostOnce(
+            method = method,
+            message = message,
+            protocolHeaders = protocolHeaders,
+            timeoutMillis = timeoutMillis,
+            idempotent = idempotent,
+            interactive = interactive,
+            overrideAuthHeader = null,
+            reverseRpcHeaders = reverseRpcHeaders,
+            onSseMeta = onSseMeta,
+        )
         if (authProvider == null || !isAuthChallengeStatus(first.statusCode)) return first
         val challenge = McpAuthChallenge.parse(first.statusCode, first.header("WWW-Authenticate"))
         val authCtx = McpAuthContext(
             serverUrl = url,
             method = method,
             requiredScopes = challenge.requiredScopes,
+            interactive = interactive,
         )
         return when (val decision = authProvider.onAuthChallenge(authCtx, challenge)) {
             is McpAuthRetryDecision.Retry -> executePostOnce(
@@ -113,6 +128,8 @@ internal class McpTransportExecutor(
                 message = message,
                 protocolHeaders = protocolHeaders,
                 timeoutMillis = timeoutMillis,
+                idempotent = idempotent,
+                interactive = interactive,
                 overrideAuthHeader = decision.authorizationHeader,
                 reverseRpcHeaders = reverseRpcHeaders,
                 onSseMeta = onSseMeta,
@@ -125,12 +142,19 @@ internal class McpTransportExecutor(
         protocolHeaders: Map<String, String>,
         timeoutMillis: Long,
     ) {
-        val requestHeaders = buildRequestHeaders(method = null, protocolHeaders = protocolHeaders)
+        val requestHeaders = try {
+            buildRequestHeaders(method = null, protocolHeaders = protocolHeaders, interactive = false)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return
+        }
         val request = HttpRequest(
             method = "DELETE",
             url = withQuery(url, queryProvider()),
             headers = requestHeaders,
             body = null,
+            retryable = false,
         )
         try {
             withTimeoutOrNull(timeoutMillis) {
@@ -148,26 +172,37 @@ internal class McpTransportExecutor(
         protocolHeaders: Map<String, String>,
         body: ByteArray? = null,
         rpcMethod: String? = null,
+        interactive: Boolean = true,
         onStatus: ((statusCode: Int, headers: Map<String, List<String>>) -> Unit)? = null,
         onSseMeta: ((lastEventId: String?, retryMs: Long?) -> Unit)? = null,
     ): Flow<McpSseEvent> = flow {
-        val requestHeaders = buildRequestHeaders(method = rpcMethod, protocolHeaders = protocolHeaders)
+        val requestHeaders = buildRequestHeaders(
+            method = rpcMethod,
+            protocolHeaders = protocolHeaders,
+            interactive = interactive,
+        )
         val request = HttpRequest(
             method = httpMethod,
             url = withQuery(url, queryProvider()),
             headers = requestHeaders,
             body = body,
+            retryable = false,
         )
         val decoder = IncrementalSseDecoder(onSseMeta)
-        var sawResponse = false
+        if (!http.supportsStreaming) {
+            val response = http.execute(request)
+            onStatus?.invoke(response.statusCode, response.headers)
+            if (response.statusCode in 200..299) {
+                decoder.feedBytes(response.body).forEach { emit(it) }
+                decoder.finish().forEach { emit(it) }
+            }
+            return@flow
+        }
         var responseStatus = 0
-        var responseHeaders: Map<String, List<String>> = emptyMap()
         http.stream(request).collect { event ->
             when (event) {
                 is HttpEvent.Response -> {
-                    sawResponse = true
                     responseStatus = event.statusCode
-                    responseHeaders = event.headers
                     onStatus?.invoke(event.statusCode, event.headers)
                 }
                 is HttpEvent.Data -> if (responseStatus in 200..299) {
@@ -176,14 +211,6 @@ internal class McpTransportExecutor(
                 HttpEvent.Done -> if (responseStatus in 200..299) {
                     decoder.finish().forEach { emit(it) }
                 }
-            }
-        }
-        if (!sawResponse) {
-            val fallback = http.execute(request)
-            onStatus?.invoke(fallback.statusCode, fallback.headers)
-            if (fallback.statusCode in 200..299) {
-                decoder.feedBytes(fallback.body).forEach { emit(it) }
-                decoder.finish().forEach { emit(it) }
             }
         }
     }
@@ -198,6 +225,8 @@ internal class McpTransportExecutor(
             message = replyPayload,
             protocolHeaders = responseHeaders,
             timeoutMillis = timeoutMillis,
+            idempotent = false,
+            interactive = false,
             overrideAuthHeader = null,
             reverseRpcHeaders = responseHeaders,
             onSseMeta = null,
@@ -232,16 +261,19 @@ internal class McpTransportExecutor(
         message: JsonObject,
         protocolHeaders: Map<String, String>,
         timeoutMillis: Long,
+        idempotent: Boolean,
+        interactive: Boolean,
         overrideAuthHeader: String?,
         reverseRpcHeaders: Map<String, String>,
         onSseMeta: ((lastEventId: String?, retryMs: Long?) -> Unit)?,
     ): McpHttpExchangeResult {
-        val requestHeaders = buildRequestHeaders(method, protocolHeaders, overrideAuthHeader)
+        val requestHeaders = buildRequestHeaders(method, protocolHeaders, overrideAuthHeader, interactive)
         val request = HttpRequest(
             method = "POST",
             url = withQuery(url, queryProvider()),
             headers = requestHeaders,
             body = message.toString().encodeToByteArray(),
+            retryable = idempotent,
         )
         val expectedId = message["id"]?.takeUnless { it is JsonNull }
         return try {
@@ -277,18 +309,25 @@ internal class McpTransportExecutor(
         onSseMeta: ((lastEventId: String?, retryMs: Long?) -> Unit)?,
     ): McpHttpExchangeResult {
         val state = ExchangeCollectorState(expectedId, onSseMeta)
+        if (!http.supportsStreaming) {
+            val response = http.execute(request)
+            val events = flow {
+                emit(HttpEvent.Response(response.statusCode, response.headers))
+                if (response.body.isNotEmpty()) emit(HttpEvent.Data(response.body))
+                emit(HttpEvent.Done)
+            }
+            return collectExchangeFlow(events, state, reverseRpcHeaders, timeoutMillis)
+                ?: state.finalizeWithoutDone()
+        }
         val streamed = collectExchangeFlow(http.stream(request), state, reverseRpcHeaders, timeoutMillis)
         if (streamed != null) return streamed
         if (state.receivedResponse) return state.finalizeWithoutDone()
-        val fallback = http.execute(request)
-        val fallbackState = ExchangeCollectorState(expectedId, onSseMeta)
-        val fallbackFlow = flow {
-            emit(HttpEvent.Response(fallback.statusCode, fallback.headers))
-            if (fallback.body.isNotEmpty()) emit(HttpEvent.Data(fallback.body))
-            emit(HttpEvent.Done)
-        }
-        return collectExchangeFlow(fallbackFlow, fallbackState, reverseRpcHeaders, timeoutMillis)
-            ?: fallbackState.finalizeWithoutDone()
+        return McpHttpExchangeResult(
+            statusCode = 0,
+            problem = messages.unreachable("HTTP stream closed without response"),
+            transportError = true,
+            causeMessage = "HTTP stream closed without response",
+        )
     }
 
     private suspend fun collectExchangeFlow(
@@ -324,7 +363,7 @@ internal class McpTransportExecutor(
         HttpEvent.Done -> {
             if (state.isStreamingSse) {
                 handleSseEvents(state.sseDecoder.finish(), state, reverseRpcHeaders, timeoutMillis)
-                    ?: state.buildResult(bodyJson = null, rawBody = state.lastSseRaw)
+                    ?: state.missingSseResponseResult()
             } else {
                 state.finalizeBufferedBody()
             }
@@ -348,19 +387,22 @@ internal class McpTransportExecutor(
                 onNotification(it)
                 continue
             }
-            if (parsed["id"] == state.expectedId && (parsed["result"] != null || parsed["error"] != null)) {
-                return state.buildResult(bodyJson = parsed, rawBody = sse.data)
+            if (state.expectedId != null && parsed["id"] == state.expectedId) {
+                val error = validateJsonRpcResponseEnvelope(parsed, expectedId = state.expectedId)
+                return if (error == null) {
+                    state.buildResult(bodyJson = parsed, rawBody = sse.data)
+                } else {
+                    state.buildResult(bodyJson = null, rawBody = sse.data, invalidResponseReason = error.message)
+                }
             }
         }
         return null
     }
 
     private suspend fun executeOrStreamSimple(request: HttpRequest) {
-        var sawResponse = false
-        http.stream(request).collect { event ->
-            if (event is HttpEvent.Response) sawResponse = true
-        }
-        if (!sawResponse) {
+        if (http.supportsStreaming) {
+            http.stream(request).collect { }
+        } else {
             http.execute(request)
         }
     }
@@ -406,20 +448,49 @@ private class ExchangeCollectorState(
 
     fun finalizeBufferedBody(): McpHttpExchangeResult {
         val raw = collectBodyString()
-        val parsed = if (expectedId != null || statusCode == HTTP_BAD_REQUEST) parseJsonObjectOrNull(raw) else null
+        if (expectedId == null && statusCode != HTTP_BAD_REQUEST) {
+            return buildResult(bodyJson = null, rawBody = raw)
+        }
+        val parsed = parseJsonObjectOrNull(raw)
+        if (parsed == null) {
+            val reason = if (statusCode in 200..299 && expectedId != null) {
+                "Response body is not a JSON-RPC 2.0 object."
+            } else {
+                null
+            }
+            return buildResult(bodyJson = null, rawBody = raw, invalidResponseReason = reason)
+        }
+        val validationError = validateJsonRpcResponseEnvelope(
+            envelope = parsed,
+            expectedId = expectedId,
+            allowNullIdOnError = statusCode == HTTP_BAD_REQUEST,
+        )
+        if (validationError != null) {
+            return buildResult(bodyJson = null, rawBody = raw, invalidResponseReason = validationError.message)
+        }
         return buildResult(bodyJson = parsed, rawBody = raw)
     }
 
-    fun finalizeWithoutDone(): McpHttpExchangeResult =
-        if (isStreamingSse) buildResult(bodyJson = null, rawBody = lastSseRaw) else finalizeBufferedBody()
+    fun missingSseResponseResult(): McpHttpExchangeResult = buildResult(
+        bodyJson = null,
+        rawBody = lastSseRaw,
+        invalidResponseReason = "SSE stream ended without a valid JSON-RPC response for request id $expectedId.",
+    )
 
-    fun buildResult(bodyJson: JsonObject?, rawBody: String): McpHttpExchangeResult =
-        McpHttpExchangeResult(
-            statusCode = statusCode,
-            headers = headers,
-            bodyJson = bodyJson,
-            rawBody = rawBody,
-        )
+    fun finalizeWithoutDone(): McpHttpExchangeResult =
+        if (isStreamingSse) missingSseResponseResult() else finalizeBufferedBody()
+
+    fun buildResult(
+        bodyJson: JsonObject?,
+        rawBody: String,
+        invalidResponseReason: String? = null,
+    ): McpHttpExchangeResult = McpHttpExchangeResult(
+        statusCode = statusCode,
+        headers = headers,
+        bodyJson = bodyJson,
+        rawBody = rawBody,
+        invalidResponseReason = invalidResponseReason,
+    )
 
     private fun collectBodyString(): String {
         if (totalBytes == 0) return ""

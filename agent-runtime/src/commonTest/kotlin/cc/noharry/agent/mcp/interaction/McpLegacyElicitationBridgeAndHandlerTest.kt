@@ -240,11 +240,12 @@ class McpLegacyElicitationBridgeAndHandlerTest {
         )
         val transport = RecordingStreamTransport { req ->
             val id = req.rpcId()
-            val meta = req.jsonBody()["params"]!!.jsonObject["_meta"]!!.jsonObject
-            if (meta[McpMethods.META_REQUEST_STATE] == null) {
+            val params = req.jsonBody()["params"]!!.jsonObject
+            if (params["requestState"] == null) {
                 jsonEvents(providerInputRequiredJson(id))
             } else {
-                val resp = meta[McpMethods.META_ELICITATION_RESPONSE]!!.jsonObject
+                assertEquals(JsonPrimitive("rs-validating"), params["requestState"])
+                val resp = params["inputResponses"]!!.jsonObject[McpMrtrElicitationSession.DEFAULT_INPUT_KEY]!!.jsonObject
                 assertEquals("carol", resp["content"]!!.jsonObject["username"]!!.jsonPrimitive.content)
                 jsonEvents("""{"jsonrpc":"2.0","id":$id,"result":{"content":[{"type":"text","text":"welcome carol"}]}}""")
             }

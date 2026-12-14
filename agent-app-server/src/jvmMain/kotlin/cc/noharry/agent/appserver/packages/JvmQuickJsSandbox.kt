@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * JVM JavaScript sandbox backed by `app.cash.zipline:zipline-jvm` (`QuickJs`).
@@ -72,58 +73,84 @@ private class JvmQuickJsSession(
         limits: JsSandboxLimits,
         deadlineNanos: Long,
         bridge: JsHostBridge,
+    ): JsSandboxResult = try {
+        if (!numberProbe()) {
+            JsSandboxResult(
+                ok = false,
+                errorKind = JsSandboxErrorKind.LOCALE_UNSAFE,
+                errorMessage = MISREAD_NUMBERS_MESSAGE,
+            )
+        } else {
+            withTimeoutOrNull(remainingTimeoutMillis(deadlineNanos)) {
+                executeReplayAttempts(code, limits, deadlineNanos, bridge)
+            } ?: throw JvmQuickJsTimeoutException()
+        }
+    } catch (_: JvmQuickJsTimeoutException) {
+        JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.TIMEOUT, errorMessage = "Exec timed out.")
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: JvmQuickJsBridgeException) {
+        JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.EXECUTION_FAILED, errorMessage = error.message.orEmpty())
+    } catch (error: LinkageError) {
+        JsSandboxResult(
+            ok = false,
+            errorKind = JsSandboxErrorKind.ENGINE_UNAVAILABLE,
+            errorMessage = "The JavaScript engine (QuickJS) did not load: ${error.javaClass.simpleName}: ${error.message.orEmpty()}",
+        )
+    } catch (error: Exception) {
+        JsSandboxResult(
+            ok = false,
+            errorKind = JsSandboxErrorKind.EXECUTION_FAILED,
+            errorMessage = error.message ?: "JavaScript exec failed.",
+        )
+    }
+
+    private suspend fun executeReplayAttempts(
+        code: String,
+        limits: JsSandboxLimits,
+        deadlineNanos: Long,
+        bridge: JsHostBridge,
     ): JsSandboxResult {
         val hostResults = mutableListOf<Pair<JsReplayHostCall, String>>()
-        return try {
-            if (!numberProbe()) {
-                return JsSandboxResult(
-                    ok = false,
-                    errorKind = JsSandboxErrorKind.LOCALE_UNSAFE,
-                    errorMessage = MISREAD_NUMBERS_MESSAGE,
-                )
+        for (attempt in 0..limits.maxHostCalls) {
+            remainingTimeoutMillis(deadlineNanos)
+            val evaluation = evaluateOnce(code, limits, deadlineNanos, hostResults)
+            val hostCall = evaluation.hostCall
+            if (hostCall == null) return completeEvaluation(evaluation, limits, deadlineNanos, bridge)
+            if (attempt >= limits.maxHostCalls) {
+                val reason = if (limits.maxHostCalls == 0) "scripts cannot call host functions here." else "Too many nested host calls."
+                return JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.LIMIT_EXCEEDED, errorMessage = reason)
             }
-            for (attempt in 0..limits.maxHostCalls) {
-                val evaluation = evaluateOnce(code, limits, deadlineNanos, hostResults)
-                val hostCall = evaluation.hostCall
-                if (hostCall == null) return completeEvaluation(evaluation, limits, bridge)
-                if (attempt >= limits.maxHostCalls) {
-                    val reason = if (limits.maxHostCalls == 0) "scripts cannot call host functions here." else "Too many nested host calls."
-                    return JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.LIMIT_EXCEEDED, errorMessage = reason)
-                }
-                hostResults += hostCall to bridge.call(hostCall.name, hostCall.argumentsJson)
-            }
-            JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.EXECUTION_FAILED, errorMessage = "JavaScript exec failed.")
-        } catch (_: JvmQuickJsTimeoutException) {
-            JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.TIMEOUT, errorMessage = "Exec timed out.")
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: JvmQuickJsBridgeException) {
-            JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.EXECUTION_FAILED, errorMessage = error.message.orEmpty())
-        } catch (error: LinkageError) {
-            JsSandboxResult(
-                ok = false,
-                errorKind = JsSandboxErrorKind.ENGINE_UNAVAILABLE,
-                errorMessage = "The JavaScript engine (QuickJS) did not load: ${error.javaClass.simpleName}: ${error.message.orEmpty()}",
-            )
-        } catch (error: Exception) {
-            JsSandboxResult(
-                ok = false,
-                errorKind = JsSandboxErrorKind.EXECUTION_FAILED,
-                errorMessage = error.message ?: "JavaScript exec failed.",
-            )
+            val answer = withTimeoutOrNull(remainingTimeoutMillis(deadlineNanos)) {
+                bridge.call(hostCall.name, hostCall.argumentsJson)
+            } ?: throw JvmQuickJsTimeoutException()
+            hostResults += hostCall to answer
         }
+        return JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.EXECUTION_FAILED, errorMessage = "JavaScript exec failed.")
     }
 
     private suspend fun completeEvaluation(
         evaluation: JsReplayEvaluation,
         limits: JsSandboxLimits,
+        deadlineNanos: Long,
         bridge: JsHostBridge,
     ): JsSandboxResult {
         val output = JsOutputBudget(limits.outputTokenBudget)
         val emitted = output.append(evaluation.output)
         val finalOutput = emitted.ifBlank { output.clamp(evaluation.value) }
-        if (finalOutput.isNotEmpty()) bridge.onEmit(finalOutput)
+        if (finalOutput.isNotEmpty()) {
+            withTimeoutOrNull(remainingTimeoutMillis(deadlineNanos)) {
+                bridge.onEmit(finalOutput)
+                Unit
+            } ?: throw JvmQuickJsTimeoutException()
+        }
         return JsSandboxResult(ok = true, output = finalOutput)
+    }
+
+    private fun remainingTimeoutMillis(deadlineNanos: Long): Long {
+        val remainingNanos = deadlineNanos - System.nanoTime()
+        if (remainingNanos <= 0L) throw JvmQuickJsTimeoutException()
+        return ((remainingNanos + NANOS_PER_MILLI - 1L) / NANOS_PER_MILLI).coerceAtLeast(1L)
     }
 
     @OptIn(EngineApi::class)
@@ -186,3 +213,4 @@ private class JvmQuickJsBridgeException(message: String) : RuntimeException(mess
 
 private const val QUICKJS_CLASS_NAME = "app.cash.zipline.QuickJs"
 private const val EXEC_SOURCE_NAME = "exec_js"
+private const val NANOS_PER_MILLI = 1_000_000L

@@ -9,6 +9,7 @@ import java.net.Socket
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -98,6 +99,64 @@ class OkHttpHttpTransportTest {
 
         assertTrue(elapsedMs(started) < ENDS_WITHIN_MS)
         assertThrows(IllegalArgumentException::class.java) { OkHttpHttpTransport(connectTimeoutMillis = 0) }
+    }
+
+    @Test
+    fun nonRetryablePostSendsExactlyOnceOnHttp503WithZeroRetryAfter() = runBlocking {
+        val requestsReceived = AtomicInteger(0)
+        val server503 = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
+        val serverThread = thread(isDaemon = true) {
+            while (!server503.isClosed) {
+                val socket = runCatching { server503.accept() }.getOrNull() ?: break
+                runCatching {
+                    socket.use { conn ->
+                        requestsReceived.incrementAndGet()
+                        drainHttpRequest(conn)
+                        val body = "temporarily unavailable"
+                        val resp = "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 0\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
+                        conn.getOutputStream().write(resp.toByteArray())
+                        conn.getOutputStream().flush()
+                    }
+                }
+            }
+        }
+        try {
+            val transport = OkHttpHttpTransport()
+            assertTrue(transport.supportsStreaming)
+            val nonRetryablePost = HttpRequest(
+                method = "POST",
+                url = "http://127.0.0.1:${server503.localPort}/rpc",
+                headers = mapOf("Content-Type" to "application/json"),
+                body = """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pay"}}""".toByteArray(),
+                retryable = false,
+            )
+
+            val executeResp = transport.execute(nonRetryablePost)
+            assertEquals(503, executeResp.statusCode)
+            assertEquals(1, requestsReceived.get())
+
+            val streamEvents = transport.stream(nonRetryablePost).toList()
+            val responseEvent = streamEvents.filterIsInstance<HttpEvent.Response>().single()
+            assertEquals(503, responseEvent.statusCode)
+            assertEquals(2, requestsReceived.get())
+        } finally {
+            server503.close()
+            serverThread.join(1_000L)
+        }
+    }
+
+    private fun drainHttpRequest(socket: Socket) {
+        val reader = socket.getInputStream().bufferedReader()
+        var contentLength = 0
+        reader.readLine()
+        while (true) {
+            val line = reader.readLine() ?: break
+            if (line.isEmpty()) break
+            if (line.startsWith("Content-Length:", ignoreCase = true)) {
+                contentLength = line.substringAfter(':').trim().toIntOrNull() ?: 0
+            }
+        }
+        repeat(contentLength) { reader.read() }
     }
 
     private fun elapsedMs(started: Long) = (System.nanoTime() - started) / 1_000_000

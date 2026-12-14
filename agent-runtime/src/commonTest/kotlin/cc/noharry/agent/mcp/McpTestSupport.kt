@@ -16,6 +16,8 @@ import kotlinx.serialization.json.jsonPrimitive
 internal class RecordingStreamTransport(
     private val streamHandler: (HttpRequest) -> Flow<HttpEvent>,
 ) : HttpTransport {
+    override val supportsStreaming: Boolean = true
+
     private val lock = PlatformReentrantLock()
     private val recorded = mutableListOf<HttpRequest>()
 

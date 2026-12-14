@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okio.IOException
 import platform.Foundation.HTTPBody
 import platform.Foundation.HTTPMethod
 import platform.Foundation.valueForHTTPHeaderField
@@ -60,6 +61,7 @@ class DarwinHttpTransportTest {
         val defaultTransport = DarwinHttpTransport()
         assertEquals(10_000L, defaultTransport.connectTimeoutMillis)
         assertEquals(300_000L, defaultTransport.readTimeoutMillis)
+        assertTrue(defaultTransport.supportsStreaming)
 
         assertFailsWith<IllegalArgumentException> { DarwinHttpTransport(connectTimeoutMillis = 0L) }
         assertFailsWith<IllegalArgumentException> { DarwinHttpTransport(readTimeoutMillis = -1L) }
@@ -71,9 +73,10 @@ class DarwinHttpTransportTest {
             method = "get",
             url = "https://example.test/items",
             headers = mapOf("Accept" to "application/json"),
-        ).toNSURLRequest()
+        ).toNSURLRequest(timeoutMillis = 2_500L)
         assertEquals("GET", getReq.HTTPMethod)
         assertEquals("application/json", getReq.valueForHTTPHeaderField("Accept"))
+        assertEquals(2.5, getReq.timeoutInterval, 0.001)
         assertNull(getReq.HTTPBody)
 
         val postReq = HttpRequest(
@@ -81,13 +84,34 @@ class DarwinHttpTransportTest {
             url = "https://example.test/items",
             headers = mapOf("Content-Type" to "application/json"),
             body = """{"ok":true}""".encodeToByteArray(),
-        ).toNSURLRequest()
+        ).toNSURLRequest(timeoutMillis = 4_000L)
         assertEquals("POST", postReq.HTTPMethod)
         assertEquals("application/json", postReq.valueForHTTPHeaderField("Content-Type"))
+        assertEquals(4.0, postReq.timeoutInterval, 0.001)
         assertNotNull(postReq.HTTPBody)
 
         assertFailsWith<IllegalArgumentException> {
             HttpRequest(method = "GET", url = "ht tp://invalid url").toNSURLRequest()
+        }
+    }
+
+    @Test
+    fun enforcesConnectTimeoutAgainstSilentServer() = runBlocking<Unit>(Dispatchers.Default) {
+        val releaseServer = dispatch_semaphore_create(0)
+        val server = LoopbackHttpServer.start { clientFd ->
+            drainHttpRequest(clientFd)
+            dispatch_semaphore_wait(releaseServer, dispatch_time(0uL, 5_000_000_000L))
+        }
+        try {
+            val transport = DarwinHttpTransport(connectTimeoutMillis = 300L, readTimeoutMillis = 30_000L)
+            withTimeout(5_000L) {
+                assertFailsWith<IOException> {
+                    transport.execute(HttpRequest("GET", "http://127.0.0.1:${server.port}/silent"))
+                }
+            }
+        } finally {
+            dispatch_semaphore_signal(releaseServer)
+            server.close()
         }
     }
 

@@ -5,7 +5,9 @@ import cc.noharry.agent.spi.ToolPromptDescriptor
 import cc.noharry.agent.spi.ToolResourceDescriptor
 import cc.noharry.agent.spi.model.ModelImage
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Protocol negotiation mode for [McpClient] and [McpHttpClient].
@@ -129,10 +131,22 @@ sealed interface McpCallOutcome {
 
     /** MCP 2026-07-28 MRTR elicitation pause (`resultType == "input_required"`). */
     data class InputRequired(
-        val requestState: String,
-        val prompt: McpInputRequest,
+        val requestState: JsonElement?,
+        val inputRequests: Map<String, McpInputRequest>,
         val raw: JsonObject,
-    ) : McpCallOutcome
+    ) : McpCallOutcome {
+        /** Backwards-compatible single-prompt view returning the first keyed request. */
+        val prompt: McpInputRequest
+            get() = inputRequests.values.firstOrNull() ?: McpInputRequest()
+
+        /** Convenience string form of [requestState] (raw string content if JSON string, else serialized JSON). */
+        val requestStateText: String
+            get() = when (val state = requestState) {
+                null, JsonNull -> ""
+                is JsonPrimitive -> if (state.isString) state.content else state.toString()
+                else -> state.toString()
+            }
+    }
 
     /** Asynchronous task accepted (`io.modelcontextprotocol/tasks`); caller must poll or wait. */
     data class TaskAccepted(
@@ -166,12 +180,15 @@ sealed interface McpCallOutcome {
     ) : McpCallOutcome
 }
 
-/** Per-call options controlling idempotency, timeout, `Mcp-Param-*` routing headers, and custom `_meta`. */
+/** Per-call options controlling idempotency, timeout, `Mcp-Param-*` routing headers, MRTR resume, auth interactivity, and custom `_meta`. */
 data class McpCallOptions(
     val idempotent: Boolean? = null,
     val timeoutMillis: Long? = null,
     val routingParams: Map<String, String> = emptyMap(),
     val meta: JsonObject? = null,
+    val requestState: JsonElement? = null,
+    val inputResponses: Map<String, JsonObject>? = null,
+    val interactive: Boolean = true,
 )
 
 /** One decoded Server-Sent Event from an MCP `text/event-stream` response. */

@@ -28,6 +28,17 @@ final enum class cc.noharry.agent.appserver.server/PluginState : kotlin/Enum<cc.
     final fun values(): kotlin/Array<cc.noharry.agent.appserver.server/PluginState> // cc.noharry.agent.appserver.server/PluginState.values|values#static(){}[0]
 }
 
+abstract fun interface cc.noharry.agent.appserver.server/CoreTurnExecutor { // cc.noharry.agent.appserver.server/CoreTurnExecutor|null[0]
+    abstract suspend fun executeTurn(kotlin/String, kotlin/String, kotlin/String, kotlin.coroutines/SuspendFunction1<cc.noharry.agent.appserver.server/CoreTurnEvent, kotlin/Unit>) // cc.noharry.agent.appserver.server/CoreTurnExecutor.executeTurn|executeTurn(kotlin.String;kotlin.String;kotlin.String;kotlin.coroutines.SuspendFunction1<cc.noharry.agent.appserver.server.CoreTurnEvent,kotlin.Unit>){}[0]
+    open fun interrupt(kotlin/String, kotlin/String) // cc.noharry.agent.appserver.server/CoreTurnExecutor.interrupt|interrupt(kotlin.String;kotlin.String){}[0]
+    open fun steer(kotlin/String, kotlin/String, kotlin/String): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnExecutor.steer|steer(kotlin.String;kotlin.String;kotlin.String){}[0]
+
+    final object Companion { // cc.noharry.agent.appserver.server/CoreTurnExecutor.Companion|null[0]
+        final val SERVICE_KEY // cc.noharry.agent.appserver.server/CoreTurnExecutor.Companion.SERVICE_KEY|{}SERVICE_KEY[0]
+            final fun <get-SERVICE_KEY>(): cc.noharry.agent.appserver.server/ServiceKey<cc.noharry.agent.appserver.server/CoreTurnExecutor> // cc.noharry.agent.appserver.server/CoreTurnExecutor.Companion.SERVICE_KEY.<get-SERVICE_KEY>|<get-SERVICE_KEY>(){}[0]
+    }
+}
+
 abstract fun interface cc.noharry.agent.appserver.server/IosAuthSessionLauncher { // cc.noharry.agent.appserver.server/IosAuthSessionLauncher|null[0]
     abstract suspend fun authenticate(cc.noharry.agent.appserver.server/IosAuthSessionRequest): cc.noharry.agent.appserver.server/IosAuthSessionResult // cc.noharry.agent.appserver.server/IosAuthSessionLauncher.authenticate|authenticate(cc.noharry.agent.appserver.server.IosAuthSessionRequest){}[0]
 }
@@ -138,6 +149,110 @@ abstract interface cc.noharry.agent.appserver.server/RouteTable { // cc.noharry.
 
 abstract interface cc.noharry.agent.appserver.server/ServiceLookup { // cc.noharry.agent.appserver.server/ServiceLookup|null[0]
     abstract fun <#A1: kotlin/Any> service(cc.noharry.agent.appserver.server/ServiceKey<#A1>): #A1? // cc.noharry.agent.appserver.server/ServiceLookup.service|service(cc.noharry.agent.appserver.server.ServiceKey<0:0>){0§<kotlin.Any>}[0]
+}
+
+sealed interface cc.noharry.agent.appserver.server/CoreTurnEvent { // cc.noharry.agent.appserver.server/CoreTurnEvent|null[0]
+    final class Activity : cc.noharry.agent.appserver.server/CoreTurnEvent { // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity|null[0]
+        constructor <init>(cc.noharry.agent.appserver.protocol/RunActivity, kotlin/String = ..., kotlin/String = ...) // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.<init>|<init>(cc.noharry.agent.appserver.protocol.RunActivity;kotlin.String;kotlin.String){}[0]
+
+        final val activity // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.activity|{}activity[0]
+            final fun <get-activity>(): cc.noharry.agent.appserver.protocol/RunActivity // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.activity.<get-activity>|<get-activity>(){}[0]
+        final val runtimeStatus // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.runtimeStatus|{}runtimeStatus[0]
+            final fun <get-runtimeStatus>(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.runtimeStatus.<get-runtimeStatus>|<get-runtimeStatus>(){}[0]
+        final val tool // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.tool|{}tool[0]
+            final fun <get-tool>(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.tool.<get-tool>|<get-tool>(){}[0]
+
+        final fun component1(): cc.noharry.agent.appserver.protocol/RunActivity // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.component2|component2(){}[0]
+        final fun component3(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.component3|component3(){}[0]
+        final fun copy(cc.noharry.agent.appserver.protocol/RunActivity = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.appserver.server/CoreTurnEvent.Activity // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.copy|copy(cc.noharry.agent.appserver.protocol.RunActivity;kotlin.String;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Activity.toString|toString(){}[0]
+    }
+
+    final class AssistantDelta : cc.noharry.agent.appserver.server/CoreTurnEvent { // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.<init>|<init>(kotlin.String){}[0]
+
+        final val delta // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.delta|{}delta[0]
+            final fun <get-delta>(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.delta.<get-delta>|<get-delta>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.AssistantDelta.toString|toString(){}[0]
+    }
+
+    final class Completed : cc.noharry.agent.appserver.server/CoreTurnEvent { // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed|null[0]
+        constructor <init>(cc.noharry.agent.appserver.protocol/RunOutcome) // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.<init>|<init>(cc.noharry.agent.appserver.protocol.RunOutcome){}[0]
+
+        final val outcome // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.outcome|{}outcome[0]
+            final fun <get-outcome>(): cc.noharry.agent.appserver.protocol/RunOutcome // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.outcome.<get-outcome>|<get-outcome>(){}[0]
+
+        final fun component1(): cc.noharry.agent.appserver.protocol/RunOutcome // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.appserver.protocol/RunOutcome = ...): cc.noharry.agent.appserver.server/CoreTurnEvent.Completed // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.copy|copy(cc.noharry.agent.appserver.protocol.RunOutcome){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Completed.toString|toString(){}[0]
+    }
+
+    final class Item : cc.noharry.agent.appserver.server/CoreTurnEvent { // cc.noharry.agent.appserver.server/CoreTurnEvent.Item|null[0]
+        constructor <init>(cc.noharry.agent.appserver.protocol/ConversationItem) // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.<init>|<init>(cc.noharry.agent.appserver.protocol.ConversationItem){}[0]
+
+        final val item // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.item|{}item[0]
+            final fun <get-item>(): cc.noharry.agent.appserver.protocol/ConversationItem // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.item.<get-item>|<get-item>(){}[0]
+
+        final fun component1(): cc.noharry.agent.appserver.protocol/ConversationItem // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.appserver.protocol/ConversationItem = ...): cc.noharry.agent.appserver.server/CoreTurnEvent.Item // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.copy|copy(cc.noharry.agent.appserver.protocol.ConversationItem){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Item.toString|toString(){}[0]
+    }
+
+    final class Message : cc.noharry.agent.appserver.server/CoreTurnEvent { // cc.noharry.agent.appserver.server/CoreTurnEvent.Message|null[0]
+        constructor <init>(kotlin/String, cc.noharry.agent.appserver.protocol/TranscriptRole = ..., kotlin/Boolean = ...) // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.<init>|<init>(kotlin.String;cc.noharry.agent.appserver.protocol.TranscriptRole;kotlin.Boolean){}[0]
+
+        final val content // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.content|{}content[0]
+            final fun <get-content>(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.content.<get-content>|<get-content>(){}[0]
+        final val final // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.final|{}final[0]
+            final fun <get-final>(): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.final.<get-final>|<get-final>(){}[0]
+        final val role // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.role|{}role[0]
+            final fun <get-role>(): cc.noharry.agent.appserver.protocol/TranscriptRole // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.role.<get-role>|<get-role>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.component1|component1(){}[0]
+        final fun component2(): cc.noharry.agent.appserver.protocol/TranscriptRole // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.component2|component2(){}[0]
+        final fun component3(): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., cc.noharry.agent.appserver.protocol/TranscriptRole = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.server/CoreTurnEvent.Message // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.copy|copy(kotlin.String;cc.noharry.agent.appserver.protocol.TranscriptRole;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.Message.toString|toString(){}[0]
+    }
+
+    final class ToolCall : cc.noharry.agent.appserver.server/CoreTurnEvent { // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent.appserver.protocol/ToolCallStatus = ...) // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;cc.noharry.agent.appserver.protocol.ToolCallStatus){}[0]
+
+        final val argumentsJson // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.argumentsJson|{}argumentsJson[0]
+            final fun <get-argumentsJson>(): kotlin/String? // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.argumentsJson.<get-argumentsJson>|<get-argumentsJson>(){}[0]
+        final val resultJson // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.resultJson|{}resultJson[0]
+            final fun <get-resultJson>(): kotlin/String? // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.resultJson.<get-resultJson>|<get-resultJson>(){}[0]
+        final val status // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.status|{}status[0]
+            final fun <get-status>(): cc.noharry.agent.appserver.protocol/ToolCallStatus // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.status.<get-status>|<get-status>(){}[0]
+        final val toolCallId // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.toolCallId|{}toolCallId[0]
+            final fun <get-toolCallId>(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.toolCallId.<get-toolCallId>|<get-toolCallId>(){}[0]
+        final val toolName // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.toolName|{}toolName[0]
+            final fun <get-toolName>(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.toolName.<get-toolName>|<get-toolName>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.component2|component2(){}[0]
+        final fun component3(): kotlin/String? // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.component3|component3(){}[0]
+        final fun component4(): kotlin/String? // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.component4|component4(){}[0]
+        final fun component5(): cc.noharry.agent.appserver.protocol/ToolCallStatus // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.component5|component5(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent.appserver.protocol/ToolCallStatus = ...): cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;cc.noharry.agent.appserver.protocol.ToolCallStatus){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/CoreTurnEvent.ToolCall.toString|toString(){}[0]
+    }
 }
 
 sealed interface cc.noharry.agent.appserver.server/IosAuthSessionResult { // cc.noharry.agent.appserver.server/IosAuthSessionResult|null[0]
@@ -312,7 +427,7 @@ final class cc.noharry.agent.appserver.server/AsWebAuthenticationSessionLauncher
 }
 
 final class cc.noharry.agent.appserver.server/CoreAppServerConfig { // cc.noharry.agent.appserver.server/CoreAppServerConfig|null[0]
-    constructor <init>(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ..., cc.noharry.agent.appserver.protocol/ConfirmationMode = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/CoreAppServerPlugin> = ..., cc.noharry.agent.appserver.server/PluginRegistry? = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/RouteModule> = ..., kotlin/Int = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ...) // cc.noharry.agent.appserver.server/CoreAppServerConfig.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;cc.noharry.agent.appserver.protocol.ConfirmationMode;kotlin.collections.List<cc.noharry.agent.appserver.server.CoreAppServerPlugin>;cc.noharry.agent.appserver.server.PluginRegistry?;kotlin.collections.Set<kotlin.String>;kotlin.collections.List<cc.noharry.agent.appserver.server.RouteModule>;kotlin.Int;kotlin.Function1<kotlin.Throwable,kotlin.Unit>){}[0]
+    constructor <init>(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ..., cc.noharry.agent.appserver.protocol/ConfirmationMode = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/CoreAppServerPlugin> = ..., cc.noharry.agent.appserver.server/PluginRegistry? = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/RouteModule> = ..., kotlin/Int = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ..., cc.noharry.agent.appserver.server/CoreTurnExecutor? = ...) // cc.noharry.agent.appserver.server/CoreAppServerConfig.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;cc.noharry.agent.appserver.protocol.ConfirmationMode;kotlin.collections.List<cc.noharry.agent.appserver.server.CoreAppServerPlugin>;cc.noharry.agent.appserver.server.PluginRegistry?;kotlin.collections.Set<kotlin.String>;kotlin.collections.List<cc.noharry.agent.appserver.server.RouteModule>;kotlin.Int;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;cc.noharry.agent.appserver.server.CoreTurnExecutor?){}[0]
 
     final val approvals // cc.noharry.agent.appserver.server/CoreAppServerConfig.approvals|{}approvals[0]
         final fun <get-approvals>(): cc.noharry.agent.appserver.protocol/ConfirmationMode // cc.noharry.agent.appserver.server/CoreAppServerConfig.approvals.<get-approvals>|<get-approvals>(){}[0]
@@ -332,11 +447,14 @@ final class cc.noharry.agent.appserver.server/CoreAppServerConfig { // cc.noharr
         final fun <get-pluginRegistry>(): cc.noharry.agent.appserver.server/PluginRegistry? // cc.noharry.agent.appserver.server/CoreAppServerConfig.pluginRegistry.<get-pluginRegistry>|<get-pluginRegistry>(){}[0]
     final val plugins // cc.noharry.agent.appserver.server/CoreAppServerConfig.plugins|{}plugins[0]
         final fun <get-plugins>(): kotlin.collections/List<cc.noharry.agent.appserver.server/CoreAppServerPlugin> // cc.noharry.agent.appserver.server/CoreAppServerConfig.plugins.<get-plugins>|<get-plugins>(){}[0]
+    final val turnExecutor // cc.noharry.agent.appserver.server/CoreAppServerConfig.turnExecutor|{}turnExecutor[0]
+        final fun <get-turnExecutor>(): cc.noharry.agent.appserver.server/CoreTurnExecutor? // cc.noharry.agent.appserver.server/CoreAppServerConfig.turnExecutor.<get-turnExecutor>|<get-turnExecutor>(){}[0]
     final val version // cc.noharry.agent.appserver.server/CoreAppServerConfig.version|{}version[0]
         final fun <get-version>(): kotlin/String // cc.noharry.agent.appserver.server/CoreAppServerConfig.version.<get-version>|<get-version>(){}[0]
 
     final fun component1(): kotlin/String // cc.noharry.agent.appserver.server/CoreAppServerConfig.component1|component1(){}[0]
     final fun component10(): kotlin/Function1<kotlin/Throwable, kotlin/Unit> // cc.noharry.agent.appserver.server/CoreAppServerConfig.component10|component10(){}[0]
+    final fun component11(): cc.noharry.agent.appserver.server/CoreTurnExecutor? // cc.noharry.agent.appserver.server/CoreAppServerConfig.component11|component11(){}[0]
     final fun component2(): kotlin/String // cc.noharry.agent.appserver.server/CoreAppServerConfig.component2|component2(){}[0]
     final fun component3(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.appserver.server/CoreAppServerConfig.component3|component3(){}[0]
     final fun component4(): cc.noharry.agent.appserver.protocol/ConfirmationMode // cc.noharry.agent.appserver.server/CoreAppServerConfig.component4|component4(){}[0]
@@ -345,7 +463,7 @@ final class cc.noharry.agent.appserver.server/CoreAppServerConfig { // cc.noharr
     final fun component7(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.appserver.server/CoreAppServerConfig.component7|component7(){}[0]
     final fun component8(): kotlin.collections/List<cc.noharry.agent.appserver.server/RouteModule> // cc.noharry.agent.appserver.server/CoreAppServerConfig.component8|component8(){}[0]
     final fun component9(): kotlin/Int // cc.noharry.agent.appserver.server/CoreAppServerConfig.component9|component9(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ..., cc.noharry.agent.appserver.protocol/ConfirmationMode = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/CoreAppServerPlugin> = ..., cc.noharry.agent.appserver.server/PluginRegistry? = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/RouteModule> = ..., kotlin/Int = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ...): cc.noharry.agent.appserver.server/CoreAppServerConfig // cc.noharry.agent.appserver.server/CoreAppServerConfig.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;cc.noharry.agent.appserver.protocol.ConfirmationMode;kotlin.collections.List<cc.noharry.agent.appserver.server.CoreAppServerPlugin>;cc.noharry.agent.appserver.server.PluginRegistry?;kotlin.collections.Set<kotlin.String>;kotlin.collections.List<cc.noharry.agent.appserver.server.RouteModule>;kotlin.Int;kotlin.Function1<kotlin.Throwable,kotlin.Unit>){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Set<kotlin/String> = ..., cc.noharry.agent.appserver.protocol/ConfirmationMode = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/CoreAppServerPlugin> = ..., cc.noharry.agent.appserver.server/PluginRegistry? = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/List<cc.noharry.agent.appserver.server/RouteModule> = ..., kotlin/Int = ..., kotlin/Function1<kotlin/Throwable, kotlin/Unit> = ..., cc.noharry.agent.appserver.server/CoreTurnExecutor? = ...): cc.noharry.agent.appserver.server/CoreAppServerConfig // cc.noharry.agent.appserver.server/CoreAppServerConfig.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Set<kotlin.String>;cc.noharry.agent.appserver.protocol.ConfirmationMode;kotlin.collections.List<cc.noharry.agent.appserver.server.CoreAppServerPlugin>;cc.noharry.agent.appserver.server.PluginRegistry?;kotlin.collections.Set<kotlin.String>;kotlin.collections.List<cc.noharry.agent.appserver.server.RouteModule>;kotlin.Int;kotlin.Function1<kotlin.Throwable,kotlin.Unit>;cc.noharry.agent.appserver.server.CoreTurnExecutor?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/CoreAppServerConfig.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/CoreAppServerConfig.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/CoreAppServerConfig.toString|toString(){}[0]
@@ -399,6 +517,7 @@ final class cc.noharry.agent.appserver.server/CorePluginHost : cc.noharry.agent.
 
     final fun <#A1: kotlin/Any> service(cc.noharry.agent.appserver.server/ServiceKey<#A1>): #A1? // cc.noharry.agent.appserver.server/CorePluginHost.service|service(cc.noharry.agent.appserver.server.ServiceKey<0:0>){0§<kotlin.Any>}[0]
     final fun add(cc.noharry.agent.appserver.server/CoreAppServerPlugin) // cc.noharry.agent.appserver.server/CorePluginHost.add|add(cc.noharry.agent.appserver.server.CoreAppServerPlugin){}[0]
+    final fun clearData(cc.noharry.agent.appserver.server/DataClearing): kotlin/Boolean // cc.noharry.agent.appserver.server/CorePluginHost.clearData|clearData(cc.noharry.agent.appserver.server.DataClearing){}[0]
     final fun close() // cc.noharry.agent.appserver.server/CorePluginHost.close|close(){}[0]
     final fun plugin(kotlin/String): cc.noharry.agent.appserver.server/CoreAppServerPlugin? // cc.noharry.agent.appserver.server/CorePluginHost.plugin|plugin(kotlin.String){}[0]
     final fun plugins(): kotlin.collections/List<cc.noharry.agent.appserver.server/CoreAppServerPlugin> // cc.noharry.agent.appserver.server/CorePluginHost.plugins|plugins(){}[0]

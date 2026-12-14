@@ -2,6 +2,9 @@ package cc.noharry.agent.mcp
 
 import cc.noharry.agent.mcp.interaction.McpInputMode
 import cc.noharry.agent.mcp.interaction.McpInputRequest
+import cc.noharry.agent.mcp.interaction.McpMrtrElicitationSession
+import cc.noharry.agent.mcp.interaction.extractMrtrInputRequests
+import cc.noharry.agent.mcp.interaction.extractOpaqueRequestState
 import cc.noharry.agent.platform.PlatformSha256
 import cc.noharry.agent.spi.ToolAnnotations
 import cc.noharry.agent.spi.ToolDescriptor
@@ -30,13 +33,62 @@ private const val MUTATING_EFFECT = "MUTATING"
 private const val UNKNOWN_EFFECT = "UNKNOWN"
 private const val EMPTY_SCHEMA_JSON = """{"type":"object","additionalProperties":true}"""
 
+internal enum class JsonRpcEnvelopeValidationError(val message: String) {
+    INVALID_JSONRPC_VERSION("JSON-RPC response must declare jsonrpc == \"2.0\"."),
+    ID_MISMATCH("JSON-RPC response id did not match request id."),
+    MISSING_RESULT_AND_ERROR("JSON-RPC response must contain either 'result' or 'error'."),
+    BOTH_RESULT_AND_ERROR("JSON-RPC response must not contain both 'result' and 'error'."),
+    INVALID_ERROR_OBJECT("JSON-RPC response 'error' field must be a JSON object."),
+}
+
+/**
+ * Strictly validates a JSON-RPC 2.0 response envelope for BOTH buffered JSON and SSE frames:
+ * - `jsonrpc == "2.0"`
+ * - `result` XOR `error` (never neither, never both; `error` must be a [JsonObject])
+ * - `id` equals [expectedId] when [expectedId] is non-null (optionally allowing null `id` on error frames)
+ */
+internal fun validateJsonRpcResponseEnvelope(
+    envelope: JsonObject,
+    expectedId: JsonElement?,
+    allowNullIdOnError: Boolean = false,
+): JsonRpcEnvelopeValidationError? {
+    if (envelope.stringField("jsonrpc") != "2.0") {
+        return JsonRpcEnvelopeValidationError.INVALID_JSONRPC_VERSION
+    }
+    val hasResult = envelope.containsKey("result") && envelope["result"] != null
+    val rawError = envelope["error"]
+    val hasError = rawError != null && rawError !is JsonNull
+    if (hasResult && hasError) return JsonRpcEnvelopeValidationError.BOTH_RESULT_AND_ERROR
+    if (!hasResult && !hasError) return JsonRpcEnvelopeValidationError.MISSING_RESULT_AND_ERROR
+    if (hasError && rawError !is JsonObject) return JsonRpcEnvelopeValidationError.INVALID_ERROR_OBJECT
+    if (expectedId != null) {
+        val actualId = envelope["id"]
+        val idOk = actualId == expectedId ||
+            (allowNullIdOnError && hasError && (actualId == null || actualId is JsonNull))
+        if (!idOk) return JsonRpcEnvelopeValidationError.ID_MISMATCH
+    }
+    return null
+}
+
 /**
  * Classifies a JSON-RPC response envelope (`result` or `error`) into a unified [McpCallOutcome].
  * Never maps MRTR `resultType: "input_required"` or task acceptance to [McpCallOutcome.Complete].
  */
 internal fun classifyJsonRpcEnvelope(envelope: JsonObject): McpCallOutcome {
-    val error = envelope["error"] as? JsonObject
-    if (error != null) {
+    val hasResult = envelope.containsKey("result") && envelope["result"] != null
+    val rawError = envelope["error"]
+    val hasError = rawError != null && rawError !is JsonNull
+    if (hasResult && hasError) {
+        return McpCallOutcome.TransportFailure(
+            message = JsonRpcEnvelopeValidationError.BOTH_RESULT_AND_ERROR.message,
+            retryable = false,
+        )
+    }
+    if (hasError) {
+        val error = rawError as? JsonObject ?: return McpCallOutcome.TransportFailure(
+            message = JsonRpcEnvelopeValidationError.INVALID_ERROR_OBJECT.message,
+            retryable = false,
+        )
         return McpCallOutcome.RpcFailure(
             code = error.intField("code") ?: -1,
             message = error.stringField("message") ?: error.toString(),
@@ -44,7 +96,7 @@ internal fun classifyJsonRpcEnvelope(envelope: JsonObject): McpCallOutcome {
         )
     }
     val result = envelope["result"] ?: return McpCallOutcome.TransportFailure(
-        message = "JSON-RPC response missing both result and error.",
+        message = JsonRpcEnvelopeValidationError.MISSING_RESULT_AND_ERROR.message,
         retryable = false,
     )
     val resultObj = result as? JsonObject
@@ -59,19 +111,20 @@ internal fun classifyJsonRpcEnvelope(envelope: JsonObject): McpCallOutcome {
 internal fun parseInputRequiredOutcome(result: JsonObject): McpCallOutcome.InputRequired? {
     val resultType = result.stringField("resultType")?.lowercase()
     if (resultType != "input_required") return null
-    val elicitation = (result["elicitation"] as? JsonObject)
-        ?: (result["prompt"] as? JsonObject)
-        ?: result
-    val meta = result["_meta"] as? JsonObject
-    val requestState = result.stringField("requestState")
-        ?: result.stringField("state")
-        ?: elicitation.stringField("requestState")
-        ?: meta?.stringField(McpMethods.META_REQUEST_STATE)
-        ?: ""
-    val prompt = parseInputRequest(elicitation, requestState = requestState.ifEmpty { null })
+    val requestState = extractOpaqueRequestState(result)
+    val keyedRequests = extractMrtrInputRequests(result, requestState)
+        ?.takeIf { it.isNotEmpty() }
+        ?: run {
+            val fallbackObj = (result["elicitation"] as? JsonObject)
+                ?: (result["prompt"] as? JsonObject)
+                ?: result
+            val stateText = (requestState as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                ?: requestState?.toString()
+            mapOf(McpMrtrElicitationSession.DEFAULT_INPUT_KEY to parseInputRequest(fallbackObj, stateText))
+        }
     return McpCallOutcome.InputRequired(
         requestState = requestState,
-        prompt = prompt,
+        inputRequests = keyedRequests,
         raw = result,
     )
 }

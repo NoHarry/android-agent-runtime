@@ -214,4 +214,39 @@ class McpCapabilitiesAndCatalogCacheTest {
         assertTrue(overPage.message.contains("more than 2 pages"))
         assertNotNull(assertIs<McpListingResult.Failure>(listMcpResources(client, maxPages = 2)).problem)
     }
+
+    @Test
+    fun closingMcpToolProviderUnsubscribesNotificationListenerFromSharedClient() = runTest {
+        var listCalls = 0
+        val transport = RecordingStreamTransport { req ->
+            val id = req.rpcId()
+            when (req.rpcMethod()) {
+                McpMethods.TOOLS_LIST -> {
+                    listCalls++
+                    jsonEvents("""{"jsonrpc":"2.0","id":$id,"result":{"tools":[{"name":"t-$listCalls","inputSchema":{"type":"object"}}]}}""")
+                }
+                else -> sseChunkEvents(
+                    listOf(
+                        "data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/tools/list_changed\",\"params\":{}}\n\n".encodeToByteArray(),
+                        "data: {\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":{\"content\":[]}}\n\n".encodeToByteArray(),
+                    ),
+                )
+            }
+        }
+        val client = McpClient.http("https://mcp.test/rpc", transport, "app", "1.0", protocolMode = McpProtocolMode.MODERN_2026)
+        val catalog = McpToolCatalogStore(ttlMs = 60_000L, cacheScope = McpCacheScope.GLOBAL)
+        val provider = McpToolProvider(client, serverId = "srv", catalog = catalog)
+
+        assertEquals(listOf("t-1"), provider.listTools().map(ToolDescriptor::name))
+        assertEquals(1, listCalls)
+        val genBeforeClose = catalog.generation()
+
+        provider.close()
+        provider.close() // idempotent
+
+        assertIs<McpCallOutcome.Complete>(client.callTool("notify_now", JsonObject(emptyMap())))
+        assertEquals(genBeforeClose, catalog.generation())
+        assertEquals(listOf("t-1"), provider.listTools().map(ToolDescriptor::name))
+        assertEquals(1, listCalls)
+    }
 }

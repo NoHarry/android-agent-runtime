@@ -46,4 +46,32 @@ class McpTaskConcurrencyJvmTest {
             Files.walk(dir).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
         }
     }
+
+    @Test
+    fun concurrentMultipleFileMcpTaskStoreInstancesOnSameDirectoryNeverLoseTasks() = runBlocking {
+        val dir = Files.createTempDirectory("mcp-tasks-multi-instance")
+        try {
+            val jobs = (1..16).map { idx ->
+                async(Dispatchers.IO) {
+                    val path = if (idx % 2 == 0) "${dir}/" else dir.toString()
+                    val instance = FileMcpTaskStore(path)
+                    val desc = McpTaskDescriptor(
+                        taskId = "multi-$idx",
+                        serverId = "srv",
+                        status = McpTaskStatus.WORKING,
+                        createdAtMillis = 1_000L + idx,
+                        lastUpdatedAtMillis = 1_000L + idx,
+                    )
+                    instance.saveRecord(McpTaskRecord(McpTaskState.Active(desc), McpTaskMetadata(toolName = "tool-$idx")))
+                }
+            }
+            jobs.awaitAll()
+
+            val reloaded = FileMcpTaskStore(dir.toString())
+            assertEquals(16, reloaded.list().size)
+            assertEquals((1..16).map { "multi-$it" }.toSet(), reloaded.list().map { it.descriptor.taskId }.toSet())
+        } finally {
+            Files.walk(dir).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
 }

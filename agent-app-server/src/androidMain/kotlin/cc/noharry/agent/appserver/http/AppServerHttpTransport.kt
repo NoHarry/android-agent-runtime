@@ -8,6 +8,7 @@ import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
 import java.io.IOException
 import java.io.InputStream
+import java.net.ProtocolException
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
@@ -26,11 +27,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl
+import okhttp3.Interceptor
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.Buffer
+import okio.BufferedSink
 
 /**
  * The server's HTTP transport (model services, MCP servers, downloads): it trusts the host's extra roots
@@ -50,11 +56,14 @@ class AppServerHttpTransport(
     /** False answers a redirect as it comes, for a server that may reach only the host it was given. */
     private val followRedirects: Boolean = true,
 ) : HttpTransport {
+    override val supportsStreaming: Boolean = true
+
     private val client: OkHttpClient = buildClient(context)
+    private val nonRetryableClient: OkHttpClient = client.newBuilder().retryOnConnectionFailure(false).build()
 
     /** Cancelling the collector cancels the call, so a caller's timeout ends a stalled stream at once. */
     override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
-        val call = client.newCall(request.toOkHttpRequest())
+        val call = clientFor(request).newCall(request.toOkHttpRequest())
         coroutineScope {
             // Cancelled with this coroutine even while the read below blocks; cancelling the call ends that read.
             val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -87,7 +96,7 @@ class AppServerHttpTransport(
 
     /** Cancelling the caller cancels the call (a timeout around it takes effect at once). */
     override suspend fun execute(request: HttpRequest): HttpResponse = suspendCancellableCoroutine { continuation ->
-        val call = client.newCall(request.toOkHttpRequest())
+        val call = clientFor(request).newCall(request.toOkHttpRequest())
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
@@ -111,7 +120,11 @@ class AppServerHttpTransport(
             .callTimeout(callTimeoutSeconds, TimeUnit.SECONDS)
             .followRedirects(followRedirects)
             .followSslRedirects(followRedirects)
+            .apply { if (followRedirects) addInterceptor(OneShotRedirectInterceptor) }
             .build()
+
+    private fun clientFor(request: HttpRequest): OkHttpClient =
+        if (request.retryable) client else nonRetryableClient
 
     private fun HttpRequest.toOkHttpRequest(): Request {
         val builder = Request.Builder().url(url)
@@ -119,7 +132,11 @@ class AppServerHttpTransport(
         val methodName = method.uppercase()
         val requestBody = when (methodName) {
             "GET", "HEAD" -> null
-            else -> (body ?: ByteArray(0)).toRequestBody()
+            "OPTIONS" -> body?.let { if (retryable) it.toRequestBody() else OneShotByteArrayRequestBody(it) }
+            else -> {
+                val payload = body ?: ByteArray(0)
+                if (retryable) payload.toRequestBody() else OneShotByteArrayRequestBody(payload)
+            }
         }
         return builder.method(methodName, requestBody).build()
     }
@@ -131,6 +148,61 @@ class AppServerHttpTransport(
         internal const val READ_TIMEOUT_SECONDS = 180L
         internal const val CALL_TIMEOUT_SECONDS = 240L
     }
+}
+
+/**
+ * Non-replayable request body for non-idempotent HTTP methods so OkHttp's `RetryAndFollowUpInterceptor` never
+ * silently replays a POST on HTTP 503 (`Retry-After: 0`), HTTP 408, HTTP 421, or connection-reuse failure.
+ */
+private class OneShotByteArrayRequestBody(internal val bytes: ByteArray) : RequestBody() {
+    override fun contentType(): MediaType? = null
+    override fun contentLength(): Long = bytes.size.toLong()
+    override fun isOneShot(): Boolean = true
+    override fun writeTo(sink: BufferedSink) {
+        sink.write(bytes)
+    }
+}
+
+/**
+ * Re-applies explicit 307/308 redirects when [AppServerHttpTransport.followRedirects] is enabled without relaxing
+ * one-shot protection against implicit HTTP 503 / connection-failure replays.
+ */
+private object OneShotRedirectInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        var currentRequest = chain.request()
+        var response = chain.proceed(currentRequest)
+        var redirects = 0
+        while (response.code == HTTP_TEMP_REDIRECT || response.code == HTTP_PERM_REDIRECT) {
+            val body = currentRequest.body as? OneShotByteArrayRequestBody ?: return response
+            val location = response.header("Location") ?: return response
+            val targetUrl = response.request.url.resolve(location) ?: return response
+            if (++redirects > MAX_REDIRECTS) {
+                response.close()
+                throw ProtocolException("Too many follow-up requests: $redirects")
+            }
+            val nextRequest = buildRedirectedRequest(currentRequest, targetUrl, body.bytes)
+            response.close()
+            currentRequest = nextRequest
+            response = chain.proceed(currentRequest)
+        }
+        return response
+    }
+
+    private fun buildRedirectedRequest(request: Request, targetUrl: HttpUrl, bytes: ByteArray): Request {
+        val builder = request.newBuilder().url(targetUrl).method(request.method, OneShotByteArrayRequestBody(bytes))
+        if (!sameOrigin(request.url, targetUrl)) {
+            builder.removeHeader("Authorization")
+            builder.removeHeader("Cookie")
+        }
+        return builder.build()
+    }
+
+    private fun sameOrigin(a: HttpUrl, b: HttpUrl): Boolean =
+        a.scheme == b.scheme && a.host == b.host && a.port == b.port
+
+    private const val HTTP_TEMP_REDIRECT = 307
+    private const val HTTP_PERM_REDIRECT = 308
+    private const val MAX_REDIRECTS = 20
 }
 
 /**

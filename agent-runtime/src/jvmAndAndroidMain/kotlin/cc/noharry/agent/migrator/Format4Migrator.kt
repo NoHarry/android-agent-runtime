@@ -110,31 +110,40 @@ object Format4Migrator {
         expectEmptySnapshots = false,
     )
 
+    internal fun recoverInterruptedSwap(
+        root: File,
+        syncDir: (File) -> Unit = ::defaultSyncDirectory,
+    ): Boolean = Format4SwapMarker.recover(root, syncDir)
+
     internal fun migrateInternal(
         sourceRoot: File,
         targetRoot: File,
         options: Format4MigrationOptions = Format4MigrationOptions(),
+        syncDir: (File) -> Unit = ::defaultSyncDirectory,
         faultHook: ((MigrationFaultPoint, File) -> Unit)? = null,
     ): Format4MigrationResult {
         val src = sourceRoot.absoluteFile
         val dst = targetRoot.absoluteFile
-        if (src == dst) return migrateInPlaceInternal(src, backupRoot = null, options = options, faultHook = faultHook)
+        if (src == dst) return migrateInPlaceInternal(src, backupRoot = null, options = options, syncDir = syncDir, faultHook = faultHook)
+        recoverInterruptedSwap(src, syncDir)
         validateEmptyTarget(dst)
-        return runMigration(src, dst, inPlace = false, backupRoot = null, options = options, faultHook = faultHook)
+        return runMigration(src, dst, inPlace = false, backupRoot = null, options = options, syncDir = syncDir, faultHook = faultHook)
     }
 
     internal fun migrateInPlaceInternal(
         root: File,
         backupRoot: File? = null,
         options: Format4MigrationOptions = Format4MigrationOptions(),
+        syncDir: (File) -> Unit = ::defaultSyncDirectory,
         faultHook: ((MigrationFaultPoint, File) -> Unit)? = null,
     ): Format4MigrationResult {
         val src = root.absoluteFile
         val backup = backupRoot?.absoluteFile
+        recoverInterruptedSwap(src, syncDir)
         if (backup != null && backup.exists()) {
             throw Format4MigrationException("Backup path already exists: ${backup.path}")
         }
-        return runMigration(src, src, inPlace = true, backupRoot = backup, options = options, faultHook = faultHook)
+        return runMigration(src, src, inPlace = true, backupRoot = backup, options = options, syncDir = syncDir, faultHook = faultHook)
     }
 
     private fun runMigration(
@@ -143,6 +152,7 @@ object Format4Migrator {
         inPlace: Boolean,
         backupRoot: File?,
         options: Format4MigrationOptions,
+        syncDir: (File) -> Unit,
         faultHook: ((MigrationFaultPoint, File) -> Unit)?,
     ): Format4MigrationResult {
         val probeVersion = LegacyV1Reader.open(src).use { it.userVersion }
@@ -157,17 +167,17 @@ object Format4Migrator {
             if (!v1.quickCheckOk()) {
                 throw Format4MigrationException("Legacy v1 database failed PRAGMA quick_check: ${v1.database.path}")
             }
-            val dir = createStagingDir(dst)
+            val dir = createStagingDir(dst, syncDir)
             try {
                 faultHook?.invoke(MigrationFaultPoint.DURING_STAGING, dir)
-                val folded = Format4StageWriter(dir, ::syncDirectory, ::syncFile).writeFrom(v1)
+                val folded = Format4StageWriter(dir, syncDir, ::syncFile).writeFrom(v1)
                 dir to folded
             } catch (failure: Throwable) {
-                cleanupStagingOnFailure(dir, options)
+                cleanupStagingOnFailure(src, dir, options)
                 throw wrapFailure(failure)
             }
         }
-        return verifyAndSwap(src, dst, staging.first, staging.second, inPlace, backupRoot, options, faultHook)
+        return verifyAndSwap(src, dst, staging.first, staging.second, inPlace, backupRoot, options, syncDir, faultHook)
     }
 
     private fun verifyAndSwap(
@@ -178,6 +188,7 @@ object Format4Migrator {
         inPlace: Boolean,
         backupRoot: File?,
         options: Format4MigrationOptions,
+        syncDir: (File) -> Unit,
         faultHook: ((MigrationFaultPoint, File) -> Unit)?,
     ): Format4MigrationResult = try {
         faultHook?.invoke(MigrationFaultPoint.AFTER_BUILD_BEFORE_VERIFY, staging)
@@ -190,14 +201,14 @@ object Format4Migrator {
         )
         faultHook?.invoke(MigrationFaultPoint.BEFORE_SWAP, staging)
         if (inPlace) {
-            val chosenBackup = swapInPlace(src, staging, backupRoot, faultHook)
+            val chosenBackup = swapInPlace(src, staging, backupRoot, syncDir, faultHook)
             Format4MigrationResult(Format4MigrationStatus.MIGRATED, src, chosenBackup, report)
         } else {
-            promoteOutOfPlace(staging, dst)
+            promoteOutOfPlace(staging, dst, syncDir)
             Format4MigrationResult(Format4MigrationStatus.MIGRATED, dst, backupRoot = null, report = report)
         }
     } catch (failure: Throwable) {
-        cleanupStagingOnFailure(staging, options)
+        cleanupStagingOnFailure(src, staging, options)
         throw wrapFailure(failure)
     }
 
@@ -205,35 +216,56 @@ object Format4Migrator {
         root: File,
         staging: File,
         requestedBackup: File?,
+        syncDir: (File) -> Unit,
         faultHook: ((MigrationFaultPoint, File) -> Unit)?,
     ): File {
         val parent = root.parentFile ?: throw Format4MigrationException("Storage root has no parent: ${root.path}")
         val backup = requestedBackup ?: defaultBackupPath(root)
         if (backup.exists()) throw Format4MigrationException("Backup path already exists: ${backup.path}")
-        moveAtomic(root, backup)
-        backup.parentFile?.let(::syncDirectory)
+        val marker = Format4SwapMarker.write(root, staging, backup, syncDir)
+        var promoted = false
         try {
+            moveAtomic(root, backup)
+            backup.parentFile?.let(syncDir)
+            if (backup.parentFile != parent) syncDir(parent)
             faultHook?.invoke(MigrationFaultPoint.AFTER_BACKUP_MOVE_BEFORE_PROMOTE, staging)
             moveAtomic(staging, root)
-            syncDirectory(parent)
+            promoted = true
+            syncDir(parent)
+            Format4SwapMarker.delete(marker, parent, syncDir)
         } catch (failure: Throwable) {
-            if (!root.exists() && backup.exists()) {
-                runCatching {
-                    moveAtomic(backup, root)
-                    syncDirectory(parent)
-                }
-            }
+            if (!promoted) rollbackInterruptedSwap(root, backup, marker, parent, syncDir, failure)
             throw failure
         }
         return backup
     }
 
-    private fun promoteOutOfPlace(staging: File, target: File) {
+    private fun rollbackInterruptedSwap(
+        root: File,
+        backup: File,
+        marker: File,
+        parent: File,
+        syncDir: (File) -> Unit,
+        cause: Throwable,
+    ) {
+        if (!root.exists() && backup.exists()) {
+            runCatching {
+                moveAtomic(backup, root)
+                syncDir(parent)
+            }.onFailure { cause.addSuppressed(it) }
+        }
+        if (root.exists()) {
+            runCatching { Format4SwapMarker.delete(marker, parent, syncDir) }
+                .onFailure { cause.addSuppressed(it) }
+        }
+    }
+
+    private fun promoteOutOfPlace(staging: File, target: File, syncDir: (File) -> Unit) {
         if (target.isDirectory && target.list().orEmpty().isEmpty() && !target.delete()) {
             throw Format4MigrationException("Cannot replace empty target directory ${target.path}.")
         }
         moveAtomic(staging, target)
-        target.parentFile?.let(::syncDirectory)
+        target.parentFile?.let(syncDir)
     }
 
     private fun validateEmptyTarget(target: File) {
@@ -243,14 +275,23 @@ object Format4Migrator {
         }
     }
 
-    private fun createStagingDir(destination: File): File {
+    private fun createStagingDir(destination: File, syncDir: (File) -> Unit): File {
         val parent = destination.parentFile ?: throw Format4MigrationException("Destination has no parent: ${destination.path}")
-        ensureParentDirs(parent)
+        try {
+            ensureParentDirs(parent, syncDir)
+        } catch (failure: Throwable) {
+            throw wrapFailure(failure)
+        }
         val nonce = UUID.randomUUID().toString().replace("-", "").take(12)
         val staging = File(parent, "${destination.name}.migrating-$nonce")
         if (!staging.mkdir()) throw Format4MigrationException("Cannot create staging directory: ${staging.path}")
-        syncDirectory(staging)
-        syncDirectory(parent)
+        try {
+            syncDir(staging)
+            syncDir(parent)
+        } catch (failure: Throwable) {
+            runCatching { staging.deleteRecursively() }
+            throw wrapFailure(failure)
+        }
         return staging
     }
 
@@ -262,7 +303,9 @@ object Format4Migrator {
         return File(root.parentFile, "${root.name}.v1-backup-$stamp-$suffix")
     }
 
-    private fun cleanupStagingOnFailure(staging: File, options: Format4MigrationOptions) {
+    private fun cleanupStagingOnFailure(src: File, staging: File, options: Format4MigrationOptions) {
+        val markerActive = runCatching { Format4SwapMarker.markerFile(src).isFile }.getOrDefault(false)
+        if (markerActive && !src.exists()) return
         if (!options.keepStagingOnFailure && staging.exists()) {
             runCatching { staging.deleteRecursively() }
         }
@@ -273,15 +316,15 @@ object Format4Migrator {
         else -> Format4MigrationException("Format 4 migration failed: ${failure.message}", failure)
     }
 
-    private fun ensureParentDirs(dir: File) {
+    private fun ensureParentDirs(dir: File, syncDir: (File) -> Unit) {
         if (dir.isDirectory) return
         val missing = generateSequence(dir.absoluteFile) { it.parentFile }.takeWhile { !it.exists() }.toList().asReversed()
         for (created in missing) {
             if (!created.mkdir() && !created.isDirectory) {
                 throw Format4MigrationException("Cannot create parent directory ${created.path}.")
             }
-            syncDirectory(created)
-            created.parentFile?.let(::syncDirectory)
+            syncDir(created)
+            created.parentFile?.let(syncDir)
         }
     }
 
@@ -295,10 +338,10 @@ object Format4Migrator {
         }
     }
 
-    private fun syncDirectory(dir: File) {
+    internal fun defaultSyncDirectory(dir: File) {
         if (System.getProperty("os.name").orEmpty().startsWith("Windows")) return
-        if (!dir.isDirectory) return
-        runCatching { FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) } }
+        if (!dir.isDirectory) throw IOException("Cannot sync non-directory path: ${dir.path}")
+        FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
     }
 
     private fun syncFile(file: File) {

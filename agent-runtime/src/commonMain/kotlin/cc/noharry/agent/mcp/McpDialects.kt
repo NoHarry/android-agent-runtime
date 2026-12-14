@@ -1,5 +1,7 @@
 package cc.noharry.agent.mcp
 
+import cc.noharry.agent.mcp.auth.AuthRequiredException
+import cc.noharry.agent.mcp.interaction.McpMrtrElicitationCoordinator
 import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.PlatformReentrantLock
 import kotlinx.coroutines.CancellationException
@@ -116,14 +118,22 @@ internal class Modern2026Dialect(
     ): ModernAttemptResult {
         val version = protocolVersion
         val idempotent = options.idempotent ?: (method in McpMethods.DEFAULT_IDEMPOTENT_METHODS)
-        val headers = buildModernHeaders(version, method, params, options.routingParams)
-        val enrichedParams = enrichModernParams(params, version, options.meta)
+        val effectiveParams = applyMrtrResubmitParams(params, options)
+        val headers = buildModernHeaders(version, method, effectiveParams, options.routingParams)
+        val enrichedParams = enrichModernParams(effectiveParams, version, options.meta)
         val request = executor.buildRpcRequest(method, enrichedParams)
-        val reply = executor.postJsonRpc(method, request, headers, timeoutMillis)
+        val reply = executor.postJsonRpc(
+            method = method,
+            message = request,
+            protocolHeaders = headers,
+            timeoutMillis = timeoutMillis,
+            idempotent = idempotent,
+            interactive = options.interactive,
+        )
         return interpretReply(
             reply = reply,
             method = method,
-            params = params,
+            params = effectiveParams,
             options = options,
             idempotent = idempotent,
             timeoutMillis = timeoutMillis,
@@ -144,6 +154,7 @@ internal class Modern2026Dialect(
             val stopPermanently = runSubscriptionAttempt(
                 request = request,
                 lastEventId = lastEventId,
+                interactive = attempt == 0,
                 onMeta = { id, retry ->
                     if (!id.isNullOrEmpty()) lastEventId = id
                     if (retry != null && retry >= 0L) retryDelayMs = retry
@@ -161,6 +172,7 @@ internal class Modern2026Dialect(
     private suspend fun runSubscriptionAttempt(
         request: McpSubscriptionRequest,
         lastEventId: String?,
+        interactive: Boolean,
         onMeta: (String?, Long?) -> Unit,
         onEmit: suspend (McpServerNotification) -> Unit,
     ): Boolean {
@@ -182,6 +194,7 @@ internal class Modern2026Dialect(
                 protocolHeaders = headers,
                 body = body,
                 rpcMethod = McpMethods.SUBSCRIPTIONS_LISTEN,
+                interactive = interactive,
                 onStatus = { status, _ -> statusCode = status },
                 onSseMeta = onMeta,
             ).collect { sse ->
@@ -193,6 +206,8 @@ internal class Modern2026Dialect(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (auth: AuthRequiredException) {
+            throw auth
         } catch (_: Exception) {
             return false
         }
@@ -225,7 +240,7 @@ internal class Modern2026Dialect(
             val outcome = McpCallOutcome.TransportFailure(httpProblem, reply.statusCode, isRetryableHttpStatus(reply.statusCode))
             return ModernAttemptResult.Handled(McpDetailedCallResult(outcome, reply.rawBody, reply.bodyJson, reply.statusCode), attemptedVersion)
         }
-        return interpretSuccessEnvelope(reply, method, attemptedVersion, allowFallback)
+        return interpretSuccessEnvelope(reply, method, idempotent, attemptedVersion, allowFallback)
     }
 
     private suspend fun handleHttp400(
@@ -311,7 +326,14 @@ internal class Modern2026Dialect(
             stateLock.withLock { activeVersion = negotiated }
             val headers = buildModernHeaders(negotiated, method, params, options.routingParams)
             val enriched = enrichModernParams(params, negotiated, options.meta)
-            val retryReply = executor.postJsonRpc(method, executor.buildRpcRequest(method, enriched), headers, timeoutMillis)
+            val retryReply = executor.postJsonRpc(
+                method = method,
+                message = executor.buildRpcRequest(method, enriched),
+                protocolHeaders = headers,
+                timeoutMillis = timeoutMillis,
+                idempotent = idempotent,
+                interactive = options.interactive,
+            )
             return interpretReply(retryReply, method, params, options, idempotent, timeoutMillis, negotiated, false, retried = true)
         }
         val failure = McpCallOutcome.RpcFailure(McpRpcErrorCodes.UNSUPPORTED_PROTOCOL_VERSION, message, data)
@@ -339,19 +361,27 @@ internal class Modern2026Dialect(
             errorData = data,
         )
         val enriched = enrichModernParams(params, attemptedVersion, options.meta)
-        val retryReply = executor.postJsonRpc(method, executor.buildRpcRequest(method, enriched), correctedHeaders, timeoutMillis)
+        val retryReply = executor.postJsonRpc(
+            method = method,
+            message = executor.buildRpcRequest(method, enriched),
+            protocolHeaders = correctedHeaders,
+            timeoutMillis = timeoutMillis,
+            idempotent = idempotent,
+            interactive = options.interactive,
+        )
         return interpretReply(retryReply, method, params, options, idempotent, timeoutMillis, attemptedVersion, false, retried = true)
     }
 
     private fun interpretSuccessEnvelope(
         reply: McpHttpExchangeResult,
         method: String,
+        idempotent: Boolean,
         attemptedVersion: String,
         allowFallback: Boolean,
     ): ModernAttemptResult {
         val body = reply.bodyJson
         if (body == null || (body["result"] == null && body["error"] == null && body["jsonrpc"] == null)) {
-            val outcome = McpCallOutcome.TransportFailure(executor.messages.notJsonRpc(), reply.statusCode, retryable = false)
+            val outcome = mapInvalidSuccessEnvelope(reply, idempotent, executor.messages)
             return ModernAttemptResult.Handled(McpDetailedCallResult(outcome, reply.rawBody, null, reply.statusCode), attemptedVersion)
         }
         val outcome = classifyJsonRpcEnvelope(body)
@@ -461,16 +491,17 @@ internal class Legacy2025Dialect(
         requestedVersion = version
     }
 
-    suspend fun ensureConnected(): McpConnectResult = ensureConnectedDetailed().result
+    suspend fun ensureConnected(interactive: Boolean = true): McpConnectResult =
+        ensureConnectedDetailed(interactive).result
 
-    suspend fun ensureConnectedDetailed(): ConnectAttempt {
+    suspend fun ensureConnectedDetailed(interactive: Boolean = true): ConnectAttempt {
         stateLock.withLock {
             closed = false
             if (session != null) return ConnectAttempt(OK_CONNECT_RESULT)
         }
         return mutex.withLock {
             stateLock.withLock { if (session != null) return@withLock ConnectAttempt(OK_CONNECT_RESULT) }
-            initializeLocked()
+            initializeLocked(interactive)
         }
     }
 
@@ -480,7 +511,7 @@ internal class Legacy2025Dialect(
         options: McpCallOptions,
         timeoutMillis: Long,
     ): McpDetailedCallResult {
-        val connected = ensureConnected()
+        val connected = ensureConnected(interactive = options.interactive)
         if (!connected.ok) {
             return McpDetailedCallResult(
                 outcome = McpCallOutcome.TransportFailure(connected.errorMessage ?: "MCP connect failed", retryable = true),
@@ -488,10 +519,11 @@ internal class Legacy2025Dialect(
             )
         }
         val idempotent = options.idempotent ?: (method in McpMethods.DEFAULT_IDEMPOTENT_METHODS)
+        val effectiveParams = applyMrtrResubmitParams(params, options)
         val sentSession = activeSession
-        var reply = sendWithSession(method, params, sentSession, timeoutMillis)
+        var reply = sendWithSession(method, effectiveParams, sentSession, timeoutMillis, idempotent, options.interactive)
         if (reply.statusCode == HTTP_NOT_FOUND && sentSession?.id != null) {
-            val reinit = reinitializeAfter404(sentSession)
+            val reinit = reinitializeAfter404(sentSession, interactive = options.interactive)
             if (!reinit.ok) {
                 return McpDetailedCallResult(
                     outcome = McpCallOutcome.TransportFailure(reinit.errorMessage ?: "MCP reconnect failed", HTTP_NOT_FOUND, retryable = true),
@@ -499,7 +531,7 @@ internal class Legacy2025Dialect(
                     httpStatus = HTTP_NOT_FOUND,
                 )
             }
-            reply = sendWithSession(method, params, activeSession, timeoutMillis)
+            reply = sendWithSession(method, effectiveParams, activeSession, timeoutMillis, idempotent, options.interactive)
         }
         return toDetailedResult(reply, idempotent)
     }
@@ -508,8 +540,9 @@ internal class Legacy2025Dialect(
         var retryDelayMs = baseReconnectDelayMillis
         var attempt = 0
         while (currentCoroutineContext().isActive && !isClosed() && attempt <= maxReconnectAttempts) {
+            val interactive = attempt == 0
             val currentSession = activeSession ?: run {
-                val res = ensureConnected()
+                val res = ensureConnected(interactive = interactive)
                 if (!res.ok) return@flow
                 activeSession
             }
@@ -520,6 +553,7 @@ internal class Legacy2025Dialect(
                 executor.openSseStream(
                     httpMethod = "GET",
                     protocolHeaders = headers,
+                    interactive = interactive,
                     onStatus = { status, _ -> statusCode = status },
                     onSseMeta = { id, retry ->
                         if (!id.isNullOrEmpty()) stateLock.withLock { lastEventId = id }
@@ -531,6 +565,8 @@ internal class Legacy2025Dialect(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (auth: AuthRequiredException) {
+                throw auth
             } catch (_: Exception) {
                 // Reconnect with Last-Event-ID unless closed or exhausted.
             }
@@ -565,14 +601,14 @@ internal class Legacy2025Dialect(
         sendDeleteForSession(prev)
     }
 
-    private suspend fun reinitializeAfter404(expired: Session): McpConnectResult = mutex.withLock {
+    private suspend fun reinitializeAfter404(expired: Session, interactive: Boolean): McpConnectResult = mutex.withLock {
         val current = stateLock.withLock { session }
         if (current !== expired && current != null) return@withLock OK_CONNECT_RESULT
         stateLock.withLock { session = null }
-        initializeLocked().result
+        initializeLocked(interactive).result
     }
 
-    private suspend fun initializeLocked(): ConnectAttempt {
+    private suspend fun initializeLocked(interactive: Boolean): ConnectAttempt {
         val targetVersion = stateLock.withLock { requestedVersion }
         val params = buildJsonObject {
             put("protocolVersion", targetVersion)
@@ -594,11 +630,17 @@ internal class Legacy2025Dialect(
             message = executor.buildRpcRequest(McpMethods.INITIALIZE, params),
             protocolHeaders = headers,
             timeoutMillis = initializeTimeoutMillis,
+            idempotent = true,
+            interactive = interactive,
         )
-        return finishInitialize(reply, targetVersion)
+        return finishInitialize(reply, targetVersion, interactive)
     }
 
-    private suspend fun finishInitialize(reply: McpHttpExchangeResult, fallbackVersion: String): ConnectAttempt {
+    private suspend fun finishInitialize(
+        reply: McpHttpExchangeResult,
+        fallbackVersion: String,
+        interactive: Boolean,
+    ): ConnectAttempt {
         val problem = reply.problem ?: executor.messages.httpProblem(reply.statusCode)
         if (problem != null) {
             return ConnectAttempt(
@@ -615,20 +657,52 @@ internal class Legacy2025Dialect(
                         ?: executor.messages.initializeRefused(reply.rawBody.trim().take(RAW_HINT_CHARS)),
                 ),
             )
-        val negotiatedVersion = result.stringField("protocolVersion") ?: fallbackVersion
+        val negotiatedVersion = validateLegacyProtocolVersion(result, fallbackVersion)
+            ?: return ConnectAttempt(
+                McpConnectResult(
+                    McpStatus.CONNECT_ERROR,
+                    reply.rawBody,
+                    "Unsupported legacy MCP protocolVersion '${result.stringField("protocolVersion") ?: fallbackVersion}'.",
+                ),
+            )
         val established = Session(id = reply.header("Mcp-Session-Id"), protocolVersion = negotiatedVersion)
+        val notifAttempt = sendInitializedNotification(established, interactive)
+        if (notifAttempt != null) return notifAttempt
+        stateLock.withLock { session = established }
+        return ConnectAttempt(OK_CONNECT_RESULT)
+    }
+
+    private fun validateLegacyProtocolVersion(result: JsonObject, fallbackVersion: String): String? {
+        val version = result.stringField("protocolVersion")?.trim() ?: fallbackVersion.trim()
+        return version.takeIf(McpProtocolVersions::isLegacy)
+    }
+
+    private suspend fun sendInitializedNotification(
+        established: Session,
+        interactive: Boolean,
+    ): ConnectAttempt? {
         val notif = buildJsonObject {
             put("jsonrpc", "2.0")
             put("method", McpMethods.NOTIFICATIONS_INITIALIZED)
         }
-        executor.postJsonRpc(
+        val notifReply = executor.postJsonRpc(
             method = McpMethods.NOTIFICATIONS_INITIALIZED,
             message = notif,
             protocolHeaders = buildPostHeaders(established),
             timeoutMillis = initializeTimeoutMillis,
+            idempotent = false,
+            interactive = interactive,
         )
-        stateLock.withLock { session = established }
-        return ConnectAttempt(OK_CONNECT_RESULT)
+        val notifProblem = notifReply.problem ?: executor.messages.httpProblem(notifReply.statusCode)
+        if (!notifReply.transportError && notifProblem == null) return null
+        return ConnectAttempt(
+            result = McpConnectResult(
+                statusCode = McpStatus.CONNECT_ERROR,
+                rawMessage = notifReply.rawBody,
+                errorMessage = notifProblem ?: notifReply.causeMessage ?: "notifications/initialized failed",
+            ),
+            transportError = notifReply.transportError,
+        )
     }
 
     private suspend fun sendWithSession(
@@ -636,6 +710,8 @@ internal class Legacy2025Dialect(
         params: JsonObject,
         currentSession: Session?,
         timeoutMillis: Long,
+        idempotent: Boolean,
+        interactive: Boolean,
     ): McpHttpExchangeResult {
         val headers = buildPostHeaders(currentSession)
         val message = executor.buildRpcRequest(method, params)
@@ -644,6 +720,8 @@ internal class Legacy2025Dialect(
             message = message,
             protocolHeaders = headers,
             timeoutMillis = timeoutMillis,
+            idempotent = idempotent,
+            interactive = interactive,
             reverseRpcHeaders = headers,
             onSseMeta = { id, _ -> if (!id.isNullOrEmpty()) stateLock.withLock { lastEventId = id } },
         )
@@ -669,7 +747,7 @@ internal class Legacy2025Dialect(
         }
         val body = reply.bodyJson
             ?: return McpDetailedCallResult(
-                McpCallOutcome.TransportFailure(executor.messages.notJsonRpc(), reply.statusCode, retryable = false),
+                mapInvalidSuccessEnvelope(reply, idempotent, executor.messages),
                 reply.rawBody,
                 null,
                 reply.statusCode,
@@ -711,6 +789,41 @@ internal fun mapTransportLoss(
             message = messages.unknownOutcome(detail),
             causeMessage = reply.causeMessage ?: detail,
         )
+    }
+}
+
+internal fun mapInvalidSuccessEnvelope(
+    reply: McpHttpExchangeResult,
+    idempotent: Boolean,
+    messages: McpClientMessages,
+): McpCallOutcome {
+    val reason = reply.invalidResponseReason ?: messages.notJsonRpc()
+    return if (!idempotent) {
+        McpCallOutcome.UnknownOutcome(
+            message = messages.unknownOutcome(reason),
+            causeMessage = reason,
+        )
+    } else {
+        val detail = if (reply.invalidResponseReason != null) {
+            "${messages.notJsonRpc()}: ${reply.invalidResponseReason}"
+        } else {
+            messages.notJsonRpc()
+        }
+        McpCallOutcome.TransportFailure(
+            message = detail,
+            statusCode = reply.statusCode,
+            retryable = false,
+        )
+    }
+}
+
+internal fun applyMrtrResubmitParams(params: JsonObject, options: McpCallOptions): JsonObject {
+    val state = options.requestState
+    val responses = options.inputResponses
+    return if (state != null && responses != null) {
+        McpMrtrElicitationCoordinator.encodeResubmitParams(params, state, responses)
+    } else {
+        params
     }
 }
 

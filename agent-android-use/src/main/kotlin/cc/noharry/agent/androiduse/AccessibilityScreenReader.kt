@@ -1,10 +1,12 @@
 package cc.noharry.agent.androiduse
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
 import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.view.Display
 import android.view.Surface
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
@@ -24,6 +26,7 @@ internal class AccessibilityScreenReader(
     fun node(handle: Int): AccessibilityNodeInfo? = live.resolve(handle)
 
     fun read(service: AccessibilityService, displayId: Int): ScreenState {
+        validateAndroidDisplay(service, displayId).requireValid()
         val windows = windowsOf(service, displayId).filter { window ->
             window.root?.packageName?.toString() != ownPackage ||
                 (observeOwnApp && window.type == AccessibilityWindowInfo.TYPE_APPLICATION)
@@ -31,8 +34,8 @@ internal class AccessibilityScreenReader(
         val nodes = mutableListOf<ScreenNode>()
         val liveNodes = HashMap<Int, AccessibilityNodeInfo>()
         windows.forEach { window -> window.root?.let { root -> walk(root, nodes, liveNodes) } }
-        live.publish(displayId, liveNodes)
         val (size, rotation) = displayMetrics(service, displayId, nodes)
+        live.publish(displayId, liveNodes)
         val pkg = foregroundPackage(windows)
         val activity = AndroidUseServiceHolder.activityFor(pkg)
         return ScreenState(
@@ -114,10 +117,10 @@ internal class AccessibilityScreenReader(
     private fun windowsOf(service: AccessibilityService, displayId: Int): List<AccessibilityWindowInfo> =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             service.windowsOnAllDisplays.get(displayId).orEmpty()
-        } else if (displayId == DEFAULT_DISPLAY_ID) {
+        } else if (displayId == Display.DEFAULT_DISPLAY) {
             service.windows.orEmpty()
         } else {
-            emptyList()
+            throw DisplayUnavailableException(UNSUPPORTED_DISPLAY, unsupportedSecondaryDisplayMessage(displayId))
         }
 
     private fun foregroundPackage(windows: List<AccessibilityWindowInfo>): String =
@@ -129,12 +132,13 @@ internal class AccessibilityScreenReader(
     @Suppress("DEPRECATION")
     private fun displayMetrics(service: AccessibilityService, displayId: Int, nodes: List<ScreenNode>): Pair<Point, Int> {
         val display = service.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)
-        val size = Point().also { display?.getRealSize(it) }
+            ?: throw DisplayUnavailableException(DISPLAY_NOT_FOUND, displayNotFoundMessage(displayId))
+        val size = Point().also { display.getRealSize(it) }
         if (size.x <= 0 || size.y <= 0) {
             size.x = nodes.maxOfOrNull { it.bounds.right }?.coerceAtLeast(1) ?: 1
             size.y = nodes.maxOfOrNull { it.bounds.bottom }?.coerceAtLeast(1) ?: 1
         }
-        val rotation = when (display?.rotation) {
+        val rotation = when (display.rotation) {
             Surface.ROTATION_90 -> 90
             Surface.ROTATION_180 -> 180
             Surface.ROTATION_270 -> 270
@@ -144,5 +148,27 @@ internal class AccessibilityScreenReader(
     }
 }
 
-internal const val DEFAULT_DISPLAY_ID = 0
+/**
+ * Validates that [displayId] is supported by the Android API level and currently registered with [DisplayManager].
+ * Below Android 11 (API 30), accessibility windows and gesture dispatch cannot target secondary displays safely.
+ */
+internal fun validateAndroidDisplay(context: Context, displayId: Int): DisplayValidation {
+    if (displayId < 0) return DisplayValidation.NotFound(displayNotFoundMessage(displayId))
+    if (displayId != Display.DEFAULT_DISPLAY && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        return DisplayValidation.Unsupported(unsupportedSecondaryDisplayMessage(displayId))
+    }
+    val displayManager = context.getSystemService(DisplayManager::class.java)
+    if (displayManager?.getDisplay(displayId) == null) {
+        return DisplayValidation.NotFound(displayNotFoundMessage(displayId))
+    }
+    return DisplayValidation.Valid
+}
+
+internal fun unsupportedSecondaryDisplayMessage(displayId: Int): String =
+    "Secondary display support requires Android 11 (API 30) or higher; displayId $displayId is not supported on API ${Build.VERSION.SDK_INT}. Use displayId ${Display.DEFAULT_DISPLAY}."
+
+internal fun displayNotFoundMessage(displayId: Int): String =
+    "Display $displayId does not exist."
+
+internal const val DEFAULT_DISPLAY_ID = Display.DEFAULT_DISPLAY
 private const val MAX_NODES = 1_500

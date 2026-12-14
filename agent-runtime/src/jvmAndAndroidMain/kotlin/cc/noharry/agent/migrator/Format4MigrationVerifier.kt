@@ -17,6 +17,7 @@ import cc.noharry.agent.runtime.log.records.BlobRefs
 import cc.noharry.agent.runtime.log.records.BlobSource
 import cc.noharry.agent.runtime.log.records.ModelRequestCodec
 import cc.noharry.agent.runtime.log.records.ModelRequestRecord
+import cc.noharry.agent.runtime.log.records.RequestHeaderRecord
 import cc.noharry.agent.runtime.log.records.blobSource
 import cc.noharry.agent.runtime.log.store.CasBlobStore
 import cc.noharry.agent.runtime.log.store.CasReadResult
@@ -27,6 +28,7 @@ import cc.noharry.agent.runtime.log.store.RecordRow
 import cc.noharry.agent.runtime.log.store.StorageMode
 import cc.noharry.agent.runtime.log.store.WriterLocks
 import cc.noharry.agent.spi.model.ModelMessage
+import cc.noharry.agent.spi.model.ModelRequest
 import java.io.File
 import java.sql.Connection
 import kotlinx.serialization.json.Json
@@ -298,7 +300,7 @@ internal object Format4MigrationVerifier {
                     throw Format4MigrationException("Log ${logRow.log} seq 0 is ${dstRow.type}, expected ${expected.wireName}.")
                 }
             }
-            val parsedDst = verifyRecordContent(dstRow, ownedRefs, objects, referenced)
+            val parsedDst = verifyRecordContent(logRow, dstRow, ownedRefs, objects, dstBlobs, referenced)
             if (srcRows != null && srcBlobs != null) {
                 verifyRowParity(dstRow, srcRows[index], parsedDst, dstBlobs, srcBlobs)
             }
@@ -307,9 +309,11 @@ internal object Format4MigrationVerifier {
     }
 
     private fun verifyRecordContent(
+        logRow: LogRow,
         row: RecordRow,
         ownedRefs: Set<String>,
         objects: Map<String, Long>,
+        dstBlobs: BlobSource,
         referenced: MutableSet<String>,
     ): JsonObject? {
         val decoded = when (val d = LogCodec.read(row)) {
@@ -334,7 +338,16 @@ internal object Format4MigrationVerifier {
             }
             referenced += sha
         }
+        verifyRequestRecordDecode(logRow.thread ?: "host", decoded, dstBlobs)
         return rawObj
+    }
+
+    private fun verifyRequestRecordDecode(threadId: String, record: LogRecord, blobs: BlobSource) {
+        when (record.recordType) {
+            RecordType.REQUEST_HEADER -> decodeRequestHeaderOrThrow(threadId, record, blobs)
+            RecordType.MODEL_REQUEST -> decodeModelRequestOrThrow(threadId, record, blobs)
+            else -> Unit
+        }
     }
 
     private fun verifyRowParity(
@@ -411,7 +424,7 @@ internal object Format4MigrationVerifier {
         }
         val stagedRecords = stagedLog.records(0L, stagedLog.lastSeq).toList()
         if (v1 == null) {
-            return countAndVerifyRequests(stagedRecords, stagedLog.blobSource, v1Records = null, v1Blobs = null)
+            return countAndVerifyRequests(threadId, stagedRecords, stagedLog.blobSource, v1Records = null, v1Blobs = null)
         }
         val v1Records = v1.decodedRecords(logRow.log)
         val v1Blobs = v1.blobSource(logRow.log)
@@ -423,7 +436,7 @@ internal object Format4MigrationVerifier {
         }
         val v1Messages = v1State.messages(v1Blobs)
         verifyMessagesEqual(threadId, v1Messages, stagedMessages)
-        return countAndVerifyRequests(stagedRecords, stagedLog.blobSource, v1Records, v1Blobs)
+        return countAndVerifyRequests(threadId, stagedRecords, stagedLog.blobSource, v1Records, v1Blobs)
     }
 
     private fun verifyMessagesEqual(threadId: String, expected: List<ModelMessage>, actual: List<ModelMessage>) {
@@ -445,30 +458,97 @@ internal object Format4MigrationVerifier {
     }
 
     private fun countAndVerifyRequests(
+        threadId: String,
         stagedRecords: List<LogRecord>,
         stagedBlobs: BlobSource,
         v1Records: List<LogRecord>?,
         v1Blobs: BlobSource?,
     ): Int {
+        stagedRecords.forEach { rec ->
+            if (rec.recordType == RecordType.REQUEST_HEADER) decodeRequestHeaderOrThrow(threadId, rec, stagedBlobs)
+        }
         val requestRecords = stagedRecords.filter { it.recordType == RecordType.MODEL_REQUEST }
         if (requestRecords.isEmpty()) return 0
-        val decodable = requestRecords.all { runCatching { ModelRequestRecord.decode(it, stagedBlobs) }.isSuccess }
-        if (!decodable) return 0
-        val stagedRebuilt = RequestRebuild.rebuildAll(stagedRecords, stagedBlobs)
+        val decodedRequests = requestRecords.associate { rec -> rec.seq to decodeModelRequestOrThrow(threadId, rec, stagedBlobs) }
+        val stagedRebuilt = rebuildRequestsOrThrow(threadId, stagedRecords, stagedBlobs)
+        verifyRecordedRequestDigests(threadId, stagedRebuilt, decodedRequests)
         if (v1Records != null && v1Blobs != null) {
-            val v1Rebuilt = RequestRebuild.rebuildAll(v1Records, v1Blobs)
-            if (stagedRebuilt.size != v1Rebuilt.size) {
-                throw Format4MigrationException("Rebuilt model.request count diverged: v1=${v1Rebuilt.size}, v4=${stagedRebuilt.size}.")
-            }
-            stagedRebuilt.indices.forEach { idx ->
-                val v1Digest = ModelRequestCodec.digest(v1Rebuilt[idx].second)
-                val v4Digest = ModelRequestCodec.digest(stagedRebuilt[idx].second)
-                if (v1Digest != v4Digest) {
-                    throw Format4MigrationException("Rebuilt request at seq ${stagedRebuilt[idx].first.seq} diverged: $v1Digest vs $v4Digest.")
-                }
-            }
+            verifyV1RequestParity(threadId, stagedRebuilt, v1Records, v1Blobs)
         }
         return stagedRebuilt.size
+    }
+
+    private fun decodeRequestHeaderOrThrow(threadId: String, record: LogRecord, blobs: BlobSource): RequestHeaderRecord =
+        try {
+            RequestHeaderRecord.decode(record, blobs)
+        } catch (failure: Throwable) {
+            throw Format4MigrationException(
+                "Thread '$threadId' seq ${record.seq} failed to decode request.header: ${failure.message}",
+                failure,
+            )
+        }
+
+    private fun decodeModelRequestOrThrow(threadId: String, record: LogRecord, blobs: BlobSource): ModelRequestRecord =
+        try {
+            ModelRequestRecord.decode(record, blobs)
+        } catch (failure: Throwable) {
+            throw Format4MigrationException(
+                "Thread '$threadId' seq ${record.seq} failed to decode model.request: ${failure.message}",
+                failure,
+            )
+        }
+
+    private fun rebuildRequestsOrThrow(
+        threadId: String,
+        records: List<LogRecord>,
+        blobs: BlobSource,
+    ): List<Pair<LogRecord, ModelRequest>> = try {
+        RequestRebuild.rebuildAll(records, blobs)
+    } catch (failure: Throwable) {
+        throw Format4MigrationException(
+            "Thread '$threadId' failed to reconstruct model.request history: ${failure.message}",
+            failure,
+        )
+    }
+
+    private fun verifyRecordedRequestDigests(
+        threadId: String,
+        rebuilt: List<Pair<LogRecord, ModelRequest>>,
+        decodedRequests: Map<Long, ModelRequestRecord>,
+    ) {
+        for ((record, request) in rebuilt) {
+            val recorded = decodedRequests.getValue(record.seq)
+            val actualDigest = ModelRequestCodec.digest(request)
+            if (actualDigest != recorded.digest) {
+                throw Format4MigrationException(
+                    "Thread '$threadId' seq ${record.seq} rebuilt model.request digest $actualDigest " +
+                        "does not match recorded digest ${recorded.digest}.",
+                )
+            }
+        }
+    }
+
+    private fun verifyV1RequestParity(
+        threadId: String,
+        stagedRebuilt: List<Pair<LogRecord, ModelRequest>>,
+        v1Records: List<LogRecord>,
+        v1Blobs: BlobSource,
+    ) {
+        val v1Rebuilt = rebuildRequestsOrThrow(threadId, v1Records, v1Blobs)
+        if (stagedRebuilt.size != v1Rebuilt.size) {
+            throw Format4MigrationException(
+                "Thread '$threadId' rebuilt model.request count diverged: v1=${v1Rebuilt.size}, v4=${stagedRebuilt.size}.",
+            )
+        }
+        stagedRebuilt.indices.forEach { idx ->
+            val v1Digest = ModelRequestCodec.digest(v1Rebuilt[idx].second)
+            val v4Digest = ModelRequestCodec.digest(stagedRebuilt[idx].second)
+            if (v1Digest != v4Digest) {
+                throw Format4MigrationException(
+                    "Thread '$threadId' rebuilt request at seq ${stagedRebuilt[idx].first.seq} diverged: $v1Digest vs $v4Digest.",
+                )
+            }
+        }
     }
 
     private fun readVerifiedIfOwned(

@@ -2,9 +2,12 @@ package cc.noharry.agent.appserver.server
 
 import cc.noharry.agent.appserver.protocol.ClientCapabilities
 import cc.noharry.agent.appserver.protocol.ClientInfo
+import cc.noharry.agent.appserver.protocol.ClientRequests
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
 import cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi
+import cc.noharry.agent.appserver.protocol.InteractionRequests
 import cc.noharry.agent.appserver.protocol.ServerInfo
+import cc.noharry.agent.appserver.protocol.SettingsRequests
 import cc.noharry.agent.appserver.protocol.client.ServerClient
 import cc.noharry.agent.appserver.protocol.client.ServerState
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcNotification
@@ -45,6 +48,7 @@ data class CoreAppServerConfig(
     val modules: List<RouteModule> = emptyList(),
     val channelCapacity: Int = DEFAULT_CHANNEL_CAPACITY,
     val onError: (Throwable) -> Unit = {},
+    val turnExecutor: CoreTurnExecutor? = null,
 ) {
     init {
         require(name.isNotBlank()) { "App server name must not be blank." }
@@ -172,21 +176,58 @@ internal fun startCoreAppServer(
     }
     val instanceScope = CoroutineScope(SupervisorJob() + platform.ioDispatcher + errorHandler)
     lateinit var hub: CoreServerHub
-    lateinit var pluginHost: CorePluginHost
+    var pluginHost: CorePluginHost? = null
+    val turnExecutorProvider: () -> CoreTurnExecutor? = {
+        config.turnExecutor ?: pluginHost?.service(CoreTurnExecutor.SERVICE_KEY)
+    }
     val backend = InMemoryCoreBackend(
         strings = platform.strings,
         defaultConfirmationMode = config.approvals,
+        scope = instanceScope,
+        mainDispatcher = platform.mainDispatcher,
+        ioDispatcher = platform.ioDispatcher,
+        turnExecutorProvider = turnExecutorProvider,
+        clearPluginData = { clearing -> pluginHost?.clearData(clearing) ?: true },
+        isVmFailure = platform.hooks::isVmFailure,
         publishState = { next -> hub.publish(next) },
         currentState = { hub.published ?: ServerState(confirmationMode = config.approvals) },
     )
-    hub = buildCoreHub(platform, config, instanceScope, errorHandler, backend) { pluginHost }
-    pluginHost = buildCorePluginHost(platform, config, hub)
-    pluginHost.onChange = { additions ->
-        platform.hooks.onStartOnBootChanged(additions.startsOnBoot)
-        if (!hub.isClosed) hub.featuresChanged()
+    hub = buildCoreHub(platform, config, instanceScope, errorHandler, backend, turnExecutorProvider) { checkNotNull(pluginHost) }
+    try {
+        val host = buildCorePluginHost(platform, config, hub)
+        pluginHost = host
+        host.onChange = { additions -> onCorePluginAdditionsChanged(platform, hub, additions) }
+        host.startAll()
+        return AppServerInstance(platform, config, instanceScope, host, hub)
+    } catch (failure: Throwable) {
+        cleanupFailedStart(platform, pluginHost, hub, instanceScope)
+        throw failure
     }
-    pluginHost.startAll()
-    return AppServerInstance(platform, config, instanceScope, pluginHost, hub)
+}
+
+private fun onCorePluginAdditionsChanged(
+    platform: AppServerPlatform,
+    hub: CoreServerHub,
+    additions: CorePluginAdditions,
+) {
+    val shadowed = additions.routes.keys.filter { it in SCOPED_CORE_OWNED_ROUTES || it in CONNECTION_METHODS }
+    if (shadowed.isNotEmpty()) {
+        platform.hooks.logWarning("AppServer", "Plugin routes shadowed by core routes: $shadowed")
+    }
+    platform.hooks.onStartOnBootChanged(additions.startsOnBoot)
+    if (!hub.isClosed) hub.featuresChanged()
+}
+
+private fun cleanupFailedStart(
+    platform: AppServerPlatform,
+    pluginHost: CorePluginHost?,
+    hub: CoreServerHub,
+    instanceScope: CoroutineScope,
+) {
+    runCatching { pluginHost?.close() }
+    runCatching { hub.close() }
+    runCatching { platform.hooks.onStartOnBootChanged(false) }
+    instanceScope.cancel()
 }
 
 @ExperimentalAppServerApi
@@ -196,6 +237,7 @@ private fun buildCoreHub(
     instanceScope: CoroutineScope,
     errorHandler: CoroutineExceptionHandler,
     backend: InMemoryCoreBackend,
+    turnExecutorProvider: () -> CoreTurnExecutor?,
     pluginsProvider: () -> CorePluginHost,
 ): CoreServerHub {
     lateinit var hub: CoreServerHub
@@ -223,6 +265,10 @@ private fun buildCoreHub(
         onError = config.onError,
         features = { config.features + pluginsProvider().additions.offers },
         dynamicRoute = { method -> pluginsProvider().additions.routes[method] },
+        pluginOverridesBuiltIn = { method ->
+            method !in SCOPED_CORE_OWNED_ROUTES &&
+                (method !in SCOPED_TURN_ROUTES || turnExecutorProvider() == null)
+        },
     )
     return hub
 }
@@ -294,3 +340,22 @@ private class HubPublishedState(
 
     override fun broadcast(notification: JsonRpcNotification) = broadcastNotification(notification)
 }
+
+private val SCOPED_CORE_OWNED_ROUTES = setOf(
+    ClientRequests.THREAD_LIST.name,
+    ClientRequests.THREAD_START.name,
+    ClientRequests.THREAD_SELECT.name,
+    ClientRequests.THREAD_DELETE.name,
+    ClientRequests.THREAD_READ.name,
+    ClientRequests.THREAD_READ_OLDER.name,
+    ClientRequests.APPROVAL_RESPOND.name,
+    InteractionRequests.RESPOND.name,
+    SettingsRequests.DATA_CLEAR.name,
+    SettingsRequests.RUN_SET.name,
+)
+
+private val SCOPED_TURN_ROUTES = setOf(
+    ClientRequests.TURN_START.name,
+    ClientRequests.TURN_STEER.name,
+    ClientRequests.TURN_INTERRUPT.name,
+)

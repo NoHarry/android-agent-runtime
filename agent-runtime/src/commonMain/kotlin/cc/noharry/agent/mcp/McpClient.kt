@@ -1,17 +1,22 @@
 package cc.noharry.agent.mcp
 
+import cc.noharry.agent.mcp.auth.AuthRequiredException
 import cc.noharry.agent.mcp.auth.McpAuthProvider
 import cc.noharry.agent.mcp.interaction.McpInteractionHandler
 import cc.noharry.agent.mcp.interaction.McpInteractionResponse
+import cc.noharry.agent.mcp.interaction.McpMrtrElicitationCoordinator
+import cc.noharry.agent.mcp.interaction.McpMrtrElicitationSession
 import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.transport.HttpTransport
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -29,7 +34,12 @@ interface McpClient {
 
     suspend fun connect(): McpConnectResult
 
+    suspend fun connect(interactive: Boolean): McpConnectResult = connect()
+
     suspend fun discover(): McpCallOutcome
+
+    suspend fun discover(interactive: Boolean): McpCallOutcome =
+        call(McpMethods.SERVER_DISCOVER, JsonObject(emptyMap()), McpCallOptions(idempotent = true, interactive = interactive))
 
     suspend fun call(
         method: String,
@@ -37,8 +47,8 @@ interface McpClient {
         options: McpCallOptions = McpCallOptions(),
     ): McpCallOutcome
 
-    suspend fun listTools(cursor: String? = null): McpCallOutcome =
-        call(McpMethods.TOOLS_LIST, cursorParams(cursor), McpCallOptions(idempotent = true))
+    suspend fun listTools(cursor: String? = null, interactive: Boolean = true): McpCallOutcome =
+        call(McpMethods.TOOLS_LIST, cursorParams(cursor), McpCallOptions(idempotent = true, interactive = interactive))
 
     suspend fun callTool(
         name: String,
@@ -57,29 +67,43 @@ interface McpClient {
     suspend fun resumeInputRequired(
         method: String,
         params: JsonObject,
+        requestState: JsonElement,
+        inputResponses: Map<String, JsonObject>,
+        options: McpCallOptions = McpCallOptions(),
+    ): McpCallOutcome {
+        val resubmitParams = McpMrtrElicitationCoordinator.encodeResubmitParams(params, requestState, inputResponses)
+        return call(
+            method = method,
+            params = resubmitParams,
+            options = options.copy(requestState = requestState, inputResponses = inputResponses),
+        )
+    }
+
+    suspend fun resumeInputRequired(
+        method: String,
+        params: JsonObject,
         requestState: String,
         response: McpInteractionResponse,
         options: McpCallOptions = McpCallOptions(),
-    ): McpCallOutcome {
-        val resumeMeta = buildJsonObject {
-            options.meta?.forEach { (k, v) -> put(k, v) }
-            put(McpMethods.META_REQUEST_STATE, requestState)
-            put(McpMethods.META_ELICITATION_RESPONSE, response.toJsonObject())
-        }
-        return call(method, params, options.copy(meta = resumeMeta))
-    }
+    ): McpCallOutcome = resumeInputRequired(
+        method = method,
+        params = params,
+        requestState = JsonPrimitive(requestState),
+        inputResponses = mapOf(McpMrtrElicitationSession.DEFAULT_INPUT_KEY to response.toJsonObject()),
+        options = options,
+    )
 
-    suspend fun listResources(cursor: String? = null): McpCallOutcome =
-        call(McpMethods.RESOURCES_LIST, cursorParams(cursor), McpCallOptions(idempotent = true))
+    suspend fun listResources(cursor: String? = null, interactive: Boolean = true): McpCallOutcome =
+        call(McpMethods.RESOURCES_LIST, cursorParams(cursor), McpCallOptions(idempotent = true, interactive = interactive))
 
     suspend fun readResource(uri: String): McpCallOutcome =
         call(McpMethods.RESOURCES_READ, buildJsonObject { put("uri", uri) }, McpCallOptions(idempotent = true))
 
-    suspend fun listResourceTemplates(cursor: String? = null): McpCallOutcome =
-        call(McpMethods.RESOURCES_TEMPLATES_LIST, cursorParams(cursor), McpCallOptions(idempotent = true))
+    suspend fun listResourceTemplates(cursor: String? = null, interactive: Boolean = true): McpCallOutcome =
+        call(McpMethods.RESOURCES_TEMPLATES_LIST, cursorParams(cursor), McpCallOptions(idempotent = true, interactive = interactive))
 
-    suspend fun listPrompts(cursor: String? = null): McpCallOutcome =
-        call(McpMethods.PROMPTS_LIST, cursorParams(cursor), McpCallOptions(idempotent = true))
+    suspend fun listPrompts(cursor: String? = null, interactive: Boolean = true): McpCallOutcome =
+        call(McpMethods.PROMPTS_LIST, cursorParams(cursor), McpCallOptions(idempotent = true, interactive = interactive))
 
     suspend fun getPrompt(name: String, arguments: Map<String, String> = emptyMap()): McpCallOutcome =
         call(
@@ -258,20 +282,20 @@ class StreamableMcpClient(
     override val negotiatedDialect: McpDialectKind?
         get() = stateLock.withLock { activeDialect } ?: cachedDialect()
 
-    override suspend fun connect(): McpConnectResult {
+    override suspend fun connect(): McpConnectResult = connect(interactive = true)
+
+    override suspend fun connect(interactive: Boolean): McpConnectResult {
         checkUnreachableCooldown()?.let { return it }
         return connectMutex.withLock {
             if (isAlreadyConnected()) return@withLock OK_CONNECT_RESULT
-            when (protocolMode) {
-                McpProtocolMode.LEGACY_2025 -> connectLegacyLocked()
-                McpProtocolMode.MODERN_2026 -> connectModernLocked(allowFallback = false)
-                McpProtocolMode.AUTO -> connectAutoLocked()
-            }
+            connectLocked(interactive)
         }
     }
 
-    override suspend fun discover(): McpCallOutcome =
-        call(McpMethods.SERVER_DISCOVER, JsonObject(emptyMap()), McpCallOptions(idempotent = true))
+    override suspend fun discover(): McpCallOutcome = discover(interactive = true)
+
+    override suspend fun discover(interactive: Boolean): McpCallOutcome =
+        call(McpMethods.SERVER_DISCOVER, JsonObject(emptyMap()), McpCallOptions(idempotent = true, interactive = interactive))
 
     override suspend fun call(method: String, params: JsonObject, options: McpCallOptions): McpCallOutcome =
         callDetailed(method, params, options).outcome
@@ -353,20 +377,28 @@ class StreamableMcpClient(
             try {
                 connectMutex.withLock {
                     if (!isAlreadyConnected()) {
-                        when (protocolMode) {
-                            McpProtocolMode.LEGACY_2025 -> connectLegacyLocked()
-                            McpProtocolMode.MODERN_2026 -> connectModernLocked(allowFallback = false)
-                            McpProtocolMode.AUTO -> connectAutoLocked()
-                        }
+                        connectLocked(interactive = false)
                     }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: AuthRequiredException) {
+                // Server responded with an auth challenge in the background: it is reachable,
+                // so clear unreachable cooldown without invoking interactive login.
+                clearUnreachable()
             } finally {
                 stateLock.withLock { retrying = false }
             }
         }
     }
 
-    private suspend fun connectAutoLocked(): McpConnectResult =
+    private suspend fun connectLocked(interactive: Boolean): McpConnectResult = when (protocolMode) {
+        McpProtocolMode.LEGACY_2025 -> connectLegacyLocked(interactive)
+        McpProtocolMode.MODERN_2026 -> connectModernLocked(allowFallback = false, interactive = interactive)
+        McpProtocolMode.AUTO -> connectAutoLocked(interactive)
+    }
+
+    private suspend fun connectAutoLocked(interactive: Boolean): McpConnectResult =
         when (val cached = cachedDialect()) {
             is McpDialectKind.Modern2026 -> {
                 setDialect(cached, markModernConnected = true)
@@ -374,27 +406,27 @@ class StreamableMcpClient(
             }
             is McpDialectKind.Legacy2025 -> {
                 legacyDialect.setPreferredVersion(cached.protocolVersion)
-                connectLegacyLocked()
+                connectLegacyLocked(interactive)
             }
-            null -> connectModernLocked(allowFallback = true)
+            null -> connectModernLocked(allowFallback = true, interactive = interactive)
         }
 
-    private suspend fun connectModernLocked(allowFallback: Boolean): McpConnectResult {
+    private suspend fun connectModernLocked(allowFallback: Boolean, interactive: Boolean): McpConnectResult {
         modernDialect.reset()
         return when (
             val attempt = modernDialect.call(
                 method = McpMethods.SERVER_DISCOVER,
                 params = JsonObject(emptyMap()),
-                options = McpCallOptions(idempotent = true),
+                options = McpCallOptions(idempotent = true, interactive = interactive),
                 timeoutMillis = initializeTimeoutMillis,
                 allowFallbackOnNonModernError = allowFallback,
             )
         ) {
             is ModernAttemptResult.DowngradeToLegacy -> {
                 legacyDialect.setPreferredVersion(attempt.negotiatedVersion)
-                connectLegacyLocked()
+                connectLegacyLocked(interactive)
             }
-            is ModernAttemptResult.FallbackToLegacy -> connectLegacyLocked()
+            is ModernAttemptResult.FallbackToLegacy -> connectLegacyLocked(interactive)
             is ModernAttemptResult.Handled -> interpretConnectHandled(attempt)
         }
     }
@@ -426,8 +458,8 @@ class StreamableMcpClient(
         }
     }
 
-    private suspend fun connectLegacyLocked(): McpConnectResult {
-        val attempt = legacyDialect.ensureConnectedDetailed()
+    private suspend fun connectLegacyLocked(interactive: Boolean): McpConnectResult {
+        val attempt = legacyDialect.ensureConnectedDetailed(interactive = interactive)
         val result = attempt.result
         if (result.ok) {
             clearUnreachable()
@@ -458,7 +490,7 @@ class StreamableMcpClient(
         if (method in McpMethods.SIDE_EFFECT_FREE_DISCOVERY_METHODS) {
             return probeWithSideEffectFreeMethod(method, params, options, timeoutMillis)
         }
-        val connected = connect()
+        val connected = connect(interactive = options.interactive)
         if (!connected.ok) {
             return McpDetailedCallResult(
                 outcome = McpCallOutcome.TransportFailure(connected.errorMessage ?: "MCP connect failed", retryable = true),
@@ -607,7 +639,8 @@ internal class McpRpcClientAdapter(
 
     override suspend fun call(method: String, params: JsonObject, options: McpCallOptions): McpCallOutcome {
         val idempotent = options.idempotent ?: (method in McpMethods.DEFAULT_IDEMPOTENT_METHODS)
-        val response = delegate.sendRequest(method, params)
+        val effectiveParams = applyMrtrResubmitParams(params, options)
+        val response = delegate.sendRequest(method, effectiveParams)
         if (!response.ok) {
             val message = response.errorMessage ?: "MCP request failed (status=${response.statusCode})"
             return if (idempotent) {

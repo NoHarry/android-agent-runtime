@@ -295,6 +295,49 @@ class McpTaskManagerTest {
         }
     }
 
+    @Test
+    fun recoverPendingTasksPreservesPendingRecordOnTransientInternalRpcErrorAndRecoversLater() = runTest {
+        withTempDir("mgr-transient-rpc") { dir ->
+            val store = FileMcpTaskStore(dir)
+            val manager = McpTaskManager(store, wallClockMillis = { 10_000L }, monotonicMillis = { currentTime })
+            val desc = McpTaskDescriptor("t-32603", "srv", McpTaskStatus.WORKING, createdAtMillis = 10_000L)
+            manager.trackAccepted("srv", "build_index", desc, threadId = "th-1", callId = "c-1")
+
+            var attempt = 0
+            val rpc = McpTaskRpcTransport { method, _ ->
+                when (method) {
+                    McpTaskExtension.METHOD_TASKS_GET -> when (++attempt) {
+                        1 -> throw McpTaskRpcException(McpTaskRpcException.CODE_INTERNAL_ERROR, "Database temporarily overloaded")
+                        else -> jsonObj("""{"taskId":"t-32603","status":"completed"}""")
+                    }
+                    McpTaskExtension.METHOD_TASKS_RESULT -> if (attempt == 2) {
+                        throw McpTaskRpcException(McpTaskRpcException.CODE_INTERNAL_ERROR, "Result store busy")
+                    } else {
+                        jsonObj("""{"content":[{"type":"text","text":"index-ready"}]}""")
+                    }
+                    else -> error("unexpected $method")
+                }
+            }
+
+            // Attempt 1: tasks/get returns -32603 -> NOT finalized, stays in listPendingRecords().
+            val first = manager.recoverPendingTasks("srv", rpc).single()
+            val firstStatus = assertIs<McpTaskRecoveryStatus.Unreachable>(first.status)
+            assertTrue(firstStatus.retryable)
+            assertEquals(listOf("t-32603"), store.listPendingRecords("srv").map { it.state.descriptor.taskId })
+
+            // Attempt 2: tasks/get says completed, tasks/result returns -32603 -> STILL pending!
+            val second = manager.recoverPendingTasks("srv", rpc).single()
+            assertTrue(assertIs<McpTaskRecoveryStatus.Unreachable>(second.status).retryable)
+            assertEquals(listOf("t-32603"), store.listPendingRecords("srv").map { it.state.descriptor.taskId })
+
+            // Attempt 3: succeeds cleanly and finalizes to Completed.
+            val third = manager.recoverPendingTasks("srv", rpc).single()
+            val done = assertIs<McpTaskOutcome.Completed>(assertIs<McpTaskRecoveryStatus.Finalized>(third.status).outcome)
+            assertTrue(done.resultPayload.toString().contains("index-ready"))
+            assertTrue(store.listPendingRecords("srv").isEmpty())
+        }
+    }
+
     private suspend fun seedInFlightTasksBeforeCrash(dir: String) {
         val process1Store = FileMcpTaskStore(dir)
         val process1Manager = McpTaskManager(process1Store, wallClockMillis = { 10_000L })

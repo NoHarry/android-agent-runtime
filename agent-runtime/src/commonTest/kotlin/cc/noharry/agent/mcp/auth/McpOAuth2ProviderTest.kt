@@ -3,8 +3,13 @@ package cc.noharry.agent.mcp.auth
 import cc.noharry.agent.mcp.McpCallOutcome
 import cc.noharry.agent.mcp.McpClient
 import cc.noharry.agent.mcp.McpProtocolMode
+import cc.noharry.agent.mcp.McpToolCatalogStore
+import cc.noharry.agent.mcp.McpToolProvider
+import cc.noharry.agent.mcp.StreamableMcpClient
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
+import kotlinx.coroutines.yield
+import okio.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -447,6 +452,81 @@ class McpOAuth2ProviderTest {
         )
         assertIs<McpCallOutcome.Complete>(client.listTools())
         assertEquals(2, mcpCalls)
+    }
+
+    @Test
+    fun backgroundOAuthReconnectNeverInvokesLauncherAndPreservesAuthRequiredException() = runTest {
+        val clock = MutableTestClock()
+        var monotonicNow = 0L
+        var serverUp = false
+        var launcherCalls = 0
+        val oauthTransport = createStandardOAuthTransport(
+            onOther = { req ->
+                if (req.url != canonicalResource) return@createStandardOAuthTransport statusHttpResponse(404)
+                if (!serverUp) throw IOException("network unreachable")
+                statusHttpResponse(401, headers = mapOf("WWW-Authenticate" to """Bearer realm="mcp", scope="tools:read""""))
+            },
+        )
+        val oauthProvider = McpOAuth2Provider(
+            config = McpOAuthConfig(redirectUri = "http://127.0.0.1/cb", clientId = "client-1"),
+            http = oauthTransport,
+            launcher = { req -> launcherCalls++; OAuthAuthorizationCallback("should-not-run", req.state) },
+            nowMillis = clock.asProvider(),
+        )
+        val client = StreamableMcpClient(
+            url = canonicalResource,
+            headers = { emptyMap() },
+            http = oauthTransport,
+            clientName = "test-app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.MODERN_2026,
+            unreachableCooldownMillis = 60_000L,
+            nowMillis = { monotonicNow },
+            retryScope = this,
+            authProvider = oauthProvider,
+        )
+        assertFalse(client.connect().ok)
+        serverUp = true
+        monotonicNow = 61_000L
+        assertFalse(client.connect().ok)
+        yield()
+        assertEquals(0, launcherCalls)
+
+        val thrownByList = assertFailsWith<AuthRequiredException> { client.listTools(interactive = false) }
+        assertEquals(401, thrownByList.challenge.statusCode)
+        assertEquals(0, launcherCalls)
+    }
+
+    @Test
+    fun toolProviderCatalogPreservesAuthRequiredExceptionWithoutWrapping() = runTest {
+        val clock = MutableTestClock()
+        var launcherCalls = 0
+        val oauthTransport = createStandardOAuthTransport(
+            onOther = { req ->
+                if (req.url != canonicalResource) statusHttpResponse(404)
+                else statusHttpResponse(401, headers = mapOf("WWW-Authenticate" to """Bearer realm="mcp", scope="tools:read""""))
+            },
+        )
+        val oauthProvider = McpOAuth2Provider(
+            config = McpOAuthConfig(redirectUri = "http://127.0.0.1/cb", clientId = "client-1", allowInteractiveAuth = false),
+            http = oauthTransport,
+            launcher = { req -> launcherCalls++; OAuthAuthorizationCallback("never", req.state) },
+            nowMillis = clock.asProvider(),
+        )
+        val client = StreamableMcpClient(
+            url = canonicalResource,
+            headers = { emptyMap() },
+            http = oauthTransport,
+            clientName = "test-app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.MODERN_2026,
+            authProvider = oauthProvider,
+        )
+        val provider = McpToolProvider(client, serverId = "srv", catalog = McpToolCatalogStore())
+        val thrown = assertFailsWith<AuthRequiredException> { provider.listTools() }
+        assertEquals(401, thrown.challenge.statusCode)
+        assertEquals(0, launcherCalls)
+        provider.close()
     }
 
     private fun createStandardOAuthTransport(

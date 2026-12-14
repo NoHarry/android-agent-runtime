@@ -1,6 +1,9 @@
 package cc.noharry.agent.mcp
 
 import cc.noharry.agent.mcp.interaction.McpInteractionHandler
+import cc.noharry.agent.mcp.interaction.McpMrtrElicitationCoordinator
+import cc.noharry.agent.mcp.interaction.McpMrtrExecutionResult
+import cc.noharry.agent.mcp.interaction.McpMrtrTerminalState
 import cc.noharry.agent.mcp.tasks.McpTaskDescriptor
 import cc.noharry.agent.mcp.tasks.McpTaskState
 import cc.noharry.agent.mcp.tasks.McpTaskStatus
@@ -24,6 +27,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
@@ -68,7 +72,7 @@ class McpToolProvider(
     private val maxListPages: Int = DEFAULT_MAX_LIST_PAGES,
     private val maxInteractionRounds: Int = DEFAULT_MAX_INTERACTION_ROUNDS,
     private val nowMillis: () -> Long = { PlatformClock.currentTimeMillis() },
-) : McpClientProvider {
+) : McpClientProvider, AutoCloseable {
     /** Backwards-compatible constructor accepting [McpRpcClient] (automatically unwrapping [McpHttpClient]). */
     constructor(
         client: McpRpcClient,
@@ -104,9 +108,21 @@ class McpToolProvider(
 
     private val descriptorsLock = PlatformReentrantLock()
     private val knownDescriptors = mutableMapOf<String, ToolDescriptor>()
+    private val closeLock = PlatformReentrantLock()
+    private var unsubscribeNotifications: (() -> Unit)? = null
 
     init {
-        client.addNotificationListener(::onServerNotification)
+        unsubscribeNotifications = client.addNotificationListener(::onServerNotification)
+    }
+
+    /** Detaches this provider's notification listener from the shared [client] without closing [client]. */
+    override fun close() {
+        val unsubscribe = closeLock.withLock {
+            val handle = unsubscribeNotifications
+            unsubscribeNotifications = null
+            handle
+        }
+        unsubscribe?.invoke()
     }
 
     override val providerConcurrency: ProviderConcurrencyDeclaration =
@@ -193,20 +209,135 @@ class McpToolProvider(
         )
         val idempotent = isToolCallIdempotent(toolName)
         val callParams = buildToolsCallParams(toolName, arguments)
-        var outcome = client.call(McpMethods.TOOLS_CALL, callParams, McpCallOptions(idempotent = idempotent))
-        var round = 0
-        while (outcome is McpCallOutcome.InputRequired && interactionHandler != null && round < maxInteractionRounds) {
-            val response = interactionHandler.handleInputRequired(outcome.prompt)
-            outcome = client.resumeInputRequired(
-                method = McpMethods.TOOLS_CALL,
-                params = callParams,
-                requestState = outcome.requestState,
-                response = response,
-                options = McpCallOptions(idempotent = idempotent),
-            )
-            round++
+        val handler = interactionHandler
+        if (handler == null) {
+            val outcome = client.call(McpMethods.TOOLS_CALL, callParams, McpCallOptions(idempotent = idempotent))
+            return mapCallOutcome(toolName, idempotent, outcome)
         }
-        return mapCallOutcome(toolName, idempotent, outcome)
+        return executeWithMrtrCoordinator(toolName, callParams, idempotent, handler)
+    }
+
+    private suspend fun executeWithMrtrCoordinator(
+        toolName: String,
+        callParams: JsonObject,
+        idempotent: Boolean,
+        handler: McpInteractionHandler,
+    ): ToolCallResult {
+        val coordinator = McpMrtrElicitationCoordinator(
+            interactionHandler = handler,
+            maxRounds = maxInteractionRounds,
+        )
+        val bridge = MrtrCallBridge()
+        var localIdSeq = 0
+        val mrtrResult = coordinator.execute(
+            method = McpMethods.TOOLS_CALL,
+            initialParams = callParams,
+            nextRequestId = { JsonPrimitive(++localIdSeq) },
+            sendRequest = { envelope -> sendMrtrRound(envelope, idempotent, bridge) },
+        )
+        bridge.shortCircuitOutcome?.let { return mapCallOutcome(toolName, idempotent, it) }
+        return mapMrtrResult(toolName, idempotent, mrtrResult, bridge)
+    }
+
+    private suspend fun sendMrtrRound(
+        rpcEnvelope: JsonObject,
+        idempotent: Boolean,
+        bridge: MrtrCallBridge,
+    ): JsonObject {
+        val localId = rpcEnvelope["id"] ?: JsonPrimitive(0)
+        val reqParams = (rpcEnvelope["params"] as? JsonObject) ?: EMPTY_PARAMS
+        val options = McpCallOptions(
+            idempotent = idempotent,
+            requestState = reqParams["requestState"],
+            inputResponses = (reqParams["inputResponses"] as? JsonObject)
+                ?.entries
+                ?.mapNotNull { (k, v) -> (v as? JsonObject)?.let { k to it } }
+                ?.toMap(),
+        )
+        return when (val outcome = client.call(McpMethods.TOOLS_CALL, reqParams, options)) {
+            is McpCallOutcome.Complete -> {
+                bridge.lastComplete = outcome
+                bridge.lastRpcFailure = null
+                buildJsonObject { put("jsonrpc", "2.0"); put("id", localId); put("result", outcome.result) }
+            }
+            is McpCallOutcome.InputRequired -> {
+                bridge.lastInputRequired = outcome
+                buildJsonObject { put("jsonrpc", "2.0"); put("id", localId); put("result", outcome.raw) }
+            }
+            is McpCallOutcome.RpcFailure -> {
+                bridge.lastRpcFailure = outcome
+                rpcErrorEnvelope(localId, outcome.code, outcome.message, outcome.data)
+            }
+            is McpCallOutcome.TaskAccepted,
+            is McpCallOutcome.TransportFailure,
+            is McpCallOutcome.UnknownOutcome,
+            -> {
+                bridge.shortCircuitOutcome = outcome
+                rpcErrorEnvelope(localId, -1, "short-circuit", null)
+            }
+        }
+    }
+
+    private fun rpcErrorEnvelope(
+        localId: JsonElement,
+        code: Int,
+        message: String,
+        data: JsonElement?,
+    ): JsonObject = buildJsonObject {
+        put("jsonrpc", "2.0")
+        put("id", localId)
+        put(
+            "error",
+            buildJsonObject {
+                put("code", code)
+                put("message", message)
+                data?.let { put("data", it) }
+            },
+        )
+    }
+
+    private suspend fun mapMrtrResult(
+        toolName: String,
+        idempotent: Boolean,
+        result: McpMrtrExecutionResult,
+        bridge: MrtrCallBridge,
+    ): ToolCallResult = when (result.state) {
+        McpMrtrTerminalState.COMPLETED -> {
+            val complete = bridge.lastComplete ?: McpCallOutcome.Complete(result.finalResult ?: EMPTY_PARAMS)
+            mapCallOutcome(toolName, idempotent, complete)
+        }
+        McpMrtrTerminalState.MAX_ROUNDS_EXCEEDED -> bridge.lastInputRequired
+            ?.let { mapCallOutcome(toolName, idempotent, it) }
+            ?: ToolCallResult(false, errorJson(MCP_INPUT_REQUIRED_CODE, result.errorMessage ?: "Max elicitation rounds exceeded.", toolName))
+        McpMrtrTerminalState.DECLINED -> ToolCallResult(
+            success = false,
+            resultJson = errorJson(MCP_INPUT_DECLINED_CODE, result.errorMessage ?: "User declined elicitation.", toolName),
+            retryable = false,
+        )
+        McpMrtrTerminalState.CANCELLED -> ToolCallResult(
+            success = false,
+            resultJson = errorJson(MCP_INPUT_CANCELLED_CODE, result.errorMessage ?: "User cancelled elicitation.", toolName),
+            retryable = false,
+        )
+        McpMrtrTerminalState.FAILED -> {
+            val rpcFailure = bridge.lastRpcFailure
+            if (rpcFailure != null && result.validationErrors.isEmpty()) {
+                mapCallOutcome(toolName, idempotent, rpcFailure)
+            } else {
+                ToolCallResult(
+                    success = false,
+                    resultJson = errorJson(MCP_ELICITATION_FAILED_CODE, result.errorMessage ?: "Elicitation failed.", toolName),
+                    retryable = false,
+                )
+            }
+        }
+    }
+
+    private class MrtrCallBridge {
+        var lastComplete: McpCallOutcome.Complete? = null
+        var lastInputRequired: McpCallOutcome.InputRequired? = null
+        var lastRpcFailure: McpCallOutcome.RpcFailure? = null
+        var shortCircuitOutcome: McpCallOutcome? = null
     }
 
     private suspend fun mapCallOutcome(
@@ -317,6 +448,7 @@ suspend fun listMcpTools(
     client: McpClient,
     messages: McpClientMessages = McpClientMessages.Default,
     maxPages: Int = DEFAULT_MAX_LIST_PAGES,
+    interactive: Boolean = true,
 ): McpToolsListing = when (
     val result = listPaginated(
         client = client,
@@ -325,6 +457,7 @@ suspend fun listMcpTools(
         parseItem = ::parseToolDescriptor,
         messages = messages,
         maxPages = maxPages,
+        interactive = interactive,
     )
 ) {
     is McpListingResult.Success -> McpToolsListing(result.items)
@@ -336,8 +469,9 @@ suspend fun listMcpToolsOrThrow(
     client: McpClient,
     messages: McpClientMessages = McpClientMessages.Default,
     maxPages: Int = DEFAULT_MAX_LIST_PAGES,
+    interactive: Boolean = true,
 ): List<ToolDescriptor> {
-    val listing = listMcpTools(client, messages, maxPages)
+    val listing = listMcpTools(client, messages, maxPages, interactive)
     listing.problem?.let { throw McpListingException(McpMethods.TOOLS_LIST, it) }
     return listing.tools
 }
@@ -347,6 +481,7 @@ suspend fun listMcpResources(
     client: McpClient,
     messages: McpClientMessages = McpClientMessages.Default,
     maxPages: Int = DEFAULT_MAX_LIST_PAGES,
+    interactive: Boolean = true,
 ): McpListingResult<McpResourceDescriptor> = listPaginated(
     client = client,
     method = McpMethods.RESOURCES_LIST,
@@ -354,6 +489,7 @@ suspend fun listMcpResources(
     parseItem = ::parseResourceDescriptor,
     messages = messages,
     maxPages = maxPages,
+    interactive = interactive,
 )
 
 /** Strict paginated `resources/templates/list` (never returns truncated over-page results). */
@@ -361,6 +497,7 @@ suspend fun listMcpResourceTemplates(
     client: McpClient,
     messages: McpClientMessages = McpClientMessages.Default,
     maxPages: Int = DEFAULT_MAX_LIST_PAGES,
+    interactive: Boolean = true,
 ): McpListingResult<McpResourceTemplateDescriptor> = listPaginated(
     client = client,
     method = McpMethods.RESOURCES_TEMPLATES_LIST,
@@ -368,6 +505,7 @@ suspend fun listMcpResourceTemplates(
     parseItem = ::parseResourceTemplateDescriptor,
     messages = messages,
     maxPages = maxPages,
+    interactive = interactive,
 )
 
 /** Strict paginated `prompts/list` (never returns truncated over-page results). */
@@ -375,6 +513,7 @@ suspend fun listMcpPrompts(
     client: McpClient,
     messages: McpClientMessages = McpClientMessages.Default,
     maxPages: Int = DEFAULT_MAX_LIST_PAGES,
+    interactive: Boolean = true,
 ): McpListingResult<McpPromptDescriptor> = listPaginated(
     client = client,
     method = McpMethods.PROMPTS_LIST,
@@ -382,6 +521,7 @@ suspend fun listMcpPrompts(
     parseItem = ::parsePromptDescriptor,
     messages = messages,
     maxPages = maxPages,
+    interactive = interactive,
 )
 
 private suspend fun <T> listPaginated(
@@ -391,6 +531,7 @@ private suspend fun <T> listPaginated(
     parseItem: (JsonElement) -> T?,
     messages: McpClientMessages,
     maxPages: Int,
+    interactive: Boolean,
 ): McpListingResult<T> {
     require(maxPages > 0) { "maxPages must be positive: $maxPages" }
     val collected = mutableListOf<T>()
@@ -398,7 +539,7 @@ private suspend fun <T> listPaginated(
     val seenCursors = mutableSetOf<String>()
     repeat(maxPages) {
         val params = if (cursor == null) EMPTY_PARAMS else buildJsonObject { put(CURSOR_PARAM, JsonPrimitive(cursor)) }
-        val outcome = client.call(method, params, McpCallOptions(idempotent = true))
+        val outcome = client.call(method, params, McpCallOptions(idempotent = true, interactive = interactive))
         val page = extractListPage(method, itemsField, parseItem, outcome, messages)
         if (page.problem != null) return McpListingResult.Failure(page.problem)
         collected += page.items
@@ -462,11 +603,14 @@ private fun inputRequiredJson(toolName: String, outcome: McpCallOutcome.InputReq
         put("ok", false)
         put("code", MCP_INPUT_REQUIRED_CODE)
         put("tool", toolName)
-        put("requestState", outcome.requestState)
+        outcome.requestState?.let { put("requestState", it) }
         put("mode", outcome.prompt.mode.name.lowercase())
         put("message", outcome.prompt.message)
         outcome.prompt.url?.let { put("url", it) }
         outcome.prompt.requestedSchema?.let { put("requestedSchema", it) }
+        if (outcome.inputRequests.size > 1) {
+            put("inputRequestKeys", buildJsonArray { outcome.inputRequests.keys.forEach { add(JsonPrimitive(it)) } })
+        }
     }.toString()
 
 private fun taskAcceptedJson(toolName: String, outcome: McpCallOutcome.TaskAccepted): String =
@@ -505,6 +649,9 @@ private const val INVALID_ARGUMENTS_CODE = "MCP_INVALID_ARGUMENTS"
 private const val MCP_TRANSPORT_CODE = "MCP_TRANSPORT_ERROR"
 private const val MCP_UNKNOWN_OUTCOME_CODE = "MCP_UNKNOWN_OUTCOME"
 private const val MCP_INPUT_REQUIRED_CODE = "MCP_INPUT_REQUIRED"
+private const val MCP_INPUT_DECLINED_CODE = "MCP_INPUT_DECLINED"
+private const val MCP_INPUT_CANCELLED_CODE = "MCP_INPUT_CANCELLED"
+private const val MCP_ELICITATION_FAILED_CODE = "MCP_ELICITATION_FAILED"
 private const val MCP_TASK_ACCEPTED_CODE = "MCP_TASK_ACCEPTED"
 private const val MCP_RPC_ERROR_CODE = "MCP_RPC_ERROR"
 private val EMPTY_PARAMS = JsonObject(emptyMap())

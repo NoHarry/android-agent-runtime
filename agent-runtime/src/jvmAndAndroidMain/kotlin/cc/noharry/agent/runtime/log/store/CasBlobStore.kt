@@ -65,6 +65,8 @@ class CasBlobStore(
     private val tmpCounter = AtomicLong(0L)
     private val pinLock = Any()
     private val activePins = HashMap<BlobPinKey, Int>()
+    private val syncLock = Any()
+    private val confirmedSynced = HashSet<String>()
 
     /** Physical path of [sha256] inside [blobsDir]. */
     fun blobFile(sha256: String): File = companionBlobFile(blobsDir, sha256)
@@ -77,11 +79,31 @@ class CasBlobStore(
             require(shaHex == expectedSha256) { "Blob SHA-256 mismatch: expected $expectedSha256, got $shaHex." }
         }
         val target = blobFile(shaHex)
-        if (target.isFile && target.length() == bytes.size.toLong()) {
+        if (target.isFile && target.length() == bytes.size.toLong() &&
+            readVerified(shaHex, bytes.size.toLong()) is CasReadResult.Ok
+        ) {
+            ensureSynced(shaHex, target.parentFile)
             return WrittenCasBlob(shaHex, shaBytes, bytes.size.toLong())
         }
+        clearSynced(shaHex)
         writeAtomically(target, shaHex, bytes)
+        markSynced(shaHex)
         return WrittenCasBlob(shaHex, shaBytes, bytes.size.toLong())
+    }
+
+    private fun ensureSynced(shaHex: String, shardDir: File?) {
+        if (synchronized(syncLock) { shaHex in confirmedSynced }) return
+        val dir = shardDir ?: throw IOException("CAS blob target has no parent directory for $shaHex.")
+        syncDirectory(dir)
+        markSynced(shaHex)
+    }
+
+    private fun markSynced(shaHex: String) {
+        synchronized(syncLock) { confirmedSynced += shaHex }
+    }
+
+    private fun clearSynced(shaHex: String) {
+        synchronized(syncLock) { confirmedSynced -= shaHex }
     }
 
     private fun writeAtomically(target: File, shaHex: String, bytes: ByteArray) {
@@ -154,7 +176,7 @@ class CasBlobStore(
         synchronized(pinLock) { activePins.getOrDefault(BlobPinKey(sha256, generation), 0) > 0 }
 
     fun isAnyGenerationPinned(sha256: String): Boolean =
-        synchronized(pinLock) { activePins.keys.any { it.sha256 == sha256 } }
+        synchronized(pinLock) { activePins.any { (key, count) -> key.sha256 == sha256 && count > 0 } }
 
     /** Reads `<blobsDir>/<prefix>/<sha256>` and verifies exact byte length and SHA-256 digest. */
     fun readVerified(sha256: String, expectedBytes: Long): CasReadResult {
@@ -177,21 +199,32 @@ class CasBlobStore(
         return CasReadResult.Ok(bytes)
     }
 
-    /** Atomically checks pins and unlinks [sha256] when `(sha256, generation)` is unpinned. */
+    /**
+     * Atomically checks all generation pins for [sha256] and unlinks the shared physical CAS pathname only when no
+     * generation referencing [sha256] is actively pinned.
+     */
     fun unlinkIfUnpinned(sha256: String, generation: Long): CasUnlinkOutcome = synchronized(pinLock) {
-        if (activePins.getOrDefault(BlobPinKey(sha256, generation), 0) > 0) return CasUnlinkOutcome.Pinned
+        if (activePins.any { (key, count) -> key.sha256 == sha256 && count > 0 }) return CasUnlinkOutcome.Pinned
         val file = blobFile(sha256)
-        if (!file.exists()) return CasUnlinkOutcome.AlreadyGone
+        if (!file.exists()) {
+            clearSynced(sha256)
+            return CasUnlinkOutcome.AlreadyGone
+        }
         if (!file.delete() && file.exists()) throw IOException("Cannot delete CAS blob ${file.path}.")
+        clearSynced(sha256)
         CasUnlinkOutcome.Deleted(file.parentFile)
     }
 
     /** Atomically checks all generation pins and unlinks an orphan CAS file [sha256]. */
     fun unlinkOrphanIfUnpinned(sha256: String): File? = synchronized(pinLock) {
-        if (activePins.keys.any { it.sha256 == sha256 }) return null
+        if (activePins.any { (key, count) -> key.sha256 == sha256 && count > 0 }) return null
         val file = blobFile(sha256)
-        if (!file.exists()) return null
+        if (!file.exists()) {
+            clearSynced(sha256)
+            return null
+        }
         if (!file.delete() && file.exists()) throw IOException("Cannot delete orphan CAS blob ${file.path}.")
+        clearSynced(sha256)
         file.parentFile
     }
 

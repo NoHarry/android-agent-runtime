@@ -61,7 +61,7 @@ object CoreDeepSeekAdapter : CoreModelServiceAdapter {
         transport: HttpTransport,
     ): ServiceCheckView {
         val probe = probeDeepSeek(endpoint, baseUrl, apiKey, model, transport)
-        return deepSeekProbeView(probe, deepSeekProbeFingerprint(endpoint, baseUrl, apiKey), apiKey.isNotBlank())
+        return deepSeekProbeView(probe, deepSeekProbeFingerprint(endpoint, baseUrl, apiKey, model), apiKey.isNotBlank())
     }
 
     /** Creates a KMP [DeepSeekToolsClient] for DeepSeek's Search & Fetch APIs over [transport]. */

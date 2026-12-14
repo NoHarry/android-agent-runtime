@@ -71,6 +71,13 @@ class IosCasBlobStore(
     private var tmpCounter: Long = 0L
     private val pinLock = PlatformReentrantLock()
     private val activePins = HashMap<IosBlobPinKey, Int>()
+    private val syncLock = PlatformReentrantLock()
+    private val confirmedSynced = HashSet<String>()
+    private var syncDirectoryOverride: ((String) -> Unit)? = null
+
+    internal constructor(blobsDir: String, syncDirectory: (String) -> Unit) : this(blobsDir) {
+        this.syncDirectoryOverride = syncDirectory
+    }
 
     fun blobPath(sha256: String): String = companionBlobPath(blobsDir, sha256)
 
@@ -81,11 +88,30 @@ class IosCasBlobStore(
             require(shaHex == expectedSha256) { "Blob SHA-256 mismatch: expected $expectedSha256, got $shaHex." }
         }
         val targetPath = blobPath(shaHex)
-        if (regularFileSizeOrNull(targetPath) == bytes.size.toLong()) {
+        if (regularFileSizeOrNull(targetPath) == bytes.size.toLong() &&
+            readVerified(shaHex, bytes.size.toLong()) is IosCasReadResult.Ok
+        ) {
+            ensureSynced(shaHex, parentPathOf(targetPath))
             return IosWrittenCasBlob(shaHex, shaBytes, bytes.size.toLong())
         }
+        clearSynced(shaHex)
         writeAtomically(targetPath, shaHex, bytes)
+        markSynced(shaHex)
         return IosWrittenCasBlob(shaHex, shaBytes, bytes.size.toLong())
+    }
+
+    private fun ensureSynced(shaHex: String, shardDir: String) {
+        if (syncLock.withLock { shaHex in confirmedSynced }) return
+        syncDirectory(shardDir)
+        markSynced(shaHex)
+    }
+
+    private fun markSynced(shaHex: String) {
+        syncLock.withLock { confirmedSynced += shaHex }
+    }
+
+    private fun clearSynced(shaHex: String) {
+        syncLock.withLock { confirmedSynced -= shaHex }
     }
 
     fun <T> withReadPin(sha256: String, generation: Long, block: () -> T): T {
@@ -114,7 +140,7 @@ class IosCasBlobStore(
         pinLock.withLock { (activePins[IosBlobPinKey(sha256, generation)] ?: 0) > 0 }
 
     fun isAnyGenerationPinned(sha256: String): Boolean =
-        pinLock.withLock { activePins.keys.any { it.sha256 == sha256 } }
+        pinLock.withLock { activePins.any { (key, count) -> key.sha256 == sha256 && count > 0 } }
 
     fun readVerified(sha256: String, expectedBytes: Long): IosCasReadResult {
         val bytes = DurableFileOps.readBytesOrNull(blobPath(sha256)) ?: return IosCasReadResult.Missing
@@ -129,22 +155,30 @@ class IosCasBlobStore(
     }
 
     fun unlinkIfUnpinned(sha256: String, generation: Long): IosCasUnlinkOutcome = pinLock.withLock {
-        if ((activePins[IosBlobPinKey(sha256, generation)] ?: 0) > 0) return IosCasUnlinkOutcome.Pinned
+        if (activePins.any { (key, count) -> key.sha256 == sha256 && count > 0 }) return IosCasUnlinkOutcome.Pinned
         val path = blobPath(sha256)
-        if (!DurableFileOps.exists(path)) return IosCasUnlinkOutcome.AlreadyGone
+        if (!DurableFileOps.exists(path)) {
+            clearSynced(sha256)
+            return IosCasUnlinkOutcome.AlreadyGone
+        }
         if (!DurableFileOps.deleteIfExists(path) && DurableFileOps.exists(path)) {
             throw IllegalStateException("Cannot delete CAS blob '$path'.")
         }
+        clearSynced(sha256)
         IosCasUnlinkOutcome.Deleted(parentPathOf(path))
     }
 
     fun unlinkOrphanIfUnpinned(sha256: String): String? = pinLock.withLock {
-        if (activePins.keys.any { it.sha256 == sha256 }) return null
+        if (activePins.any { (key, count) -> key.sha256 == sha256 && count > 0 }) return null
         val path = blobPath(sha256)
-        if (!DurableFileOps.exists(path)) return null
+        if (!DurableFileOps.exists(path)) {
+            clearSynced(sha256)
+            return null
+        }
         if (!DurableFileOps.deleteIfExists(path) && DurableFileOps.exists(path)) {
             throw IllegalStateException("Cannot delete orphan CAS blob '$path'.")
         }
+        clearSynced(sha256)
         parentPathOf(path)
     }
 
@@ -172,6 +206,14 @@ class IosCasBlobStore(
     }
 
     fun syncDirectory(dirPath: String) {
+        syncDirectoryOverride?.let { override ->
+            override(dirPath)
+            return
+        }
+        syncDirectoryNative(dirPath)
+    }
+
+    private fun syncDirectoryNative(dirPath: String) {
         if (!DurableFileOps.exists(dirPath)) return
         val fd = retryOpen { open(dirPath, O_RDONLY or O_DIRECTORY or O_CLOEXEC) }
         if (fd < 0) {

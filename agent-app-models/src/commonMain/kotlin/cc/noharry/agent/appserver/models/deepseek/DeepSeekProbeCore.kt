@@ -73,7 +73,7 @@ suspend fun probeDeepSeek(
     baseUrl = baseUrl,
     model = model,
     transport = transport,
-    fingerprint = deepSeekProbeFingerprint(endpoint, baseUrl, apiKey),
+    fingerprint = deepSeekProbeFingerprint(endpoint, baseUrl, apiKey, model),
     keyGuard = { apiKey.trim() },
 )
 
@@ -118,9 +118,14 @@ internal fun deepSeekBalanceCandidates(baseUrl: String): List<String> =
 internal fun deepSeekToolsCandidates(baseUrl: String): List<String> =
     deepSeekRootCandidates(baseUrl).map { "$it/v1/tools" }
 
-/** Ties a check to endpoint, normalized base URL, and key via SHA-256 without storing the key. */
-internal fun deepSeekProbeFingerprint(endpoint: ProviderEndpoint, baseUrl: String, apiKey: String): String {
-    val input = listOf(endpoint.wireName, baseUrl.trim().trimEnd('/'), apiKey.trim()).joinToString("\n")
+/** Ties a check to endpoint, normalized base URL, model, and key via SHA-256 without storing the key. */
+internal fun deepSeekProbeFingerprint(
+    endpoint: ProviderEndpoint,
+    baseUrl: String,
+    apiKey: String,
+    model: String,
+): String {
+    val input = listOf(endpoint.wireName, baseUrl.trim().trimEnd('/'), model.trim(), apiKey.trim()).joinToString("\n")
     return PlatformSha256.hex(input.encodeToByteArray())
 }
 
@@ -220,16 +225,17 @@ private suspend fun checkPassthrough(
     model: String,
     keyGuard: (String) -> String,
 ): DeepSeekCheck {
-    if (model.isBlank()) return DeepSeekCheck(null, finding(FindingCode.MODEL_PROBE_NO_MODEL))
+    val trimmedModel = model.trim()
+    if (trimmedModel.isEmpty()) return DeepSeekCheck(null, finding(FindingCode.MODEL_PROBE_NO_MODEL))
     val url = baseUrl.trim().trimEnd('/').let { if (it.endsWith(MESSAGES_PATH)) it else it + MESSAGES_PATH }
     return attempt {
-        val (deferCode, deferText) = transport.call(messagesRequest(url, keyGuard, deferOnlyBody(model)))
+        val (deferCode, deferText) = transport.call(messagesRequest(url, keyGuard, deferOnlyBody(trimmedModel)))
         when {
             deferCode == HTTP_BAD_REQUEST && deferText.contains(ALL_DEFERRED_REFUSAL, ignoreCase = true) -> Unit
             deferCode == HTTP_OK -> return@attempt DeepSeekCheck(null, finding(FindingCode.MODEL_PROBE_DROPPED, "defer_loading"))
             else -> return@attempt DeepSeekCheck(null, deferText.probeFailure(deferCode))
         }
-        val (code, text) = transport.call(messagesRequest(url, keyGuard, toolAdditionBody(model)))
+        val (code, text) = transport.call(messagesRequest(url, keyGuard, toolAdditionBody(trimmedModel)))
         when {
             code == HTTP_BAD_REQUEST && text.contains(UNKNOWN_TOOL_REFUSAL, ignoreCase = true) ->
                 DeepSeekCheck(url, finding(FindingCode.MODEL_PROBE_PASSED_THROUGH))

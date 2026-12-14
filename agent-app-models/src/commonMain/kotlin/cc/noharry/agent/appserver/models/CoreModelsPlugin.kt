@@ -104,7 +104,7 @@ private class CoreServiceRoutes(
         val existing = lock.withLock { stored[conn.profileId] }
             ?.takeIf { it.serviceId == params.service }
             ?: return ServiceCheckView(checked = false, current = false, hasKey = key.isNotEmpty())
-        val fingerprint = checkFingerprint(params.service, conn.endpoint.wireName, conn.baseUrl, key)
+        val fingerprint = checkFingerprint(params.service, conn.endpoint.wireName, conn.baseUrl, conn.model, key)
         return if (existing.fingerprint == fingerprint) {
             existing.view
         } else {
@@ -119,15 +119,17 @@ private class CoreServiceRoutes(
         if (key.isEmpty()) return ServiceCheckView(checked = false, current = false, hasKey = false)
         val view = adapter.checkRelay(conn.endpoint, conn.baseUrl, key, conn.model, transport)
             ?: ServiceCheckView(hasKey = true)
-        val fingerprint = checkFingerprint(params.service, conn.endpoint.wireName, conn.baseUrl, key)
+        val fingerprint = checkFingerprint(params.service, conn.endpoint.wireName, conn.baseUrl, conn.model, key)
         lock.withLock {
             stored[conn.profileId] = StoredCheck(serviceId = params.service, fingerprint = fingerprint, view = view)
         }
         return view
     }
 
-    private fun checkFingerprint(serviceId: String, endpoint: String, baseUrl: String, key: String): String =
-        PlatformSha256.hex(listOf(serviceId, endpoint, baseUrl.trim().trimEnd('/'), key).joinToString("\n").encodeToByteArray())
+    private fun checkFingerprint(serviceId: String, endpoint: String, baseUrl: String, model: String, key: String): String =
+        PlatformSha256.hex(
+            listOf(serviceId, endpoint, baseUrl.trim().trimEnd('/'), model.trim(), key).joinToString("\n").encodeToByteArray(),
+        )
 
     private fun requireOffering(
         id: String,

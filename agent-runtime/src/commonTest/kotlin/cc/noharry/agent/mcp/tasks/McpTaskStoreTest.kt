@@ -7,12 +7,14 @@ import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.platformTempDirectoryPath
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import okio.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -230,6 +232,35 @@ class McpTaskStoreTest {
 
             assertEquals(1, store.pruneExpired(nowEpochMillis = 400L))
             assertEquals(listOf("t-new-done"), FileMcpTaskStore(dir).list().map { it.descriptor.taskId })
+        }
+    }
+
+    @Test
+    fun twoFileStoreInstancesDoNotOverwriteEachOtherAndReadFailureNeverWipesDisk() = runTest {
+        withTempDir("file-two-instances") { dir ->
+            val storeA = FileMcpTaskStore(dir)
+            val storeB = FileMcpTaskStore("$dir/")
+            val taskA = McpTaskState.Active(descriptor("srv", "task-a", McpTaskStatus.WORKING, createdAt = 100L, updatedAt = 100L))
+            val taskB = McpTaskState.Active(descriptor("srv", "task-b", McpTaskStatus.WORKING, createdAt = 200L, updatedAt = 200L))
+            val taskC = McpTaskState.Active(descriptor("srv", "task-c", McpTaskStatus.WORKING, createdAt = 300L, updatedAt = 300L))
+
+            // Both instances start initialized against the same directory, then save distinct tasks.
+            assertTrue(storeA.list().isEmpty())
+            assertTrue(storeB.list().isEmpty())
+            storeA.save(taskA)
+            storeB.save(taskB)
+
+            assertEquals(setOf("task-a", "task-b"), storeA.list().map { it.descriptor.taskId }.toSet())
+            assertEquals(setOf("task-a", "task-b"), storeB.list().map { it.descriptor.taskId }.toSet())
+            assertEquals(setOf("task-a", "task-b"), FileMcpTaskStore(dir).list().map { it.descriptor.taskId }.toSet())
+
+            // A genuine read I/O failure MUST propagate and NEVER wipe previously saved tasks on disk.
+            storeA.readFileBytesForTest = { throw IOException("simulated EIO read failure") }
+            assertFailsWith<IOException> { storeA.save(taskC) }
+            storeA.readFileBytesForTest = null
+
+            val surviving = FileMcpTaskStore(dir).list().map { it.descriptor.taskId }.toSet()
+            assertEquals(setOf("task-a", "task-b"), surviving)
         }
     }
 

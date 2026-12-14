@@ -318,13 +318,16 @@ abstract interface cc.noharry.agent.mcp/McpClient { // cc.noharry.agent.mcp/McpC
     abstract suspend fun connect(): cc.noharry.agent.mcp/McpConnectResult // cc.noharry.agent.mcp/McpClient.connect|connect(){}[0]
     abstract suspend fun discover(): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.discover|discover(){}[0]
     open suspend fun callTool(kotlin/String, kotlinx.serialization.json/JsonObject, kotlin/Boolean = ..., cc.noharry.agent.mcp/McpCallOptions = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.callTool|callTool(kotlin.String;kotlinx.serialization.json.JsonObject;kotlin.Boolean;cc.noharry.agent.mcp.McpCallOptions){}[0]
+    open suspend fun connect(kotlin/Boolean): cc.noharry.agent.mcp/McpConnectResult // cc.noharry.agent.mcp/McpClient.connect|connect(kotlin.Boolean){}[0]
+    open suspend fun discover(kotlin/Boolean): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.discover|discover(kotlin.Boolean){}[0]
     open suspend fun getPrompt(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.getPrompt|getPrompt(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
-    open suspend fun listPrompts(kotlin/String? = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listPrompts|listPrompts(kotlin.String?){}[0]
-    open suspend fun listResourceTemplates(kotlin/String? = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listResourceTemplates|listResourceTemplates(kotlin.String?){}[0]
-    open suspend fun listResources(kotlin/String? = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listResources|listResources(kotlin.String?){}[0]
-    open suspend fun listTools(kotlin/String? = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listTools|listTools(kotlin.String?){}[0]
+    open suspend fun listPrompts(kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listPrompts|listPrompts(kotlin.String?;kotlin.Boolean){}[0]
+    open suspend fun listResourceTemplates(kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listResourceTemplates|listResourceTemplates(kotlin.String?;kotlin.Boolean){}[0]
+    open suspend fun listResources(kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listResources|listResources(kotlin.String?;kotlin.Boolean){}[0]
+    open suspend fun listTools(kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.listTools|listTools(kotlin.String?;kotlin.Boolean){}[0]
     open suspend fun readResource(kotlin/String): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.readResource|readResource(kotlin.String){}[0]
     open suspend fun resumeInputRequired(kotlin/String, kotlinx.serialization.json/JsonObject, kotlin/String, cc.noharry.agent.mcp.interaction/McpInteractionResponse, cc.noharry.agent.mcp/McpCallOptions = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.resumeInputRequired|resumeInputRequired(kotlin.String;kotlinx.serialization.json.JsonObject;kotlin.String;cc.noharry.agent.mcp.interaction.McpInteractionResponse;cc.noharry.agent.mcp.McpCallOptions){}[0]
+    open suspend fun resumeInputRequired(kotlin/String, kotlinx.serialization.json/JsonObject, kotlinx.serialization.json/JsonElement, kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject>, cc.noharry.agent.mcp/McpCallOptions = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpClient.resumeInputRequired|resumeInputRequired(kotlin.String;kotlinx.serialization.json.JsonObject;kotlinx.serialization.json.JsonElement;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonObject>;cc.noharry.agent.mcp.McpCallOptions){}[0]
 
     final object Companion { // cc.noharry.agent.mcp/McpClient.Companion|null[0]
         final fun http(kotlin/String, cc.noharry.agent.transport/HttpTransport, kotlin/String, kotlin/String, kotlin/Function0<kotlin.collections/Map<kotlin/String, kotlin/String>> = ..., kotlin/Function0<kotlin.collections/Map<kotlin/String, kotlin/String>> = ..., cc.noharry.agent.mcp/McpProtocolMode = ..., kotlin/Long = ..., kotlin/Function0<kotlin/Long> = ..., kotlinx.coroutines/CoroutineScope? = ..., cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., cc.noharry.agent.mcp.auth/McpAuthProvider? = ..., cc.noharry.agent.mcp.interaction/McpInteractionHandler? = ..., cc.noharry.agent.mcp/McpDialectCache = ..., kotlin/String = ..., kotlinx.serialization.json/JsonObject = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Long = ..., kotlin/Long = ...): cc.noharry.agent.mcp/McpClient // cc.noharry.agent.mcp/McpClient.Companion.http|http(kotlin.String;cc.noharry.agent.transport.HttpTransport;kotlin.String;kotlin.String;kotlin.Function0<kotlin.collections.Map<kotlin.String,kotlin.String>>;kotlin.Function0<kotlin.collections.Map<kotlin.String,kotlin.String>>;cc.noharry.agent.mcp.McpProtocolMode;kotlin.Long;kotlin.Function0<kotlin.Long>;kotlinx.coroutines.CoroutineScope?;cc.noharry.agent.mcp.McpClientMessages;kotlin.Long;kotlin.Long;kotlin.Long;cc.noharry.agent.mcp.auth.McpAuthProvider?;cc.noharry.agent.mcp.interaction.McpInteractionHandler?;cc.noharry.agent.mcp.McpDialectCache;kotlin.String;kotlinx.serialization.json.JsonObject;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Long;kotlin.Long){}[0]
@@ -374,6 +377,9 @@ abstract interface cc.noharry.agent.runtime.log.store/IosRowCursor : kotlin/Auto
 }
 
 abstract interface cc.noharry.agent.transport/HttpTransport { // cc.noharry.agent.transport/HttpTransport|null[0]
+    open val supportsStreaming // cc.noharry.agent.transport/HttpTransport.supportsStreaming|{}supportsStreaming[0]
+        open fun <get-supportsStreaming>(): kotlin/Boolean // cc.noharry.agent.transport/HttpTransport.supportsStreaming.<get-supportsStreaming>|<get-supportsStreaming>(){}[0]
+
     abstract fun stream(cc.noharry.agent.transport/HttpRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.transport/HttpEvent> // cc.noharry.agent.transport/HttpTransport.stream|stream(cc.noharry.agent.transport.HttpRequest){}[0]
     abstract suspend fun execute(cc.noharry.agent.transport/HttpRequest): cc.noharry.agent.transport/HttpResponse // cc.noharry.agent.transport/HttpTransport.execute|execute(cc.noharry.agent.transport.HttpRequest){}[0]
 }
@@ -867,19 +873,23 @@ sealed interface cc.noharry.agent.mcp/McpCallOutcome { // cc.noharry.agent.mcp/M
     }
 
     final class InputRequired : cc.noharry.agent.mcp/McpCallOutcome { // cc.noharry.agent.mcp/McpCallOutcome.InputRequired|null[0]
-        constructor <init>(kotlin/String, cc.noharry.agent.mcp.interaction/McpInputRequest, kotlinx.serialization.json/JsonObject) // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.<init>|<init>(kotlin.String;cc.noharry.agent.mcp.interaction.McpInputRequest;kotlinx.serialization.json.JsonObject){}[0]
+        constructor <init>(kotlinx.serialization.json/JsonElement?, kotlin.collections/Map<kotlin/String, cc.noharry.agent.mcp.interaction/McpInputRequest>, kotlinx.serialization.json/JsonObject) // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.<init>|<init>(kotlinx.serialization.json.JsonElement?;kotlin.collections.Map<kotlin.String,cc.noharry.agent.mcp.interaction.McpInputRequest>;kotlinx.serialization.json.JsonObject){}[0]
 
+        final val inputRequests // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.inputRequests|{}inputRequests[0]
+            final fun <get-inputRequests>(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.mcp.interaction/McpInputRequest> // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.inputRequests.<get-inputRequests>|<get-inputRequests>(){}[0]
         final val prompt // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.prompt|{}prompt[0]
             final fun <get-prompt>(): cc.noharry.agent.mcp.interaction/McpInputRequest // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.prompt.<get-prompt>|<get-prompt>(){}[0]
         final val raw // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.raw|{}raw[0]
             final fun <get-raw>(): kotlinx.serialization.json/JsonObject // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.raw.<get-raw>|<get-raw>(){}[0]
         final val requestState // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.requestState|{}requestState[0]
-            final fun <get-requestState>(): kotlin/String // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.requestState.<get-requestState>|<get-requestState>(){}[0]
+            final fun <get-requestState>(): kotlinx.serialization.json/JsonElement? // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.requestState.<get-requestState>|<get-requestState>(){}[0]
+        final val requestStateText // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.requestStateText|{}requestStateText[0]
+            final fun <get-requestStateText>(): kotlin/String // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.requestStateText.<get-requestStateText>|<get-requestStateText>(){}[0]
 
-        final fun component1(): kotlin/String // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.component1|component1(){}[0]
-        final fun component2(): cc.noharry.agent.mcp.interaction/McpInputRequest // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.component2|component2(){}[0]
+        final fun component1(): kotlinx.serialization.json/JsonElement? // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.mcp.interaction/McpInputRequest> // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.component2|component2(){}[0]
         final fun component3(): kotlinx.serialization.json/JsonObject // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.component3|component3(){}[0]
-        final fun copy(kotlin/String = ..., cc.noharry.agent.mcp.interaction/McpInputRequest = ..., kotlinx.serialization.json/JsonObject = ...): cc.noharry.agent.mcp/McpCallOutcome.InputRequired // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.copy|copy(kotlin.String;cc.noharry.agent.mcp.interaction.McpInputRequest;kotlinx.serialization.json.JsonObject){}[0]
+        final fun copy(kotlinx.serialization.json/JsonElement? = ..., kotlin.collections/Map<kotlin/String, cc.noharry.agent.mcp.interaction/McpInputRequest> = ..., kotlinx.serialization.json/JsonObject = ...): cc.noharry.agent.mcp/McpCallOutcome.InputRequired // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.copy|copy(kotlinx.serialization.json.JsonElement?;kotlin.collections.Map<kotlin.String,cc.noharry.agent.mcp.interaction.McpInputRequest>;kotlinx.serialization.json.JsonObject){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // cc.noharry.agent.mcp/McpCallOutcome.InputRequired.toString|toString(){}[0]
@@ -2403,6 +2413,10 @@ final class cc.noharry.agent.mcp.interaction/McpMrtrElicitationCoordinator { // 
 
     final fun newSession(kotlin/String, kotlinx.serialization.json/JsonObject = ...): cc.noharry.agent.mcp.interaction/McpMrtrElicitationSession // cc.noharry.agent.mcp.interaction/McpMrtrElicitationCoordinator.newSession|newSession(kotlin.String;kotlinx.serialization.json.JsonObject){}[0]
     final suspend fun execute(kotlin/String, kotlinx.serialization.json/JsonObject = ..., kotlin/Function0<kotlinx.serialization.json/JsonPrimitive>, kotlin.coroutines/SuspendFunction1<kotlinx.serialization.json/JsonObject, kotlinx.serialization.json/JsonObject>): cc.noharry.agent.mcp.interaction/McpMrtrExecutionResult // cc.noharry.agent.mcp.interaction/McpMrtrElicitationCoordinator.execute|execute(kotlin.String;kotlinx.serialization.json.JsonObject;kotlin.Function0<kotlinx.serialization.json.JsonPrimitive>;kotlin.coroutines.SuspendFunction1<kotlinx.serialization.json.JsonObject,kotlinx.serialization.json.JsonObject>){}[0]
+
+    final object Companion { // cc.noharry.agent.mcp.interaction/McpMrtrElicitationCoordinator.Companion|null[0]
+        final fun encodeResubmitParams(kotlinx.serialization.json/JsonObject, kotlinx.serialization.json/JsonElement, kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject>): kotlinx.serialization.json/JsonObject // cc.noharry.agent.mcp.interaction/McpMrtrElicitationCoordinator.Companion.encodeResubmitParams|encodeResubmitParams(kotlinx.serialization.json.JsonObject;kotlinx.serialization.json.JsonElement;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonObject>){}[0]
+    }
 }
 
 final class cc.noharry.agent.mcp.interaction/McpMrtrElicitationSession { // cc.noharry.agent.mcp.interaction/McpMrtrElicitationSession|null[0]
@@ -2819,12 +2833,16 @@ final class cc.noharry.agent.mcp.tasks/McpTaskRpcException : cc.noharry.agent.mc
         final fun <get-isTaskCancelled>(): kotlin/Boolean // cc.noharry.agent.mcp.tasks/McpTaskRpcException.isTaskCancelled.<get-isTaskCancelled>|<get-isTaskCancelled>(){}[0]
     final val isTaskNotFound // cc.noharry.agent.mcp.tasks/McpTaskRpcException.isTaskNotFound|{}isTaskNotFound[0]
         final fun <get-isTaskNotFound>(): kotlin/Boolean // cc.noharry.agent.mcp.tasks/McpTaskRpcException.isTaskNotFound.<get-isTaskNotFound>|<get-isTaskNotFound>(){}[0]
+    final val isTransientServerError // cc.noharry.agent.mcp.tasks/McpTaskRpcException.isTransientServerError|{}isTransientServerError[0]
+        final fun <get-isTransientServerError>(): kotlin/Boolean // cc.noharry.agent.mcp.tasks/McpTaskRpcException.isTransientServerError.<get-isTransientServerError>|<get-isTransientServerError>(){}[0]
     final val message // cc.noharry.agent.mcp.tasks/McpTaskRpcException.message|{}message[0]
         final fun <get-message>(): kotlin/String // cc.noharry.agent.mcp.tasks/McpTaskRpcException.message.<get-message>|<get-message>(){}[0]
     final val method // cc.noharry.agent.mcp.tasks/McpTaskRpcException.method|{}method[0]
         final fun <get-method>(): kotlin/String? // cc.noharry.agent.mcp.tasks/McpTaskRpcException.method.<get-method>|<get-method>(){}[0]
 
     final object Companion { // cc.noharry.agent.mcp.tasks/McpTaskRpcException.Companion|null[0]
+        final const val CODE_INTERNAL_ERROR // cc.noharry.agent.mcp.tasks/McpTaskRpcException.Companion.CODE_INTERNAL_ERROR|{}CODE_INTERNAL_ERROR[0]
+            final fun <get-CODE_INTERNAL_ERROR>(): kotlin/Int // cc.noharry.agent.mcp.tasks/McpTaskRpcException.Companion.CODE_INTERNAL_ERROR.<get-CODE_INTERNAL_ERROR>|<get-CODE_INTERNAL_ERROR>(){}[0]
         final const val CODE_INVALID_PARAMS // cc.noharry.agent.mcp.tasks/McpTaskRpcException.Companion.CODE_INVALID_PARAMS|{}CODE_INVALID_PARAMS[0]
             final fun <get-CODE_INVALID_PARAMS>(): kotlin/Int // cc.noharry.agent.mcp.tasks/McpTaskRpcException.Companion.CODE_INVALID_PARAMS.<get-CODE_INVALID_PARAMS>|<get-CODE_INVALID_PARAMS>(){}[0]
         final const val CODE_TASK_NOT_FOUND // cc.noharry.agent.mcp.tasks/McpTaskRpcException.Companion.CODE_TASK_NOT_FOUND|{}CODE_TASK_NOT_FOUND[0]
@@ -2848,12 +2866,18 @@ final class cc.noharry.agent.mcp.tasks/McpTaskTransportException : cc.noharry.ag
 }
 
 final class cc.noharry.agent.mcp/McpCallOptions { // cc.noharry.agent.mcp/McpCallOptions|null[0]
-    constructor <init>(kotlin/Boolean? = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonObject? = ...) // cc.noharry.agent.mcp/McpCallOptions.<init>|<init>(kotlin.Boolean?;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonObject?){}[0]
+    constructor <init>(kotlin/Boolean? = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonObject? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject>? = ..., kotlin/Boolean = ...) // cc.noharry.agent.mcp/McpCallOptions.<init>|<init>(kotlin.Boolean?;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonObject?;kotlinx.serialization.json.JsonElement?;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonObject>?;kotlin.Boolean){}[0]
 
     final val idempotent // cc.noharry.agent.mcp/McpCallOptions.idempotent|{}idempotent[0]
         final fun <get-idempotent>(): kotlin/Boolean? // cc.noharry.agent.mcp/McpCallOptions.idempotent.<get-idempotent>|<get-idempotent>(){}[0]
+    final val inputResponses // cc.noharry.agent.mcp/McpCallOptions.inputResponses|{}inputResponses[0]
+        final fun <get-inputResponses>(): kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject>? // cc.noharry.agent.mcp/McpCallOptions.inputResponses.<get-inputResponses>|<get-inputResponses>(){}[0]
+    final val interactive // cc.noharry.agent.mcp/McpCallOptions.interactive|{}interactive[0]
+        final fun <get-interactive>(): kotlin/Boolean // cc.noharry.agent.mcp/McpCallOptions.interactive.<get-interactive>|<get-interactive>(){}[0]
     final val meta // cc.noharry.agent.mcp/McpCallOptions.meta|{}meta[0]
         final fun <get-meta>(): kotlinx.serialization.json/JsonObject? // cc.noharry.agent.mcp/McpCallOptions.meta.<get-meta>|<get-meta>(){}[0]
+    final val requestState // cc.noharry.agent.mcp/McpCallOptions.requestState|{}requestState[0]
+        final fun <get-requestState>(): kotlinx.serialization.json/JsonElement? // cc.noharry.agent.mcp/McpCallOptions.requestState.<get-requestState>|<get-requestState>(){}[0]
     final val routingParams // cc.noharry.agent.mcp/McpCallOptions.routingParams|{}routingParams[0]
         final fun <get-routingParams>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.mcp/McpCallOptions.routingParams.<get-routingParams>|<get-routingParams>(){}[0]
     final val timeoutMillis // cc.noharry.agent.mcp/McpCallOptions.timeoutMillis|{}timeoutMillis[0]
@@ -2863,7 +2887,10 @@ final class cc.noharry.agent.mcp/McpCallOptions { // cc.noharry.agent.mcp/McpCal
     final fun component2(): kotlin/Long? // cc.noharry.agent.mcp/McpCallOptions.component2|component2(){}[0]
     final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.mcp/McpCallOptions.component3|component3(){}[0]
     final fun component4(): kotlinx.serialization.json/JsonObject? // cc.noharry.agent.mcp/McpCallOptions.component4|component4(){}[0]
-    final fun copy(kotlin/Boolean? = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonObject? = ...): cc.noharry.agent.mcp/McpCallOptions // cc.noharry.agent.mcp/McpCallOptions.copy|copy(kotlin.Boolean?;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonObject?){}[0]
+    final fun component5(): kotlinx.serialization.json/JsonElement? // cc.noharry.agent.mcp/McpCallOptions.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject>? // cc.noharry.agent.mcp/McpCallOptions.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.mcp/McpCallOptions.component7|component7(){}[0]
+    final fun copy(kotlin/Boolean? = ..., kotlin/Long? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlinx.serialization.json/JsonObject? = ..., kotlinx.serialization.json/JsonElement? = ..., kotlin.collections/Map<kotlin/String, kotlinx.serialization.json/JsonObject>? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOptions // cc.noharry.agent.mcp/McpCallOptions.copy|copy(kotlin.Boolean?;kotlin.Long?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlinx.serialization.json.JsonObject?;kotlinx.serialization.json.JsonElement?;kotlin.collections.Map<kotlin.String,kotlinx.serialization.json.JsonObject>?;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.mcp/McpCallOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.mcp/McpCallOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.mcp/McpCallOptions.toString|toString(){}[0]
@@ -2920,11 +2947,12 @@ final class cc.noharry.agent.mcp/McpHttpClient : cc.noharry.agent.mcp/McpRpcClie
     final suspend fun call(kotlin/String, kotlinx.serialization.json/JsonObject = ..., cc.noharry.agent.mcp/McpCallOptions = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.call|call(kotlin.String;kotlinx.serialization.json.JsonObject;cc.noharry.agent.mcp.McpCallOptions){}[0]
     final suspend fun closeSession() // cc.noharry.agent.mcp/McpHttpClient.closeSession|closeSession(){}[0]
     final suspend fun connect(): cc.noharry.agent.mcp/McpConnectResult // cc.noharry.agent.mcp/McpHttpClient.connect|connect(){}[0]
-    final suspend fun discover(): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.discover|discover(){}[0]
+    final suspend fun connect(kotlin/Boolean): cc.noharry.agent.mcp/McpConnectResult // cc.noharry.agent.mcp/McpHttpClient.connect|connect(kotlin.Boolean){}[0]
+    final suspend fun discover(kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.discover|discover(kotlin.Boolean){}[0]
     final suspend fun getPrompt(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.getPrompt|getPrompt(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
-    final suspend fun listPrompts(kotlin/String? = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.listPrompts|listPrompts(kotlin.String?){}[0]
-    final suspend fun listResourceTemplates(kotlin/String? = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.listResourceTemplates|listResourceTemplates(kotlin.String?){}[0]
-    final suspend fun listResources(kotlin/String? = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.listResources|listResources(kotlin.String?){}[0]
+    final suspend fun listPrompts(kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.listPrompts|listPrompts(kotlin.String?;kotlin.Boolean){}[0]
+    final suspend fun listResourceTemplates(kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.listResourceTemplates|listResourceTemplates(kotlin.String?;kotlin.Boolean){}[0]
+    final suspend fun listResources(kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.listResources|listResources(kotlin.String?;kotlin.Boolean){}[0]
     final suspend fun readResource(kotlin/String): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/McpHttpClient.readResource|readResource(kotlin.String){}[0]
     final suspend fun sendRequest(kotlin/String, kotlinx.serialization.json/JsonObject): cc.noharry.agent.mcp/McpRpcResponse // cc.noharry.agent.mcp/McpHttpClient.sendRequest|sendRequest(kotlin.String;kotlinx.serialization.json.JsonObject){}[0]
 
@@ -3294,7 +3322,7 @@ final class cc.noharry.agent.mcp/McpToolCatalogStore : cc.noharry.agent.mcp/Inva
     final suspend fun getForScope(kotlin/String, kotlin.coroutines/SuspendFunction0<kotlin.collections/List<cc.noharry.agent.spi/ToolDescriptor>>): kotlin.collections/List<cc.noharry.agent.spi/ToolDescriptor> // cc.noharry.agent.mcp/McpToolCatalogStore.getForScope|getForScope(kotlin.String;kotlin.coroutines.SuspendFunction0<kotlin.collections.List<cc.noharry.agent.spi.ToolDescriptor>>){}[0]
 }
 
-final class cc.noharry.agent.mcp/McpToolProvider : cc.noharry.agent.spi.mcp/McpClientProvider { // cc.noharry.agent.mcp/McpToolProvider|null[0]
+final class cc.noharry.agent.mcp/McpToolProvider : cc.noharry.agent.spi.mcp/McpClientProvider, kotlin/AutoCloseable { // cc.noharry.agent.mcp/McpToolProvider|null[0]
     constructor <init>(cc.noharry.agent.mcp/McpClient, kotlin/String, kotlin/String = ..., cc.noharry.agent.mcp/McpToolCatalog? = ..., kotlin/Function1<cc.noharry.agent.spi/ToolDescriptor, cc.noharry.agent.spi/ToolDescriptor> = ..., cc.noharry.agent.mcp/McpResourceCatalog? = ..., cc.noharry.agent.mcp/McpPromptCatalog? = ..., cc.noharry.agent.spi/ToolExecutionTrustLevel = ..., cc.noharry.agent.mcp.interaction/McpInteractionHandler? = ..., cc.noharry.agent.mcp.tasks/McpTaskStore? = ..., cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Function0<kotlin/Long> = ...) // cc.noharry.agent.mcp/McpToolProvider.<init>|<init>(cc.noharry.agent.mcp.McpClient;kotlin.String;kotlin.String;cc.noharry.agent.mcp.McpToolCatalog?;kotlin.Function1<cc.noharry.agent.spi.ToolDescriptor,cc.noharry.agent.spi.ToolDescriptor>;cc.noharry.agent.mcp.McpResourceCatalog?;cc.noharry.agent.mcp.McpPromptCatalog?;cc.noharry.agent.spi.ToolExecutionTrustLevel;cc.noharry.agent.mcp.interaction.McpInteractionHandler?;cc.noharry.agent.mcp.tasks.McpTaskStore?;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int;kotlin.Int;kotlin.Function0<kotlin.Long>){}[0]
     constructor <init>(cc.noharry.agent.mcp/McpRpcClient, kotlin/String, kotlin/String = ..., cc.noharry.agent.mcp/McpToolCatalog? = ..., kotlin/Function1<cc.noharry.agent.spi/ToolDescriptor, cc.noharry.agent.spi/ToolDescriptor> = ..., cc.noharry.agent.mcp/McpResourceCatalog? = ..., cc.noharry.agent.mcp/McpPromptCatalog? = ..., cc.noharry.agent.spi/ToolExecutionTrustLevel = ..., cc.noharry.agent.mcp.interaction/McpInteractionHandler? = ..., cc.noharry.agent.mcp.tasks/McpTaskStore? = ..., cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Function0<kotlin/Long> = ...) // cc.noharry.agent.mcp/McpToolProvider.<init>|<init>(cc.noharry.agent.mcp.McpRpcClient;kotlin.String;kotlin.String;cc.noharry.agent.mcp.McpToolCatalog?;kotlin.Function1<cc.noharry.agent.spi.ToolDescriptor,cc.noharry.agent.spi.ToolDescriptor>;cc.noharry.agent.mcp.McpResourceCatalog?;cc.noharry.agent.mcp.McpPromptCatalog?;cc.noharry.agent.spi.ToolExecutionTrustLevel;cc.noharry.agent.mcp.interaction.McpInteractionHandler?;cc.noharry.agent.mcp.tasks.McpTaskStore?;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int;kotlin.Int;kotlin.Function0<kotlin.Long>){}[0]
 
@@ -3305,6 +3333,7 @@ final class cc.noharry.agent.mcp/McpToolProvider : cc.noharry.agent.spi.mcp/McpC
     final val serverId // cc.noharry.agent.mcp/McpToolProvider.serverId|{}serverId[0]
         final fun <get-serverId>(): kotlin/String // cc.noharry.agent.mcp/McpToolProvider.serverId.<get-serverId>|<get-serverId>(){}[0]
 
+    final fun close() // cc.noharry.agent.mcp/McpToolProvider.close|close(){}[0]
     final suspend fun callTool(kotlin/String, kotlin/String, cc.noharry.agent.spi/ToolCallContext): cc.noharry.agent.spi/ToolCallResult // cc.noharry.agent.mcp/McpToolProvider.callTool|callTool(kotlin.String;kotlin.String;cc.noharry.agent.spi.ToolCallContext){}[0]
     final suspend fun getPrompt(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent.mcp/McpPromptGetResult // cc.noharry.agent.mcp/McpToolProvider.getPrompt|getPrompt(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
     final suspend fun initialize(cc.noharry.agent.spi/ToolInitializeContext): cc.noharry.agent.spi/ToolInitializeResult // cc.noharry.agent.mcp/McpToolProvider.initialize|initialize(cc.noharry.agent.spi.ToolInitializeContext){}[0]
@@ -3340,7 +3369,9 @@ final class cc.noharry.agent.mcp/StreamableMcpClient : cc.noharry.agent.mcp/McpC
     final suspend fun call(kotlin/String, kotlinx.serialization.json/JsonObject, cc.noharry.agent.mcp/McpCallOptions): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/StreamableMcpClient.call|call(kotlin.String;kotlinx.serialization.json.JsonObject;cc.noharry.agent.mcp.McpCallOptions){}[0]
     final suspend fun close() // cc.noharry.agent.mcp/StreamableMcpClient.close|close(){}[0]
     final suspend fun connect(): cc.noharry.agent.mcp/McpConnectResult // cc.noharry.agent.mcp/StreamableMcpClient.connect|connect(){}[0]
+    final suspend fun connect(kotlin/Boolean): cc.noharry.agent.mcp/McpConnectResult // cc.noharry.agent.mcp/StreamableMcpClient.connect|connect(kotlin.Boolean){}[0]
     final suspend fun discover(): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/StreamableMcpClient.discover|discover(){}[0]
+    final suspend fun discover(kotlin/Boolean): cc.noharry.agent.mcp/McpCallOutcome // cc.noharry.agent.mcp/StreamableMcpClient.discover|discover(kotlin.Boolean){}[0]
 }
 
 final class cc.noharry.agent.model/AnthropicModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.model/AnthropicModelClient|null[0]
@@ -3779,13 +3810,15 @@ final class cc.noharry.agent.transport/DarwinHttpTransport : cc.noharry.agent.tr
         final fun <get-connectTimeoutMillis>(): kotlin/Long // cc.noharry.agent.transport/DarwinHttpTransport.connectTimeoutMillis.<get-connectTimeoutMillis>|<get-connectTimeoutMillis>(){}[0]
     final val readTimeoutMillis // cc.noharry.agent.transport/DarwinHttpTransport.readTimeoutMillis|{}readTimeoutMillis[0]
         final fun <get-readTimeoutMillis>(): kotlin/Long // cc.noharry.agent.transport/DarwinHttpTransport.readTimeoutMillis.<get-readTimeoutMillis>|<get-readTimeoutMillis>(){}[0]
+    final val supportsStreaming // cc.noharry.agent.transport/DarwinHttpTransport.supportsStreaming|{}supportsStreaming[0]
+        final fun <get-supportsStreaming>(): kotlin/Boolean // cc.noharry.agent.transport/DarwinHttpTransport.supportsStreaming.<get-supportsStreaming>|<get-supportsStreaming>(){}[0]
 
     final fun stream(cc.noharry.agent.transport/HttpRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.transport/HttpEvent> // cc.noharry.agent.transport/DarwinHttpTransport.stream|stream(cc.noharry.agent.transport.HttpRequest){}[0]
     final suspend fun execute(cc.noharry.agent.transport/HttpRequest): cc.noharry.agent.transport/HttpResponse // cc.noharry.agent.transport/DarwinHttpTransport.execute|execute(cc.noharry.agent.transport.HttpRequest){}[0]
 }
 
 final class cc.noharry.agent.transport/HttpRequest { // cc.noharry.agent.transport/HttpRequest|null[0]
-    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ...) // cc.noharry.agent.transport/HttpRequest.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?){}[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ..., kotlin/Boolean = ...) // cc.noharry.agent.transport/HttpRequest.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?;kotlin.Boolean){}[0]
 
     final val body // cc.noharry.agent.transport/HttpRequest.body|{}body[0]
         final fun <get-body>(): kotlin/ByteArray? // cc.noharry.agent.transport/HttpRequest.body.<get-body>|<get-body>(){}[0]
@@ -3793,6 +3826,8 @@ final class cc.noharry.agent.transport/HttpRequest { // cc.noharry.agent.transpo
         final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.transport/HttpRequest.headers.<get-headers>|<get-headers>(){}[0]
     final val method // cc.noharry.agent.transport/HttpRequest.method|{}method[0]
         final fun <get-method>(): kotlin/String // cc.noharry.agent.transport/HttpRequest.method.<get-method>|<get-method>(){}[0]
+    final val retryable // cc.noharry.agent.transport/HttpRequest.retryable|{}retryable[0]
+        final fun <get-retryable>(): kotlin/Boolean // cc.noharry.agent.transport/HttpRequest.retryable.<get-retryable>|<get-retryable>(){}[0]
     final val url // cc.noharry.agent.transport/HttpRequest.url|{}url[0]
         final fun <get-url>(): kotlin/String // cc.noharry.agent.transport/HttpRequest.url.<get-url>|<get-url>(){}[0]
 
@@ -3800,7 +3835,8 @@ final class cc.noharry.agent.transport/HttpRequest { // cc.noharry.agent.transpo
     final fun component2(): kotlin/String // cc.noharry.agent.transport/HttpRequest.component2|component2(){}[0]
     final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.transport/HttpRequest.component3|component3(){}[0]
     final fun component4(): kotlin/ByteArray? // cc.noharry.agent.transport/HttpRequest.component4|component4(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ...): cc.noharry.agent.transport/HttpRequest // cc.noharry.agent.transport/HttpRequest.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.transport/HttpRequest.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ..., kotlin/Boolean = ...): cc.noharry.agent.transport/HttpRequest // cc.noharry.agent.transport/HttpRequest.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?;kotlin.Boolean){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/HttpRequest.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/HttpRequest.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.transport/HttpRequest.toString|toString(){}[0]
@@ -4523,10 +4559,10 @@ final fun cc.noharry.agent.mcp/isReservedMcpHeader(kotlin/String): kotlin/Boolea
 final fun cc.noharry.agent.mcp/parseMcpToolCallOutput(kotlinx.serialization.json/JsonElement, kotlinx.serialization.json/JsonObject? = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.mcp/McpToolCallOutput // cc.noharry.agent.mcp/parseMcpToolCallOutput|parseMcpToolCallOutput(kotlinx.serialization.json.JsonElement;kotlinx.serialization.json.JsonObject?;kotlin.String;kotlin.String){}[0]
 final fun cc.noharry.agent.platform/createSingleThreadWriterExecution(kotlin/String): cc.noharry.agent.platform/WriterExecution // cc.noharry.agent.platform/createSingleThreadWriterExecution|createSingleThreadWriterExecution(kotlin.String){}[0]
 final inline fun <#A: kotlin/Any?> (cc.noharry.agent.runtime.log.store/IosSqliteSession).cc.noharry.agent.runtime.log.store/withStatement(kotlin/String, kotlin/Function1<cc.noharry.agent.runtime.log.store/IosSqlStatement, #A>): #A // cc.noharry.agent.runtime.log.store/withStatement|withStatement@cc.noharry.agent.runtime.log.store.IosSqliteSession(kotlin.String;kotlin.Function1<cc.noharry.agent.runtime.log.store.IosSqlStatement,0:0>){0§<kotlin.Any?>}[0]
-final suspend fun cc.noharry.agent.mcp/listMcpPrompts(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ...): cc.noharry.agent.mcp/McpListingResult<cc.noharry.agent.mcp/McpPromptDescriptor> // cc.noharry.agent.mcp/listMcpPrompts|listMcpPrompts(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int){}[0]
-final suspend fun cc.noharry.agent.mcp/listMcpResourceTemplates(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ...): cc.noharry.agent.mcp/McpListingResult<cc.noharry.agent.mcp/McpResourceTemplateDescriptor> // cc.noharry.agent.mcp/listMcpResourceTemplates|listMcpResourceTemplates(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int){}[0]
-final suspend fun cc.noharry.agent.mcp/listMcpResources(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ...): cc.noharry.agent.mcp/McpListingResult<cc.noharry.agent.mcp/McpResourceDescriptor> // cc.noharry.agent.mcp/listMcpResources|listMcpResources(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int){}[0]
-final suspend fun cc.noharry.agent.mcp/listMcpTools(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ...): cc.noharry.agent.mcp/McpToolsListing // cc.noharry.agent.mcp/listMcpTools|listMcpTools(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int){}[0]
+final suspend fun cc.noharry.agent.mcp/listMcpPrompts(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpListingResult<cc.noharry.agent.mcp/McpPromptDescriptor> // cc.noharry.agent.mcp/listMcpPrompts|listMcpPrompts(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int;kotlin.Boolean){}[0]
+final suspend fun cc.noharry.agent.mcp/listMcpResourceTemplates(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpListingResult<cc.noharry.agent.mcp/McpResourceTemplateDescriptor> // cc.noharry.agent.mcp/listMcpResourceTemplates|listMcpResourceTemplates(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int;kotlin.Boolean){}[0]
+final suspend fun cc.noharry.agent.mcp/listMcpResources(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpListingResult<cc.noharry.agent.mcp/McpResourceDescriptor> // cc.noharry.agent.mcp/listMcpResources|listMcpResources(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int;kotlin.Boolean){}[0]
+final suspend fun cc.noharry.agent.mcp/listMcpTools(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ..., kotlin/Boolean = ...): cc.noharry.agent.mcp/McpToolsListing // cc.noharry.agent.mcp/listMcpTools|listMcpTools(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int;kotlin.Boolean){}[0]
 final suspend fun cc.noharry.agent.mcp/listMcpTools(cc.noharry.agent.mcp/McpRpcClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ...): cc.noharry.agent.mcp/McpToolsListing // cc.noharry.agent.mcp/listMcpTools|listMcpTools(cc.noharry.agent.mcp.McpRpcClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int){}[0]
 final suspend fun cc.noharry.agent.mcp/listMcpToolsCatalog(cc.noharry.agent.mcp/McpRpcClient): kotlin.collections/List<cc.noharry.agent.spi/ToolDescriptor> // cc.noharry.agent.mcp/listMcpToolsCatalog|listMcpToolsCatalog(cc.noharry.agent.mcp.McpRpcClient){}[0]
-final suspend fun cc.noharry.agent.mcp/listMcpToolsOrThrow(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ...): kotlin.collections/List<cc.noharry.agent.spi/ToolDescriptor> // cc.noharry.agent.mcp/listMcpToolsOrThrow|listMcpToolsOrThrow(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int){}[0]
+final suspend fun cc.noharry.agent.mcp/listMcpToolsOrThrow(cc.noharry.agent.mcp/McpClient, cc.noharry.agent.mcp/McpClientMessages = ..., kotlin/Int = ..., kotlin/Boolean = ...): kotlin.collections/List<cc.noharry.agent.spi/ToolDescriptor> // cc.noharry.agent.mcp/listMcpToolsOrThrow|listMcpToolsOrThrow(cc.noharry.agent.mcp.McpClient;cc.noharry.agent.mcp.McpClientMessages;kotlin.Int;kotlin.Boolean){}[0]

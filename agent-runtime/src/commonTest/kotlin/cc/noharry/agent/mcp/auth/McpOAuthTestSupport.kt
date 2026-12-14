@@ -14,6 +14,8 @@ import kotlinx.serialization.json.jsonObject
 internal class FakeOAuthHttpTransport(
     private val handler: suspend (HttpRequest) -> HttpResponse,
 ) : HttpTransport {
+    override val supportsStreaming: Boolean = true
+
     private val lock = PlatformReentrantLock()
     private val recorded = mutableListOf<HttpRequest>()
 

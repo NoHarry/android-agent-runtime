@@ -240,7 +240,7 @@ internal fun sseResponse(stream: String, id: JsonElement): JsonObject? {
     val events = decoder.feedText(stream) + decoder.finish()
     return events.asSequence()
         .mapNotNull { parseJsonObjectOrNull(it.data) }
-        .firstOrNull { it["id"] == id && (it["result"] != null || it["error"] != null) }
+        .firstOrNull { validateJsonRpcResponseEnvelope(it, expectedId = id) == null }
 }
 
 /** Pure-KMP URL query parameter setter: replaces existing parameters of the same name and percent-encodes values. */

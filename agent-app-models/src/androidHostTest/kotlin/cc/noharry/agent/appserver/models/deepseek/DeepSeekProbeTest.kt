@@ -87,7 +87,7 @@ class DeepSeekProbeTest {
         )
         assertEquals("http://127.0.0.1:18080/v1/v1/tools", probe.tools.url)
         assertEquals("http://127.0.0.1:18080/v1/messages", probe.passthrough?.url)
-        assertEquals(deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "http://127.0.0.1:18080/v1/", "local"), probe.fingerprint)
+        assertEquals(deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "http://127.0.0.1:18080/v1/", "local", "deepseek-v4-flash"), probe.fingerprint)
 
         val search = seen.single { it.url.encodedPath == "/v1/v1/tools/search" }
         assertEquals("Bearer local", search.header("Authorization"))
@@ -155,10 +155,12 @@ class DeepSeekProbeTest {
 
     @Test
     fun aCheckIsTiedToTheEndpointAddressAndKeyWithoutKeepingTheKey() {
-        val base = deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://gw.example.com/anthropic", "sk-secret")
-        assertEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, " https://gw.example.com/anthropic/ ", " sk-secret "))
-        assertNotEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://gw.example.com/anthropic", "sk-other"))
-        assertNotEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.CHAT_COMPLETIONS, "https://gw.example.com/anthropic", "sk-secret"))
+        val base = deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://gw.example.com/anthropic", "sk-secret", "deepseek-v4-flash")
+        assertEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, " https://gw.example.com/anthropic/ ", " sk-secret ", " deepseek-v4-flash "))
+        assertEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://gw.example.com/anthropic", ConnectionKey.typed("sk-secret"), "deepseek-v4-flash"))
+        assertNotEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://gw.example.com/anthropic", "sk-other", "deepseek-v4-flash"))
+        assertNotEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.CHAT_COMPLETIONS, "https://gw.example.com/anthropic", "sk-secret", "deepseek-v4-flash"))
+        assertNotEquals(base, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://gw.example.com/anthropic", "sk-secret", "deepseek-v4-pro"))
         assertFalse(base.contains("secret"))
 
         val probe = DeepSeekProbe(base, DeepSeekCheck("https://gw.example.com/user/balance", finding(FindingCode.MODEL_PROBE_SEARCH_AVAILABLE)), DeepSeekCheck(null, finding(FindingCode.HTTP_STATUS, 404)), null, 42L)
@@ -182,7 +184,7 @@ class DeepSeekProbeTest {
             context,
             "relay",
             DeepSeekProbe(
-                deepSeekProbeFingerprint(relay.endpoint, relay.baseUrl, "sk-relay"),
+                deepSeekProbeFingerprint(relay.endpoint, relay.baseUrl, "sk-relay", relay.model),
                 DeepSeekCheck(null, finding(FindingCode.HTTP_STATUS, 404)),
                 DeepSeekCheck("https://gw.example.com/v1/tools", finding(FindingCode.MODEL_PROBE_SEARCH_AVAILABLE)),
                 DeepSeekCheck("https://gw.example.com/anthropic/messages", finding(FindingCode.MODEL_PROBE_PASSED_THROUGH)),
@@ -201,6 +203,9 @@ class DeepSeekProbeTest {
         assertFalse(DeepSeekAdapter.nativeUpdates(context, config, rekeyed))
         assertNull(config.deepSeekToolsOf(context, rekeyed))
         assertFalse(DeepSeekAdapter.nativeUpdates(context, config, relay.copy(baseUrl = "https://other.example.com/anthropic")))
+        val remodeled = relay.copy(model = "deepseek-v4-pro")
+        assertFalse(DeepSeekAdapter.nativeUpdates(context, config, remodeled))
+        assertFalse(DeepSeekAdapter.checked(context, DeepSeekAdapter.services.single(), remodeled, ConnectionKey.typed("sk-relay")).current)
         // DeepSeek's own host needs no check.
         val official = relay.copy(id = "official", baseUrl = "https://api.deepseek.com/anthropic")
         assertTrue(DeepSeekAdapter.nativeUpdates(context, config, official))

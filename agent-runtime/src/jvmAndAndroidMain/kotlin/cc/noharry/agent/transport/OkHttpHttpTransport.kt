@@ -14,10 +14,13 @@ import java.io.IOException
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import okhttp3.Call
+import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.Buffer
+import okio.BufferedSink
 
 /**
  * [HttpTransport] over OkHttp. It waits up to [readTimeoutMillis] between bytes (300 s: a model's whole answer comes as
@@ -32,6 +35,8 @@ class OkHttpHttpTransport @JvmOverloads constructor(
     proxy: Proxy? = null,
 ) : HttpTransport {
     private val calls: OkHttpCalls
+
+    override val supportsStreaming: Boolean = true
 
     init {
         require(connectTimeoutMillis > 0 && readTimeoutMillis > 0) { "HTTP timeouts must be positive." }
@@ -69,8 +74,12 @@ private object DefaultOkHttpTransport : OkHttpCalls(
 
 /** Calls through [client], each cancelled with the coroutine that made it. */
 private open class OkHttpCalls(val client: OkHttpClient) {
+    private val nonRetryClient: OkHttpClient = client.newBuilder()
+        .retryOnConnectionFailure(false)
+        .build()
+
     suspend fun execute(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
-        cancellable(client.newCall(request.toOkHttpRequest())) { call ->
+        cancellable(newCall(request)) { call ->
             call.execute().use { response ->
                 HttpResponse(
                     statusCode = response.code,
@@ -85,7 +94,7 @@ private open class OkHttpCalls(val client: OkHttpClient) {
         request: HttpRequest,
         onResponse: suspend (Int, Map<String, List<String>>) -> Unit,
         onData: suspend (ByteArray) -> Unit,
-    ) = cancellable(client.newCall(request.toOkHttpRequest())) { call ->
+    ) = cancellable(newCall(request)) { call ->
         call.execute().use { response ->
             onResponse(response.code, response.headers.toMultimap())
             val source = response.body?.source() ?: return@use
@@ -97,6 +106,11 @@ private open class OkHttpCalls(val client: OkHttpClient) {
                 }
             }
         }
+    }
+
+    private fun newCall(request: HttpRequest): Call {
+        val effectiveClient = if (request.retryable) client else nonRetryClient
+        return effectiveClient.newCall(request.toOkHttpRequest())
     }
 }
 
@@ -123,9 +137,26 @@ private fun HttpRequest.toOkHttpRequest(): Request {
     val methodName = method.uppercase()
     val requestBody = when (methodName) {
         "GET", "HEAD" -> null
-        else -> (body ?: ByteArray(0)).toRequestBody()
+        else -> {
+            val payload = body ?: ByteArray(0)
+            if (retryable) payload.toRequestBody() else OneShotBytesRequestBody(payload)
+        }
     }
     return builder.method(methodName, requestBody).build()
+}
+
+private class OneShotBytesRequestBody(
+    private val bytes: ByteArray,
+) : RequestBody() {
+    override fun contentType(): MediaType? = null
+
+    override fun contentLength(): Long = bytes.size.toLong()
+
+    override fun isOneShot(): Boolean = true
+
+    override fun writeTo(sink: BufferedSink) {
+        sink.write(bytes)
+    }
 }
 
 private const val STREAM_CHUNK_SIZE = 8192L

@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -137,9 +139,11 @@ class McpStreamingAndOutcomesTest {
         val client = McpClient.http("https://mcp.test/rpc", transport, "app", "1.0", protocolMode = McpProtocolMode.MODERN_2026)
 
         val inputOutcome = assertIs<McpCallOutcome.InputRequired>(client.callTool("ask_user", JsonObject(emptyMap())))
-        assertEquals("st-1", inputOutcome.requestState)
+        assertEquals(JsonPrimitive("st-1"), inputOutcome.requestState)
+        assertEquals("st-1", inputOutcome.requestStateText)
         assertEquals(McpInputMode.URL, inputOutcome.prompt.mode)
         assertEquals("https://auth.test", inputOutcome.prompt.url)
+        assertEquals(1, inputOutcome.inputRequests.size)
 
         val taskOutcome = assertIs<McpCallOutcome.TaskAccepted>(client.callTool("long_job", JsonObject(emptyMap())))
         assertEquals("task-42", taskOutcome.taskId)
@@ -163,14 +167,17 @@ class McpStreamingAndOutcomesTest {
     }
 
     @Test
-    fun mrtrInputRequiredResumesWithInteractionHandler() = runTest {
+    fun mrtrInputRequiredResumesWithInteractionHandlerUsingCanonicalParams() = runTest {
         val transport = RecordingStreamTransport { req ->
             val id = req.rpcId()
-            val meta = req.jsonBody()["params"]!!.jsonObject["_meta"]!!.jsonObject
-            if (meta[McpMethods.META_REQUEST_STATE] == null) {
+            val params = req.jsonBody()["params"]!!.jsonObject
+            if (params["requestState"] == null) {
                 jsonEvents("""{"jsonrpc":"2.0","id":$id,"result":{"resultType":"input_required","requestState":"rs-9","message":"Need confirm"}}""")
             } else {
-                assertEquals("rs-9", meta[McpMethods.META_REQUEST_STATE]!!.jsonPrimitive.content)
+                assertEquals(JsonPrimitive("rs-9"), params["requestState"])
+                val resp = params["inputResponses"]!!.jsonObject["elicitation"]!!.jsonObject
+                assertEquals("accept", resp["action"]!!.jsonPrimitive.content)
+                assertEquals("true", resp["content"]!!.jsonObject["ok"]!!.jsonPrimitive.content)
                 jsonEvents("""{"jsonrpc":"2.0","id":$id,"result":{"content":[{"type":"text","text":"confirmed"}]}}""")
             }
         }
@@ -186,6 +193,157 @@ class McpStreamingAndOutcomesTest {
         assertTrue(result.success)
         assertTrue(result.resultJson.contains("confirmed"))
         assertEquals(2, transport.requests.size)
+        assertTrue(transport.requests[0].rpcId() != transport.requests[1].rpcId())
+    }
+
+    @Test
+    fun mrtrProviderPreservesObjectRequestStateAndMultipleKeyedInputRequestsEndToEnd() = runTest {
+        val opaqueState = buildJsonObject {
+            put("step", 2)
+            put("tokens", buildJsonArray { add(JsonPrimitive("alpha")); add(JsonPrimitive(42)) })
+        }
+        val transport = RecordingStreamTransport { req ->
+            val id = req.rpcId()!!
+            val params = req.jsonBody()["params"]!!.jsonObject
+            if (params["requestState"] == null) {
+                jsonEvents(multiKeyInputRequiredEnvelope(id, opaqueState).toString())
+            } else {
+                assertEquals(opaqueState, params["requestState"])
+                val responses = params["inputResponses"]!!.jsonObject
+                assertEquals("ops@example.com", responses["owner"]!!.jsonObject["content"]!!.jsonObject["email"]!!.jsonPrimitive.content)
+                assertEquals("true", responses["approval"]!!.jsonObject["content"]!!.jsonObject["approved"]!!.jsonPrimitive.content)
+                jsonEvents("""{"jsonrpc":"2.0","id":$id,"result":{"content":[{"type":"text","text":"rolled-out"}]}}""")
+            }
+        }
+        val handler = object : McpInteractionHandler {
+            override suspend fun handleInputRequired(request: McpInputRequest): McpInteractionResponse =
+                if ("email" in request.message) {
+                    McpInteractionResponse.accept(buildJsonObject { put("email", "ops@example.com") })
+                } else {
+                    McpInteractionResponse.accept(buildJsonObject { put("approved", true) })
+                }
+        }
+        val client = McpClient.http("https://mcp.test/rpc", transport, "app", "1.0", protocolMode = McpProtocolMode.MODERN_2026, interactionHandler = handler)
+        val provider = McpToolProvider(client, serverId = "srv", interactionHandler = handler)
+
+        val result = provider.callTool("rollout", """{"env":"prod"}""", ToolCallContext("s", "r", "q"))
+
+        assertTrue(result.success)
+        assertTrue(result.resultJson.contains("rolled-out"))
+        assertEquals(2, transport.requests.size)
+        assertTrue(transport.requests[0].rpcId() != transport.requests[1].rpcId())
+    }
+
+    private fun multiKeyInputRequiredEnvelope(id: Int, opaqueState: JsonObject): JsonObject {
+        val inputRequests = buildJsonObject {
+            put(
+                "owner",
+                buildJsonObject {
+                    put("mode", "form")
+                    put("message", "Enter owner email")
+                    put(
+                        "requestedSchema",
+                        buildJsonObject {
+                            put("type", "object")
+                            put("required", buildJsonArray { add(JsonPrimitive("email")) })
+                            put("properties", buildJsonObject { put("email", buildJsonObject { put("type", "string"); put("format", "email") }) })
+                        },
+                    )
+                },
+            )
+            put(
+                "approval",
+                buildJsonObject {
+                    put("mode", "form")
+                    put("message", "Approve rollout")
+                    put(
+                        "requestedSchema",
+                        buildJsonObject {
+                            put("type", "object")
+                            put("required", buildJsonArray { add(JsonPrimitive("approved")) })
+                            put("properties", buildJsonObject { put("approved", buildJsonObject { put("type", "boolean") }) })
+                        },
+                    )
+                },
+            )
+        }
+        val resultObj = buildJsonObject {
+            put("resultType", "input_required")
+            put("requestState", opaqueState)
+            put("inputRequests", inputRequests)
+        }
+        return buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", resultObj) }
+    }
+
+    @Test
+    fun bufferedResponseIdMismatchAndMalformedEnvelopeAreRejected() = runTest {
+        val mismatchedTransport = RecordingStreamTransport { req ->
+            val wrongId = (req.rpcId() ?: 0) + 99
+            jsonEvents("""{"jsonrpc":"2.0","id":$wrongId,"result":{"content":[{"type":"text","text":"wrong-call"}]}}""")
+        }
+        val client = McpClient.http("https://mcp.test/rpc", mismatchedTransport, "app", "1.0", protocolMode = McpProtocolMode.MODERN_2026)
+
+        val writeOutcome = assertIs<McpCallOutcome.UnknownOutcome>(
+            client.callTool("charge_card", buildJsonObject { put("cents", 500) }, idempotent = false),
+        )
+        assertTrue(writeOutcome.causeMessage!!.contains("id did not match"))
+        assertEquals(1, mismatchedTransport.requests.size)
+
+        val readOutcome = assertIs<McpCallOutcome.TransportFailure>(client.listTools())
+        assertFalse(readOutcome.retryable)
+        assertEquals(200, readOutcome.statusCode)
+        assertTrue(readOutcome.message.contains("id did not match"))
+
+        val bothResultAndErrorTransport = RecordingStreamTransport { req ->
+            jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{},"error":{"code":-32000,"message":"bad"}}""")
+        }
+        val badClient = McpClient.http("https://mcp.test/rpc", bothResultAndErrorTransport, "app", "1.0", protocolMode = McpProtocolMode.MODERN_2026)
+        assertIs<McpCallOutcome.UnknownOutcome>(badClient.callTool("mutate", JsonObject(emptyMap()), idempotent = false))
+        assertIs<McpCallOutcome.TransportFailure>(badClient.listTools())
+    }
+
+    @Test
+    fun emptyOrTruncatedStreamingExchangeNeverFallsBackToSecondPost() = runTest {
+        val emptyStreamTransport = RecordingStreamTransport { flow {} }
+        val client = McpClient.http("https://mcp.test/rpc", emptyStreamTransport, "app", "1.0", protocolMode = McpProtocolMode.MODERN_2026)
+
+        val outcome = assertIs<McpCallOutcome.UnknownOutcome>(
+            client.callTool("submit_order", JsonObject(emptyMap()), idempotent = false),
+        )
+        assertEquals(1, emptyStreamTransport.requests.size)
+        assertFalse(emptyStreamTransport.requests.single().retryable)
+        assertTrue(outcome.causeMessage!!.contains("without response"))
+
+        val truncatedSseTransport = RecordingStreamTransport {
+            sseChunkEvents(listOf("data: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{}}\n\n".encodeToByteArray()))
+        }
+        val sseClient = McpClient.http("https://mcp.test/rpc", truncatedSseTransport, "app", "1.0", protocolMode = McpProtocolMode.MODERN_2026)
+        assertIs<McpCallOutcome.UnknownOutcome>(sseClient.callTool("submit_order", JsonObject(emptyMap()), idempotent = false))
+        assertEquals(1, truncatedSseTransport.requests.size)
+    }
+
+    @Test
+    fun legacyNegotiationRejectsUnsupportedProtocolVersionAndFailedInitializedNotification() = runTest {
+        val badVersionTransport = RecordingStreamTransport { req ->
+            jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"2024-11-05"}}""")
+        }
+        val badVersionClient = McpClient.http("https://mcp.test/rpc", badVersionTransport, "app", "1.0", protocolMode = McpProtocolMode.LEGACY_2025)
+        val badVersionRes = badVersionClient.connect()
+        assertFalse(badVersionRes.ok)
+        assertTrue(badVersionRes.errorMessage!!.contains("Unsupported legacy MCP protocolVersion"))
+        assertEquals(1, badVersionTransport.requests.size)
+
+        val failedNotifTransport = RecordingStreamTransport { req ->
+            when (req.rpcMethod()) {
+                "initialize" -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"2025-11-25"}}""", headers = mapOf("Mcp-Session-Id" to "s-bad"))
+                "notifications/initialized" -> statusEvents(500, "Internal Error")
+                else -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{}}""")
+            }
+        }
+        val failedNotifClient = McpClient.http("https://mcp.test/rpc", failedNotifTransport, "app", "1.0", protocolMode = McpProtocolMode.LEGACY_2025)
+        val failedNotifRes = failedNotifClient.connect()
+        assertFalse(failedNotifRes.ok)
+        assertEquals(null, failedNotifClient.negotiatedDialect)
     }
 
     @Test

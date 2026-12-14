@@ -8,9 +8,12 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 
@@ -104,6 +107,88 @@ class CorePluginHostTest {
         host.remove("dyn")
         assertNull(host.service(intKey))
         assertNull(host.stateOf("dyn"))
+        host.close()
+    }
+
+    @Test
+    fun startAllRollsBackPreviouslyStartedPluginsWhenRequiredPluginFails() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val events = mutableListOf<String>()
+        val jobCancelled = CompletableDeferred<Unit>()
+        lateinit var firstCtx: CorePluginContext
+        lateinit var secondCtx: CorePluginContext
+        val first = object : CoreAppServerPlugin {
+            override val id = "first"
+            override fun apply(ctx: CorePluginContext) {
+                firstCtx = ctx
+                events += "start:first"
+                ctx.offer("first-offer")
+                ctx.scope.launch {
+                    try { awaitCancellation() } finally { jobCancelled.complete(Unit) }
+                }
+                ctx.onStop { events += "stop:first" }
+            }
+        }
+        val second = object : CoreAppServerPlugin {
+            override val id = "second"
+            override val needs = setOf("first")
+            override fun apply(ctx: CorePluginContext) {
+                secondCtx = ctx
+                events += "start:second"
+                ctx.onStop { events += "stop:second" }
+            }
+        }
+        val failingRequired = object : CoreAppServerPlugin {
+            override val id = "required-fail"
+            override val required = true
+            override fun apply(ctx: CorePluginContext) {
+                events += "start:required-fail"
+                ctx.onStop { events += "stop:required-fail" }
+                error("boom")
+            }
+        }
+        val host = CorePluginHost(platform(dispatcher), listOf(first, second, failingRequired))
+        val thrown = assertFailsWith<IllegalStateException> { host.startAll() }
+        assertEquals("boom", thrown.message)
+        assertEquals(listOf("start:first", "start:second", "start:required-fail", "stop:required-fail", "stop:second", "stop:first"), events)
+        assertFalse(firstCtx.scope.isActive)
+        assertFalse(secondCtx.scope.isActive)
+        assertTrue(jobCancelled.isCompleted)
+        assertTrue(host.additions.offers.isEmpty())
+        assertEquals(PluginState.FAILED, host.stateOf("required-fail"))
+        assertTrue(host.views().none { it.running })
+    }
+
+    @Test
+    fun clearDataRunsActiveAndDisabledClearersAndReportsFailures() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val switches = InMemoryPluginSwitches().apply { set("disabled-p", false) }
+        val calls = mutableListOf<String>()
+        val activeOk = object : CoreAppServerPlugin {
+            override val id = "active-ok"
+            override fun apply(ctx: CorePluginContext) {
+                ctx.onClearData { calls += "active:${it.also}"; true }
+            }
+        }
+        val activeFail = object : CoreAppServerPlugin {
+            override val id = "active-fail"
+            override fun apply(ctx: CorePluginContext) {
+                ctx.onClearData { calls += "fail"; error("disk locked") }
+            }
+        }
+        val disabled = object : CoreAppServerPlugin {
+            override val id = "disabled-p"
+            override fun apply(ctx: CorePluginContext) = Unit
+            override fun clearWhileOff(platform: AppServerPlatform, clearing: DataClearing): Boolean {
+                calls += "disabled:${clearing.alsoClears("disabled-p")}"
+                return true
+            }
+        }
+        val host = CorePluginHost(platform(dispatcher), listOf(activeOk, activeFail, disabled), store = switches)
+        host.startAll()
+        val result = host.clearData(DataClearing(sessionId = null, also = setOf("disabled-p")))
+        assertFalse(result)
+        assertEquals(listOf("active:[disabled-p]", "fail", "disabled:true"), calls)
         host.close()
     }
 

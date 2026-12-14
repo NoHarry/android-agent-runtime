@@ -167,6 +167,7 @@ internal fun buildRuntime(
     val wrapTools = AppHost.runs.toolWrapper(context, sessionContext, useSimulatedModel)
     // Every tool provider the run mounts, as the run has it, for the gate on the tools that act.
     val servers = mutableListOf<ToolProvider>()
+    val ownedCloseables = mutableListOf<AutoCloseable>()
     val model = AppModelClient(
         delegate = if (useSimulatedModel) {
             AppHost.simulatedModel?.invoke() ?: FixtureModelClient()
@@ -191,7 +192,7 @@ internal fun buildRuntime(
     // Install host instructions before NativeRoundRunner builds and records ModelRequest.
     // AppModelClient must not enrich after SessionEventLog capture or Raw would diverge
     // from the provider-visible request.
-    .applyMcpProviders(context, mcpProviders, wrapTools, workflows, pluginServers, hostTools, gatedPluginTools, servers)
+    .applyMcpProviders(context, mcpProviders, wrapTools, workflows, pluginServers, hostTools, gatedPluginTools, servers, ownedCloseables)
     .register(servers, runTools)
     // The running plugins' gates that read the run (a hand-off only when the person named the agent), before the host's.
     .apply { plugins.runHooks.flatMap { provide -> isolatePluginList("runHooks") { provide(facts) } }.forEach(::hook) }
@@ -244,6 +245,7 @@ internal fun buildRuntime(
         }
     }
     .build()
+    .let { runtime -> if (ownedCloseables.isEmpty()) runtime else ClosingResourcesRuntime(runtime, ownedCloseables) }
 }
 
 internal fun ProviderProfile.usesVisibleWebSearchTool(): Boolean {
@@ -267,6 +269,7 @@ private fun AgentRuntimeBuilder.applyMcpProviders(
     hostTools: List<ToolProvider>,
     gatedPluginTools: MutableMap<String, ToolProvider>,
     servers: MutableList<ToolProvider>,
+    ownedCloseables: MutableList<AutoCloseable>,
 ): AgentRuntimeBuilder = apply {
     val mounted = mutableListOf<ToolProvider>()
     // Outermost, so a picked option's tool is offered first; a cache-identified catalog keeps its identity.
@@ -283,12 +286,14 @@ private fun AgentRuntimeBuilder.applyMcpProviders(
     }
     // The configured MCP servers, in their order; the workflow skills ride on the tools they bind.
     providers.filter { it.enabled }.mapNotNull { it.server }.forEach { server ->
-        val provider = configure(httpMcpToolProvider(context, server))
+        val raw = httpMcpToolProvider(context, server).also { ownedCloseables += it }
+        val provider = configure(raw)
         mount(if (workflows.isEmpty()) provider else SkillToolProvider(provider, workflows))
     }
     // The running plugins' servers, as the configured ones.
     pluginServers.forEach { (name, server) ->
-        val provider = configure(PluginMcpServers.provider(context, name, server))
+        val raw = PluginMcpServers.provider(context, name, server).also { ownedCloseables += it }
+        val provider = configure(raw)
         mount(if (workflows.isEmpty()) provider else SkillToolProvider(provider, workflows))
     }
     // The running plugins' tool servers the person switched on (the device's calendar, say), after the servers.

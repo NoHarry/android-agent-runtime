@@ -51,18 +51,22 @@ class DarwinHttpTransport(
     val readTimeoutMillis: Long = READ_TIMEOUT_MILLIS,
 ) : HttpTransport {
     private val session: NSURLSession
+    private val effectiveRequestTimeoutMillis: Long
+
+    override val supportsStreaming: Boolean = true
 
     init {
         require(connectTimeoutMillis > 0L && readTimeoutMillis > 0L) { "HTTP timeouts must be positive." }
+        effectiveRequestTimeoutMillis = minOf(connectTimeoutMillis, readTimeoutMillis)
         val isDefault = connectTimeoutMillis == CONNECT_TIMEOUT_MILLIS && readTimeoutMillis == READ_TIMEOUT_MILLIS
-        session = if (isDefault) defaultSession else createSession(readTimeoutMillis)
+        session = if (isDefault) defaultSession else createSession(effectiveRequestTimeoutMillis)
     }
 
     override fun stream(request: HttpRequest): Flow<HttpEvent> = callbackFlow {
-        val urlRequest = request.toNSURLRequest()
+        val urlRequest = request.toNSURLRequest(effectiveRequestTimeoutMillis)
         val delegateQueue = createDelegateQueue()
         val delegate = StreamingSessionDelegate(scope = this)
-        val streamSession = createStreamingSession(readTimeoutMillis, delegate, delegateQueue)
+        val streamSession = createStreamingSession(effectiveRequestTimeoutMillis, delegate, delegateQueue)
         val task = streamSession.dataTaskWithRequest(urlRequest)
         task.resume()
         awaitClose {
@@ -74,7 +78,7 @@ class DarwinHttpTransport(
     }
 
     override suspend fun execute(request: HttpRequest): HttpResponse {
-        val urlRequest = request.toNSURLRequest()
+        val urlRequest = request.toNSURLRequest(effectiveRequestTimeoutMillis)
         return suspendCancellableCoroutine { continuation ->
             val task = session.dataTaskWithRequest(urlRequest) { data, response, error ->
                 if (!continuation.isActive) return@dataTaskWithRequest
@@ -101,21 +105,22 @@ class DarwinHttpTransport(
     }
 
     private companion object {
-        private val defaultSession: NSURLSession = createSession(READ_TIMEOUT_MILLIS)
+        private val defaultSession: NSURLSession =
+            createSession(minOf(CONNECT_TIMEOUT_MILLIS, READ_TIMEOUT_MILLIS))
 
-        private fun createSession(readTimeoutMillis: Long): NSURLSession {
+        private fun createSession(requestTimeoutMillis: Long): NSURLSession {
             val config = NSURLSessionConfiguration.ephemeralSessionConfiguration
-            config.timeoutIntervalForRequest = readTimeoutMillis.toDouble() / MILLIS_PER_SECOND
+            config.timeoutIntervalForRequest = requestTimeoutMillis.toDouble() / MILLIS_PER_SECOND
             return NSURLSession.sessionWithConfiguration(config)
         }
 
         private fun createStreamingSession(
-            readTimeoutMillis: Long,
+            requestTimeoutMillis: Long,
             delegate: NSURLSessionDataDelegateProtocol,
             delegateQueue: NSOperationQueue,
         ): NSURLSession {
             val config = NSURLSessionConfiguration.ephemeralSessionConfiguration
-            config.timeoutIntervalForRequest = readTimeoutMillis.toDouble() / MILLIS_PER_SECOND
+            config.timeoutIntervalForRequest = requestTimeoutMillis.toDouble() / MILLIS_PER_SECOND
             config.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
             config.URLCache = null
             return NSURLSession.sessionWithConfiguration(
@@ -220,11 +225,12 @@ private class StreamingSessionDelegate(
 }
 
 @OptIn(ExperimentalForeignApi::class)
-internal fun HttpRequest.toNSURLRequest(): NSMutableURLRequest {
+internal fun HttpRequest.toNSURLRequest(timeoutMillis: Long = CONNECT_TIMEOUT_MILLIS): NSMutableURLRequest {
     val nsUrl = NSURL.URLWithString(url) ?: throw IllegalArgumentException("Invalid URL: $url")
     val urlRequest = NSMutableURLRequest(uRL = nsUrl)
     val methodName = method.uppercase()
     urlRequest.setHTTPMethod(methodName)
+    urlRequest.setTimeoutInterval(timeoutMillis.toDouble() / MILLIS_PER_SECOND)
     headers.forEach { (name, value) ->
         urlRequest.addValue(value, forHTTPHeaderField = name)
     }

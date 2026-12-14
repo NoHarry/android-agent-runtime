@@ -93,6 +93,41 @@ class CoreModelsPluginCommonTest {
         }
     }
 
+    @Test
+    fun coreModelsPluginInvalidatesCachedRelayCheckWhenModelChanges() = runTest {
+        val server = startServer(UnconfinedTestDispatcher(testScheduler))
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+
+            val conn = ProviderConnection("relay-model", "Relay", ModelProvider.ANTHROPIC, ProviderEndpoint.MESSAGES, "sk-relay", "deepseek-flash", "https://relay.example.com/v1")
+            val checked = client.request(ServiceRequests.CHECK, ServiceCheckParams("deepseek", conn))
+            assertTrue(checked.checked && checked.current && checked.nativeUpdates?.passed == true)
+
+            val trimmed = client.request(ServiceRequests.CHECKED, ServiceCheckParams("deepseek", conn.copy(model = " deepseek-flash ")))
+            assertTrue(trimmed.checked && trimmed.current && trimmed.nativeUpdates?.passed == true)
+
+            val changedModel = client.request(ServiceRequests.CHECKED, ServiceCheckParams("deepseek", conn.copy(model = "deepseek-pro")))
+            assertTrue(changedModel.checked && changedModel.hasKey)
+            assertFalse(changedModel.current)
+            assertNull(changedModel.balance)
+            assertNull(changedModel.lookup)
+            assertNull(changedModel.nativeUpdates)
+
+            val blankModel = client.request(ServiceRequests.CHECKED, ServiceCheckParams("deepseek", conn.copy(model = "")))
+            assertTrue(blankModel.checked && blankModel.hasKey)
+            assertFalse(blankModel.current)
+
+            val rechecked = client.request(ServiceRequests.CHECK, ServiceCheckParams("deepseek", conn.copy(model = "deepseek-pro")))
+            assertTrue(rechecked.checked && rechecked.current && rechecked.nativeUpdates?.passed == true)
+            assertTrue(client.request(ServiceRequests.CHECKED, ServiceCheckParams("deepseek", conn.copy(model = "deepseek-pro"))).current)
+            assertFalse(client.request(ServiceRequests.CHECKED, ServiceCheckParams("deepseek", conn)).current)
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
     private fun startServer(dispatcher: CoroutineDispatcher) = AppServer.start(
         platform = testPlatform(dispatcher),
         config = CoreAppServerConfig(

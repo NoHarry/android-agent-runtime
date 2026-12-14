@@ -99,7 +99,7 @@ sealed interface McpTaskRecoveryStatus {
     /** Task is paused waiting for user input (`INPUT_REQUIRED`) on the server. */
     data class InputRequired(val state: McpTaskState.InputRequired) : McpTaskRecoveryStatus
 
-    /** Server could not be reached due to a transient transport error; task remains pending. */
+    /** Server could not be reached or returned a transient/non-terminal error; task remains pending. */
     data class Unreachable(
         val state: McpTaskState,
         val errorMessage: String,
@@ -335,17 +335,40 @@ class McpTaskManager(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (rpcError: McpTaskRpcException) {
-        PollFetchResult.Outcome(persistRpcError(loop.stateHolder.state.descriptor, rpcError, loop.onUpdate))
+        handlePollRpcError(loop, rpcError)
     } catch (transportError: McpTaskTransportException) {
-        if (transportError.isHttpGoneOrNotFound) {
+        handlePollTransportError(loop, transportError)
+    }
+
+    private suspend fun handlePollRpcError(
+        loop: AwaitLoopContext,
+        rpcError: McpTaskRpcException,
+    ): PollFetchResult {
+        if (rpcError.isTaskNotFound || rpcError.isTaskCancelled) {
+            return PollFetchResult.Outcome(persistRpcError(loop.stateHolder.state.descriptor, rpcError, loop.onUpdate))
+        }
+        if (rpcError.isTransientServerError &&
+            ++loop.consecutiveTransportErrors <= loop.pollPolicy.maxConsecutiveTransportErrors
+        ) {
+            val delayMs = loop.pollPolicy.effectivePollDelayMillis(loop.stateHolder.state.descriptor.pollIntervalMillis)
+            return PollFetchResult.RetryWithPush(waitForPushOrDelay(loop.updates, delayMs))
+        }
+        throw rpcError
+    }
+
+    private suspend fun handlePollTransportError(
+        loop: AwaitLoopContext,
+        transportError: McpTaskTransportException,
+    ): PollFetchResult = when {
+        transportError.isHttpGoneOrNotFound -> {
             val failed = persistHttpGoneFailure(loop.stateHolder.state.descriptor, transportError, loop.onUpdate)
             PollFetchResult.Outcome(failed)
-        } else if (transportError.retryable && ++loop.consecutiveTransportErrors <= loop.pollPolicy.maxConsecutiveTransportErrors) {
+        }
+        transportError.retryable && ++loop.consecutiveTransportErrors <= loop.pollPolicy.maxConsecutiveTransportErrors -> {
             val delayMs = loop.pollPolicy.effectivePollDelayMillis(loop.stateHolder.state.descriptor.pollIntervalMillis)
             PollFetchResult.RetryWithPush(waitForPushOrDelay(loop.updates, delayMs))
-        } else {
-            throw transportError
         }
+        else -> throw transportError
     }
 
     private suspend fun handlePolledDescriptor(
@@ -406,9 +429,20 @@ class McpTaskManager(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (rpcError: McpTaskRpcException) {
-            val outcome = persistRpcError(record.state.descriptor, rpcError, onUpdate)
-            val updated = store.getRecord(serverId, taskId) ?: record.copy(state = outcome.state)
-            McpTaskRecoveredTask(updated, McpTaskRecoveryStatus.Finalized(outcome))
+            if (rpcError.isTaskNotFound || rpcError.isTaskCancelled) {
+                val outcome = persistRpcError(record.state.descriptor, rpcError, onUpdate)
+                val updated = store.getRecord(serverId, taskId) ?: record.copy(state = outcome.state)
+                McpTaskRecoveredTask(updated, McpTaskRecoveryStatus.Finalized(outcome))
+            } else {
+                McpTaskRecoveredTask(
+                    record = record,
+                    status = McpTaskRecoveryStatus.Unreachable(
+                        state = record.state,
+                        errorMessage = rpcError.message,
+                        retryable = isRetryableRecoveryRpcError(rpcError),
+                    ),
+                )
+            }
         } catch (transportError: McpTaskTransportException) {
             if (transportError.isHttpGoneOrNotFound) {
                 val outcome = persistHttpGoneFailure(record.state.descriptor, transportError, onUpdate)
@@ -469,6 +503,7 @@ class McpTaskManager(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (rpcError: McpTaskRpcException) {
+            if (rpcError.isTransientServerError) throw rpcError
             return persistRpcError(descriptor, rpcError, onUpdate)
         }
         val completed = McpTaskState.Completed(descriptor = descriptor, result = resultPayload)
@@ -661,6 +696,12 @@ class McpTaskManager(
         const val DEFAULT_TOOL_NAME = "task"
     }
 }
+
+private fun isRetryableRecoveryRpcError(error: McpTaskRpcException): Boolean =
+    error.isTransientServerError || (error.code != JSON_RPC_INVALID_REQUEST && error.code != JSON_RPC_METHOD_NOT_FOUND)
+
+private const val JSON_RPC_INVALID_REQUEST = -32600
+private const val JSON_RPC_METHOD_NOT_FOUND = -32601
 
 private fun inputSignature(state: McpTaskState.InputRequired): String =
     "${state.descriptor.lastUpdatedAtMillis}|${state.descriptor.statusMessage}|${state.prompt}"

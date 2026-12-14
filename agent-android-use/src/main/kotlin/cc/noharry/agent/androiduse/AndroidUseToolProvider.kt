@@ -85,6 +85,8 @@ class AndroidUseToolProvider internal constructor(
                 ANDROID_ACTION -> handleAction(args, context)
                 else -> failureResult(ARGUMENT_INVALID, "Unknown Android Use tool: $toolName")
             }
+        } catch (error: DisplayUnavailableException) {
+            failureResult(error.code, error.message)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             failureResult(DEVICE_ERROR, error.message ?: error.javaClass.simpleName)
@@ -96,6 +98,7 @@ class AndroidUseToolProvider internal constructor(
     private suspend fun handleObserve(args: JsonObject, context: ToolCallContext): ToolCallResult {
         val mode = parseScreenshotMode(args) ?: return invalidScreenshotMode()
         val displayId = parseDisplayId(args) ?: return invalidDisplayId()
+        validateDisplay(displayId)?.let { return it }
         val previous = book.latest(context.runId, displayId)
         val draft = readDraft(displayId)
         val observation = finalizeObservation(context.runId, draft, mode, previous, progressHint = null, existingSig = null)
@@ -106,6 +109,7 @@ class AndroidUseToolProvider internal constructor(
     private suspend fun handleAction(args: JsonObject, context: ToolCallContext): ToolCallResult {
         val mode = parseScreenshotMode(args) ?: return invalidScreenshotMode()
         val displayId = parseDisplayId(args) ?: return invalidDisplayId()
+        validateDisplay(displayId)?.let { return it }
         val action = AndroidUseAction.fromWire(args.string("action"))
             ?: return failureResult(ARGUMENT_INVALID, "Unknown action: ${args.string("action")}")
         val latest = book.latest(context.runId, displayId)
@@ -333,6 +337,13 @@ class AndroidUseToolProvider internal constructor(
     private fun invalidDisplayId(): ToolCallResult =
         failureResult(ARGUMENT_INVALID, "displayId must be a non-negative integer.")
 
+    private fun validateDisplay(displayId: Int): ToolCallResult? =
+        when (val validation = device.validateDisplay(displayId)) {
+            DisplayValidation.Valid -> null
+            is DisplayValidation.Unsupported -> failureResult(UNSUPPORTED_DISPLAY, validation.message)
+            is DisplayValidation.NotFound -> failureResult(DISPLAY_NOT_FOUND, validation.message)
+        }
+
     private suspend fun announce(runId: String) {
         if (runId in announcedRuns) return
         if (announcedRuns.size >= MAX_ANNOUNCED_RUNS) announcedRuns.clear()
@@ -364,6 +375,8 @@ internal const val NOT_SCROLLABLE = "NOT_SCROLLABLE"
 internal const val ACTION_FAILED = "ACTION_FAILED"
 internal const val DEVICE_ERROR = "DEVICE_ERROR"
 internal const val SYSTEM_AREA_BLOCKED = "SYSTEM_AREA_BLOCKED"
+internal const val UNSUPPORTED_DISPLAY = "UNSUPPORTED_DISPLAY"
+internal const val DISPLAY_NOT_FOUND = "DISPLAY_NOT_FOUND"
 internal const val SCREENSHOT_ATTACHED = "attached"
 internal const val SCREENSHOT_TEXT_ONLY = "disabled: model accepts text only"
 internal const val SCREENSHOT_UNAVAILABLE = "unavailable: use the elements"

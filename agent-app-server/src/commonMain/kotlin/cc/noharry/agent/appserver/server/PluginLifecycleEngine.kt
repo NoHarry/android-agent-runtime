@@ -7,6 +7,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /** Explicit lifecycle state of a plugin registered in a plugin host. */
@@ -69,7 +70,7 @@ internal class PluginLifecycleEngine<P : Any, R : Any>(
     fun startAll() = startAll(failFastOptional = false)
 
     fun close() {
-        running.keys.toList().forEach(::stop)
+        running.keys.toList().asReversed().forEach(::stop)
         publishedState = null
     }
 
@@ -166,10 +167,22 @@ internal class PluginLifecycleEngine<P : Any, R : Any>(
     }
 
     private fun startAll(failFastOptional: Boolean, targetId: String? = null) {
+        val startedInPass = mutableListOf<String>()
         try {
-            settle(failFastOptional, targetId)
+            settle(failFastOptional, targetId, startedInPass)
+        } catch (failure: Throwable) {
+            rollbackStarted(startedInPass)
+            throw failure
         } finally {
             refresh()
+        }
+    }
+
+    private fun rollbackStarted(startedIds: List<String>) {
+        startedIds.asReversed().forEach { id ->
+            runCatching { stop(id) }.onFailure { error ->
+                adapter.logWarning("The plugin $id did not roll back cleanly after startup failure.", error)
+            }
         }
     }
 
@@ -190,7 +203,7 @@ internal class PluginLifecycleEngine<P : Any, R : Any>(
 
     private fun isOn(plugin: P): Boolean = adapter.isRequired(plugin) || store.isOn(adapter.idOf(plugin))
 
-    private fun settle(failFastOptional: Boolean, targetId: String?) {
+    private fun settle(failFastOptional: Boolean, targetId: String?, startedInPass: MutableList<String>) {
         do {
             val next = plugins.firstOrNull { plugin ->
                 val id = adapter.idOf(plugin)
@@ -198,12 +211,12 @@ internal class PluginLifecycleEngine<P : Any, R : Any>(
             }
             next?.let { plugin ->
                 val id = adapter.idOf(plugin)
-                start(plugin, failFastOptional && (targetId == null || id == targetId))
+                start(plugin, failFastOptional && (targetId == null || id == targetId), startedInPass)
             }
         } while (next != null)
     }
 
-    private fun start(plugin: P, failFastOptional: Boolean) {
+    private fun start(plugin: P, failFastOptional: Boolean, startedInPass: MutableList<String>) {
         val id = adapter.idOf(plugin)
         val handler = CoroutineExceptionHandler { _, error ->
             if (adapter.isVmFailure(error)) throw error
@@ -211,8 +224,14 @@ internal class PluginLifecycleEngine<P : Any, R : Any>(
             if (adapter.isFatal(error)) faulted(id, error)
         }
         val scope = CoroutineScope(SupervisorJob() + main + handler)
-        val instance = adapter.createRunning(plugin, scope) { error -> faulted(id, error) }
+        val instance = try {
+            adapter.createRunning(plugin, scope) { error -> faulted(id, error) }
+        } catch (failure: Throwable) {
+            scope.cancel()
+            throw failure
+        }
         running[id] = instance
+        startedInPass += id
         try {
             adapter.applyPlugin(plugin, instance)
         } catch (failure: Throwable) {

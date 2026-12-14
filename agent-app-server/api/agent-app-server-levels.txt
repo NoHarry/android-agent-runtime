@@ -321,7 +321,7 @@ cc.noharry.agent.appserver.server.Assistant.ready | plugin | android | val ready
 cc.noharry.agent.appserver.server.Assistant.start | plugin | android | fun start(open: Boolean, done: (String?) -> Unit = {})
 cc.noharry.agent.appserver.server.Assistant.tell | plugin | android | fun <P> tell(method: NotificationMethod<P>, params: P)
 cc.noharry.agent.appserver.server.Assistant.wake | plugin | android | fun wake(origin: String, taken: (Boolean) -> Unit)
-cc.noharry.agent.appserver.server.CoreAppServerConfig | host | common | data class CoreAppServerConfig( val name: String = "app-server", val version: String = "", val features: Set<String> = emptySet(), val approvals: ConfirmationMode = ConfirmationMode.ASK_EVERY_TIME, val plugins: List<CoreAppServerPlugin> = emptyList(), val pluginRegistry: PluginRegistry? = null, val ignoredPlugins: Set<String> = emptySet(), val modules: List<RouteModule> = emptyList(), val channelCapacity: Int = DEFAULT_CHANNEL_CAPACITY, val onError: (Throwable) -> Unit = {}, )
+cc.noharry.agent.appserver.server.CoreAppServerConfig | host | common | data class CoreAppServerConfig( val name: String = "app-server", val version: String = "", val features: Set<String> = emptySet(), val approvals: ConfirmationMode = ConfirmationMode.ASK_EVERY_TIME, val plugins: List<CoreAppServerPlugin> = emptyList(), val pluginRegistry: PluginRegistry? = null, val ignoredPlugins: Set<String> = emptySet(), val modules: List<RouteModule> = emptyList(), val channelCapacity: Int = DEFAULT_CHANNEL_CAPACITY, val onError: (Throwable) -> Unit = {}, val turnExecutor: CoreTurnExecutor? = null, )
 cc.noharry.agent.appserver.server.CoreAppServerPlugin | host | common | interface CoreAppServerPlugin
 cc.noharry.agent.appserver.server.CoreAppServerPlugin.apply | host | common | fun apply(ctx: CorePluginContext)
 cc.noharry.agent.appserver.server.CoreAppServerPlugin.clearWhileOff | host | common | fun clearWhileOff(platform: AppServerPlatform, clearing: DataClearing): Boolean
@@ -356,6 +356,7 @@ cc.noharry.agent.appserver.server.CorePluginContext.wrapTools | host | common | 
 cc.noharry.agent.appserver.server.CorePluginHost | host | common | class CorePluginHost( private val platform: AppServerPlatform, plugins: List<CoreAppServerPlugin> = emptyList(), discovered: List<CoreAppServerPlugin> = emptyList(), private val store: PluginSwitches = platform.pluginSwitches, private val interactions: InteractionBroker = NoOpInteractionBroker, private val baseFeatures: () -> Set<String> = { emptySet() }, private val requestHandler: suspend (RequestMethod<*, *>, Any?) -> Any? = { method, _ -> throw JsonRpcException(JsonRpcErrorCodes.METHOD_NOT_FOUND, method.name) }, ) : ServiceLookup
 cc.noharry.agent.appserver.server.CorePluginHost.add | host | common | fun add(plugin: CoreAppServerPlugin)
 cc.noharry.agent.appserver.server.CorePluginHost.additions | host | common | var additions: CorePluginAdditions
+cc.noharry.agent.appserver.server.CorePluginHost.clearData | host | common | fun clearData(clearing: DataClearing): Boolean
 cc.noharry.agent.appserver.server.CorePluginHost.close | host | common | fun close()
 cc.noharry.agent.appserver.server.CorePluginHost.onChange | host | common | var onChange: (CorePluginAdditions) -> Unit
 cc.noharry.agent.appserver.server.CorePluginHost.plugin | host | common | fun plugin(id: String): CoreAppServerPlugin?
@@ -368,7 +369,7 @@ cc.noharry.agent.appserver.server.CorePluginHost.startAll | host | common | fun 
 cc.noharry.agent.appserver.server.CorePluginHost.stateOf | host | common | fun stateOf(id: String): PluginState?
 cc.noharry.agent.appserver.server.CorePluginHost.views | host | common | fun views(): List<PluginView>
 cc.noharry.agent.appserver.server.CorePluginTools | host | common | class CorePluginTools( val askBeforeActions: Boolean, val provide: (List<ToolProvider>) -> List<ToolProvider>, )
-cc.noharry.agent.appserver.server.CoreServerHub | host | common | class CoreServerHub internal constructor( internal val backend: ServerBackend, internal val settings: SettingsBackend, internal val main: CoroutineDispatcher, internal val scope: CoroutineScope, serverInfo: ServerInfo, modules: List<RouteModule> = emptyList(), internal val strings: AppServerStrings = AppServerStrings.DEFAULT, private val hooks: AppServerPlatformHooks = AppServerPlatformHooks.NONE, private val startSources: () -> Unit = {}, private val onError: (Throwable) -> Unit = {}, private val features: (() -> Set<String>)? = null, private val closeSources: () -> Unit = {}, includeSubagents: Boolean = false, dynamicRoute: (String) -> PluginRoute? = { null }, mapFetchModelsError: (Throwable) -> JsonRpcException? = { null }, private val errorMapper: ((String, Throwable) -> Throwable)? = null, )
+cc.noharry.agent.appserver.server.CoreServerHub | host | common | class CoreServerHub internal constructor( internal val backend: ServerBackend, internal val settings: SettingsBackend, internal val main: CoroutineDispatcher, internal val scope: CoroutineScope, serverInfo: ServerInfo, modules: List<RouteModule> = emptyList(), internal val strings: AppServerStrings = AppServerStrings.DEFAULT, private val hooks: AppServerPlatformHooks = AppServerPlatformHooks.NONE, private val startSources: () -> Unit = {}, private val onError: (Throwable) -> Unit = {}, private val features: (() -> Set<String>)? = null, private val closeSources: () -> Unit = {}, includeSubagents: Boolean = false, dynamicRoute: (String) -> PluginRoute? = { null }, pluginOverridesBuiltIn: (String) -> Boolean = { false }, mapFetchModelsError: (Throwable) -> JsonRpcException? = { null }, private val errorMapper: ((String, Throwable) -> Throwable)? = null, )
 cc.noharry.agent.appserver.server.CoreServerHub.attach | host | common | fun attach(channel: MessageChannel, queueLimit: Int = defaultQueueLimit(channel))
 cc.noharry.agent.appserver.server.CoreServerHub.broadcast | host | common | fun broadcast(notification: JsonRpcNotification)
 cc.noharry.agent.appserver.server.CoreServerHub.close | host | common | fun close()
@@ -379,6 +380,19 @@ cc.noharry.agent.appserver.server.CoreServerHub.isClosed | host | common | val i
 cc.noharry.agent.appserver.server.CoreServerHub.publish | host | common | fun publish(state: ServerState)
 cc.noharry.agent.appserver.server.CoreServerHub.published | host | common | val published: ServerState? get()
 cc.noharry.agent.appserver.server.CoreServerHub.serverInfo | host | common | val serverInfo: ServerInfo get()
+cc.noharry.agent.appserver.server.CoreTurnEvent | host | common | sealed interface CoreTurnEvent
+cc.noharry.agent.appserver.server.CoreTurnEvent.Activity | host | common | data class Activity( val activity: RunActivity, val tool: String = "", val runtimeStatus: String = "", ) : CoreTurnEvent
+cc.noharry.agent.appserver.server.CoreTurnEvent.AssistantDelta | host | common | data class AssistantDelta(val delta: String) : CoreTurnEvent
+cc.noharry.agent.appserver.server.CoreTurnEvent.Completed | host | common | data class Completed(val outcome: RunOutcome) : CoreTurnEvent
+cc.noharry.agent.appserver.server.CoreTurnEvent.Item | host | common | data class Item(val item: ConversationItem) : CoreTurnEvent
+cc.noharry.agent.appserver.server.CoreTurnEvent.Message | host | common | data class Message( val content: String, val role: TranscriptRole = TranscriptRole.ASSISTANT, val final: Boolean = role == TranscriptRole.ASSISTANT, ) : CoreTurnEvent
+cc.noharry.agent.appserver.server.CoreTurnEvent.ToolCall | host | common | data class ToolCall( val toolCallId: String, val toolName: String, val argumentsJson: String? = null, val resultJson: String? = null, val status: ToolCallStatus = ToolCallStatus.RUNNING, ) : CoreTurnEvent
+cc.noharry.agent.appserver.server.CoreTurnExecutor | host | common | fun interface CoreTurnExecutor
+cc.noharry.agent.appserver.server.CoreTurnExecutor.Companion | host | common | companion object
+cc.noharry.agent.appserver.server.CoreTurnExecutor.Companion.SERVICE_KEY | host | common | val SERVICE_KEY: ServiceKey<CoreTurnExecutor>
+cc.noharry.agent.appserver.server.CoreTurnExecutor.executeTurn | host | common | suspend fun executeTurn( threadId: String, turnId: String, input: String, emitEvent: suspend (CoreTurnEvent) -> Unit, )
+cc.noharry.agent.appserver.server.CoreTurnExecutor.interrupt | host | common | fun interrupt(threadId: String, turnId: String)
+cc.noharry.agent.appserver.server.CoreTurnExecutor.steer | host | common | fun steer(threadId: String, turnId: String, text: String): Boolean
 cc.noharry.agent.appserver.server.DataClearing | host | common | class DataClearing(val sessionId: String?, val also: Set<String> = emptySet())
 cc.noharry.agent.appserver.server.DataClearing.alsoClears | host | common | fun alsoClears(id: String): Boolean
 cc.noharry.agent.appserver.server.Delivery | host | android | class Delivery( val shown: String, val title: String, val forModel: String, val said: String? = null, val showCard: Boolean = false, val key: String? = null, val threadId: String? = null, val delivered: () -> Unit = {}, )

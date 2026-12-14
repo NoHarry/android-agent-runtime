@@ -23,9 +23,11 @@ object DeepSeekProbes {
     fun saved(context: Context, profileId: String): DeepSeekProbe? =
         prefs(context).getString(profileId, null)?.let { runCatching { decodeDeepSeekProbe(it) }.getOrNull() }
 
-    /** [profile]'s check, only if it was made for the endpoint, base URL and [apiKey] the profile has now. */
+    /** [profile]'s check, only if it was made for the endpoint, base URL, model and [apiKey] the profile has now. */
     fun current(context: Context, profile: ProviderProfile, apiKey: String): DeepSeekProbe? =
-        saved(context, profile.id)?.takeIf { it.fingerprint == deepSeekProbeFingerprint(profile.endpoint, profile.baseUrl, apiKey) }
+        saved(context, profile.id)?.takeIf {
+            it.fingerprint == deepSeekProbeFingerprint(profile.endpoint, profile.baseUrl, apiKey, profile.model)
+        }
 
     /** Checks [profile] at its base URL with [apiKey], the host's own (the profile's key from its configuration), and keeps the result. */
     suspend fun check(context: Context, profile: ProviderProfile, apiKey: String): DeepSeekProbe =
@@ -61,7 +63,7 @@ internal suspend fun probeDeepSeek(
         baseUrl = baseUrl,
         model = model,
         transport = okHttpClientTransport(client),
-        fingerprint = deepSeekProbeFingerprint(endpoint, baseUrl, key),
+        fingerprint = deepSeekProbeFingerprint(endpoint, baseUrl, key, model),
         keyGuard = { url ->
             try {
                 key.sendTo(url)
@@ -72,8 +74,12 @@ internal suspend fun probeDeepSeek(
     )
 }
 
-internal fun deepSeekProbeFingerprint(endpoint: ProviderEndpoint, baseUrl: String, apiKey: ConnectionKey): String =
-    apiKey.fingerprint(endpoint.wireName, baseUrl.trim().trimEnd('/'))
+internal fun deepSeekProbeFingerprint(
+    endpoint: ProviderEndpoint,
+    baseUrl: String,
+    apiKey: ConnectionKey,
+    model: String,
+): String = apiKey.fingerprint(endpoint.wireName, baseUrl.trim().trimEnd('/'), model.trim())
 
 /** The trust some devices need for some relays (the host's extra roots), with timeouts for a search. */
 internal fun deepSeekRelayClient(context: Context): OkHttpClient =

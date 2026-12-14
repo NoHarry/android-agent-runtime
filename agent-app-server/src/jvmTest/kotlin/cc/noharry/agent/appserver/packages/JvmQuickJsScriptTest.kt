@@ -8,6 +8,8 @@ import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import java.security.KeyPairGenerator
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -86,6 +88,31 @@ class JvmQuickJsScriptTest {
         }
         assertTrue(next.error, next.ok)
         assertEquals("42", next.value?.jsonPrimitive?.content)
+    }
+
+    @Test
+    fun enforcesTimeoutAcrossSuspendedHostBridgeCalls() = runBlocking {
+        val bridgeCancelled = CompletableDeferred<Unit>()
+        val slowBridge = object : JsHostBridge {
+            override suspend fun call(name: String, argumentsJson: String): String {
+                try {
+                    delay(10_000L)
+                    return """{"value":"late"}"""
+                } finally {
+                    bridgeCancelled.complete(Unit)
+                }
+            }
+        }
+        val script = """function run() { return host.tool("slow", {}); }"""
+        val started = System.nanoTime()
+        val result = JvmQuickJsSandbox.default.openSession(JsSandboxLimits(timeoutMillis = 250L)).use { session ->
+            session.runScriptTool(script, JsonObject(emptyMap()), timeoutSeconds = 5, bridge = slowBridge)
+        }
+        val elapsedMillis = (System.nanoTime() - started) / 1_000_000L
+        assertFalse(result.ok)
+        assertEquals(JsSandboxErrorKind.TIMEOUT, result.errorKind)
+        assertTrue("expected prompt timeout around 250ms, took $elapsedMillis ms", elapsedMillis in 150L..2_500L)
+        assertTrue("hung bridge.call() must be cancelled on timeout", bridgeCancelled.isCompleted)
     }
 
     @Test

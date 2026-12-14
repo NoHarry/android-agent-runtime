@@ -49,6 +49,7 @@ class CoreServerHub internal constructor(
     private val closeSources: () -> Unit = {},
     includeSubagents: Boolean = false,
     dynamicRoute: (String) -> PluginRoute? = { null },
+    pluginOverridesBuiltIn: (String) -> Boolean = { false },
     mapFetchModelsError: (Throwable) -> JsonRpcException? = { null },
     private val errorMapper: ((String, Throwable) -> Throwable)? = null,
 ) {
@@ -74,6 +75,7 @@ class CoreServerHub internal constructor(
         modules = modules,
         includeSubagents = includeSubagents,
         dynamicRoute = dynamicRoute,
+        pluginOverridesBuiltIn = pluginOverridesBuiltIn,
         mapFetchModelsError = mapFetchModelsError,
     )
 

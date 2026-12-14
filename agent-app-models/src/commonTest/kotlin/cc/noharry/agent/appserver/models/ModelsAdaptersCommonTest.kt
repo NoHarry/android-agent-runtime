@@ -175,8 +175,9 @@ class ModelsAdaptersCommonTest {
 
         val probe = probeDeepSeek(ProviderEndpoint.MESSAGES, "https://relay.example.com/v1", "sk-relay", "deepseek-flash", transport)
         assertTrue(probe.balance.passed && probe.tools.passed && probe.passthrough?.passed == true)
-        assertEquals(deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://relay.example.com/v1/", "sk-relay"), probe.fingerprint)
-        assertNotEquals(probe.fingerprint, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://relay.example.com/v1", "sk-other"))
+        assertEquals(deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://relay.example.com/v1/", "sk-relay", " deepseek-flash "), probe.fingerprint)
+        assertNotEquals(probe.fingerprint, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://relay.example.com/v1", "sk-other", "deepseek-flash"))
+        assertNotEquals(probe.fingerprint, deepSeekProbeFingerprint(ProviderEndpoint.MESSAGES, "https://relay.example.com/v1", "sk-relay", "deepseek-pro"))
         val encoded = encodeDeepSeekProbe(probe)
         assertFalse(encoded.contains("sk-relay"))
         assertEquals(probe, decodeDeepSeekProbe(encoded))

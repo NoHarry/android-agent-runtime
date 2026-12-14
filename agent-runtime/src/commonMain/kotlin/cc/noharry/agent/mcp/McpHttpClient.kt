@@ -78,6 +78,8 @@ class McpHttpClient(
 
     override suspend fun connect(): McpConnectResult = delegate.connect()
 
+    suspend fun connect(interactive: Boolean): McpConnectResult = delegate.connect(interactive)
+
     override suspend fun sendRequest(method: String, params: JsonObject): McpRpcResponse {
         val detailed = delegate.callDetailed(method, params, McpCallOptions())
         val envelope = detailed.envelopeJson
@@ -101,15 +103,18 @@ class McpHttpClient(
         options: McpCallOptions = McpCallOptions(),
     ): McpCallOutcome = delegate.call(method, params, options)
 
-    suspend fun discover(): McpCallOutcome = delegate.discover()
+    suspend fun discover(interactive: Boolean = true): McpCallOutcome = delegate.discover(interactive)
 
-    suspend fun listResources(cursor: String? = null): McpCallOutcome = delegate.listResources(cursor)
+    suspend fun listResources(cursor: String? = null, interactive: Boolean = true): McpCallOutcome =
+        delegate.listResources(cursor, interactive)
 
     suspend fun readResource(uri: String): McpCallOutcome = delegate.readResource(uri)
 
-    suspend fun listResourceTemplates(cursor: String? = null): McpCallOutcome = delegate.listResourceTemplates(cursor)
+    suspend fun listResourceTemplates(cursor: String? = null, interactive: Boolean = true): McpCallOutcome =
+        delegate.listResourceTemplates(cursor, interactive)
 
-    suspend fun listPrompts(cursor: String? = null): McpCallOutcome = delegate.listPrompts(cursor)
+    suspend fun listPrompts(cursor: String? = null, interactive: Boolean = true): McpCallOutcome =
+        delegate.listPrompts(cursor, interactive)
 
     suspend fun getPrompt(name: String, arguments: Map<String, String> = emptyMap()): McpCallOutcome =
         delegate.getPrompt(name, arguments)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+import errno
 import hashlib
 import json
 import os
@@ -130,14 +131,13 @@ def _resolve_root(path: str | Path) -> Path:
 def _fsync_dir(directory: Path) -> None:
     if os.name == "nt":
         return
+    fd = os.open(directory, os.O_RDONLY)
     try:
-        fd = os.open(directory, os.O_RDONLY)
-    except OSError:
-        return
-    try:
-        os.fsync(fd)
-    except OSError:
-        pass
+        try:
+            os.fsync(fd)
+        except OSError as exc:
+            if exc.errno not in (errno.EINVAL, errno.EBADF, getattr(errno, "ENOTSUP", -1)):
+                raise
     finally:
         os.close(fd)
 
@@ -844,8 +844,12 @@ def _make_staging_dir(destination: Path) -> Path:
     _ensure_dir_synced(parent)
     staging = parent / f"{destination.name}.migrating-{secrets.token_hex(6)}"
     staging.mkdir(parents=False, exist_ok=False)
-    _fsync_dir(staging)
-    _fsync_dir(parent)
+    try:
+        _fsync_dir(staging)
+        _fsync_dir(parent)
+    except BaseException:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
     return staging
 
 
@@ -855,6 +859,107 @@ def _default_backup_path(root: Path) -> Path:
     if not candidate.exists():
         return candidate
     return root.parent / f"{root.name}.v1-backup-{stamp}-{secrets.token_hex(4)}"
+
+
+SWAP_MARKER_SUFFIX = ".format4-migration.json"
+SWAP_PHASE = "SWAPPING"
+
+
+def _swap_marker_path(root: Path) -> Path:
+    return root.parent / f".{root.name}{SWAP_MARKER_SUFFIX}"
+
+
+def _validate_single_name(value: object, field: str, marker: Path) -> str:
+    if not isinstance(value, str) or not value or "/" in value or "\\" in value or value in (".", ".."):
+        raise MigrationError(f"Migration marker {marker} has invalid {field}: {value!r}")
+    return value
+
+
+def _write_swap_marker(root: Path, staging: Path, backup: Path) -> Path:
+    parent = root.parent
+    marker = _swap_marker_path(root)
+    payload: dict[str, object] = {
+        "rootName": root.name,
+        "stagingName": staging.name,
+        "backupName": backup.name,
+        "phase": SWAP_PHASE,
+        "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+    }
+    if backup.parent != parent:
+        payload["backupPath"] = str(backup)
+    temp = parent / f".{root.name}{SWAP_MARKER_SUFFIX}.{secrets.token_hex(6)}.tmp"
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    try:
+        with open(temp, "wb") as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, marker)
+        _fsync_dir(parent)
+        return marker
+    except BaseException:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def _delete_swap_marker(marker: Path, parent: Path) -> None:
+    marker.unlink(missing_ok=True)
+    _fsync_dir(parent)
+
+
+def _move_dir_for_recovery(source: Path, target: Path, parent: Path) -> None:
+    try:
+        os.replace(source, target)
+    except OSError:
+        if not target.exists():
+            raise
+    _fsync_dir(parent)
+
+
+def recover_interrupted_swap(root: str | Path) -> bool:
+    """Deterministically recover an interrupted in-place Format 4 swap before opening or migrating root."""
+    abs_root = _resolve_root(root)
+    parent = abs_root.parent
+    marker = _swap_marker_path(abs_root)
+    if not marker.is_file():
+        return False
+    try:
+        data = json.loads(marker.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise MigrationError(f"Corrupt migration marker {marker}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise MigrationError(f"Migration marker {marker} is not a JSON object")
+    root_name = data.get("rootName")
+    if root_name != abs_root.name:
+        raise MigrationError(f"Migration marker {marker} rootName {root_name!r} != {abs_root.name!r}")
+    if data.get("phase") != SWAP_PHASE:
+        raise MigrationError(f"Migration marker {marker} has unsupported phase {data.get('phase')!r}")
+    staging_name = _validate_single_name(data.get("stagingName"), "stagingName", marker)
+    backup_name = _validate_single_name(data.get("backupName"), "backupName", marker)
+    backup_path_raw = data.get("backupPath")
+    staging = parent / staging_name
+    backup = Path(backup_path_raw) if isinstance(backup_path_raw, str) and backup_path_raw else parent / backup_name
+
+    if abs_root.exists():
+        if staging.exists():
+            shutil.rmtree(staging)
+        _delete_swap_marker(marker, parent)
+        return True
+    if staging.exists():
+        _move_dir_for_recovery(staging, abs_root, parent)
+        _delete_swap_marker(marker, parent)
+        return True
+    if backup.exists():
+        _move_dir_for_recovery(backup, abs_root, parent)
+        _delete_swap_marker(marker, parent)
+        return True
+    raise MigrationError(
+        f"Interrupted Format 4 migration marker {marker} found, but root ({abs_root}), "
+        f"staging ({staging}), and backup ({backup}) are all missing"
+    )
 
 
 def migrate(
@@ -867,6 +972,7 @@ def migrate(
 ) -> MigrationResult:
     """Migrate a v1 (Format 3) root to Format 4 either into target_root or atomically in-place with backup."""
     src_root = _resolve_root(source_root)
+    recover_interrupted_swap(src_root)
     in_place = target_root is None
     dst_root = src_root if in_place else Path(target_root).resolve()
 
@@ -917,18 +1023,26 @@ def migrate(
                 chosen_backup = Path(backup_root).resolve() if backup_root is not None else _default_backup_path(src_root)
                 if chosen_backup.exists():
                     raise MigrationError(f"Backup path already exists: {chosen_backup}")
-                os.replace(src_root, chosen_backup)
-                _fsync_dir(chosen_backup.parent)
+                marker = _write_swap_marker(src_root, staging, chosen_backup)
+                promoted = False
                 try:
+                    os.replace(src_root, chosen_backup)
+                    _fsync_dir(chosen_backup.parent)
+                    if chosen_backup.parent != src_root.parent:
+                        _fsync_dir(src_root.parent)
                     if _fault_hook is not None:
                         _fault_hook("after_backup_move_before_promote", staging)
                     os.replace(staging, src_root)
+                    promoted = True
                     _fsync_dir(src_root.parent)
+                    _delete_swap_marker(marker, src_root.parent)
                 except BaseException:
-                    # Roll back backup -> root so the v1 store is restored intact.
-                    if not src_root.exists() and chosen_backup.exists():
-                        os.replace(chosen_backup, src_root)
-                        _fsync_dir(src_root.parent)
+                    if not promoted:
+                        if not src_root.exists() and chosen_backup.exists():
+                            os.replace(chosen_backup, src_root)
+                            _fsync_dir(src_root.parent)
+                        if src_root.exists():
+                            _delete_swap_marker(marker, src_root.parent)
                     raise
                 return MigrationResult(
                     status="migrated",
@@ -950,7 +1064,8 @@ def migrate(
                 report=report,
             )
         except BaseException:
-            if not keep_staging_on_error and staging.exists():
+            marker_active = _swap_marker_path(src_root).is_file() and not src_root.exists()
+            if not keep_staging_on_error and not marker_active and staging.exists():
                 shutil.rmtree(staging, ignore_errors=True)
             raise
     finally:

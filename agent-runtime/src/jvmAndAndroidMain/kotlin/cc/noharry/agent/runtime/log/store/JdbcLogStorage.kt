@@ -10,6 +10,7 @@ import java.sql.PreparedStatement
 import java.sql.ResultSet
 import java.sql.SQLException
 import java.sql.Types
+import java.util.Properties
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -70,6 +71,9 @@ internal class JdbcLogStorage private constructor(
             if (readOnly && !database.isFile) throw FileNotFoundException("${database.path} does not exist yet.")
             val cas = CasBlobStore(LogSchema.blobsDirForDatabase(database), ::syncDirectory)
             val url = "jdbc:sqlite:${database.path}"
+            if (database.isFile) {
+                probeExisting(url, database, readOnly, cas, opened)?.let { return it }
+            }
             var mode = StorageMode.LOCKED
             var settings = emptyMap<String, String>()
             val writer = if (readOnly) null else connect(url, opened).also { connection ->
@@ -77,14 +81,51 @@ internal class JdbcLogStorage private constructor(
                 mode = openWriter(session, database, init, cas)
                 if (mode == StorageMode.WRITER) settings = SqlSetup.settings(session)
             }
-            val readers = ArrayBlockingQueue<Connection>(READERS)
-            repeat(READERS) { readers.put(connect(url, opened).also(::configureReader)) }
+            val readers = openReaders(url, opened, first = null)
             if (writer == null) mode = readMode(JdbcSession(readers.peek()), database)
             if (mode != StorageMode.WRITER && writer != null) {
                 opened.remove(writer)
                 writer.close()
             }
             return JdbcLogStorage(mode, writer.takeIf { mode == StorageMode.WRITER }, readers, settings, faults, cas, database)
+        }
+
+        private fun probeExisting(
+            url: String,
+            database: File,
+            readOnly: Boolean,
+            cas: CasBlobStore,
+            opened: MutableList<Connection>,
+        ): LogStorage? {
+            val probe = connectReadOnly(url, opened).also(::configureReader)
+            val found = SqlSetup.inspect(JdbcSession(probe))
+            if (found.isNew) {
+                if (readOnly) throw FileNotFoundException("${database.path} has not been created yet.")
+                opened.remove(probe)
+                probe.close()
+                return null
+            }
+            val probedMode = SqlSetup.modeOf(found, database)
+            val finalMode = when {
+                probedMode == StorageMode.NEEDS_MIGRATION || probedMode == StorageMode.NEWER_FORMAT -> probedMode
+                readOnly -> StorageMode.LOCKED
+                else -> null
+            }
+            if (finalMode != null) {
+                val readers = openReaders(url, opened, first = probe)
+                return JdbcLogStorage(finalMode, null, readers, emptyMap(), faults, cas, database)
+            }
+            opened.remove(probe)
+            probe.close()
+            return null
+        }
+
+        private fun openReaders(url: String, opened: MutableList<Connection>, first: Connection?): ArrayBlockingQueue<Connection> {
+            val readers = ArrayBlockingQueue<Connection>(READERS)
+            if (first != null) readers.put(first)
+            val remaining = if (first != null) READERS - 1 else READERS
+            repeat(remaining) { readers.put(connectReadOnly(url, opened).also(::configureReader)) }
+            return readers
         }
 
         /** Sets the writing connection up (1.8) and creates the database when it is new; returns what it opens as. */
@@ -125,6 +166,11 @@ internal class JdbcLogStorage private constructor(
         private fun connect(url: String, opened: MutableList<Connection>): Connection =
             corruptOr { DriverManager.getConnection(url) }.also { opened += it }
 
+        private fun connectReadOnly(url: String, opened: MutableList<Connection>): Connection {
+            val props = Properties().apply { setProperty("open_mode", SQLITE_OPEN_READONLY) }
+            return corruptOr { DriverManager.getConnection(url, props) }.also { opened += it }
+        }
+
         /** fsync of [dir]'s entries; Windows opens no directory and keeps its entries without it. */
         override fun syncDirectory(dir: File) {
             if (System.getProperty("os.name").orEmpty().startsWith("Windows")) return
@@ -138,6 +184,8 @@ internal class JdbcLogStorage private constructor(
 
         /** The class that makes the SQLite JDBC driver available; [DriverManager] finds it by itself. */
         const val DRIVER_CLASS = "org.sqlite.JDBC"
+
+        private const val SQLITE_OPEN_READONLY = "1"
 
         private val WRITER_SETTINGS = listOf(
             "PRAGMA synchronous = FULL",

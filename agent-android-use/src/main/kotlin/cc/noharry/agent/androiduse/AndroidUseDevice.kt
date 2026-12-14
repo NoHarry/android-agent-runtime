@@ -13,6 +13,9 @@ internal interface AndroidUseDevice {
     /** The host's own package; its windows (the assistant overlay) never become elements. */
     fun ownPackage(): String
 
+    /** Validates whether [displayId] is supported on this API level and currently exists on the device. */
+    fun validateDisplay(displayId: Int): DisplayValidation = DisplayValidation.Valid
+
     suspend fun readScreen(displayId: Int): ScreenState
 
     /** A screenshot scaled to [viewport]'s logical dimensions, or null when this device cannot take one. */
@@ -47,6 +50,24 @@ internal interface AndroidUseDevice {
 
 /** Raised when the device attempted a screenshot on a capable API level and the capture call failed. */
 internal class ScreenshotCaptureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/** Result of validating whether a target display can be observed and driven on this device. */
+internal sealed interface DisplayValidation {
+    data object Valid : DisplayValidation
+    data class Unsupported(val message: String) : DisplayValidation
+    data class NotFound(val message: String) : DisplayValidation
+}
+
+/** Raised when a device operation targets a display that is unsupported on this API level or does not exist. */
+internal class DisplayUnavailableException(val code: String, override val message: String) : RuntimeException(message)
+
+internal fun DisplayValidation.requireValid() {
+    when (this) {
+        DisplayValidation.Valid -> Unit
+        is DisplayValidation.Unsupported -> throw DisplayUnavailableException(UNSUPPORTED_DISPLAY, message)
+        is DisplayValidation.NotFound -> throw DisplayUnavailableException(DISPLAY_NOT_FOUND, message)
+    }
+}
 
 /** A rectangle in display pixels (or projected logical pixels when passed through [AndroidUseViewport.toLogicalRect]). */
 internal data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {

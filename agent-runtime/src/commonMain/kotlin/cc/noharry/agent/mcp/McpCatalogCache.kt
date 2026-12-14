@@ -1,5 +1,6 @@
 package cc.noharry.agent.mcp
 
+import cc.noharry.agent.mcp.auth.AuthRequiredException
 import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.spi.ToolDescriptor
@@ -162,8 +163,11 @@ class McpCatalogCache<T>(
         val result = try {
             executeSafely(fetch)
         } catch (cancelled: CancellationException) {
-            clearInFlightOnCancel(key, deferred, cancelled)
+            clearInFlightOnException(key, deferred, cancelled)
             throw cancelled
+        } catch (auth: AuthRequiredException) {
+            clearInFlightOnException(key, deferred, auth)
+            throw auth
         }
         finishFetch(key, startedGeneration, deferred, result)
         return result
@@ -193,10 +197,10 @@ class McpCatalogCache<T>(
         deferred.complete(result)
     }
 
-    private fun clearInFlightOnCancel(
+    private fun clearInFlightOnException(
         key: String,
         deferred: CompletableDeferred<McpListingResult<T>>,
-        cancelled: CancellationException,
+        failure: Throwable,
     ) {
         lock.withLock {
             val slot = slots[key]
@@ -204,13 +208,15 @@ class McpCatalogCache<T>(
                 slot.inFlight = null
             }
         }
-        deferred.completeExceptionally(cancelled)
+        deferred.completeExceptionally(failure)
     }
 
     private suspend fun executeSafely(fetch: suspend () -> McpListingResult<T>): McpListingResult<T> = try {
         fetch()
     } catch (cancelled: CancellationException) {
         throw cancelled
+    } catch (auth: AuthRequiredException) {
+        throw auth
     } catch (error: Exception) {
         McpListingResult.Failure(error.message ?: error::class.simpleName ?: "Listing failed", error)
     }

@@ -37,6 +37,7 @@ internal class CoreServerRoutes(
     modules: List<RouteModule>,
     includeSubagents: Boolean = false,
     private val dynamicRoute: (String) -> PluginRoute? = { null },
+    private val pluginOverridesBuiltIn: (String) -> Boolean = { false },
     private val mapFetchModelsError: (Throwable) -> JsonRpcException? = { null },
 ) : RouteTable {
     private val routes = HashMap<String, PluginRoute>()
@@ -57,9 +58,16 @@ internal class CoreServerRoutes(
 
     internal val methodNames: Set<String> get() = routes.keys
 
-    suspend fun handle(request: JsonRpcRequest): JsonElement =
-        (routes[request.method] ?: dynamicRoute(request.method))?.invoke(request)
-            ?: throw JsonRpcException(JsonRpcErrorCodes.METHOD_NOT_FOUND, request.method)
+    suspend fun handle(request: JsonRpcRequest): JsonElement {
+        val builtIn = routes[request.method]
+        val dynamic = dynamicRoute(request.method)
+        val handler = when {
+            dynamic != null && (builtIn == null || pluginOverridesBuiltIn(request.method)) -> dynamic
+            builtIn != null -> builtIn
+            else -> throw JsonRpcException(JsonRpcErrorCodes.METHOD_NOT_FOUND, request.method)
+        }
+        return handler(request)
+    }
 
     override fun <P, R> on(method: RequestMethod<P, R>, block: suspend (P) -> R) {
         check(method.name !in routes) { "two routes for ${method.name}" }
@@ -118,19 +126,23 @@ internal class CoreServerRoutes(
             if (params.text.isBlank()) throw invalid(hub.strings.emptyTurn)
             val other = params.threadId?.takeIf { it != state().activeSessionId }
             when {
-                other == null -> done { backend.startTurn(params.text) }
+                other == null -> turnAction { backend.startTurn(params.text) }
                 state().sessions.none { it.sessionId == other } -> throw invalid("${hub.strings.threadNotFound} $other")
-                params.focus -> done { backend.selectThread(other); backend.startTurn(params.text) }
-                else -> done { backend.startTurnIn(other, params.text) }
+                params.focus -> turnAction {
+                    backend.ensureTurnExecutionAvailable()
+                    backend.selectThread(other)
+                    backend.startTurn(params.text)
+                }
+                else -> turnAction { backend.startTurnIn(other, params.text) }
             }
         }
         on(ClientRequests.TURN_STEER) { params ->
             if (params.threadId != null && state().sessions.none { it.sessionId == params.threadId }) {
                 throw invalid("${hub.strings.threadNotFound} ${params.threadId}")
             }
-            done { backend.steerIn(params.threadId, params.text) }
+            turnAction { backend.steerIn(params.threadId, params.text) }
         }
-        on(ClientRequests.TURN_INTERRUPT) { done { backend.interrupt(it.threadId) } }
+        on(ClientRequests.TURN_INTERRUPT) { turnAction { backend.interrupt(it.threadId) } }
         on(ClientRequests.APPROVAL_RESPOND) { done { backend.respondApproval(it.pendingId, it.decision) } }
         on(SettingsRequests.QUESTION_ANSWER) { done { hub.settings.answerQuestion(it.question, it.text) } }
     }
@@ -217,6 +229,16 @@ internal class CoreServerRoutes(
     private inline fun done(block: () -> Unit): Empty {
         block()
         return Empty
+    }
+
+    private inline fun turnAction(block: () -> Unit): Empty = try {
+        block()
+        Empty
+    } catch (unsupported: UnsupportedOperationException) {
+        throw JsonRpcException(
+            JsonRpcErrorCodes.METHOD_NOT_FOUND,
+            unsupported.message ?: TURN_EXECUTION_NOT_CONFIGURED,
+        )
     }
 
     private fun invalid(why: String) = JsonRpcException(JsonRpcErrorCodes.INVALID_PARAMS, why)

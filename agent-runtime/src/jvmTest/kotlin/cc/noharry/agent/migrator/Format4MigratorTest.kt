@@ -50,6 +50,8 @@ import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.Types
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.runBlocking
@@ -360,6 +362,199 @@ class Format4MigratorTest {
             }
         }
         assertThrows(Format4MigrationException::class.java) { Format4Migrator.migrate(newer, File(base, "newer-out")) }
+    }
+
+    @Test
+    fun subprocessKillMidSwapRecoveredAutomaticallyByStoreOpening() {
+        val base = tempDir("f4-sigkill-open-")
+        val root = File(base, "store")
+        val fixture = createRichV1Store(root)
+        killChildMidSwap(root, File(base, "ready.signal"))
+
+        assertFalse("root must be absent right after SIGKILL mid-swap", root.exists())
+        val marker = Format4SwapMarker.markerFile(root)
+        assertTrue("durable swap marker must exist after SIGKILL", marker.isFile)
+
+        // Opening via ThreadLogs/StoreOpening must recover staging -> root instead of creating an empty DB.
+        assertLiveFormat4ThreadLogsAndAppend(root, fixture)
+        assertFalse("swap marker must be deleted after recovery", marker.exists())
+        assertEquals(3, Format4Migrator.verifyFormat4(root).threadCount)
+    }
+
+    @Test
+    fun subprocessKillMidSwapRecoveredByRetryingFormat4Migrator() {
+        val base = tempDir("f4-sigkill-retry-")
+        val root = File(base, "store")
+        val fixture = createRichV1Store(root)
+        killChildMidSwap(root, File(base, "ready.signal"))
+
+        assertFalse(root.exists())
+        assertTrue(Format4SwapMarker.markerFile(root).isFile)
+
+        val retried = Format4Migrator.migrateInPlace(root)
+        assertEquals(Format4MigrationStatus.ALREADY_MIGRATED, retried.status)
+        assertFalse(Format4SwapMarker.markerFile(root).exists())
+        assertLiveFormat4ThreadLogsAndAppend(root, fixture)
+    }
+
+    @Test
+    fun interruptedSwapMarkerHandlesBackupRestoreAndExistingRootCleanup() {
+        // Case B: root and staging absent, backup present -> restores backup -> root.
+        val baseB = tempDir("f4-marker-caseb-")
+        val rootB = File(baseB, "store")
+        createRichV1Store(rootB)
+        val v1Bytes = File(rootB, LogSchema.DATABASE).readBytes()
+        val backupB = File(baseB, "store.v1-backup-20261214T000000Z")
+        val missingStagingB = File(baseB, "store.migrating-deadbeef0000")
+        val markerB = Format4SwapMarker.write(rootB, missingStagingB, backupB, Format4Migrator::defaultSyncDirectory)
+        assertTrue(rootB.renameTo(backupB))
+
+        assertTrue(Format4Migrator.recoverInterruptedSwap(rootB))
+        assertTrue(rootB.isDirectory)
+        assertFalse(markerB.exists())
+        assertArrayEquals(v1Bytes, File(rootB, LogSchema.DATABASE).readBytes())
+
+        // Case C: root exists + stale staging + marker -> cleans stale staging and deletes marker.
+        val baseC = tempDir("f4-marker-casec-")
+        val rootC = File(baseC, "store")
+        createRichV1Store(rootC)
+        val staleStagingC = File(baseC, "store.migrating-stale1234567").apply { mkdirs(); File(this, "tmp").writeText("x") }
+        val backupC = File(baseC, "store.v1-backup-20261214T000001Z")
+        val markerC = Format4SwapMarker.write(rootC, staleStagingC, backupC, Format4Migrator::defaultSyncDirectory)
+
+        assertTrue(Format4Migrator.recoverInterruptedSwap(rootC))
+        assertTrue(rootC.isDirectory)
+        assertFalse(staleStagingC.exists())
+        assertFalse(markerC.exists())
+    }
+
+    @Test
+    fun verifierRejectsUndecodableModelRequestAndRequestHeader() {
+        val base = tempDir("f4-bad-req-")
+        val badReqRoot = File(base, "bad-model-req")
+        createRichV1Store(badReqRoot)
+        DriverManager.getConnection("jdbc:sqlite:${File(badReqRoot, LogSchema.DATABASE).absolutePath}").use { c ->
+            c.prepareStatement("UPDATE records SET data = ? WHERE id = ?").use { ps ->
+                ps.setString(1, """{"purpose":"TURN"}""")
+                ps.setLong(2, LogSchema.recordId(1L, 5L))
+                ps.executeUpdate()
+            }
+        }
+        val reqErr = assertThrows(Format4MigrationException::class.java) {
+            Format4Migrator.migrate(badReqRoot, File(base, "bad-model-req-out"))
+        }
+        assertTrue(reqErr.message.orEmpty(), reqErr.message.orEmpty().contains("thread-alpha"))
+        assertTrue(reqErr.message.orEmpty(), reqErr.message.orEmpty().contains("seq 5"))
+        assertNotNull("must preserve decode cause", reqErr.cause)
+
+        val badHdrRoot = File(base, "bad-header")
+        createRichV1Store(badHdrRoot)
+        DriverManager.getConnection("jdbc:sqlite:${File(badHdrRoot, LogSchema.DATABASE).absolutePath}").use { c ->
+            c.prepareStatement("UPDATE records SET data = ? WHERE id = ?").use { ps ->
+                ps.setString(1, """{"reason":"INVALID_REASON"}""")
+                ps.setLong(2, LogSchema.recordId(1L, 2L))
+                ps.executeUpdate()
+            }
+        }
+        val hdrErr = assertThrows(Format4MigrationException::class.java) {
+            Format4Migrator.migrate(badHdrRoot, File(base, "bad-header-out"))
+        }
+        assertTrue(hdrErr.message.orEmpty(), hdrErr.message.orEmpty().contains("thread-alpha"))
+        assertTrue(hdrErr.message.orEmpty(), hdrErr.message.orEmpty().contains("seq 2"))
+        assertNotNull("must preserve header decode cause", hdrErr.cause)
+    }
+
+    @Test
+    fun verifierRejectsModelRequestRecordedDigestMismatch() {
+        val base = tempDir("f4-bad-digest-")
+        val src = File(base, "v1-mismatch")
+        createRichV1Store(src)
+        val wrongDigest = "0".repeat(64)
+        DriverManager.getConnection("jdbc:sqlite:${File(src, LogSchema.DATABASE).absolutePath}").use { c ->
+            val current = queryString(c, "SELECT data FROM records WHERE id = ${LogSchema.recordId(1L, 5L)}")!!
+            val parsed = Json.parseToJsonElement(current) as JsonObject
+            val tampered = JsonObject(parsed + ("digest" to JsonPrimitive(wrongDigest)))
+            c.prepareStatement("UPDATE records SET data = ? WHERE id = ?").use { ps ->
+                ps.setString(1, tampered.toString())
+                ps.setLong(2, LogSchema.recordId(1L, 5L))
+                ps.executeUpdate()
+            }
+        }
+        val err = assertThrows(Format4MigrationException::class.java) {
+            Format4Migrator.migrate(src, File(base, "v4-mismatch"))
+        }
+        assertTrue(err.message.orEmpty(), err.message.orEmpty().contains("thread-alpha"))
+        assertTrue(err.message.orEmpty(), err.message.orEmpty().contains("seq 5"))
+        assertTrue(err.message.orEmpty(), err.message.orEmpty().contains("recorded digest"))
+        assertFalse(File(base, "v4-mismatch").exists())
+    }
+
+    @Test
+    fun injectedSyncDirectoryFailureAbortsMigrationAndNeverReportsSuccess() {
+        val base = tempDir("f4-syncdir-fail-")
+        val root = File(base, "store")
+        createRichV1Store(root)
+        val beforeBytes = File(root, LogSchema.DATABASE).readBytes()
+
+        // 1. Fail parent sync during staging dir creation.
+        val failStaging = AtomicBoolean(true)
+        val err1 = assertThrows(Format4MigrationException::class.java) {
+            Format4Migrator.migrateInPlaceInternal(
+                root = root,
+                syncDir = { dir ->
+                    if (dir == base && failStaging.getAndSet(false)) {
+                        throw IOException("injected staging parent fsync failure")
+                    }
+                    Format4Migrator.defaultSyncDirectory(dir)
+                },
+            )
+        }
+        assertTrue(err1.message.orEmpty(), err1.message.orEmpty().contains("injected staging parent fsync failure"))
+        assertTrue(root.isDirectory)
+        assertArrayEquals(beforeBytes, File(root, LogSchema.DATABASE).readBytes())
+        assertEquals(listOf("store"), base.list().orEmpty().sorted())
+
+        // 2. Fail parent sync during swap phase (after staging creation & verification) -> rolls back cleanly.
+        var baseSyncs = 0
+        val err2 = assertThrows(Format4MigrationException::class.java) {
+            Format4Migrator.migrateInPlaceInternal(
+                root = root,
+                syncDir = { dir ->
+                    if (dir == base && ++baseSyncs == 3) {
+                        throw IOException("injected swap backup parent fsync failure")
+                    }
+                    Format4Migrator.defaultSyncDirectory(dir)
+                },
+            )
+        }
+        assertTrue(err2.message.orEmpty(), err2.message.orEmpty().contains("injected swap backup parent fsync failure"))
+        assertTrue(root.isDirectory)
+        assertArrayEquals(beforeBytes, File(root, LogSchema.DATABASE).readBytes())
+        assertEquals(listOf("store"), base.list().orEmpty().sorted())
+    }
+
+    private fun killChildMidSwap(root: File, readySignal: File) {
+        val javaBin = File(File(System.getProperty("java.home"), "bin"), "java").absolutePath
+        val classpath = System.getProperty("java.class.path")
+        val process = ProcessBuilder(
+            javaBin,
+            "-cp",
+            classpath,
+            "cc.noharry.agent.migrator.Format4SwapCrashChildKt",
+            root.absolutePath,
+            readySignal.absolutePath,
+        ).redirectErrorStream(true).start()
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+        while (!readySignal.isFile && System.nanoTime() < deadline) {
+            if (!process.isAlive) {
+                val out = process.inputStream.bufferedReader().readText()
+                throw AssertionError("Crash child exited early (code=${process.exitValue()}): $out")
+            }
+            Thread.sleep(25L)
+        }
+        assertTrue("timed out waiting for child to pause mid-swap", readySignal.isFile)
+        process.destroyForcibly()
+        assertTrue("child process did not terminate", process.waitFor(10, TimeUnit.SECONDS))
     }
 
     private fun createRichV1Store(root: File, walMode: Boolean = false): RichV1Fixture {

@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
@@ -32,13 +33,18 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
 
     override fun ownPackage(): String = context.packageName
 
+    override fun validateDisplay(displayId: Int): DisplayValidation =
+        validateAndroidDisplay(service?.takeIf { it.baseContext != null } ?: context, displayId)
+
     override suspend fun readScreen(displayId: Int): ScreenState {
+        validateDisplay(displayId).requireValid()
         val connected = checkNotNull(service) { "Android Use service disconnected." }
         return withContext(Dispatchers.IO) { reader.read(connected, displayId) }
     }
 
     override suspend fun capture(displayId: Int, viewport: AndroidUseViewport): ScreenCapture? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (validateDisplay(displayId) !is DisplayValidation.Valid) return null
         val connected = service ?: return null
         val bitmap = when (val attempt = takeScreenshotWithRetry(connected, displayId)) {
             is ScreenshotAttempt.Ok -> attempt.bitmap
@@ -53,6 +59,7 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
 
     override suspend fun captureSignature(displayId: Int): ByteArray? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (validateDisplay(displayId) !is DisplayValidation.Valid) return null
         val connected = service ?: return null
         val attempt = takeScreenshotWithRetry(connected, displayId) as? ScreenshotAttempt.Ok ?: return null
         val bitmap = attempt.bitmap
@@ -70,6 +77,7 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
 
     override suspend fun stroke(displayId: Int, path: GesturePath): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
+        validateDisplay(displayId).requireValid()
         val connected = service ?: return false
         return dispatch(connected, gestureOf(displayId, path))
     }
@@ -150,6 +158,10 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
 
     @TargetApi(Build.VERSION_CODES.N)
     internal fun gestureOf(displayId: Int, path: GesturePath): GestureDescription {
+        if (displayId < 0) throw DisplayUnavailableException(DISPLAY_NOT_FOUND, displayNotFoundMessage(displayId))
+        if (displayId != Display.DEFAULT_DISPLAY && Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            throw DisplayUnavailableException(UNSUPPORTED_DISPLAY, unsupportedSecondaryDisplayMessage(displayId))
+        }
         val androidPath = androidPathOf(path)
         val builder = GestureDescription.Builder()
             .addStroke(GestureDescription.StrokeDescription(androidPath, 0, path.durationMs.coerceAtLeast(1)))

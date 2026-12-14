@@ -79,7 +79,7 @@ internal fun List<ProviderProfile>.withSharedDeepSeekApiKeys(): List<ProviderPro
 
 /**
  * [this] check (null: none made) as the screens see it for [profile] with [apiKey] as now filled in: its parts only when
- * it was made for that endpoint, address and key.
+ * it was made for that endpoint, address, model and key.
  */
 internal fun DeepSeekProbe?.view(profile: ProviderProfile, apiKey: ConnectionKey): ServiceCheckView =
-    deepSeekProbeView(this, deepSeekProbeFingerprint(profile.endpoint, profile.baseUrl, apiKey), !apiKey.isBlank)
+    deepSeekProbeView(this, deepSeekProbeFingerprint(profile.endpoint, profile.baseUrl, apiKey, profile.model), !apiKey.isBlank)

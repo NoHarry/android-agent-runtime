@@ -187,6 +187,24 @@ class CorePluginHost(
     override fun <T : Any> service(key: ServiceKey<T>): T? =
         engine.runningValues().firstNotNullOfOrNull { it.services[key] }?.let(key::cast)
 
+    /**
+     * Invokes every registered plugin's data clearing hook: active plugins via `onClearData`, and
+     * disabled/stopped plugins via [CoreAppServerPlugin.clearWhileOff]. Returns true only if every clearer succeeded.
+     */
+    fun clearData(clearing: DataClearing): Boolean {
+        val current = additions
+        val clearers = if (current === CorePluginAdditions.NONE && plugins().isNotEmpty()) {
+            plugins().map { plugin -> { request: DataClearing -> plugin.clearWhileOff(platform, request) } }
+        } else {
+            current.dataClearers
+        }
+        return clearers.map { clear ->
+            runCatching { clear(clearing) }
+                .onFailure { platform.hooks.logWarning(TAG, "a plugin did not clear its data", it) }
+                .getOrDefault(false)
+        }.all { it }
+    }
+
     fun close() {
         onChange = {}
         engine.close()

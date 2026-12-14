@@ -1,6 +1,7 @@
 package cc.noharry.agent.mcp.interaction
 
 import cc.noharry.agent.mcp.McpMethods
+import cc.noharry.agent.mcp.auth.AuthRequiredException
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -448,6 +449,8 @@ class McpMrtrElicitationCoordinator(
                 sendRequest(outbound)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (auth: AuthRequiredException) {
+                throw auth
             } catch (error: Exception) {
                 return session.fail(error.message ?: error::class.simpleName ?: "MRTR transport error.")
             }
@@ -490,6 +493,15 @@ class McpMrtrElicitationCoordinator(
         }
         return collected
     }
+
+    companion object {
+        /** Builds canonical MRTR resubmit `params` preserving [originalParams] and exact opaque [requestState]. */
+        fun encodeResubmitParams(
+            originalParams: JsonObject,
+            requestState: JsonElement,
+            inputResponses: Map<String, JsonObject>,
+        ): JsonObject = McpMrtrElicitationSession.buildResubmitParams(originalParams, requestState, inputResponses)
+    }
 }
 
 internal fun parseMrtrInputRound(resultObj: JsonObject, roundNumber: Int): McpMrtrInputRound? {
@@ -504,18 +516,21 @@ internal fun parseMrtrInputRound(resultObj: JsonObject, roundNumber: Int): McpMr
     )
 }
 
-private fun extractOpaqueRequestState(resultObj: JsonObject): JsonElement? {
+internal fun extractOpaqueRequestState(resultObj: JsonObject): JsonElement? {
     val direct = resultObj["requestState"]?.takeUnless { it is JsonNull }
     if (direct != null) return direct
     val state = resultObj["state"]?.takeUnless { it is JsonNull }
     if (state != null) return state
+    val elicitation = (resultObj["elicitation"] as? JsonObject) ?: (resultObj["prompt"] as? JsonObject)
+    val nested = elicitation?.get("requestState")?.takeUnless { it is JsonNull }
+    if (nested != null) return nested
     val meta = resultObj["_meta"] as? JsonObject
     return meta?.get(McpMethods.META_REQUEST_STATE)?.takeUnless { it is JsonNull }
 }
 
-private fun extractMrtrInputRequests(
+internal fun extractMrtrInputRequests(
     resultObj: JsonObject,
-    requestState: JsonElement,
+    requestState: JsonElement?,
 ): Map<String, McpInputRequest>? {
     val inputRequests = resultObj["inputRequests"] as? JsonObject
     if (inputRequests != null) {
@@ -548,7 +563,7 @@ private fun looksLikeDirectInputObject(obj: JsonObject): Boolean {
     }
 }
 
-private fun parseSingleMrtrInput(source: JsonObject, requestState: JsonElement): McpInputRequest? {
+private fun parseSingleMrtrInput(source: JsonObject, requestState: JsonElement?): McpInputRequest? {
     val rawMode = source["mode"]?.takeUnless { it is JsonNull }
     val url = source.strictString("url")
     val mode = when {
@@ -562,7 +577,11 @@ private fun parseSingleMrtrInput(source: JsonObject, requestState: JsonElement):
     }
     val schemaEl = source["requestedSchema"]?.takeUnless { it is JsonNull }
     if (schemaEl != null && schemaEl !is JsonObject) return null
-    val stateString = (requestState as? JsonPrimitive)?.takeIf { it.isString }?.content ?: requestState.toString()
+    val stateString = when (requestState) {
+        null, JsonNull -> null
+        is JsonPrimitive -> if (requestState.isString) requestState.content else requestState.toString()
+        else -> requestState.toString()
+    }
     return McpInputRequest(
         mode = mode,
         message = source.strictString("message").orEmpty(),

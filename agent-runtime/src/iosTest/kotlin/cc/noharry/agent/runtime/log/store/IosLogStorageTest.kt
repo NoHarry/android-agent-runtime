@@ -265,6 +265,68 @@ class IosLogStorageTest {
         }
     }
 
+    @Test
+    fun casPutHealsSameLengthCorruptedBlobAndRetriesUnconfirmedDirSync() {
+        val blobsDir = joinStoragePath(newTestRoot("cas-heal-sync"), IosLogSchema.BLOBS_DIR)
+        val authentic = "ios-authentic-cas-payload-123".encodeToByteArray()
+        val sha = PlatformSha256.hex(authentic)
+        val shardName = sha.substring(0, 2)
+        var failShardSync = false
+        var shardSyncCalls = 0
+        val cas = IosCasBlobStore(blobsDir) { dir ->
+            if (fileNameOf(dir) == shardName) {
+                shardSyncCalls++
+                if (failShardSync) {
+                    failShardSync = false
+                    throw IllegalStateException("injected iOS shard F_FULLFSYNC failure")
+                }
+            }
+        }
+
+        DurableFileOps.mkdirs(parentPathOf(cas.blobPath(sha)))
+        failShardSync = true
+        assertFailsWith<IllegalStateException> { cas.put(authentic, sha) }
+        assertEquals(1, shardSyncCalls)
+        assertTrue(DurableFileOps.exists(cas.blobPath(sha)))
+
+        cas.put(authentic, sha)
+        assertEquals(2, shardSyncCalls)
+        cas.put(authentic, sha)
+        assertEquals(2, shardSyncCalls)
+
+        val corrupted = "ios-corrupted-cas-payload-999".encodeToByteArray()
+        assertEquals(authentic.size, corrupted.size)
+        val path = cas.blobPath(sha)
+        DurableFileOps.writeAtomically(parentPathOf(path), fileNameOf(path), corrupted)
+        assertTrue(cas.readVerified(sha, authentic.size.toLong()) is IosCasReadResult.Corrupt)
+
+        cas.put(authentic, sha)
+        assertEquals(3, shardSyncCalls)
+        val healed = cas.readVerified(sha, authentic.size.toLong()) as IosCasReadResult.Ok
+        assertContentEquals(authentic, healed.bytes)
+    }
+
+    @Test
+    fun casGcUnlinkProtectsSharedPhysicalFilePinnedByNewerGeneration() {
+        val blobsDir = joinStoragePath(newTestRoot("cas-gen-pin"), IosLogSchema.BLOBS_DIR)
+        val cas = IosCasBlobStore(blobsDir)
+        val bytes = "ios-shared-across-generations".encodeToByteArray()
+        val sha = PlatformSha256.hex(bytes)
+        cas.put(bytes, sha)
+        val path = cas.blobPath(sha)
+        assertTrue(DurableFileOps.exists(path))
+
+        cas.pin(sha, generation = 2L)
+        try {
+            assertEquals(IosCasUnlinkOutcome.Pinned, cas.unlinkIfUnpinned(sha, generation = 1L))
+            assertTrue(DurableFileOps.exists(path))
+        } finally {
+            cas.unpin(sha, generation = 2L)
+        }
+        assertTrue(cas.unlinkIfUnpinned(sha, generation = 1L) is IosCasUnlinkOutcome.Deleted)
+        assertFalse(DurableFileOps.exists(path))
+    }
+
     private fun readAllRows(storage: IosLogStorage, log: Long, from: Long, to: Long): List<IosRecordRow> =
         storage.records(log, from, to).use { cursor ->
             buildList {

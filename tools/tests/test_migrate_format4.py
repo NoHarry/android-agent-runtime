@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 from contextlib import closing
+import errno
 import hashlib
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 
 import migrate_format4
-from migrate_format4 import MigrationError, migrate, verify_only, verify_store
+from migrate_format4 import MigrationError, migrate, recover_interrupted_swap, verify_only, verify_store
 from session_log import APPLICATION_ID, PART_BYTES, load_records, open_database, read_blob, schema_version
 
 LEGACY_V1_DDL = (
@@ -380,6 +383,80 @@ class MigrateFormat4Tests(unittest.TestCase):
             capture_output=True, text=True, check=False,
         )
         self.assertNotEqual(0, bad.returncode)
+
+    def test_interrupted_swap_marker_recovers_all_crash_cases_and_matches_schema(self):
+        # Case A: process killed right after root -> backup and before staging -> root.
+        root_a = self.base / "crash-case-a"
+        expected = _build_rich_v1_store(root_a)
+        staged_a = self.base / "crash-case-a.migrating-abcdef123456"
+        migrate(root_a, staged_a)
+        backup_a = self.base / "crash-case-a.v1-backup-20261214T000000Z"
+        marker_a = migrate_format4._write_swap_marker(root_a, staged_a, backup_a)
+        self.assertEqual(self.base / ".crash-case-a.format4-migration.json", marker_a)
+        payload = json.loads(marker_a.read_text(encoding="utf-8"))
+        self.assertEqual("crash-case-a", payload["rootName"])
+        self.assertEqual(staged_a.name, payload["stagingName"])
+        self.assertEqual(backup_a.name, payload["backupName"])
+        self.assertEqual("SWAPPING", payload["phase"])
+        self.assertIn("createdAt", payload)
+        os.replace(root_a, backup_a)
+        self.assertFalse(root_a.exists())
+
+        # Calling migrate() on the interrupted root deterministically promotes staging -> root.
+        res = migrate(root_a)
+        self.assertEqual("already_migrated", res.status)
+        self.assertTrue(root_a.is_dir())
+        self.assertFalse(marker_a.exists())
+        self.assertFalse(staged_a.exists())
+        self.assertTrue(backup_a.is_dir())
+        self.assertEqual(expected["inline_6k"], load_records(root_a, "thread-alpha")[2]["data"]["text"])
+
+        # Case B: root and staging missing, backup present -> restores backup -> root.
+        root_b = self.base / "crash-case-b"
+        _build_rich_v1_store(root_b)
+        v1_bytes = (root_b / "log.db").read_bytes()
+        backup_b = self.base / "crash-case-b.v1-backup-20261214T000001Z"
+        missing_staging = self.base / "crash-case-b.migrating-000000000000"
+        marker_b = migrate_format4._write_swap_marker(root_b, missing_staging, backup_b)
+        os.replace(root_b, backup_b)
+        self.assertTrue(recover_interrupted_swap(root_b))
+        self.assertTrue(root_b.is_dir())
+        self.assertFalse(marker_b.exists())
+        self.assertEqual(v1_bytes, (root_b / "log.db").read_bytes())
+
+        # Case C: root already exists with marker and stale staging -> deletes stale staging & marker.
+        root_c = self.base / "crash-case-c"
+        _build_rich_v1_store(root_c)
+        stale_staging = self.base / "crash-case-c.migrating-stale1234567"
+        stale_staging.mkdir()
+        (stale_staging / "leftover").write_text("stale", encoding="utf-8")
+        backup_c = self.base / "crash-case-c.v1-backup-20261214T000002Z"
+        marker_c = migrate_format4._write_swap_marker(root_c, stale_staging, backup_c)
+        self.assertTrue(recover_interrupted_swap(root_c))
+        self.assertTrue(root_c.is_dir())
+        self.assertFalse(stale_staging.exists())
+        self.assertFalse(marker_c.exists())
+
+    def test_fsync_dir_failure_propagates_and_aborts_migration(self):
+        root = self.base / "fsync-fail-store"
+        _build_rich_v1_store(root)
+        v1_before = (root / "log.db").read_bytes()
+        real_fsync = os.fsync
+        armed = [True]
+
+        def failing_fsync(fd: int) -> None:
+            if armed[0]:
+                armed[0] = False
+                raise OSError(errno.EIO, "injected EIO on directory fsync")
+            real_fsync(fd)
+
+        with mock.patch("migrate_format4.os.fsync", side_effect=failing_fsync):
+            with self.assertRaisesRegex(OSError, "injected EIO"):
+                migrate(root)
+
+        self.assertTrue(root.is_dir())
+        self.assertEqual(v1_before, (root / "log.db").read_bytes())
+        self.assertEqual(["fsync-fail-store"], [p.name for p in self.base.iterdir()])
 
 
 if __name__ == "__main__":

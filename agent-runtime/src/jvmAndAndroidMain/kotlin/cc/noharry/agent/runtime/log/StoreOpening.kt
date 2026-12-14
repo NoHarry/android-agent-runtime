@@ -1,5 +1,6 @@
 package cc.noharry.agent.runtime.log
 
+import cc.noharry.agent.migrator.Format4Migrator
 import cc.noharry.agent.runtime.log.store.CommitBatch
 import cc.noharry.agent.runtime.log.store.HeldWriterLock
 import cc.noharry.agent.runtime.log.store.LogSchema
@@ -32,6 +33,7 @@ internal class StoreOpening(
     /** Opens with [taken] as the writer lock when the caller holds it already, else tries to take it. */
     fun open(taken: HeldWriterLock?, init: () -> CommitBatch): OpenedStore {
         if (root == null) return OpenedStore(factory.open(File(MEMORY_DATABASE), readOnly = false, init), null)
+        Format4Migrator.recoverInterruptedSwap(root, factory::syncDirectory)
         createRoot(root)
         val lock = taken ?: locks.tryAcquire(File(root, ThreadLogs.WRITER_LOCK))
         try {

@@ -8,6 +8,7 @@ import cc.noharry.agent.mcp.McpProtocolVersions
 import cc.noharry.agent.mcp.McpServerDiscovery
 import cc.noharry.agent.mcp.intField
 import cc.noharry.agent.mcp.stringField
+import cc.noharry.agent.mcp.validateJsonRpcResponseEnvelope
 import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
@@ -140,8 +141,13 @@ class McpTaskRpcException(
     val isTaskCancelled: Boolean
         get() = message.lowercase().let { it.contains("cancelled") || it.contains("canceled") }
 
+    /** True when the error code indicates a transient server/internal error safe to retry without finalizing the task. */
+    val isTransientServerError: Boolean
+        get() = code == CODE_INTERNAL_ERROR
+
     companion object {
         const val CODE_INVALID_PARAMS: Int = -32602
+        const val CODE_INTERNAL_ERROR: Int = -32603
         const val CODE_TASK_NOT_FOUND: Int = -32002
         private val TASK_NOT_FOUND_RPC_CODES = setOf(CODE_INVALID_PARAMS, CODE_TASK_NOT_FOUND, -32004, -32040)
         private val TASK_NOT_FOUND_HINTS = listOf(
@@ -282,11 +288,13 @@ private class HttpMcpTaskRpcTransport(
             put("method", method)
             put("params", params)
         }
+        val idempotent = method in McpTaskExtension.READ_ONLY_METHODS
         val httpRequest = HttpRequest(
             method = "POST",
             url = url,
             headers = buildHeaders(method),
             body = payload.toString().encodeToByteArray(),
+            retryable = idempotent,
         )
         val envelope = executeExchange(method, id, httpRequest)
         return decodeRpcEnvelope(method, envelope)
@@ -330,17 +338,22 @@ private class HttpMcpTaskRpcTransport(
 
     private suspend fun collectResponse(request: HttpRequest, expectedId: Long): RawHttpExchange {
         val collector = TaskHttpCollector(expectedId)
+        if (!http.supportsStreaming) {
+            val response = http.execute(request)
+            val events = flow {
+                emit(HttpEvent.Response(response.statusCode, response.headers))
+                if (response.body.isNotEmpty()) emit(HttpEvent.Data(response.body))
+                emit(HttpEvent.Done)
+            }
+            return collectFromFlow(events, collector) ?: collector.finish()
+        }
         val matched = collectFromFlow(http.stream(request), collector)
         if (matched != null) return matched
         if (collector.sawResponse) return collector.finish()
-        val fallback = http.execute(request)
-        val fallbackCollector = TaskHttpCollector(expectedId)
-        val fallbackFlow = flow {
-            emit(HttpEvent.Response(fallback.statusCode, fallback.headers))
-            if (fallback.body.isNotEmpty()) emit(HttpEvent.Data(fallback.body))
-            emit(HttpEvent.Done)
-        }
-        return collectFromFlow(fallbackFlow, fallbackCollector) ?: fallbackCollector.finish()
+        throw McpTaskTransportException(
+            message = "HTTP stream closed without response.",
+            retryable = request.retryable,
+        )
     }
 
     private suspend fun collectFromFlow(
@@ -413,7 +426,15 @@ private class TaskHttpCollector(
     fun finish(): RawHttpExchange = if (isSse) {
         matchSseEnvelope(expectedId, statusCode, sseDecoder.finish()) ?: RawHttpExchange(statusCode, null)
     } else {
-        RawHttpExchange(statusCode, parseJsonObjectSafely(mergeByteChunks(chunks, totalBytes)))
+        val parsed = parseJsonObjectSafely(mergeByteChunks(chunks, totalBytes))
+        val valid = parsed?.takeIf {
+            validateJsonRpcResponseEnvelope(
+                envelope = it,
+                expectedId = JsonPrimitive(expectedId),
+                allowNullIdOnError = statusCode !in 200..299,
+            ) == null
+        }
+        RawHttpExchange(statusCode, valid)
     }
 
     private fun onResponseEvent(event: HttpEvent.Response): RawHttpExchange? {
@@ -444,7 +465,7 @@ private fun matchSseEnvelope(
     val expected = JsonPrimitive(expectedId)
     for (event in events) {
         val obj = parseJsonObjectSafely(event.data) ?: continue
-        if (obj["id"] == expected && (obj["result"] != null || obj["error"] != null)) {
+        if (validateJsonRpcResponseEnvelope(obj, expectedId = expected) == null) {
             return RawHttpExchange(statusCode, obj)
         }
     }

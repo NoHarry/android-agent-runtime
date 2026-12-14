@@ -4,12 +4,28 @@ import cc.noharry.agent.appserver.protocol.ClientCapabilities
 import cc.noharry.agent.appserver.protocol.ClientInfo
 import cc.noharry.agent.appserver.protocol.ClientRequests
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
+import cc.noharry.agent.appserver.protocol.ConversationItem
+import cc.noharry.agent.appserver.protocol.DataClearParams
 import cc.noharry.agent.appserver.protocol.Empty
+import cc.noharry.agent.appserver.protocol.ModelProvider
+import cc.noharry.agent.appserver.protocol.ProviderEndpoint
+import cc.noharry.agent.appserver.protocol.ProviderFetchParams
+import cc.noharry.agent.appserver.protocol.ModelListResult
+import cc.noharry.agent.appserver.protocol.RunOutcome
 import cc.noharry.agent.appserver.protocol.ServerFeatures
+import cc.noharry.agent.appserver.protocol.SettingsRequests
 import cc.noharry.agent.appserver.protocol.TextParams
 import cc.noharry.agent.appserver.protocol.TextResult
 import cc.noharry.agent.appserver.protocol.ThreadIdParams
+import cc.noharry.agent.appserver.protocol.ToolCallStatus
+import cc.noharry.agent.appserver.protocol.TranscriptRole
+import cc.noharry.agent.appserver.protocol.TurnInterruptParams
+import cc.noharry.agent.appserver.protocol.TurnStartParams
+import cc.noharry.agent.appserver.protocol.TurnSteerParams
+import cc.noharry.agent.appserver.protocol.USER_STEERING_LABEL
 import cc.noharry.agent.appserver.protocol.client.ServerClient
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
 import cc.noharry.agent.appserver.protocol.transport.BoundedMessageChannel
 import kotlin.test.Test
@@ -18,10 +34,14 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 
@@ -117,6 +137,273 @@ class AppServerCoreKmpTest {
         }
     }
 
+    @Test
+    fun scopedTurnExecutorPersistsUserInputToolCallsResponseAndTurnHistory() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val executor = CoreTurnExecutor { _, _, input, emitEvent ->
+            emitEvent(CoreTurnEvent.ToolCall("call-1", "lookup", """{"q":"$input"}""", status = ToolCallStatus.RUNNING))
+            emitEvent(CoreTurnEvent.ToolCall("call-1", "lookup", resultJson = """{"ok":true}""", status = ToolCallStatus.DONE))
+            emitEvent(CoreTurnEvent.AssistantDelta("Hello "))
+            emitEvent(CoreTurnEvent.AssistantDelta(input))
+        }
+        val server = AppServer.start(
+            platform = testPlatform(dispatcher),
+            config = CoreAppServerConfig(name = "turn-server", turnExecutor = executor),
+        )
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            val thread = client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("world"))
+            val settled = client.state.first { !it.isRunning && it.lastRun != null }
+
+            assertEquals(RunOutcome.COMPLETED, settled.lastRun?.outcome)
+            assertEquals(1, settled.sessions.single().turnCount)
+            assertEquals(1, settled.board.recentTurns.size)
+            assertEquals("Hello world", settled.board.recentTurns.single().finalResponse)
+            assertEquals("lookup", settled.board.lastAction?.toolName)
+
+            val read = client.request(ClientRequests.THREAD_READ, ThreadIdParams(thread.threadId))
+            assertEquals(3, read.items.size)
+            assertEquals("world", (read.items[0] as ConversationItem.TurnHeader).fullText)
+            assertEquals(ToolCallStatus.DONE, (read.items[1] as ConversationItem.ToolCallItem).status)
+            val reply = read.items[2] as ConversationItem.MessageItem
+            assertEquals(TranscriptRole.ASSISTANT, reply.role)
+            assertEquals("Hello world", reply.content)
+            assertTrue(reply.final)
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun scopedTurnExecutorSupportsSteerAndInterrupt() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val entered = CompletableDeferred<Unit>()
+        val steered = mutableListOf<String>()
+        var interrupted = false
+        val executor = object : CoreTurnExecutor {
+            override suspend fun executeTurn(threadId: String, turnId: String, input: String, emitEvent: suspend (CoreTurnEvent) -> Unit) {
+                emitEvent(CoreTurnEvent.AssistantDelta("working..."))
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+
+            override fun steer(threadId: String, turnId: String, text: String): Boolean {
+                steered += text
+                return true
+            }
+
+            override fun interrupt(threadId: String, turnId: String) {
+                interrupted = true
+            }
+        }
+        val server = AppServer.start(testPlatform(dispatcher), CoreAppServerConfig(name = "steer-server", turnExecutor = executor))
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            val thread = client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("long task"))
+            entered.await()
+            assertTrue(client.state.value.isRunning)
+
+            client.request(ClientRequests.TURN_STEER, TurnSteerParams("hurry up", thread.threadId))
+            assertEquals(listOf("hurry up"), steered)
+            assertTrue(client.request(ClientRequests.THREAD_READ, ThreadIdParams(thread.threadId)).items.any {
+                it is ConversationItem.TurnHeader && it.label == USER_STEERING_LABEL && it.fullText == "hurry up"
+            })
+
+            client.request(ClientRequests.TURN_INTERRUPT, TurnInterruptParams(thread.threadId))
+            val stopped = client.state.first { !it.isRunning && it.lastRun != null }
+            assertTrue(interrupted)
+            assertEquals(RunOutcome.STOPPED, stopped.lastRun?.outcome)
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun scopedTurnRequestsFailExplicitlyWhenNoTurnExecutorIsConfigured() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val server = AppServer.start(testPlatform(dispatcher), CoreAppServerConfig(name = "no-turn-server"))
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            val thread = client.request(ClientRequests.THREAD_START, Empty)
+
+            val startError = assertFailsWith<JsonRpcException> {
+                client.request(ClientRequests.TURN_START, TurnStartParams("hello"))
+            }
+            assertEquals(JsonRpcErrorCodes.METHOD_NOT_FOUND, startError.code)
+            assertEquals(TURN_EXECUTION_NOT_CONFIGURED, startError.message)
+
+            val steerError = assertFailsWith<JsonRpcException> {
+                client.request(ClientRequests.TURN_STEER, TurnSteerParams("more", thread.threadId))
+            }
+            assertEquals(JsonRpcErrorCodes.METHOD_NOT_FOUND, steerError.code)
+
+            val interruptError = assertFailsWith<JsonRpcException> {
+                client.request(ClientRequests.TURN_INTERRUPT, TurnInterruptParams(thread.threadId))
+            }
+            assertEquals(JsonRpcErrorCodes.METHOD_NOT_FOUND, interruptError.code)
+            assertTrue(client.request(ClientRequests.THREAD_READ, ThreadIdParams(thread.threadId)).items.isEmpty())
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun pluginRoutesAndTurnExecutorServiceAreNotSwallowedByStubBuiltIns() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val capabilityPlugin = object : CoreAppServerPlugin {
+            override val id = "capability-plugin"
+            override fun apply(ctx: CorePluginContext) {
+                ctx.provide(CoreTurnExecutor.SERVICE_KEY, CoreTurnExecutor { _, _, input, emit ->
+                    emit(CoreTurnEvent.Message("plugin-reply:$input"))
+                })
+                ctx.routes {
+                    on(SettingsRequests.PROVIDER_FETCH_MODELS) { ModelListResult(listOf("custom-m1", "custom-m2")) }
+                }
+            }
+        }
+        val server = AppServer.start(
+            platform = testPlatform(dispatcher),
+            config = CoreAppServerConfig(name = "plugin-cap", plugins = listOf(capabilityPlugin)),
+        )
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            val models = client.request(
+                SettingsRequests.PROVIDER_FETCH_MODELS,
+                ProviderFetchParams("p1", ModelProvider.OPENAI, ProviderEndpoint.CHAT_COMPLETIONS, "", "", "https://example.invalid"),
+            )
+            assertEquals(listOf("custom-m1", "custom-m2"), models.models)
+
+            val thread = client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("hi"))
+            val done = client.state.first { !it.isRunning && it.lastRun != null }
+            assertEquals("plugin-reply:hi", done.board.recentTurns.single().finalResponse)
+            assertEquals(2, client.request(ClientRequests.THREAD_READ, ThreadIdParams(thread.threadId)).items.size)
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun dataClearDeletesThreadsAndCallsActiveAndDisabledPluginClearers() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val cleared = mutableListOf<String>()
+        var failDisabled = false
+        val switches = InMemoryPluginSwitches().apply { set("off-memory", false) }
+        val activePlugin = clearablePlugin("active-plugin") { req ->
+            cleared += "active:${req.sessionId}:${req.also}"
+            true
+        }
+        val disabledPlugin = object : CoreAppServerPlugin {
+            override val id = "off-memory"
+            override fun apply(ctx: CorePluginContext) = Unit
+            override fun clearWhileOff(platform: AppServerPlatform, clearing: DataClearing): Boolean {
+                cleared += "off:${clearing.alsoClears("off-memory")}"
+                return !failDisabled
+            }
+        }
+        val server = AppServer.start(
+            platform = testPlatform(dispatcher, switches = switches),
+            config = CoreAppServerConfig(
+                name = "clear-server",
+                plugins = listOf(activePlugin, disabledPlugin),
+                turnExecutor = CoreTurnExecutor { _, _, input, emit -> emit(CoreTurnEvent.Message("ok:$input")) },
+            ),
+        )
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("keep?"))
+            client.state.first { !it.isRunning && it.lastRun != null }
+
+            val ok = client.request(SettingsRequests.DATA_CLEAR, DataClearParams(also = listOf("off-memory")))
+            assertTrue(ok.cleared)
+            assertTrue(client.request(ClientRequests.THREAD_LIST, Empty).threads.isEmpty())
+            assertEquals(listOf("active:null:[off-memory]", "off:true"), cleared)
+
+            cleared.clear()
+            failDisabled = true
+            client.request(ClientRequests.THREAD_START, Empty)
+            val partial = client.request(SettingsRequests.DATA_CLEAR, DataClearParams())
+            assertFalse(partial.cleared)
+            assertTrue(client.request(ClientRequests.THREAD_LIST, Empty).threads.isEmpty())
+            assertEquals(listOf("active:null:[]", "off:false"), cleared)
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun requiredPluginStartupFailureRollsBackPreviouslyStartedPluginsAndScopes() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val log = mutableListOf<String>()
+        var bootEnabled = false
+        val contexts = LinkedHashMap<String, CorePluginContext>()
+        val backgroundCancelled = CompletableDeferred<Unit>()
+        val base = lifecyclePlugin("base", log, contexts) { ctx ->
+            ctx.startOnBoot {}
+            ctx.scope.launch {
+                try { awaitCancellation() } finally { backgroundCancelled.complete(Unit) }
+            }
+        }
+        val child = lifecyclePlugin("child", log, contexts, needs = setOf("base"))
+        val requiredBroken = lifecyclePlugin("broken", log, contexts, needs = setOf("child"), required = true) {
+            error("required plugin crashed")
+        }
+        val hooks = object : AppServerPlatformHooks {
+            override fun onStartOnBootChanged(enabled: Boolean) { bootEnabled = enabled }
+        }
+        val error = assertFailsWith<IllegalStateException> {
+            AppServer.start(
+                platform = testPlatform(dispatcher, hooks = hooks),
+                config = CoreAppServerConfig(name = "rollback-server", plugins = listOf(base, child, requiredBroken)),
+            )
+        }
+        assertEquals("required plugin crashed", error.message)
+        assertEquals(listOf("start:base", "start:child", "start:broken", "stop:broken", "stop:child", "stop:base"), log)
+        assertFalse(contexts.getValue("base").scope.isActive)
+        assertFalse(contexts.getValue("child").scope.isActive)
+        assertTrue(backgroundCancelled.isCompleted)
+        assertFalse(bootEnabled)
+    }
+
+    private fun lifecyclePlugin(
+        id: String,
+        log: MutableList<String>,
+        contexts: MutableMap<String, CorePluginContext>,
+        needs: Set<String> = emptySet(),
+        required: Boolean = false,
+        extra: (CorePluginContext) -> Unit = {},
+    ) = object : CoreAppServerPlugin {
+        override val id = id
+        override val needs = needs
+        override val required = required
+        override fun apply(ctx: CorePluginContext) {
+            contexts[id] = ctx
+            log += "start:$id"
+            ctx.onStop { log += "stop:$id" }
+            extra(ctx)
+        }
+    }
+
+    private fun clearablePlugin(id: String, onClear: (DataClearing) -> Boolean) = object : CoreAppServerPlugin {
+        override val id = id
+        override fun apply(ctx: CorePluginContext) {
+            ctx.onClearData(onClear)
+        }
+    }
+
     private fun echoPlugin(log: MutableList<String>, feed: MutableStateFlow<String>) = object : CoreAppServerPlugin {
         override val id = "echo-plugin"
         override fun apply(ctx: CorePluginContext) {
@@ -139,12 +426,16 @@ class AppServerCoreKmpTest {
         storage: String = "/tmp/kmp-storage",
         strings: AppServerStrings = AppServerStrings.DEFAULT,
         assets: Map<String, ByteArray> = emptyMap(),
+        switches: PluginSwitches = InMemoryPluginSwitches(),
+        hooks: AppServerPlatformHooks = AppServerPlatformHooks.NONE,
     ): AppServerPlatform = object : AppServerPlatform {
         override val storageRootPath: String = storage
         override val workspaceRootPath: String = "$storage/workspace"
         override val strings: AppServerStrings = strings
         override val mainDispatcher: CoroutineDispatcher = dispatcher
         override val ioDispatcher: CoroutineDispatcher = dispatcher
+        override val pluginSwitches: PluginSwitches = switches
+        override val hooks: AppServerPlatformHooks = hooks
         override fun readAssetOrNull(path: String): ByteArray? = normalizeAssetPathOrNull(path)?.let { assets[it] }
     }
 }

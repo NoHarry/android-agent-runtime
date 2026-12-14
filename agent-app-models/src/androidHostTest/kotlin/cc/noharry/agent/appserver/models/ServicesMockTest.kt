@@ -98,15 +98,14 @@ class ServicesMockTest {
             val profile = ProviderProfile("p", "P", endpoint.endpoint.provider, "sk-test", "m", endpoint.baseUrl, endpoint.endpoint)
             val config = ProviderConfig.load(context).let { it.copy(profiles = it.profiles + profile) }
             FAILURES.getValue(service.id).forEach { (status, body, kind) ->
-                // OkHttp asks once more itself after a 408.
-                val sent = if (status == HTTP_REQUEST_TIMEOUT) 2 else 1
-                repeat(sent) { server.enqueue(MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body)) }
+                // Non-retryable POST bodies are one-shot, so OkHttp never silently replays on HTTP 408/503.
+                server.enqueue(MockResponse().setResponseCode(status).setHeader("Content-Type", "application/json").setBody(body))
                 val failure = runCatching {
                     withTimeout(CALL_MILLIS) { config.client(profile, stream = false).complete(REQUEST).toList() }
                 }.exceptionOrNull()
                 assertTrue("${service.id} $status: $failure", failure is ModelClientException)
                 assertEquals("${service.id} $status $body", kind?.code ?: RuntimeErrorCode.PROVIDER_HTTP_ERROR, (failure as ModelClientException).code)
-                repeat(sent) { assertTrue(service.id, server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS) != null) }
+                assertTrue(service.id, server.takeRequest(1, java.util.concurrent.TimeUnit.SECONDS) != null)
             }
         }
     }
