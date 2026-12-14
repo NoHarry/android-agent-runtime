@@ -469,8 +469,10 @@ class McpStreamingAndOutcomesTest {
             supportedProtocolVersions = listOf(McpProtocolVersions.LEGACY_2025_06),
             dialectCache = sharedCache,
         )
+        assertEquals(null, client2.negotiatedDialect)
         assertTrue(client2.connect().ok)
         assertEquals(McpProtocolVersions.LEGACY_2025_06, seenInitVersions.last())
+        assertEquals(McpDialectKind.Legacy2025(McpProtocolVersions.LEGACY_2025_06), client2.negotiatedDialect)
     }
 
     @Test
@@ -478,7 +480,7 @@ class McpStreamingAndOutcomesTest {
         val sharedCache = McpDialectCache()
         val methods = mutableListOf<String>()
         val transport = RecordingStreamTransport { req ->
-            val method = req.rpcMethod() ?: req.method
+            val method = req.rpcMethod()
             methods += method
             when (method) {
                 "server/discover", "tools/list" -> statusEvents(404)
@@ -527,7 +529,7 @@ class McpStreamingAndOutcomesTest {
         val sharedCache = McpDialectCache()
         val methods = mutableListOf<String>()
         val transport = RecordingStreamTransport { req ->
-            val method = req.rpcMethod() ?: req.method
+            val method = req.rpcMethod()
             methods += method
             when (method) {
                 "server/discover" -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"2026-07-28"}}""")

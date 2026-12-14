@@ -677,7 +677,7 @@ class StreamableMcpClient(
         val cached = dialectCache.get(dialectCacheKey) ?: return null
         return when (cached) {
             is McpDialectKind.Modern2026 -> if (cached.protocolVersion in supportedModernVersions) cached else null
-            is McpDialectKind.Legacy2025 -> if (allowLegacyFallback) cached else null
+            is McpDialectKind.Legacy2025 -> if (cached.protocolVersion in supportedLegacyVersions) cached else null
         }
     }
 
