@@ -1,0 +1,8 @@
+const val KOTLIN_VERSION = "2.4.21"
+const val COROUTINES_VERSION = "1.11.0"
+const val SERIALIZATION_VERSION = "1.13.0"
+const val OKIO_VERSION = "3.10.2"
+const val OKHTTP_VERSION = "4.12.0"
+const val ANDROID_COMPILE_SDK = 34
+const val ANDROID_MIN_SDK = 26
+const val ANDROID_TARGET_SDK = 34

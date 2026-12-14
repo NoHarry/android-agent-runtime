@@ -8,7 +8,7 @@ description = "One version for every Android Agent Runtime module."
 dependencies {
     constraints {
         listOf(
-            ":agent-api", ":agent-runtime", ":agent-runtime-android",
+            ":agent-api", ":agent-runtime",
             ":agent-exec-js", ":agent-android-use", ":agent-a2a", ":agent-acp",
             ":agent-app-protocol", ":agent-app-server", ":agent-app-models",
         ).forEach { api(project(it)) }

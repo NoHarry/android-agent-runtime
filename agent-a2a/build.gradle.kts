@@ -27,17 +27,17 @@ kotlin {
 val officialSdk = listOf("a2a-java-sdk-client", "a2a-java-sdk-http-client-android").map { "org.a2aproject.sdk:$it:1.1.0.Final" }
 
 dependencies {
-    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.1")
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:$COROUTINES_VERSION")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$SERIALIZATION_VERSION")
+    implementation("com.squareup.okhttp3:okhttp:$OKHTTP_VERSION")
     officialSdk.forEach { sdk ->
         compileOnly(sdk) { exclude(group = "org.a2aproject.sdk", module = "a2a-java-sdk-common") }
         testImplementation(sdk) { exclude(group = "org.a2aproject.sdk", module = "a2a-java-sdk-common") }
     }
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.1")
-    testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$COROUTINES_VERSION")
+    testImplementation("com.squareup.okhttp3:mockwebserver:$OKHTTP_VERSION")
 }
 
 // An app that has not added the official SDK: the module's tests but the official client's run again on a classpath

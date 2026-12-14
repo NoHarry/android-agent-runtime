@@ -53,14 +53,15 @@ abstract class SourceRulesTask : DefaultTask() {
 
     private fun functionsIn(lines: List<String>, extension: String): List<Triple<String, Int, Int>> {
         val patterns = if (extension == "java") JAVA_PATTERNS else KOTLIN_PATTERNS
+        val clean = sanitizeLines(lines)
         val functions = mutableListOf<Triple<String, Int, Int>>()
         lines.forEachIndexed { index, line ->
             val name = patterns.firstNotNullOfOrNull { it.find(line)?.groupValues?.get(1) }
-            if (name == null || '{' !in line) return@forEachIndexed
-            var depth = line.count { it == '{' } - line.count { it == '}' }
+            if (name == null || '{' !in clean[index]) return@forEachIndexed
+            var depth = clean[index].count { it == '{' } - clean[index].count { it == '}' }
             var end = index + 1
             while (end < lines.size && depth > 0) {
-                depth += lines[end].count { it == '{' } - lines[end].count { it == '}' }
+                depth += clean[end].count { it == '{' } - clean[end].count { it == '}' }
                 end++
             }
             functions += Triple(name, index + 1, end)
@@ -68,15 +69,57 @@ abstract class SourceRulesTask : DefaultTask() {
         return functions
     }
 
+    private fun sanitizeLines(lines: List<String>): List<String> {
+        var inRaw = false
+        var inBlock = false
+        return lines.map { line ->
+            val out = StringBuilder(line.length)
+            var i = 0
+            while (i < line.length) {
+                when {
+                    inRaw -> {
+                        val close = line.indexOf("\"\"\"", i)
+                        if (close >= 0) {
+                            inRaw = false
+                            i = close + 3
+                            while (i < line.length && line[i] == '"') i++
+                        } else {
+                            i = line.length
+                        }
+                    }
+                    inBlock -> {
+                        val close = line.indexOf("*/", i)
+                        if (close >= 0) { inBlock = false; i = close + 2 } else i = line.length
+                    }
+                    line.startsWith("//", i) -> i = line.length
+                    line.startsWith("/*", i) -> { inBlock = true; i += 2 }
+                    line.startsWith("\"\"\"", i) -> { inRaw = true; i += 3 }
+                    line[i] == '"' || line[i] == '\'' -> {
+                        val q = line[i++]
+                        while (i < line.length) {
+                            if (line[i] == '\\' && i + 1 < line.length) { i += 2; continue }
+                            if (line[i] == q) { i++; break }
+                            i++
+                        }
+                    }
+                    else -> out.append(line[i++])
+                }
+            }
+            out.toString()
+        }
+    }
+
     private companion object {
         const val MAX_FILE_LINES = 1000
         const val MAX_FUNCTION_LINES = 50
         val STDOUT = Regex("""System\.out\.println""")
+        val KOTLIN_MODIFIERS = """(?:public|private|protected|internal|open|abstract|final|sealed|companion|expect|actual|suspend|inline|noinline|crossinline|operator|infix|tailrec|override|external|\s)*"""
         val KOTLIN_PATTERNS = listOf(
-            Regex("""^\s*(?:public|private|protected|internal|open|abstract|final|sealed|companion|\s)*fun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\("""),
+            Regex("""^\s*${KOTLIN_MODIFIERS}fun\s+(?:<[^>{]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_<>,?.\s]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\("""),
             Regex(
-                """^\s*(?:public|private|protected|internal|open|abstract|final|sealed|companion|\s)*""" +
-                    """[A-Za-z_][A-Za-z0-9_<>\[\],\s?]+\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{""",
+                """^\s*(?!class\b|interface\b|object\b|enum\b|data\b|value\b|sealed\b|annotation\b)""" +
+                    """(?:public|private|protected|internal|open|abstract|final|\s)*""" +
+                    """(?!class\b|interface\b|object\b|enum\b|data\b|value\b|sealed\b|annotation\b)[A-Za-z_][A-Za-z0-9_<>\[\],\s?]+\s+([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*\{""",
             ),
         )
         val JAVA_PATTERNS = listOf(

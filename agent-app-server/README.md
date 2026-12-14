@@ -69,14 +69,12 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "cc.noharry.agent.appserver.sample.habits"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
         versionCode = 1
         versionName = "0.1"
     }
     compileOptions {
-        // The app server's workspace and event log use java.nio.file, which Android has from API 26.
-        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -95,10 +93,9 @@ kotlin {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(project(":agent-app-server"))
     implementation(project(":agent-app-protocol"))
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
     // The app server keeps conversations in SQLite: under Robolectric, a JVM, through the JDBC driver.
@@ -118,13 +115,11 @@ id("com.android.library") version "9.4.1" apply false
 id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
 ```
 
-- The server needs `minSdk` 24 and Java 17; the samples compile against API 34.
+- The server needs `minSdk` 26 and Java 17; the samples compile against API 34.
 - `ExperimentalAppServerApi`: the app server is experimental, and its entry points ask for an opt-in. The compiler
   option opts the whole module in; without it, each use is a warning. `AppServerPluginApi` is a second one, for what a
   plugin goes further with ([Plugins](#plugins)); without it, each use is an error. A module that only hosts the server
   needs the first alone.
-- Core library desugaring with `desugar_jdk_libs_nio` 2.1.5 or later: the server's workspace and event log use
-  `java.nio.file`, which Android has from API 26.
 - `project(":agent-app-server")` and `project(":agent-app-protocol")` are the modules above; `agent-app-server` gives
   you the runtime's `ToolProvider`, `RuntimeHook` and `ModelClient` as well, and `agent-app-protocol` is the protocol
   and its client, plain Kotlin. Clients run on coroutines (`kotlinx-coroutines-android`). An app outside this
@@ -134,11 +129,10 @@ id("org.jetbrains.kotlin.jvm") version "2.4.21" apply false
 <!-- published: samples/agent-app-sample-habits/build.gradle.kts dependencies -->
 ```kotlin
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(platform("cc.noharry:agent-bom:0.6.1"))
     implementation("cc.noharry:agent-app-server")
     implementation("cc.noharry:agent-app-protocol")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
     // The app server keeps conversations in SQLite: under Robolectric, a JVM, through the JDBC driver.
@@ -1508,7 +1502,7 @@ in the data with that day (`effectiveFrom`) and applies from it.
 settings (a model's window, picture switch and requested output, a price typed in with its currency) win over both. A
 host's price is in `USD` or `CNY`; another currency is a configuration error when the `AppServerConfig` is made:
 
-<!-- quote: agent-app-models/src/test/java/cc/noharry/agent/appserver/models/OverridesTest.kt host-overrides -->
+<!-- quote: agent-app-models/src/androidHostTest/kotlin/cc/noharry/agent/appserver/models/OverridesTest.kt host-overrides -->
 ```kotlin
 val config = AppServerConfig(
     name = "notes",
@@ -1525,7 +1519,7 @@ any plugin (`plugins/set {"id":"models",...}`).
 profile with its base URL. An adapter is for what the server should know of it, as the module's are, in a plugin
 (`ctx.providerAdapter`, with the second opt-in, `@AppServerPluginApi`):
 
-<!-- quote: agent-app-models/src/test/java/cc/noharry/agent/appserver/models/OwnAdapterExampleTest.kt own-adapter -->
+<!-- quote: agent-app-models/src/androidHostTest/kotlin/cc/noharry/agent/appserver/models/OwnAdapterExampleTest.kt own-adapter -->
 ```kotlin
 /** A service the server should know: where it is, its model with its facts and price, how it says a key ran dry. */
 object ExampleAdapter : ProviderAdapter {

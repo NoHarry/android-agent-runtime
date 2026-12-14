@@ -29,9 +29,8 @@ rootProject.name = "android-agent-runtime"
 
 // Android-neutral conversation contracts and extension interfaces.
 include(":agent-api")
-// The runtime (plain JVM) and its Android layer.
+// The multiplatform runtime (JVM, Android, iOS).
 include(":agent-runtime")
-include(":agent-runtime-android")
 // Optional modules.
 include(":agent-exec-js")
 include(":agent-android-use")

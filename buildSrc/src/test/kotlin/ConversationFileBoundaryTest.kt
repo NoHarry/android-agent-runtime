@@ -37,4 +37,17 @@ class ConversationFileBoundaryTest {
     @Test fun aWildcardNioImportDoesNotHideFilesWrites() {
         assertFalse(ConversationFileRules.problems(thread, "import java.nio.file.*\nFiles.write(target, bytes)").isEmpty())
     }
+
+    @Test fun kmpSourceSetsAndOkioOrNativeIoAreChecked() {
+        val common = "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/runtime/thread/ThreadState.kt"
+        val ios = "agent-runtime/src/iosMain/kotlin/cc/noharry/agent/runtime/log/NativeLeak.kt"
+        val commonBridge = "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/runtime/AppServerBridge.kt"
+        assertFalse(ConversationFileRules.problems(common, "import okio.FileSystem").isEmpty())
+        assertFalse(ConversationFileRules.problems(common, "FileSystem.SYSTEM.sink(path)").isEmpty())
+        assertFalse(ConversationFileRules.problems(ios, "platform.posix.fopen(path, \"wb\")").isEmpty())
+        assertFalse(ConversationFileRules.problems(ios, "sqlite3_open_v2(path, ptr, flags, null)").isEmpty())
+        assertFalse(ConversationFileRules.problems(commonBridge, "fs.source(path)").isEmpty())
+        val iosStore = "agent-runtime/src/iosMain/kotlin/cc/noharry/agent/runtime/log/store/NativeLogStorage.kt"
+        assert(ConversationFileRules.problems(iosStore, "sqlite3_open_v2(path, ptr, flags, null)").isEmpty())
+    }
 }

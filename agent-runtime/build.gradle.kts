@@ -1,56 +1,94 @@
 plugins {
-    kotlin("jvm")
-    id("com.vanniktech.maven.publish")
+    id("org.jetbrains.kotlin.multiplatform")
+    id("com.android.kotlin.multiplatform.library")
+    id("com.vanniktech.maven.publish.base")
 }
 
-description = "The runtime and host facade on the JVM: model clients, MCP, skills, subagents, sessions, hooks and policy."
+description = "Multiplatform agent runtime and host facade (JVM, Android, iOS): model clients, MCP, skills, subagents, sessions, hooks and policy."
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_17
-    targetCompatibility = JavaVersion.VERSION_17
-}
-
-kotlin {
-    jvmToolchain(17)
-}
-
-dependencies {
-    api(project(":agent-api"))
-    // Public API exposes Flow/suspend signatures; api scope keeps external consumers compiling.
-    api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.1")
-    // Public policy APIs expose JsonObject; api scope keeps external consumers compiling.
-    api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.1")
-    // The session log's JDBC driver (docs/design/log-as-source-detail.md 1.2): the runtime opens jdbc:sqlite: URLs through
-    // DriverManager and names no class of it, so only the tests carry it; a JVM host with storage(dir) adds it.
-    testImplementation("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
-}
-
-// The version the runtime is built as, which the session log's database keeps in its meta table (1.3).
 val buildVersion = tasks.register<VersionSourceTask>("generateBuildVersion") {
     packageName.set("cc.noharry.agent.runtime.log")
     constant.set("LOG_SDK_VERSION")
     version.set(providers.gradleProperty("VERSION_NAME"))
     outputDirectory.set(layout.buildDirectory.dir("generated/source/buildVersion"))
 }
-kotlin.sourceSets.named("main") { kotlin.srcDir(buildVersion) }
-// The log store's suites that run on every driver (log-as-source-detail.md 10.1): here on the memory and JDBC drivers,
-// and in agent-runtime-android's instrumented tests on the platform's SQLite.
-kotlin.sourceSets.named("test") { kotlin.srcDir("src/storeTest/kotlin") }
-// ProcessKillTest's runs (10.1): 10 in ciCheck, more before a release with -PprocessKillRuns=<n>; -PprocessKillSeed=<n>
-// replays a failure's seed.
+
+kotlin {
+    jvmToolchain(17)
+    applyDefaultHierarchyTemplate()
+
+    jvm()
+    android {
+        namespace = "cc.noharry.agent.runtime"
+        compileSdk = ANDROID_COMPILE_SDK
+        minSdk = ANDROID_MIN_SDK
+        optimization {
+            consumerKeepRules.publish = true
+            consumerKeepRules.files.add(file("consumer-proguard-rules.pro"))
+        }
+        withHostTest {
+            isIncludeAndroidResources = true
+        }
+        withDeviceTest {
+            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        }
+    }
+    iosArm64()
+    iosSimulatorArm64()
+
+    sourceSets {
+        val jvmAndAndroidMain by creating {
+            dependsOn(commonMain.get())
+        }
+        jvmMain.get().dependsOn(jvmAndAndroidMain)
+        androidMain.get().dependsOn(jvmAndAndroidMain)
+
+        commonMain {
+            kotlin.srcDir(buildVersion)
+            dependencies {
+                api(project(":agent-api"))
+                api("org.jetbrains.kotlinx:kotlinx-coroutines-core:$COROUTINES_VERSION")
+                api("org.jetbrains.kotlinx:kotlinx-serialization-json:$SERIALIZATION_VERSION")
+                implementation("com.squareup.okio:okio:$OKIO_VERSION")
+            }
+        }
+        jvmAndAndroidMain.dependencies {
+            implementation("com.squareup.okhttp3:okhttp:$OKHTTP_VERSION")
+        }
+        androidMain.dependencies {
+            implementation("androidx.documentfile:documentfile:1.0.1")
+        }
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$COROUTINES_VERSION")
+        }
+        jvmTest {
+            kotlin.srcDir("src/storeTest/kotlin")
+            dependencies {
+                implementation("junit:junit:4.13.2")
+                implementation("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
+            }
+        }
+        getByName("androidHostTest").dependencies {
+            implementation("junit:junit:4.13.2")
+            implementation("org.robolectric:robolectric:4.12.2")
+            implementation("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
+        }
+        getByName("androidDeviceTest") {
+            kotlin.srcDir("src/storeTest/kotlin")
+            dependencies {
+                implementation("junit:junit:4.13.2")
+                implementation("androidx.test:runner:1.5.2")
+            }
+        }
+    }
+}
+
 val processKillRuns = providers.gradleProperty("processKillRuns").orElse("10")
 val processKillSeed = providers.gradleProperty("processKillSeed")
-// LogFlushBenchmark runs only when asked: -PlogFlushBench=<turns> measures the flush points of that many turns.
 val logFlushBench = providers.gradleProperty("logFlushBench")
-// LegacyImportTest also imports a private copy of real 0.5 data when given -PlegacyData=<dir> (10.1); it never enters
-// the repository, and the test reports counts only.
 val legacyData = providers.gradleProperty("legacyData")
-tasks.named<Test>("test") {
-    // Each turn request is checked against the one rebuilt from the log (docs/design/log-as-source-detail.md 2.4).
+tasks.named<Test>("jvmTest") {
     systemProperty("cc.noharry.agent.log.debugChecks", "true")
     systemProperty("processKillRuns", processKillRuns.get())
     processKillSeed.orNull?.let { systemProperty("processKillSeed", it) }
@@ -58,20 +96,24 @@ tasks.named<Test>("test") {
     legacyData.orNull?.let { systemProperty("legacyData", it) }
 }
 
-// The session log's record catalogue (docs/design/log-as-source-detail.md 10.2), rendered from the record codecs:
-// logCatalogCheck, part of check and ciCheck beside apiCheck, fails when it differs from log/log-catalog.txt;
-// logCatalogDump writes the file after an intended change.
 val logCatalog = layout.projectDirectory.file("log/log-catalog.txt")
+val jvmMainCompilation = kotlin.jvm().compilations.named("main")
+val logCatalogClasspath = files(
+    jvmMainCompilation.map { it.output.allOutputs },
+    configurations.named("jvmRuntimeClasspath"),
+)
 val logCatalogCheck by tasks.registering(LogCatalogTask::class) {
     description = "Fails when the session log's record codecs differ from log/log-catalog.txt."
-    classpath.from(sourceSets.main.map { it.runtimeClasspath })
+    dependsOn("jvmMainClasses")
+    classpath.from(logCatalogClasspath)
     catalogClass.set("cc.noharry.agent.runtime.log.records.LogCatalogText")
     catalogFile.set(logCatalog)
 }
 tasks.register<LogCatalogTask>("logCatalogDump") {
     group = "other"
     description = "Writes the session log's record catalogue, log/log-catalog.txt, from the record codecs."
-    classpath.from(sourceSets.main.map { it.runtimeClasspath })
+    dependsOn("jvmMainClasses")
+    classpath.from(logCatalogClasspath)
     catalogClass.set("cc.noharry.agent.runtime.log.records.LogCatalogText")
     catalogFile.set(logCatalog)
     dump.set(true)

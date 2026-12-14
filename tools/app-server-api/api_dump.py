@@ -23,7 +23,18 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCES = ROOT / "agent-app-server" / "src" / "main" / "java"
+SERVER_SRC = ROOT / "agent-app-server" / "src"
+DEFAULT_SOURCE_ROOTS = (
+    ("common", SERVER_SRC / "commonMain" / "kotlin"),
+    ("common", SERVER_SRC / "commonMain" / "java"),
+    ("jvmAndAndroid", SERVER_SRC / "jvmAndAndroidMain" / "kotlin"),
+    ("android", SERVER_SRC / "androidMain" / "kotlin"),
+    ("android", SERVER_SRC / "androidMain" / "java"),
+    ("android", SERVER_SRC / "main" / "java"),
+    ("android", SERVER_SRC / "main" / "kotlin"),
+    ("jvm", SERVER_SRC / "jvmMain" / "kotlin"),
+    ("ios", SERVER_SRC / "iosMain" / "kotlin"),
+)
 DUMP = ROOT / "agent-app-server" / "api" / "agent-app-server-levels.txt"
 # An annotation as it is written on a declaration (not inside @OptIn(...)), short or with its package.
 TEST_MARK = re.compile(r"(?<![\w.(])@(?:cc\.noharry\.agent\.appserver\.)?InternalAppServerApi\b(?!::)")
@@ -134,53 +145,66 @@ def header(code, depths, start, delegates=False):
     return re.sub(r"\s+", " ", code[start:i]).strip().rstrip(",")
 
 
-def entries(sources=SOURCES):
+def entries(sources=None):
+    roots = [("custom", sources)] if sources is not None else [(t, p) for t, p in DEFAULT_SOURCE_ROOTS if p.is_dir()]
     rows = []
-    for path in sorted(sources.rglob("*.kt")):
-        text = path.read_text(encoding="utf-8")
-        scan = Scan(text)
-        code, depths = scan.code, scan.depths
-        pkg = re.search(r"^package ([\w.]+)", code, re.M).group(1)
-        offset, annotations, owners = 0, [], {}
-        # Each owner: (its path, whether it has members, whether it is an enum, its level).
-        for line in code.split("\n"):
-            depth = depths[offset] if offset < len(depths) else None
-            m = DECL.match(line)
-            stripped = line.strip()
-            level = (len(line) - len(line.lstrip(" "))) // 4
-            parent = owners.get(level - 1) if level else ("", True, False, "host")
-            if m and depth is not None:
-                indent, annos, mods, kind, rest = m.groups()
-                vis = (VISIBILITY.search(mods) or [None, None])[1]
-                own_level = level_of(annos + " " + " ".join(annotations), parent[3] if parent else "host")
-                name = re.match(r"\s*(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?(\w+)", rest) if kind in ("fun", "val", "var") \
-                    else re.match(r"\s*(\w+)", rest)
-                name = "constructor" if kind == "constructor" else name.group(1) if name else "?"
-                if kind == "object" and "companion" in mods:
-                    name = "Companion"
-                visible = vis in (None, "public", "protected") and "override" not in mods
-                if level == depth and parent is not None and parent[1] and visible:
-                    path = f"{parent[0] + '.' if parent[0] else ''}{name}"
-                    start = offset + len(indent) + len(annos)
-                    rows.append(f"{pkg}.{path} | {own_level} | {header(code, depths, start, delegates=kind == 'constructor')}")
-                    owners[level] = (path, kind in ("class", "interface", "object"), "enum" in mods, own_level)
-                elif level == depth:
-                    owners[level] = (name, False, False, "host")
-                for deeper in [k for k in owners if k > level]:
-                    del owners[deeper]
-            elif depth is not None and level == depth and stripped[:1].isalpha() and parent is not None:
-                entry = ENUM_ENTRY.match(line) if parent[2] else None
-                if entry:
-                    # A public enum's entries are its API too.
-                    rows.append(f"{pkg}.{parent[0]}.{entry.group(1)} | {parent[3]} | {entry.group(1)}")
-                if "{" in line:
-                    # A body nothing above names (an `init` block, an enum entry's): what is declared in it is not the
-                    # previous declaration's.
-                    owners[level] = (entry.group(1) if entry else "?", False, False, "host")
+    seen_expect = set()
+    collected = []
+    for target, root in roots:
+        for path in sorted(root.rglob("*.kt")):
+            text = path.read_text(encoding="utf-8")
+            scan = Scan(text)
+            code, depths = scan.code, scan.depths
+            pkg_match = re.search(r"^package ([\w.]+)", code, re.M)
+            if not pkg_match:
+                continue
+            pkg = pkg_match.group(1)
+            offset, annotations, owners = 0, [], {}
+            # Each owner: (its path, whether it has members, whether it is an enum, its level).
+            for line in code.split("\n"):
+                depth = depths[offset] if offset < len(depths) else None
+                m = DECL.match(line)
+                stripped = line.strip()
+                level = (len(line) - len(line.lstrip(" "))) // 4
+                parent = owners.get(level - 1) if level else ("", True, False, "host")
+                if m and depth is not None:
+                    indent, annos, mods, kind, rest = m.groups()
+                    vis = (VISIBILITY.search(mods) or [None, None])[1]
+                    own_level = level_of(annos + " " + " ".join(annotations), parent[3] if parent else "host")
+                    name = re.match(r"\s*(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?(\w+)", rest) if kind in ("fun", "val", "var") \
+                        else re.match(r"\s*(\w+)", rest)
+                    name = "constructor" if kind == "constructor" else name.group(1) if name else "?"
+                    if kind == "object" and "companion" in mods:
+                        name = "Companion"
+                    visible = vis in (None, "public", "protected") and "override" not in mods
+                    if level == depth and parent is not None and parent[1] and visible:
+                        fqn_path = f"{parent[0] + '.' if parent[0] else ''}{name}"
+                        start = offset + len(indent) + len(annos)
+                        hdr = header(code, depths, start, delegates=kind == "constructor")
+                        is_expect = bool(re.search(r"\bexpect\b", mods))
+                        is_actual = bool(re.search(r"\bactual\b", mods))
+                        if is_expect:
+                            seen_expect.add(f"{pkg}.{fqn_path}")
+                        collected.append((f"{pkg}.{fqn_path}", own_level, target, hdr, is_actual))
+                        owners[level] = (fqn_path, kind in ("class", "interface", "object"), "enum" in mods, own_level)
+                    elif level == depth:
+                        owners[level] = (name, False, False, "host")
                     for deeper in [k for k in owners if k > level]:
                         del owners[deeper]
-            annotations = annotations + [stripped] if stripped.startswith("@") else []
-            offset += len(line) + 1
+                elif depth is not None and level == depth and stripped[:1].isalpha() and parent is not None:
+                    entry = ENUM_ENTRY.match(line) if parent[2] else None
+                    if entry:
+                        collected.append((f"{pkg}.{parent[0]}.{entry.group(1)}", parent[3], target, entry.group(1), False))
+                    if "{" in line:
+                        owners[level] = (entry.group(1) if entry else "?", False, False, "host")
+                        for deeper in [k for k in owners if k > level]:
+                            del owners[deeper]
+                annotations = annotations + [stripped] if stripped.startswith("@") else []
+                offset += len(line) + 1
+    for fqn, own_level, target, hdr, is_actual in collected:
+        if is_actual and fqn in seen_expect:
+            continue
+        rows.append(f"{fqn} | {own_level} | {target} | {hdr}")
     return sorted(set(rows))
 
 
@@ -199,7 +223,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--write", action="store_true", help="write the dump instead of checking it")
     parser.add_argument("--counts", action="store_true", help="print how many declarations each level has")
-    parser.add_argument("--sources", type=Path, default=SOURCES, help="another copy of the module's main sources")
+    parser.add_argument("--sources", type=Path, default=None, help="another copy of the module's main sources")
     args = parser.parse_args()
     rows = entries(args.sources)
     if args.counts:

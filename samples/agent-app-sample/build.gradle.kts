@@ -11,14 +11,12 @@ android {
     compileSdk = 34
     defaultConfig {
         applicationId = "cc.noharry.agent.appserver.sample"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 34
         versionCode = 1
         versionName = "0.1"
     }
     compileOptions {
-        // The app server's workspace and event log use java.nio.file, which Android has from API 26.
-        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -40,10 +38,9 @@ kotlin {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.5")
     implementation(project(":agent-app-server"))
     implementation(project(":agent-app-protocol"))
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$COROUTINES_VERSION")
 }
 
 /**
