@@ -14,6 +14,7 @@ import java.io.IOException
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.MediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,17 +52,28 @@ class OkHttpHttpTransport @JvmOverloads constructor(
         )
     }
 
-    override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
-        calls.stream(
-            request = request,
-            onResponse = { statusCode, headers -> emit(HttpEvent.Response(statusCode, headers)) },
-            onData = { bytes -> emit(HttpEvent.Data(bytes)) },
-        )
-        emit(HttpEvent.Done)
-    }.flowOn(Dispatchers.IO)
+    override fun stream(request: HttpRequest): Flow<HttpEvent> =
+        calls.streamFlow(request, strictSingleAttempt = false)
 
     override suspend fun execute(request: HttpRequest): HttpResponse =
-        calls.execute(request)
+        calls.execute(request, strictSingleAttempt = false)
+
+    internal fun strictSingleAttemptView(): HttpTransport = StrictSingleAttemptOkHttpTransport(calls)
+}
+
+internal actual fun HttpTransport.forStrictSingleAttempt(): HttpTransport =
+    if (this is OkHttpHttpTransport) strictSingleAttemptView() else this
+
+private class StrictSingleAttemptOkHttpTransport(
+    private val calls: OkHttpCalls,
+) : HttpTransport {
+    override val supportsStreaming: Boolean = true
+
+    override fun stream(request: HttpRequest): Flow<HttpEvent> =
+        calls.streamFlow(request, strictSingleAttempt = true)
+
+    override suspend fun execute(request: HttpRequest): HttpResponse =
+        calls.execute(request, strictSingleAttempt = true)
 }
 
 private object DefaultOkHttpTransport : OkHttpCalls(
@@ -78,8 +90,10 @@ private open class OkHttpCalls(val client: OkHttpClient) {
         .retryOnConnectionFailure(false)
         .build()
 
-    suspend fun execute(request: HttpRequest): HttpResponse = withContext(Dispatchers.IO) {
-        cancellable(newCall(request)) { call ->
+    private val strictSingleAttemptClient: OkHttpClient by lazy { buildStrictSingleAttemptClient(client) }
+
+    suspend fun execute(request: HttpRequest, strictSingleAttempt: Boolean = false): HttpResponse = withContext(Dispatchers.IO) {
+        cancellable(newCall(request, strictSingleAttempt)) { call ->
             call.execute().use { response ->
                 HttpResponse(
                     statusCode = response.code,
@@ -92,27 +106,53 @@ private open class OkHttpCalls(val client: OkHttpClient) {
 
     suspend fun stream(
         request: HttpRequest,
+        strictSingleAttempt: Boolean = false,
         onResponse: suspend (Int, Map<String, List<String>>) -> Unit,
         onData: suspend (ByteArray) -> Unit,
-    ) = cancellable(newCall(request)) { call ->
+    ) = cancellable(newCall(request, strictSingleAttempt)) { call ->
         call.execute().use { response ->
             onResponse(response.code, response.headers.toMultimap())
             val source = response.body?.source() ?: return@use
             val buffer = Buffer()
             while (source.read(buffer, STREAM_CHUNK_SIZE) != -1L) {
                 val bytes = buffer.readByteArray()
-                if (bytes.isNotEmpty()) {
-                    onData(bytes)
-                }
+                if (bytes.isNotEmpty()) onData(bytes)
             }
         }
     }
 
-    private fun newCall(request: HttpRequest): Call {
-        val effectiveClient = if (request.retryable) client else nonRetryClient
+    private fun newCall(request: HttpRequest, strictSingleAttempt: Boolean): Call {
+        val effectiveClient = when {
+            request.retryable -> client
+            strictSingleAttempt || request.hasMcpProtocolHeaders() -> strictSingleAttemptClient
+            else -> nonRetryClient
+        }
         return effectiveClient.newCall(request.toOkHttpRequest())
     }
 }
+
+private fun OkHttpCalls.streamFlow(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> = flow {
+    stream(
+        request = request,
+        strictSingleAttempt = strictSingleAttempt,
+        onResponse = { statusCode, headers -> emit(HttpEvent.Response(statusCode, headers)) },
+        onData = { bytes -> emit(HttpEvent.Data(bytes)) },
+    )
+    emit(HttpEvent.Done)
+}.flowOn(Dispatchers.IO)
+
+/**
+ * Dedicated zero-idle pool + disabled redirects for strict single-attempt non-retryable exchanges
+ * (such as MCP `tools/call`): isolated from [base]'s pool so stale/closed sockets left by prior
+ * discovery calls or idle keep-alive closures are never reused, and `maxIdleConnections = 0`
+ * synchronously evicts and closes the socket once the exchange finishes.
+ */
+private fun buildStrictSingleAttemptClient(base: OkHttpClient): OkHttpClient = base.newBuilder()
+    .connectionPool(ConnectionPool(0, 1L, TimeUnit.SECONDS))
+    .retryOnConnectionFailure(false)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .build()
 
 /**
  * Runs [block] on [call], cancelling the call when the caller is: a blocking OkHttp call does not see a coroutine

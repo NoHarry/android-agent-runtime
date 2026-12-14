@@ -128,6 +128,8 @@ class DarwinHttpTransport(
     }
 }
 
+internal actual fun HttpTransport.forStrictSingleAttempt(): HttpTransport = this
+
 @OptIn(ExperimentalForeignApi::class)
 private class StreamingSessionDelegate(
     private val scope: ProducerScope<HttpEvent>,

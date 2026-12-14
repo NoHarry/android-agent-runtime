@@ -14,6 +14,7 @@ import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpTransport
+import cc.noharry.agent.transport.forStrictSingleAttempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
@@ -333,11 +334,12 @@ private fun mergeMetaIfAbsent(obj: JsonObject, meta: JsonObject?): JsonObject {
 
 private class HttpMcpTaskRpcTransport(
     private val url: String,
-    private val http: HttpTransport,
+    http: HttpTransport,
     private val headersProvider: () -> Map<String, String>,
     private val protocolVersion: String,
     private val timeoutMillis: Long,
 ) : McpTaskRpcTransport {
+    private val http: HttpTransport = http.forStrictSingleAttempt()
     init {
         require(url.isNotBlank()) { "url must not be blank." }
         require(timeoutMillis > 0L) { "timeoutMillis must be positive." }

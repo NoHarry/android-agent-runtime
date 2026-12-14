@@ -10,6 +10,7 @@ import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpTransport
+import cc.noharry.agent.transport.forStrictSingleAttempt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
@@ -54,12 +55,13 @@ internal class McpTransportExecutor(
     val url: String,
     private val headersProvider: () -> Map<String, String>,
     private val queryProvider: () -> Map<String, String>,
-    val http: HttpTransport,
+    http: HttpTransport,
     val messages: McpClientMessages,
     private val authProvider: McpAuthProvider? = null,
     private val interactionHandler: McpInteractionHandler? = null,
     private val onNotification: (McpServerNotification) -> Unit = {},
 ) {
+    val http: HttpTransport = http.forStrictSingleAttempt()
     private val idLock = PlatformReentrantLock()
     private var nextRpcId = 1
 

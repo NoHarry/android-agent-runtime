@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.MediaType
@@ -58,12 +59,28 @@ class AppServerHttpTransport(
 ) : HttpTransport {
     override val supportsStreaming: Boolean = true
 
-    private val client: OkHttpClient = buildClient(context)
+    private val appContext: Context = context.applicationContext ?: context
+    private val client: OkHttpClient = buildClient(appContext)
     private val nonRetryableClient: OkHttpClient = client.newBuilder().retryOnConnectionFailure(false).build()
+    private val strictNonRetryableClient: OkHttpClient by lazy { buildStrictNonRetryableClient(appContext) }
 
     /** Cancelling the collector cancels the call, so a caller's timeout ends a stalled stream at once. */
-    override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
-        val call = clientFor(request).newCall(request.toOkHttpRequest())
+    override fun stream(request: HttpRequest): Flow<HttpEvent> =
+        streamWith(request, strictSingleAttempt = false)
+
+    /** Cancelling the caller cancels the call (a timeout around it takes effect at once). */
+    override suspend fun execute(request: HttpRequest): HttpResponse =
+        executeWith(request, strictSingleAttempt = false)
+
+    /**
+     * Returns a view of this transport for strict single-attempt callers (e.g. MCP): non-retryable
+     * requests run on an isolated zero-idle connection pool without redirect following or 307/308 replay,
+     * while retryable requests keep normal pooling and [followRedirects].
+     */
+    internal fun forStrictSingleAttempt(): HttpTransport = StrictSingleAttemptView(this)
+
+    internal fun streamWith(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> = flow {
+        val call = clientFor(request, strictSingleAttempt).newCall(request.toOkHttpRequest())
         coroutineScope {
             // Cancelled with this coroutine even while the read below blocks; cancelling the call ends that read.
             val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
@@ -94,23 +111,23 @@ class AppServerHttpTransport(
         }
     }.flowOn(Dispatchers.IO)
 
-    /** Cancelling the caller cancels the call (a timeout around it takes effect at once). */
-    override suspend fun execute(request: HttpRequest): HttpResponse = suspendCancellableCoroutine { continuation ->
-        val call = clientFor(request).newCall(request.toOkHttpRequest())
-        continuation.invokeOnCancellation { call.cancel() }
-        call.enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                continuation.resumeWithException(e)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                val result = runCatching {
-                    response.use { HttpResponse(it.code, it.headers.toMultimap(), it.body?.bytes() ?: ByteArray(0)) }
+    internal suspend fun executeWith(request: HttpRequest, strictSingleAttempt: Boolean): HttpResponse =
+        suspendCancellableCoroutine { continuation ->
+            val call = clientFor(request, strictSingleAttempt).newCall(request.toOkHttpRequest())
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWithException(e)
                 }
-                continuation.resumeWith(result)
-            }
-        })
-    }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use { HttpResponse(it.code, it.headers.toMultimap(), it.body?.bytes() ?: ByteArray(0)) }
+                    }
+                    continuation.resumeWith(result)
+                }
+            })
+        }
 
     private fun buildClient(context: Context): OkHttpClient =
         appServerHttpClient(context)
@@ -123,8 +140,25 @@ class AppServerHttpTransport(
             .apply { if (followRedirects) addInterceptor(OneShotRedirectInterceptor) }
             .build()
 
-    private fun clientFor(request: HttpRequest): OkHttpClient =
-        if (request.retryable) client else nonRetryableClient
+    // Built directly from [appServerHttpClient] (without [OneShotRedirectInterceptor]) with a zero-idle
+    // pool so non-retryable MCP exchanges never draw a stale pooled socket or follow/replay 302/307/308.
+    private fun buildStrictNonRetryableClient(context: Context): OkHttpClient =
+        appServerHttpClient(context)
+            .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .callTimeout(callTimeoutSeconds, TimeUnit.SECONDS)
+            .connectionPool(ConnectionPool(0, 1L, TimeUnit.SECONDS))
+            .retryOnConnectionFailure(false)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .build()
+
+    private fun clientFor(request: HttpRequest, strictSingleAttempt: Boolean): OkHttpClient = when {
+        request.retryable -> client
+        strictSingleAttempt || request.hasMcpProtocolHeaders() -> strictNonRetryableClient
+        else -> nonRetryableClient
+    }
 
     private fun HttpRequest.toOkHttpRequest(): Request {
         val builder = Request.Builder().url(url)
@@ -148,6 +182,23 @@ class AppServerHttpTransport(
         internal const val READ_TIMEOUT_SECONDS = 180L
         internal const val CALL_TIMEOUT_SECONDS = 240L
     }
+}
+
+private class StrictSingleAttemptView(
+    private val delegate: AppServerHttpTransport,
+) : HttpTransport {
+    override val supportsStreaming: Boolean = true
+
+    override fun stream(request: HttpRequest): Flow<HttpEvent> =
+        delegate.streamWith(request, strictSingleAttempt = true)
+
+    override suspend fun execute(request: HttpRequest): HttpResponse =
+        delegate.executeWith(request, strictSingleAttempt = true)
+}
+
+private fun HttpRequest.hasMcpProtocolHeaders(): Boolean = headers.keys.any { key ->
+    key.equals("MCP-Protocol-Version", ignoreCase = true) ||
+        key.equals("Mcp-Method", ignoreCase = true)
 }
 
 /**

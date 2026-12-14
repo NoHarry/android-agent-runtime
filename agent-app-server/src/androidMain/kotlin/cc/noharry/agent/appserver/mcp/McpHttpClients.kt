@@ -43,7 +43,7 @@ internal object McpHttpClients {
     ): McpHttpClient = McpHttpClient(
         url = url,
         headers = headers,
-        http = AppServerHttpTransport(app, followRedirects = followRedirects),
+        http = AppServerHttpTransport(app, followRedirects = followRedirects).forStrictSingleAttempt(),
         clientName = app.packageName,
         clientVersion = app.versionName(),
         query = query,

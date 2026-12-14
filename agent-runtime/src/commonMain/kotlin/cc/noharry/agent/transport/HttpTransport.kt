@@ -42,3 +42,20 @@ sealed interface HttpEvent {
 
     data object Done : HttpEvent
 }
+
+/**
+ * Returns a view of this transport that executes non-retryable (`retryable == false`) requests on an
+ * isolated zero-idle connection pool with redirect following disabled, while leaving retryable
+ * requests on the normal pooled client.
+ */
+internal expect fun HttpTransport.forStrictSingleAttempt(): HttpTransport
+
+/**
+ * True when this request carries standard MCP Streamable HTTP headers (`MCP-Protocol-Version` or
+ * `Mcp-Method`), serving as defense-in-depth when an MCP client runs over a decorated or cross-module
+ * transport.
+ */
+internal fun HttpRequest.hasMcpProtocolHeaders(): Boolean = headers.keys.any { key ->
+    key.equals("MCP-Protocol-Version", ignoreCase = true) ||
+        key.equals("Mcp-Method", ignoreCase = true)
+}
