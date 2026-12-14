@@ -467,12 +467,10 @@ private const val ANTHROPIC_PROVIDER_NAME = "Anthropic"
 private const val DSML_TOKEN = "DSML"
 private const val DSML_TOOL_CALLS = "tool_calls"
 private val DSML_INVOKE_REGEX = Regex(
-    """<[^>]*invoke\s+name="([^"]+)"[^>]*>(.*?)</[^>]*invoke>""",
-    setOf(RegexOption.DOT_MATCHES_ALL),
+    """<[^>]*invoke\s+name="([^"]+)"[^>]*>([\s\S]*?)</[^>]*invoke>""",
 )
 private val DSML_PARAMETER_REGEX = Regex(
-    """<[^>]*parameter\s+name="([^"]+)"(?:\s+string="([^"]+)")?[^>]*>(.*?)</[^>]*parameter>""",
-    setOf(RegexOption.DOT_MATCHES_ALL),
+    """<[^>]*parameter\s+name="([^"]+)"(?:\s+string="([^"]+)")?[^>]*>([\s\S]*?)</[^>]*parameter>""",
 )
 private val DSML_JSON = Json { ignoreUnknownKeys = true }
 

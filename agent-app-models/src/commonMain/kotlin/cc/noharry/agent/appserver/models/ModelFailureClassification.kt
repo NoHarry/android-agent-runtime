@@ -91,7 +91,7 @@ private fun hasTimeoutCause(root: Throwable?): Boolean =
             error.message?.contains("timed out", ignoreCase = true) == true
     }
 
-private val HTTP_FAILURE_REGEX = Regex("""provider HTTP (\d{3})\.(?: Response: (.*))?""", RegexOption.DOT_MATCHES_ALL)
+private val HTTP_FAILURE_REGEX = Regex("""provider HTTP (\d{3})\.(?: Response: ([\s\S]*))?""")
 private const val QUOTA_CODE = "insufficient_quota"
 private const val CONTEXT_CODE = "context_length_exceeded"
 private const val AUTH_TYPE = "authentication_error"

@@ -31,7 +31,7 @@ internal fun invalidFinishResponseText(response: String, narration: NarrationChe
 
 private val FINISH_ARGUMENT_NAMES = setOf("response", "outcome")
 private val FINISH_OUTCOMES = setOf("success", "partial", "blocked")
-private val FENCED_CODE = Regex("```[^`]*```", RegexOption.DOT_MATCHES_ALL)
+private val FENCED_CODE = Regex("```[^`]*```")
 private val INLINE_CODE = Regex("`[^`\r\n]+`")
 private val FINISH_PARAMETER_SPILL = Regex(
     """<(?:[\w|]+:)?parameter\s+name\s*=\s*["'](?:outcome|response)["']|<\|(?:DSML|tool_call)\|""",

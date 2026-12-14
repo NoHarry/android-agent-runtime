@@ -1,20 +1,19 @@
 # Android Agent Runtime: agent map
 
-An embeddable agent runtime for Android and the JVM. Gradle project at the repository root.
+An embeddable Kotlin Multiplatform agent runtime for Android, JVM, and iOS (`jvm`, `android`, `iosArm64`, `iosSimulatorArm64`). Gradle project at the repository root (Kotlin `2.4.21`, JDK 17, Android `minSdk = 26`).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `agent-api` | Stable conversation contracts and extension interfaces (JVM) |
-| `agent-runtime` | The runtime facade and internal agent loop (JVM): model clients, MCP (`cc.noharry.agent.mcp`), the workspace VFS (`cc.noharry.agent.vfs`), `functionTools`, sessions, hooks |
-| `agent-runtime-android` | Android layer: the platform SQLite conversation log, `AndroidAgentRuntime.builder`, SAF mounts (`cc.noharry.agent.vfs.saf`) |
+| `agent-api` | Stable KMP conversation contracts and extension interfaces (`commonMain`: JVM, Android, iOS) |
+| `agent-runtime` | KMP runtime facade and internal agent loop (JVM, Android, iOS): model clients, MCP `2026-07-28`/Legacy `2025` + OAuth 2.1/Elicitation/Tasks (`cc.noharry.agent.mcp`), workspace VFS (`cc.noharry.agent.vfs`), Format 4 CAS session log (JDBC, Android platform SQLite + `AndroidAgentRuntime.builder` + SAF mounts absorbed here, and native iOS `sqlite3` cinterop), `Format4Migrator`, `functionTools`, sessions, hooks |
 | `agent-a2a` | Optional module (JVM): A2A clients (direct, A2A 0.3; over the official A2A Java SDK, A2A 1.0, which it compiles against and the app adds) and server |
-| `agent-acp` | Optional module (JVM): the Agent Client Protocol (ACP) over the thread API; design in `docs/design/acp.md` |
+| `agent-acp` | Optional KMP module (JVM, Android, iOS): the Agent Client Protocol (ACP) over the thread API; design in `docs/design/acp.md` |
 | `agent-exec-js`, `agent-android-use` | Optional modules (Android) |
-| `agent-bom` | Version alignment |
-| `agent-app-protocol`, `agent-app-server` | The app server (experimental, published): its protocol (JVM) and the server with its plugin kernel (Android). See `agent-app-server/README.md`. Published plugins come with `agent-app-models` and `agent-android-use`. Bothy's first-party plugins, including its device tools, are source modules of that app. |
-| `agent-app-models` | The model services' plugin (experimental, published, loaded from its manifest): an adapter per service, their facts and prices as data (`src/main/resources/.../services.json`, each value with its official source and date), DeepSeek's extras; `realServiceTest` runs the services themselves with keys from the environment |
+| `agent-bom` | Version alignment (34 published artifacts; `:agent-runtime-android` was absorbed into `:agent-runtime` in `1.0.0`) |
+| `agent-app-protocol`, `agent-app-server` | The KMP app server (experimental, published): its protocol and core server/plugin kernel (`commonMain` + JVM/Android/iOS platforms, scoped `AppServer.start`, `ServiceKey`, `JvmQuickJsSandbox`). See `agent-app-server/README.md`. Published plugins come with `agent-app-models` and `agent-android-use`. Bothy's first-party plugins, including its device tools, are source modules of that app. |
+| `agent-app-models` | KMP model services' plugin (experimental, published): an adapter per service, single-source `services.json` (`src/commonMain/resources/.../services.json`, build-generated into `EmbeddedServicesCatalog` for iOS/common), DeepSeek's extras, `CoreModelsPlugin` + Android manifest discovery; `realServiceTest` runs the services themselves with keys from the environment |
 | `samples/` | `quickstart-jvm`, `acp-jvm`, `quickstart-android`, `minimal`, `extensions` (offline; its test runs in CI), and the apps on the app server `agent-app-sample`, `-notes`, `-timer`, `-habits` (the last two tested offline) (not published) |
 | `buildSrc/` | `SourceRulesTask`, `PackageRulesTask` and `ForbiddenDependenciesTask` (the app server's layering), `LogCatalogTask` (the session log's record catalogue); its tests run whenever it is built |
 | `tools/` | Python helpers and fixtures; `agent-runtime` tests read `tools/fixtures`; `agent-plugin` makes plugin packages, `app-server-api` lists the app server's API by level |
@@ -45,20 +44,19 @@ An embeddable agent runtime for Android and the JVM. Gradle project at the repos
   `logCatalogCheck` (in `ciCheck`) fails when the codecs or the schema differ from it, `./gradlew logCatalogDump`
   writes it. A schema change is a `user_version` step with its migration. Within a log format a change is additive only: a new record type, or a new
   optional field. Removing, renaming, retyping (a new enum value included), moving or making a field required needs
-  the next format and its migration. SDK 0.6.0 writes format 3. Dump and commit changes to the catalogue.
-- Public API changes need `./gradlew apiDump` (every published module but the BOM has an `api/*.api`;
-  `agent-app-server`'s levels need `python3`) and a `CHANGELOG.md` note when breaking.
+  the next format and its migration. SDK 1.0.0 writes format 4 (`user_version = 2`, pure CAS blobs under `<root>/blobs/`). Dump and commit changes to the catalogue.
+- Public API changes need `./gradlew apiDump` (KGP built-in `abiValidation {}` writes `api/*.klib.api`, `api/jvm/*.api`, `api/android/*.api` for the 6 KMP modules; BCV writes `api/*.api` for JVM/Android modules; `agent-app-server`'s levels need `python3`) and a `CHANGELOG.md` note when breaking.
 - Host-visible messages default to English and are replaceable.
 - Never commit `local.properties`, keys or build output.
 
 ## Commands
 
 ```bash
-./gradlew ciCheck                     # source rules, API check, unit tests, sample builds
+./gradlew ciCheck                     # source rules, KMP gates, API check, unit tests, sample builds
 ./gradlew apiDump                     # after an intended public API change
 ./gradlew logCatalogDump              # after an intended change of the session log's records
-./gradlew publishToMavenLocal         # try the artifacts in another project
-./gradlew :agent-runtime-android:connectedDebugAndroidTest   # with a device
+./gradlew publishToMavenLocal         # try the 34 1.0.0 artifacts in another project
+ANDROID_SERIAL=<serial> ./gradlew :agent-runtime:connectedAndroidDeviceTest   # with an explicit emulator/device
 ```
 
 ## Pitfalls
@@ -77,8 +75,7 @@ An embeddable agent runtime for Android and the JVM. Gradle project at the repos
   no official page states is left out (the server's default applies). `ServiceCatalogTest` checks every source is on
   the service's own site, and `GuideServicesTableTest` that the guide's table is the data.
 - The session log store's suites (`agent-runtime/src/storeTest`) run on the memory and JDBC drivers in `agent-runtime`'s
-  unit tests and on the platform's SQLite in `agent-runtime-android`'s instrumented tests, which compile them with the
-  runtime's classes as friend paths. Run instrumented tests on an emulator by serial (`adb -s`), never on whatever
+  `jvmTest` and on the platform's SQLite in `:agent-runtime:connectedAndroidDeviceTest` (`androidDeviceTest`). Run instrumented tests on an emulator by explicit serial (`ANDROID_SERIAL=...`), never on whatever
   device happens to be connected.
 - A regex runs on Android's engine on a device and on the JVM's in unit tests: Android refuses a bare closing brace
   (`}`) the JVM accepts, as a crash when the pattern is built. Escape it.

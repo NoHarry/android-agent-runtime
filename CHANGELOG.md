@@ -3,11 +3,28 @@
 All notable changes are listed here. The project is 0.x: a minor release may break the API, and every break is
 called out; a patch release does not break it.
 
-## Unreleased
+## Unreleased (1.0.0-SNAPSHOT)
 
-- **App protocol.** `ProviderProfileOption` now carries the profile's model list and readiness for cross-provider
-  selection. Older messages decode with an empty list and `ready = false`. Recompile clients that construct or
-  copy this data class because its JVM signatures changed.
+- **Breaking. Native Kotlin Multiplatform (`jvm` + `android` + `iosArm64` + `iosSimulatorArm64`) & toolchain baseline.**
+  - Upgraded to Kotlin `2.4.21` (`languageVersion`/`apiVersion = 2.4`), JDK 17, and Android `minSdk = 26` (dropped `coreLibraryDesugaring`).
+  - Converted 6 core modules to KMP (`agent-api`, `agent-app-protocol`, `agent-acp`, `agent-runtime`, `agent-app-server`, `agent-app-models`) using AGP `9.4.1`'s `com.android.kotlin.multiplatform.library` and KGP built-in `abiValidation {}` (`.klib.api` + `jvm/` + `android/`).
+  - **Absorbed `:agent-runtime-android` into `:agent-runtime`.** The `cc.noharry:agent-runtime-android` artifact is removed; depend on `cc.noharry:agent-runtime` directly on Android, JVM, and iOS.
+  - Added scoped `AppServer.start(platform, config): AppServerInstance`, `ServiceKey<T>`, `AppServerPlatform`, `CorePluginHost`, `CoreModelsPlugin` (with single-source build-generated `services.json` data for iOS/JVM/Android), `JvmQuickJsSandbox`, and native iOS `IosLogStorage` (SQLite3 C-interop + `F_FULLFSYNC` CAS), `DarwinHttpTransport` incremental SSE, `IosKeychainStore`, and `ASWebAuthenticationSession` launcher.
+- **Breaking. Session Log Format 4 (`user_version = 2`, Pure CAS Blob Backend).**
+  - Bumped `LogCodec.FORMAT_VERSION = 4` and `SessionEvent.SCHEMA_VERSION = 4`; lowered long-string folding threshold to `4096` UTF-8 bytes; eliminated `ThreadLocal` via explicit `BlobFoldContext`.
+  - Replaced SQLite `blobs` storage with filesystem CAS (`<root>/blobs/<2-hex>/<64-hex>`) gated by SQLite `blob_objects`, `blob_refs` (strict per-thread isolation), and `blob_gc` with read-pin protection and SHA-256 read verification.
+  - Opening a legacy `user_version = 1` (Format 3) store reports `StorageMode.NEEDS_MIGRATION` without mutating it; use standalone `Format4Migrator` (`cc.noharry.agent.migrator`) or `tools/migrate_format4.py` for verified staging + atomic swap migration.
+  - Upgraded `HistoryProjection` (`AGH7`) to store lean `ProjectedText.Inline | ProjectedText.BlobRef` with bounded byte-budget LRU prefetching, and added first-class `ThreadExporter` + `verify()`.
+- **Breaking. MCP `2026-07-28` First-Class Protocol Stack.**
+  - Added KMP `McpClient` / `StreamableMcpClient` (`AUTO` default) supporting stateless `Modern2026Dialect` (`2026-07-28`, `server/discover`, `subscriptions/listen`, HTTP 400 `-32022/-32021/-32020`, per-request `_meta` & routing headers) and stateful `Legacy2025Dialect` (`2025-11-25/06-18/03-26`), true incremental `HttpTransport.stream()` SSE, unified `McpCallOutcome`, multimodal `image`/`resource_link`/`resources/*`/`prompts/*`, `ToolAnnotations`, and generation-based catalog caches.
+  - Added full MCP OAuth 2.1 (`McpOAuth2Provider`: RFC 9728/8414/8707, OIDC fallback, CIMD + DCR, PKCE S256, single-flight refresh, `403 insufficient_scope` step-up, non-interactive `AuthRequiredException`, `SecretStore` + `IosKeychainSecretStore`), MCP Elicitation (JSON Schema validator, URL safety policy, MRTR coordinator, Legacy reverse-RPC bridge), and MCP Tasks (`io.modelcontextprotocol/tasks` client + durable `FileMcpTaskStore` + cross-restart recovery).
+- **Unified `EffectiveToolExecutionPolicy` & Kernel High-ROI.**
+  - Added `ToolExecutionTrustLevel`, `EffectiveToolExecutionPolicy`, and `ToolExecutionPolicyResolver` enforced consistently across approval (including `ActingToolGate`), read-only parallel batching, F3 durability flush, and transport-loss retry (untrusted MCP tools never silently bypass approval or retry mutating calls).
+  - Upgraded `ModelImage` to content-based SHA-256 equality/fingerprinting, added `K6/B7` `imageFoldStep` (`SessionEventPayload.ImageView.foldStep`), `search_history` v2 streaming search over offloaded blobs, compact `PromptPrefix`, and virtual workspace vs external `filesystem` MCP disambiguation.
+- **Android Use 2.0 (`agent-android-use`).**
+  - Unified logical `AndroidUseViewport`, symmetric 3-state `includeScreenshot` on `android_observe` and `android_action`, decoupled capture signature vs JPEG attachment, bounded static `content` layer with strict password redaction, semantic-coverage WebView/SurfaceView downgrade, `(runId, displayId)` no-progress & A→B→A loop detector, and multi-point `GesturePath` (`draw_path`).
+- **App protocol.**
+  - Added independent MCP Interaction/Elicitation DTOs (`interaction/requested`, `interaction/respond`, `interaction/resolved`), bounded backpressure `BoundedMessageChannel`, and `ProviderProfileOption` cross-provider model readiness fields.
 
 ## 0.6.1 (2026-11-30)
 
