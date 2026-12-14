@@ -209,8 +209,8 @@ data class TokenUsageState(
         get() {
             if (!hasCacheActivity) return null
             val denominator = cacheRateDenominator
-            if (denominator <= 0) return null
-            val hit = cachedInputTokens.coerceIn(0, denominator)
+            if (denominator <= 0L) return null
+            val hit = cachedInputTokens.toLong().coerceIn(0L, denominator)
             return ((hit.toDouble() / denominator.toDouble()) * PERCENT).toInt()
         }
 
@@ -218,26 +218,32 @@ data class TokenUsageState(
         get() = cachedInputTokens > 0 || cacheWriteTokens > 0 || cacheHitTokens > 0 || cacheMissTokens > 0
 
     /** Prefer inclusive input; fall back to hit+miss when only cache parts are known. */
-    private val cacheRateDenominator: Int
+    private val cacheRateDenominator: Long
         get() {
-            if (inputTokens > 0) return inputTokens
-            val known = cacheHitTokens + cacheMissTokens
-            return if (known > 0) known else cachedInputTokens + cacheWriteTokens
+            if (inputTokens > 0) return inputTokens.toLong()
+            val known = cacheHitTokens.coerceAtLeast(0).toLong() + cacheMissTokens.coerceAtLeast(0).toLong()
+            return if (known > 0L) known else cachedInputTokens.coerceAtLeast(0).toLong() + cacheWriteTokens.coerceAtLeast(0).toLong()
         }
 
     /** Two runs' (or a session's) usage together. */
-    operator fun plus(other: TokenUsageState): TokenUsageState =
-        TokenUsageState(
-            requestCount = requestCount + other.requestCount,
-            inputTokens = inputTokens + other.inputTokens,
-            outputTokens = outputTokens + other.outputTokens,
-            reasoningTokens = reasoningTokens + other.reasoningTokens,
-            totalTokens = totalTokens + other.totalTokens,
-            cachedInputTokens = cachedInputTokens + other.cachedInputTokens,
-            cacheWriteTokens = cacheWriteTokens + other.cacheWriteTokens,
-            cacheHitTokens = cacheHitTokens + other.cacheHitTokens,
-            cacheMissTokens = cacheMissTokens + other.cacheMissTokens,
+    operator fun plus(other: TokenUsageState): TokenUsageState {
+        val nextCached = saturatingAdd(cachedInputTokens, other.cachedInputTokens)
+        val nextCacheHit = saturatingAdd(cacheHitTokens, other.cacheHitTokens)
+        return TokenUsageState(
+            requestCount = saturatingAdd(requestCount, other.requestCount),
+            inputTokens = saturatingAdd(inputTokens, other.inputTokens),
+            outputTokens = saturatingAdd(outputTokens, other.outputTokens),
+            reasoningTokens = saturatingAdd(reasoningTokens, other.reasoningTokens),
+            totalTokens = saturatingAdd(totalTokens, other.totalTokens),
+            cachedInputTokens = nextCached,
+            cacheWriteTokens = saturatingAdd(cacheWriteTokens, other.cacheWriteTokens).coerceAtMost(Int.MAX_VALUE - nextCached),
+            cacheHitTokens = nextCacheHit,
+            cacheMissTokens = saturatingAdd(cacheMissTokens, other.cacheMissTokens).coerceAtMost(Int.MAX_VALUE - nextCacheHit),
         )
+    }
+
+    private fun saturatingAdd(left: Int, right: Int): Int =
+        (left.coerceAtLeast(0).toLong() + right.coerceAtLeast(0).toLong()).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
 }
 

@@ -12,14 +12,21 @@ internal class ModelCallUsage {
     private var total = ModelEvent.UsageDelta()
 
     fun add(delta: ModelEvent.UsageDelta) {
+        val cacheRead = saturatingAddLong(total.cacheReadTokens, delta.cacheReadTokens)
+        val cacheWrite = saturatingAddLong(total.cacheWriteTokens, delta.cacheWriteTokens)
+            .coerceAtMost(Int.MAX_VALUE.toLong() - cacheRead)
+        val input = maxOf(saturatingAddLong(total.inputTokens, delta.inputTokens), cacheRead + cacheWrite)
         total = ModelEvent.UsageDelta(
-            inputTokens = total.inputTokens + delta.inputTokens,
-            outputTokens = total.outputTokens + delta.outputTokens,
-            reasoningTokens = total.reasoningTokens + delta.reasoningTokens,
-            cacheReadTokens = total.cacheReadTokens + delta.cacheReadTokens,
-            cacheWriteTokens = total.cacheWriteTokens + delta.cacheWriteTokens,
+            inputTokens = input.toInt(),
+            outputTokens = saturatingAddLong(total.outputTokens, delta.outputTokens).toInt(),
+            reasoningTokens = saturatingAddLong(total.reasoningTokens, delta.reasoningTokens).toInt(),
+            cacheReadTokens = cacheRead.toInt(),
+            cacheWriteTokens = cacheWrite.toInt(),
         )
     }
+
+    private fun saturatingAddLong(left: Int, right: Int): Long =
+        (left.coerceAtLeast(0).toLong() + right.coerceAtLeast(0).toLong()).coerceAtMost(Int.MAX_VALUE.toLong())
 
     suspend fun publish(publicEvents: NativePublicEventBuffer) {
         val usage = total

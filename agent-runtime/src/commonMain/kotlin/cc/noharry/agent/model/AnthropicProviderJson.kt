@@ -7,6 +7,8 @@ import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.collect
@@ -118,10 +120,11 @@ internal fun anthropicEvents(response: HttpResponse, textToolCalls: Boolean = fa
 internal fun anthropicStreamEvents(events: Flow<HttpEvent>, textToolCalls: Boolean = false): Flow<ModelEvent> = flow {
     val state = AnthropicStreamState(textToolCalls)
     try {
-        providerSseEvents(ANTHROPIC_PROVIDER_NAME, events)
+        providerSseEvents(ANTHROPIC_PROVIDER_NAME, events, includeEmptyNamedEvents = true)
             .transformWhile { event -> state.handle(event, this) }
             .collect { emit(it) }
     } catch (error: ModelClientException) {
+        currentCoroutineContext().ensureActive()
         // Post-message_stop transport teardown (e.g. socket reset) cannot invalidate an already-stopped message.
         if (!state.stopped || error.code != RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED) throw error
     }
@@ -131,6 +134,7 @@ internal fun anthropicStreamEvents(events: Flow<HttpEvent>, textToolCalls: Boole
 private class AnthropicStreamState(
     private val textToolCalls: Boolean,
 ) {
+    private val openBlocks = mutableSetOf<Int>()
     private val blocks = mutableMapOf<Int, AnthropicBlockAccumulator>()
     private val textBlocks = mutableMapOf<Int, StringBuilder>()
     private val usage = AnthropicStreamUsage()
@@ -142,6 +146,7 @@ private class AnthropicStreamState(
         private set
 
     suspend fun handle(event: ProviderSseEvent, collector: FlowCollector<ModelEvent>): Boolean {
+        if (event.data.isBlank()) return handleEmptyDataEvent(event.name)
         val item = parseAnthropicStreamItem(event)
         item.checkAnthropicFailure(event.name)
         item.modelResponseMetadata()
@@ -152,7 +157,7 @@ private class AnthropicStreamState(
             }
         // message_start nests usage under message; later deltas put usage at root.
         (item.obj("usage") ?: item.obj("message")?.obj("usage"))?.let(usage::record)
-        val type = item.string("type")
+        val type = item.string("type") ?: event.name
         if (event.name == "message_stop" || type == "message_stop") {
             requireCompletedBlocks()
             stopped = true
@@ -167,6 +172,21 @@ private class AnthropicStreamState(
         usage.finish()?.let { collector.emit(it) }
     }
 
+    private fun handleEmptyDataEvent(eventName: String?): Boolean = when (eventName) {
+        "error" -> throw providerResponseFailure(
+            ANTHROPIC_PROVIDER_NAME,
+            RuntimeErrorCode.PROVIDER_SERVER_ERROR,
+            "Stream error event.",
+        )
+        "message_stop" -> {
+            requireCompletedBlocks()
+            stopped = true
+            false
+        }
+        "ping" -> true
+        else -> true
+    }
+
     private suspend fun handleContentBlock(
         type: String?,
         item: JsonObject,
@@ -174,6 +194,7 @@ private class AnthropicStreamState(
     ) {
         when (type) {
             "content_block_start" -> {
+                item.int("index")?.let { openBlocks += it }
                 captureThinkingSignature(item)?.let { thinkingSignature = it }
                 if (textToolCalls) startAnthropicTextBlock(item, textBlocks)
                 startAnthropicBlock(item, blocks)?.let { collector.emit(it) }
@@ -192,6 +213,7 @@ private class AnthropicStreamState(
                 appendAnthropicDelta(item, blocks, textBlocks, thinkingSignature)?.let { collector.emit(it) }
             }
             "content_block_stop" -> {
+                item.int("index")?.let { openBlocks -= it }
                 stopAnthropicTextBlock(item, textBlocks).forEach { collector.emit(it) }
                 stopAnthropicBlock(item, blocks)?.let { collector.emit(it) }
             }
@@ -199,7 +221,7 @@ private class AnthropicStreamState(
     }
 
     private fun requireCompletedBlocks() {
-        if (blocks.isNotEmpty() || textBlocks.isNotEmpty()) {
+        if (openBlocks.isNotEmpty() || blocks.isNotEmpty() || textBlocks.isNotEmpty()) {
             throw providerMalformedResponse(
                 ANTHROPIC_PROVIDER_NAME,
                 IllegalStateException("Anthropic stream ended with unfinished content blocks."),

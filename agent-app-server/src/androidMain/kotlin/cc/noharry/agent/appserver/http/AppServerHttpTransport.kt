@@ -16,13 +16,17 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
@@ -79,37 +83,8 @@ class AppServerHttpTransport(
      */
     internal fun forStrictSingleAttempt(): HttpTransport = StrictSingleAttemptView(this)
 
-    internal fun streamWith(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> = flow {
-        val call = clientFor(request, strictSingleAttempt).newCall(request.toOkHttpRequest())
-        coroutineScope {
-            // Cancelled with this coroutine even while the read below blocks; cancelling the call ends that read.
-            val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
-                try {
-                    awaitCancellation()
-                } finally {
-                    call.cancel()
-                }
-            }
-            try {
-                call.execute().use { resp ->
-                    emit(HttpEvent.Response(resp.code, resp.headers.toMultimap()))
-                    val source = resp.body?.source()
-                    if (source != null) {
-                        val buffer = Buffer()
-                        while (source.read(buffer, CHUNK_SIZE) != -1L) {
-                            val bytes = buffer.readByteArray()
-                            if (bytes.isNotEmpty()) {
-                                emit(HttpEvent.Data(bytes))
-                            }
-                        }
-                    }
-                    emit(HttpEvent.Done)
-                }
-            } finally {
-                canceller.cancel()
-            }
-        }
-    }.flowOn(Dispatchers.IO)
+    internal fun streamWith(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> =
+        streamAppServerCall(clientFor(request, strictSingleAttempt).newCall(request.toOkHttpRequest()))
 
     internal suspend fun executeWith(request: HttpRequest, strictSingleAttempt: Boolean): HttpResponse =
         suspendCancellableCoroutine { continuation ->
@@ -176,13 +151,68 @@ class AppServerHttpTransport(
     }
 
     private companion object {
-        internal const val CHUNK_SIZE = 8192L
         internal const val CONNECT_TIMEOUT_SECONDS = 30L
         internal const val WRITE_TIMEOUT_SECONDS = 60L
         internal const val READ_TIMEOUT_SECONDS = 180L
         internal const val CALL_TIMEOUT_SECONDS = 240L
     }
 }
+
+private sealed interface AppServerStreamItem {
+    data class Event(val event: HttpEvent) : AppServerStreamItem
+    data class Failure(val error: Throwable) : AppServerStreamItem
+}
+
+internal fun streamAppServerCall(call: Call): Flow<HttpEvent> =
+    flow<AppServerStreamItem> {
+        try {
+            executeStreamingCall(call) { event -> emit(AppServerStreamItem.Event(event)) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            emit(AppServerStreamItem.Failure(failure))
+        }
+    }.flowOn(Dispatchers.IO).transform { item ->
+        when (item) {
+            is AppServerStreamItem.Event -> emit(item.event)
+            is AppServerStreamItem.Failure -> throw item.error
+        }
+    }
+
+private suspend fun executeStreamingCall(
+    call: Call,
+    emitEvent: suspend (HttpEvent) -> Unit,
+) {
+    coroutineScope {
+        // Cancelled with this coroutine even while the read below blocks; cancelling the call ends that read.
+        val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
+            }
+        }
+        try {
+            call.execute().use { resp ->
+                emitEvent(HttpEvent.Response(resp.code, resp.headers.toMultimap()))
+                val source = resp.body?.source()
+                if (source != null) {
+                    val buffer = Buffer()
+                    while (source.read(buffer, APP_SERVER_STREAM_CHUNK_SIZE) != -1L) {
+                        val bytes = buffer.readByteArray()
+                        if (bytes.isNotEmpty()) emitEvent(HttpEvent.Data(bytes))
+                    }
+                }
+                emitEvent(HttpEvent.Done)
+            }
+        } finally {
+            canceller.cancel()
+        }
+    }
+}
+
+private const val APP_SERVER_STREAM_CHUNK_SIZE = 8192L
 
 private class StrictSingleAttemptView(
     private val delegate: AppServerHttpTransport,

@@ -1,5 +1,9 @@
 package cc.noharry.agent.model
 
+import cc.noharry.agent.kernel.core.KernelTraceRedactor
+import cc.noharry.agent.kernel.core.loop.ModelCallUsage
+import cc.noharry.agent.kernel.core.trace.NativePublicEventBuffer
+import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.model.ModelClientException
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelMessage
@@ -10,9 +14,15 @@ import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -482,5 +492,208 @@ class StreamSignatureAndCacheUsageTest {
             ),
             events.filterIsInstance<ModelEvent.UsageDelta>().single(),
         )
+    }
+
+    @Test fun asyncFlowOnProducerDeliversFinalizedUsageBeforePostStopIoException() = runBlocking {
+        val transport = object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> = flow<Result<HttpEvent>> {
+                emit(Result.success(HttpEvent.Response(200)))
+                emit(Result.success(HttpEvent.Data("data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n".toByteArray())))
+                emit(Result.success(HttpEvent.Data("data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":419,\"cache_read_input_tokens\":1026,\"output_tokens\":32}}\n\n".toByteArray())))
+                emit(Result.success(HttpEvent.Data("data: {\"type\":\"message_stop\"}\n\n".toByteArray())))
+                currentCoroutineContext().ensureActive()
+                emit(Result.failure(IOException("async post-stop reset")))
+            }.flowOn(Dispatchers.IO).transform { result -> emit(result.getOrThrow()) }
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+        }
+        repeat(50) {
+            val events = AnthropicModelClient(
+                { "unit-test-key" }, model = "claude-sonnet", baseUrl = "https://provider.test", stream = true,
+                transport = transport,
+            ).complete(request).toList()
+            assertEquals(
+                ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026),
+                events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+            )
+            assertEquals(ModelEvent.Completed, events.last())
+        }
+    }
+
+    @Test fun cancellationAfterMessageStopStillPropagates() = runBlocking {
+        val cancelledAfterStop = object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
+                emit(HttpEvent.Response(200))
+                try {
+                    emit(HttpEvent.Data("data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":100,\"output_tokens\":10}}\n\n".toByteArray()))
+                    emit(HttpEvent.Data("data: {\"type\":\"message_stop\"}\n\n".toByteArray()))
+                } finally {
+                    throw CancellationException("caller cancelled")
+                }
+            }
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+        }
+        val cancelled = try {
+            AnthropicModelClient(
+                { "unit-test-key" }, model = "claude-sonnet", baseUrl = "https://provider.test", stream = true,
+                transport = cancelledAfterStop,
+            ).complete(request).toList()
+            null
+        } catch (ce: CancellationException) {
+            ce
+        }
+        assertEquals("caller cancelled", cancelled?.message)
+    }
+
+    @Test fun unfinishedTextAndThinkingBlocksFailAtEofAndMessageStopWithoutUsage() = runBlocking {
+        val (textEof, textEofEvents) = collectAnthropicFailure(
+            rawSse(
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":800,\"output_tokens\":0}}}\n\n",
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, textEof.code)
+        assertEquals(listOf("partial"), eventSummary(textEofEvents))
+        assertTrue(textEofEvents.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(textEofEvents.none { it is ModelEvent.Completed })
+
+        val (thinkingEof, thinkingEofEvents) = collectAnthropicFailure(
+            rawSse(
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":800,\"output_tokens\":0}}}\n\n",
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\"}}\n\n",
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"ponder\"}}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, thinkingEof.code)
+        assertEquals(listOf("ponder"), eventSummary(thinkingEofEvents))
+        assertTrue(thinkingEofEvents.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(thinkingEofEvents.none { it is ModelEvent.Completed })
+
+        val (textStop, textStopEvents) = collectAnthropicFailure(
+            rawSse(
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":800,\"output_tokens\":0}}}\n\n",
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"cut\"}}\n\n",
+                "data: {\"type\":\"message_stop\"}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, textStop.code)
+        assertEquals(listOf("cut"), eventSummary(textStopEvents))
+        assertTrue(textStopEvents.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(textStopEvents.none { it is ModelEvent.Completed })
+    }
+
+    @Test fun standaloneContentBlockDeltaWithoutStartStillCompletesOnMessageStop() = runBlocking {
+        val events = anthropicStreamEvents(
+            """{"type":"message_start","message":{"usage":{"input_tokens":100,"output_tokens":0}}}""",
+            """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"hello"}}""",
+            """{"type":"message_delta","usage":{"output_tokens":5}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertEquals(listOf("hello", "usage", "Completed"), eventSummary(events))
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 100, outputTokens = 5),
+            events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+    }
+
+    @Test fun emptyDataNamedErrorStopAndPingEventsAreHandledInAnthropicStreams() = runBlocking {
+        val (errorAfterTool, observedError) = collectAnthropicFailure(
+            rawSse(
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":900,\"output_tokens\":0}}}\n\n",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"done_tool\",\"input\":{}}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{}\"}}\n\n",
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                "event: error\ndata:\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_SERVER_ERROR, errorAfterTool.code)
+        assertTrue(errorAfterTool.recoverable)
+        assertEquals(listOf("done_tool"), eventSummary(observedError))
+        assertTrue(observedError.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(observedError.none { it is ModelEvent.Completed })
+
+        val stopAndPing = AnthropicModelClient(
+            { "unit-test-key" }, model = "claude-sonnet", baseUrl = "https://provider.test", stream = true,
+            transport = rawSse(
+                "event: ping\ndata:\n\n",
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":100,\"cache_read_input_tokens\":400,\"output_tokens\":0}}}\n\n",
+                "event: ping\ndata:\n\n",
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":14}}\n\n",
+                "event: message_stop\ndata:\n\n",
+                "event: message_delta\ndata: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":9999,\"output_tokens\":999}}\n\n",
+            ),
+        ).complete(request).toList()
+        assertEquals(listOf("usage", "Completed"), eventSummary(stopAndPing))
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 500, outputTokens = 14, cacheReadTokens = 400),
+            stopAndPing.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+    }
+
+    @Test fun openAiStreamsStillIgnoreBlankAndPingFrames() = runBlocking {
+        val chatEvents = OpenAiModelClient(
+            { "unit-test-key" }, model = "gpt-5", baseUrl = "https://provider.test/v1", stream = true,
+            transport = rawSse(
+                "event: ping\ndata:\n\n",
+                "data:\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n",
+                "data: [DONE]\n\n",
+            ),
+        ).complete(request).toList()
+        assertEquals(listOf("hi", "Completed"), eventSummary(chatEvents))
+
+        val responseEvents = OpenAiModelClient(
+            { "unit-test-key" }, model = "gpt-5", baseUrl = "https://provider.test/v1", stream = true, endpoint = "responses",
+            transport = rawSse(
+                "event: ping\ndata:\n\n",
+                "data: {\"type\":\"response.output_text.delta\",\"delta\":\"ok\"}\n\n",
+                "data: [DONE]\n\n",
+            ),
+        ).complete(request).toList()
+        assertEquals(listOf("ok", "Completed"), eventSummary(responseEvents))
+    }
+
+    @Test fun saturatedCacheCountersPreserveRepresentableBreakdownAndAvoidOverflow() = runBlocking {
+        val maxReadAndWrite = parseObject(
+            """{"input_tokens":2147483647,"cache_read_input_tokens":2147483647,"cache_creation_input_tokens":30,"output_tokens":12}""",
+        ).modelUsageDelta()
+        assertEquals(
+            ModelEvent.UsageDelta(
+                inputTokens = Int.MAX_VALUE,
+                outputTokens = 12,
+                cacheReadTokens = Int.MAX_VALUE,
+                cacheWriteTokens = 0,
+            ),
+            maxReadAndWrite,
+        )
+        assertTrue(
+            requireNotNull(maxReadAndWrite).cacheReadTokens.toLong() + maxReadAndWrite.cacheWriteTokens.toLong() <=
+                maxReadAndWrite.inputTokens.toLong(),
+        )
+
+        val partialHeadroom = parseObject(
+            """{"input_tokens":100,"cache_read_input_tokens":2147483637,"cache_creation_input_tokens":30,"output_tokens":5}""",
+        ).modelUsageDelta()
+        assertEquals(
+            ModelEvent.UsageDelta(
+                inputTokens = Int.MAX_VALUE,
+                outputTokens = 5,
+                cacheReadTokens = Int.MAX_VALUE - 10,
+                cacheWriteTokens = 10,
+            ),
+            partialHeadroom,
+        )
+
+        val callUsage = ModelCallUsage()
+        callUsage.add(ModelEvent.UsageDelta(inputTokens = Int.MAX_VALUE, outputTokens = 10, cacheReadTokens = Int.MAX_VALUE, cacheWriteTokens = 0))
+        callUsage.add(ModelEvent.UsageDelta(inputTokens = 50, outputTokens = 20, cacheReadTokens = 10, cacheWriteTokens = 30))
+        val emitted = mutableListOf<AgentEvent>()
+        callUsage.publish(NativePublicEventBuffer(runId = "sat", redactor = KernelTraceRedactor { it }, emitEvent = { emitted += it }))
+        val published = emitted.filterIsInstance<AgentEvent.TokenUsageDelta>().single()
+        assertEquals(Int.MAX_VALUE, published.inputTokens)
+        assertEquals(30, published.outputTokens)
+        assertEquals(Int.MAX_VALUE, published.cacheReadTokens)
+        assertEquals(0, published.cacheWriteTokens)
     }
 }

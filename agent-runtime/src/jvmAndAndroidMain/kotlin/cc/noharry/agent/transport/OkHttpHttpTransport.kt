@@ -1,9 +1,11 @@
 package cc.noharry.agent.transport
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -63,6 +65,21 @@ class OkHttpHttpTransport @JvmOverloads constructor(
 
 internal actual fun HttpTransport.forStrictSingleAttempt(): HttpTransport =
     if (this is OkHttpHttpTransport) strictSingleAttemptView() else this
+
+internal fun okHttpHttpTransport(client: OkHttpClient): HttpTransport =
+    CustomClientOkHttpTransport(OkHttpCalls(client))
+
+private class CustomClientOkHttpTransport(
+    private val calls: OkHttpCalls,
+) : HttpTransport {
+    override val supportsStreaming: Boolean = true
+
+    override fun stream(request: HttpRequest): Flow<HttpEvent> =
+        calls.streamFlow(request, strictSingleAttempt = false)
+
+    override suspend fun execute(request: HttpRequest): HttpResponse =
+        calls.execute(request, strictSingleAttempt = false)
+}
 
 private class StrictSingleAttemptOkHttpTransport(
     private val calls: OkHttpCalls,
@@ -131,15 +148,35 @@ private open class OkHttpCalls(val client: OkHttpClient) {
     }
 }
 
-private fun OkHttpCalls.streamFlow(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> = flow {
-    stream(
-        request = request,
-        strictSingleAttempt = strictSingleAttempt,
-        onResponse = { statusCode, headers -> emit(HttpEvent.Response(statusCode, headers)) },
-        onData = { bytes -> emit(HttpEvent.Data(bytes)) },
-    )
-    emit(HttpEvent.Done)
-}.flowOn(Dispatchers.IO)
+private sealed interface OkHttpStreamItem {
+    data class Event(val event: HttpEvent) : OkHttpStreamItem
+    data class Failure(val error: Throwable) : OkHttpStreamItem
+}
+
+private fun OkHttpCalls.streamFlow(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> =
+    flow<OkHttpStreamItem> {
+        try {
+            stream(
+                request = request,
+                strictSingleAttempt = strictSingleAttempt,
+                onResponse = { statusCode, headers ->
+                    emit(OkHttpStreamItem.Event(HttpEvent.Response(statusCode, headers)))
+                },
+                onData = { bytes -> emit(OkHttpStreamItem.Event(HttpEvent.Data(bytes))) },
+            )
+            emit(OkHttpStreamItem.Event(HttpEvent.Done))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            currentCoroutineContext().ensureActive()
+            emit(OkHttpStreamItem.Failure(failure))
+        }
+    }.flowOn(Dispatchers.IO).transform { item ->
+        when (item) {
+            is OkHttpStreamItem.Event -> emit(item.event)
+            is OkHttpStreamItem.Failure -> throw item.error
+        }
+    }
 
 /**
  * Dedicated zero-idle pool + disabled redirects for strict single-attempt non-retryable exchanges

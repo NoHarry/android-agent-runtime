@@ -222,15 +222,22 @@ internal fun String.hostStatus(): String = when (this) {
     else -> this
 }
 
-private fun SessionEventPayload.Tokens.hostUsage() = TokenUsageState(
-    requestCount = 0,
-    inputTokens = input.cap(),
-    outputTokens = output.cap(),
-    reasoningTokens = reasoning.cap(),
-    totalTokens = (input + output + reasoning).cap(),
-    cachedInputTokens = cacheRead.cap(),
-    cacheWriteTokens = cacheWrite.cap(),
-)
+private fun SessionEventPayload.Tokens.hostUsage(): TokenUsageState {
+    val cappedInput = input.cap()
+    val cappedOutput = output.cap()
+    val cappedReasoning = reasoning.cap()
+    val cappedCacheRead = cacheRead.cap()
+    val cappedCacheWrite = cacheWrite.cap().coerceAtMost(Int.MAX_VALUE - cappedCacheRead)
+    return TokenUsageState(
+        requestCount = 0,
+        inputTokens = cappedInput,
+        outputTokens = cappedOutput,
+        reasoningTokens = cappedReasoning,
+        totalTokens = (cappedInput.toLong() + cappedOutput.toLong() + cappedReasoning.toLong()).cap(),
+        cachedInputTokens = cappedCacheRead,
+        cacheWriteTokens = cappedCacheWrite,
+    )
+}
 
 private fun Long.cap() = coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
 

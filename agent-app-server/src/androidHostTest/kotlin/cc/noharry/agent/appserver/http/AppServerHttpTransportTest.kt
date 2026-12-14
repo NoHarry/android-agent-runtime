@@ -2,13 +2,34 @@ package cc.noharry.agent.appserver.http
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import cc.noharry.agent.model.AnthropicModelClient
+import cc.noharry.agent.spi.model.ModelClientException
+import cc.noharry.agent.spi.model.ModelEvent
+import cc.noharry.agent.spi.model.ModelMessage
+import cc.noharry.agent.spi.model.ModelRequest
+import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
+import cc.noharry.agent.transport.HttpResponse
+import cc.noharry.agent.transport.HttpTransport
+import java.io.IOException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -71,5 +92,97 @@ class AppServerHttpTransportTest {
                 assertEquals(1, target.requestCount)
             }
         }
+    }
+
+    @Test
+    fun streamPreservesFinalMessageStopBeforeSubsequentIoExceptionAcrossFlowOn() = runBlocking {
+        val stopBody =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n" +
+                "data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":419,\"cache_read_input_tokens\":1026,\"output_tokens\":32}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n"
+        val postStopTransport = inMemoryAppServerStreamTransport(stopBody, "socket reset after stop")
+        val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
+
+        repeat(100) {
+            val events = AnthropicModelClient(
+                { "unit-test-key" },
+                model = "claude-sonnet",
+                baseUrl = "https://provider.test",
+                stream = true,
+                transport = postStopTransport,
+            ).complete(modelRequest).toList()
+            assertEquals(
+                ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026),
+                events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+            )
+            assertEquals(ModelEvent.Completed, events.last())
+        }
+    }
+
+    @Test
+    fun streamStillFailsOnPreStopIoExceptionAcrossFlowOn() = runBlocking {
+        val preStopBody =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"
+        val preStopTransport = inMemoryAppServerStreamTransport(preStopBody, "socket reset before stop")
+        val observed = mutableListOf<ModelEvent>()
+
+        val error = try {
+            AnthropicModelClient(
+                { "unit-test-key" },
+                model = "claude-sonnet",
+                baseUrl = "https://provider.test",
+                stream = true,
+                transport = preStopTransport,
+            ).complete(ModelRequest(messages = listOf(ModelMessage("user", "hi")))).collect { observed += it }
+            null
+        } catch (failure: ModelClientException) {
+            failure
+        }
+
+        assertEquals(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, requireNotNull(error).code)
+        assertEquals(listOf("partial"), observed.filterIsInstance<ModelEvent.TextDelta>().map { it.text })
+        assertTrue(observed.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(observed.none { it is ModelEvent.Completed })
+    }
+
+    private fun inMemoryAppServerStreamTransport(payload: String, errorMessage: String): HttpTransport {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val source = OneChunkThenFailSource(payload.toByteArray(), errorMessage)
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(source.buffer().asResponseBody("text/event-stream".toMediaType(), -1L))
+                    .build()
+            }
+            .build()
+        return object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> =
+                streamAppServerCall(client.newCall(Request.Builder().url(request.url).build()))
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+        }
+    }
+
+    private class OneChunkThenFailSource(
+        private val bytes: ByteArray,
+        private val errorMessage: String,
+    ) : Source {
+        private var delivered = false
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            if (!delivered) {
+                delivered = true
+                sink.write(bytes)
+                return bytes.size.toLong()
+            }
+            throw IOException(errorMessage)
+        }
+
+        override fun timeout(): Timeout = Timeout.NONE
+        override fun close() = Unit
     }
 }

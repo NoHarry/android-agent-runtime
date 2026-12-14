@@ -1,5 +1,11 @@
 package cc.noharry.agent.transport
 
+import cc.noharry.agent.model.AnthropicModelClient
+import cc.noharry.agent.spi.model.ModelClientException
+import cc.noharry.agent.spi.model.ModelEvent
+import cc.noharry.agent.spi.model.ModelMessage
+import cc.noharry.agent.spi.model.ModelRequest
+import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -11,9 +17,22 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -143,6 +162,169 @@ class OkHttpHttpTransportTest {
             server503.close()
             serverThread.join(1_000L)
         }
+    }
+
+    @Test
+    fun streamDeliversFinalMessageStopBeforeSubsequentIoExceptionAcrossFlowOn() = runBlocking {
+        val stopBody =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n" +
+                "data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":419,\"cache_read_input_tokens\":1026,\"output_tokens\":32}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n"
+        val postStopTransport = okHttpHttpTransport(inMemoryFailingSseClient(stopBody, "socket reset after stop"))
+        val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
+
+        repeat(100) {
+            val events = AnthropicModelClient(
+                { "unit-test-key" },
+                model = "claude-sonnet",
+                baseUrl = "https://provider.test",
+                stream = true,
+                transport = postStopTransport,
+            ).complete(modelRequest).toList()
+            assertEquals(
+                ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026),
+                events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+            )
+            assertEquals(ModelEvent.Completed, events.last())
+        }
+    }
+
+    @Test
+    fun streamStillFailsOnPreStopIoExceptionAcrossFlowOn() = runBlocking {
+        val preStopBody =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"
+        val preStopTransport = okHttpHttpTransport(inMemoryFailingSseClient(preStopBody, "socket reset before stop"))
+        val observed = mutableListOf<ModelEvent>()
+
+        val error = try {
+            AnthropicModelClient(
+                { "unit-test-key" },
+                model = "claude-sonnet",
+                baseUrl = "https://provider.test",
+                stream = true,
+                transport = preStopTransport,
+            ).complete(ModelRequest(messages = listOf(ModelMessage("user", "hi")))).collect { observed += it }
+            null
+        } catch (failure: ModelClientException) {
+            failure
+        }
+
+        assertEquals(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, requireNotNull(error).code)
+        assertEquals(listOf("partial"), observed.filterIsInstance<ModelEvent.TextDelta>().map { it.text })
+        assertTrue(observed.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(observed.none { it is ModelEvent.Completed })
+    }
+
+    @Test
+    fun realOkHttpTransportPreservesFinalStopChunkWhenChunkedSocketDropsAfterStop() = runBlocking {
+        val ssePayload =
+            "data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":200,\"output_tokens\":15}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n"
+        val chunkedServer = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
+        val serverThread = thread(isDaemon = true) {
+            while (!chunkedServer.isClosed) {
+                val socket = runCatching { chunkedServer.accept() }.getOrNull() ?: break
+                runCatching {
+                    socket.use { conn ->
+                        drainHttpRequest(conn)
+                        val chunkBytes = ssePayload.toByteArray()
+                        val header = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n" +
+                            "${chunkBytes.size.toString(16)}\r\n"
+                        conn.getOutputStream().write(header.toByteArray())
+                        conn.getOutputStream().write(chunkBytes)
+                        conn.getOutputStream().write("\r\n".toByteArray())
+                        conn.getOutputStream().flush()
+                    }
+                }
+            }
+        }
+        try {
+            val transport = OkHttpHttpTransport()
+            repeat(20) {
+                val events = AnthropicModelClient(
+                    { "unit-test-key" },
+                    model = "claude-sonnet",
+                    baseUrl = "http://127.0.0.1:${chunkedServer.localPort}",
+                    stream = true,
+                    transport = transport,
+                ).complete(ModelRequest(messages = listOf(ModelMessage("user", "hi")))).toList()
+                assertEquals(
+                    ModelEvent.UsageDelta(inputTokens = 200, outputTokens = 15),
+                    events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+                )
+                assertEquals(ModelEvent.Completed, events.last())
+            }
+        } finally {
+            chunkedServer.close()
+            serverThread.join(1_000L)
+        }
+    }
+
+    @Test
+    fun callbackFlowCloseWithErrorDrainsBufferedStopChunkBeforeFailure() = runBlocking {
+        val stopChunk =
+            ("data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":300,\"output_tokens\":25}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n").toByteArray()
+        val transport = object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> = callbackFlow {
+                val worker = thread(isDaemon = true) {
+                    trySendBlocking(HttpEvent.Response(200))
+                    trySendBlocking(HttpEvent.Data(stopChunk))
+                    close(IOException("darwin post-stop close"))
+                }
+                awaitClose { worker.interrupt() }
+            }
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+        }
+        repeat(100) {
+            val events = AnthropicModelClient(
+                { "unit-test-key" },
+                model = "claude-sonnet",
+                baseUrl = "https://provider.test",
+                stream = true,
+                transport = transport,
+            ).complete(ModelRequest(messages = listOf(ModelMessage("user", "hi")))).toList()
+            assertEquals(
+                ModelEvent.UsageDelta(inputTokens = 300, outputTokens = 25),
+                events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+            )
+            assertEquals(ModelEvent.Completed, events.last())
+        }
+    }
+
+    private fun inMemoryFailingSseClient(payload: String, errorMessage: String): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val source = OneChunkThenFailSource(payload.toByteArray(), errorMessage)
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(source.buffer().asResponseBody("text/event-stream".toMediaType(), -1L))
+                    .build()
+            }
+            .build()
+
+    private class OneChunkThenFailSource(
+        private val bytes: ByteArray,
+        private val errorMessage: String,
+    ) : Source {
+        private var delivered = false
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            if (!delivered) {
+                delivered = true
+                sink.write(bytes)
+                return bytes.size.toLong()
+            }
+            throw IOException(errorMessage)
+        }
+
+        override fun timeout(): Timeout = Timeout.NONE
+        override fun close() = Unit
     }
 
     private fun drainHttpRequest(socket: Socket) {

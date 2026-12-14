@@ -194,63 +194,87 @@ internal data class ProviderSseEvent(val name: String?, val data: String)
 internal fun providerSsePayloads(provider: String, events: Flow<HttpEvent>): Flow<String> =
     providerSseEvents(provider, events).map { it.data }
 
-internal fun providerSseEvents(provider: String, events: Flow<HttpEvent>): Flow<ProviderSseEvent> = flow {
-    val current = mutableListOf<String>()
-    var eventName: String? = null
-    val pending = Buffer()
+internal fun providerSseEvents(
+    provider: String,
+    events: Flow<HttpEvent>,
+    includeEmptyNamedEvents: Boolean = false,
+): Flow<ProviderSseEvent> = flow {
+    val parser = ProviderSseParser(includeEmptyNamedEvents)
     val failureBody = Buffer()
     var failureStatus: Int? = null
-    suspend fun flush() {
-        val payload = current.joinToString("\n").trim()
-        if (payload.isNotBlank() && payload != "[DONE]") emit(ProviderSseEvent(eventName, payload))
-        eventName = null
-        current.clear()
-    }
-    suspend fun processLine(rawLine: String) {
-        val line = rawLine.removeSuffix("\r")
-        when {
-            line.isBlank() -> flush()
-            line.startsWith("event:") -> eventName = line.removePrefix("event:").trim()
-            line.startsWith("data:") -> current += line.removePrefix("data:").trimStart()
-        }
-    }
-    suspend fun processPendingLine() { processLine(pending.readUtf8()) }
     try {
         events.collect { event ->
             when (event) {
-                is HttpEvent.Response -> {
-                    if (event.statusCode !in 200..299) failureStatus = event.statusCode
-                }
-                is HttpEvent.Data -> for (byte in event.bytes) {
-                    if (failureStatus == null) {
-                        if (byte == NEWLINE_BYTE) {
-                            processPendingLine()
-                        } else {
-                            pending.writeByte(byte.toInt())
-                        }
-                    } else {
-                        failureBody.writeCapped(byte)
-                    }
+                is HttpEvent.Response -> if (event.statusCode !in 200..299) failureStatus = event.statusCode
+                is HttpEvent.Data -> if (failureStatus == null) {
+                    parser.feed(event.bytes) { emit(it) }
+                } else {
+                    failureBody.writeCapped(event.bytes)
                 }
                 HttpEvent.Done -> Unit
             }
         }
         failureStatus?.let { throw providerHttpFailure(provider, it, failureBody.readByteArray()) }
-        if (pending.size > 0L) processPendingLine()
-        flush()
+        parser.finish { emit(it) }
     } catch (error: CancellationException) {
         throw error
-    } catch (error: RuntimeException) { if (error is ModelClientException) throw error; throw providerTransportFailure(provider, error) }
-    catch (error: IOException) { throw providerTransportFailure(provider, error) }
+    } catch (error: RuntimeException) {
+        if (error is ModelClientException) throw error
+        throw providerTransportFailure(provider, error)
+    } catch (error: IOException) {
+        throw providerTransportFailure(provider, error)
+    }
+}
+
+private class ProviderSseParser(
+    private val includeEmptyNamedEvents: Boolean,
+) {
+    private val current = mutableListOf<String>()
+    private var eventName: String? = null
+    private val pending = Buffer()
+
+    suspend fun feed(bytes: ByteArray, emitEvent: suspend (ProviderSseEvent) -> Unit) {
+        for (byte in bytes) {
+            if (byte == NEWLINE_BYTE) {
+                processLine(pending.readUtf8(), emitEvent)
+            } else {
+                pending.writeByte(byte.toInt())
+            }
+        }
+    }
+
+    suspend fun finish(emitEvent: suspend (ProviderSseEvent) -> Unit) {
+        if (pending.size > 0L) processLine(pending.readUtf8(), emitEvent)
+        flush(emitEvent)
+    }
+
+    private suspend fun processLine(rawLine: String, emitEvent: suspend (ProviderSseEvent) -> Unit) {
+        val line = rawLine.removeSuffix("\r")
+        when {
+            line.isBlank() -> flush(emitEvent)
+            line.startsWith("event:") -> eventName = line.removePrefix("event:").trim()
+            line.startsWith("data:") -> current += line.removePrefix("data:").trimStart()
+        }
+    }
+
+    private suspend fun flush(emitEvent: suspend (ProviderSseEvent) -> Unit) {
+        val payload = current.joinToString("\n").trim()
+        val named = eventName?.takeIf { it.isNotBlank() }
+        when {
+            payload == "[DONE]" -> {
+                if (includeEmptyNamedEvents && named != null) emitEvent(ProviderSseEvent(named, ""))
+            }
+            payload.isNotBlank() -> emitEvent(ProviderSseEvent(named, payload))
+            includeEmptyNamedEvents && named != null -> emitEvent(ProviderSseEvent(named, ""))
+        }
+        eventName = null
+        current.clear()
+    }
 }
 
 private fun Buffer.writeCapped(bytes: ByteArray) {
     val remaining = MAX_PROVIDER_ERROR_BODY_BYTES - size.toInt()
     if (remaining > 0) write(bytes, 0, minOf(remaining, bytes.size))
-}
-
-private fun Buffer.writeCapped(byte: Byte) {
-    if (size < MAX_PROVIDER_ERROR_BODY_BYTES) writeByte(byte.toInt())
 }
 
 internal data class ParsedUrlAuthority(val host: String, val port: Int?)
@@ -363,18 +387,19 @@ internal fun JsonObject.modelUsageDelta(): ModelEvent.UsageDelta? {
         ?: promptDetails?.clampedCounter("cached_tokens")
         ?: inputDetails?.clampedCounter("cached_tokens")
         ?: 0L
-    val cacheWrite = clampedCounter("prompt_cache_miss_tokens")
+    val rawCacheWrite = clampedCounter("prompt_cache_miss_tokens")
         ?: anthropicCacheWrite
         ?: promptDetails?.clampedCounter("cache_write_tokens")
         ?: inputDetails?.clampedCounter("cache_write_tokens")
         ?: 0L
+    val cacheWrite = rawCacheWrite.coerceAtMost(MAX_USAGE_TOKENS - cacheRead)
     val rawInput = clampedCounter("prompt_tokens", "input_tokens") ?: 0L
     // Anthropic reports input_tokens excluding cache_read/cache_creation. OpenAI-compatible
     // and DeepSeek already include cached tokens inside prompt/input_tokens.
     val anthropicExclusiveCache = anthropicCacheRead != null || anthropicCacheWrite != null
-    val cacheSubtotal = (cacheRead + cacheWrite).coerceAtMost(MAX_USAGE_TOKENS)
+    val cacheSubtotal = cacheRead + cacheWrite
     val inputTokens = if (anthropicExclusiveCache) {
-        (rawInput + cacheRead + cacheWrite).coerceAtMost(MAX_USAGE_TOKENS).toInt()
+        (rawInput + cacheSubtotal).coerceAtMost(MAX_USAGE_TOKENS).toInt()
     } else {
         maxOf(rawInput, cacheSubtotal).toInt()
     }

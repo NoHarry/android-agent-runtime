@@ -221,6 +221,9 @@ class AnthropicModelClientContractTest {
 
                 event: content_block_start
                 data: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srv-stream","content":[{"title":"A"}]}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":1}
             """.trimIndent(),
         )
         val events = AnthropicModelClient(
@@ -248,6 +251,9 @@ class AnthropicModelClientContractTest {
 
                 event: content_block_delta
                 data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"thinking"}}
+
+                event: content_block_stop
+                data: {"type":"content_block_stop","index":0}
 
                 event: content_block_delta
                 data: {"type":"content_block_delta","index":1,"delta":{"type":"text_delta","text":"visible"}}
