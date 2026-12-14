@@ -307,13 +307,13 @@ class AnthropicModelClientContractTest {
             .complete(contractModelRequest())
             .toList()
 
-        val usages = events.filterIsInstance<ModelEvent.UsageDelta>()
-        assertEquals(2, usages.size)
+        val usage = events.filterIsInstance<ModelEvent.UsageDelta>().single()
+        assertEquals(listOf("ok", "usage", "Completed"), eventSummary(events))
         // Anthropic input_tokens excludes cache fields; runtime stores inclusive input.
-        assertEquals(2000, usages[0].inputTokens)
-        assertEquals(1900, usages[0].cacheReadTokens)
-        assertEquals(0, usages[0].cacheWriteTokens)
-        assertEquals(8, usages[1].outputTokens)
+        assertEquals(2000, usage.inputTokens)
+        assertEquals(8, usage.outputTokens)
+        assertEquals(1900, usage.cacheReadTokens)
+        assertEquals(0, usage.cacheWriteTokens)
     }
 
     @Test
@@ -330,11 +330,12 @@ class AnthropicModelClientContractTest {
         """.trimIndent())
         val events = AnthropicModelClient(::contractApiKey, CONTRACT_MODEL, CONTRACT_BASE_URL,
             serverSideSearch = false, stream = true, transport = transport).complete(contractModelRequest()).toList()
-        val usage = events.filterIsInstance<ModelEvent.UsageDelta>()
-        assertEquals(125186, usage.sumOf { it.inputTokens })
-        assertEquals(69120, usage.sumOf { it.cacheReadTokens })
-        assertEquals(183, usage.sumOf { it.outputTokens })
-        assertEquals(listOf(125186, 0, 0), usage.map { it.inputTokens })
+        val usage = events.filterIsInstance<ModelEvent.UsageDelta>().single()
+        assertEquals(listOf("usage", "Completed"), eventSummary(events))
+        assertEquals(125186, usage.inputTokens)
+        assertEquals(69120, usage.cacheReadTokens)
+        assertEquals(183, usage.outputTokens)
+        assertEquals(0, usage.cacheWriteTokens)
     }
 
     @Test

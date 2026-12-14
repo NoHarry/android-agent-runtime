@@ -125,9 +125,7 @@ internal fun anthropicStreamEvents(events: Flow<HttpEvent>, textToolCalls: Boole
                 lastMetadata = it
             }
         // message_start nests usage under message; later deltas put usage at root.
-        (item.obj("usage") ?: item.obj("message")?.obj("usage"))
-            ?.let(usage::update)
-            ?.let { emit(it) }
+        (item.obj("usage") ?: item.obj("message")?.obj("usage"))?.let(usage::record)
         when (item.string("type")) {
             "content_block_start" -> {
                 captureThinkingSignature(item)?.let { thinkingSignature = it }
@@ -153,6 +151,7 @@ internal fun anthropicStreamEvents(events: Flow<HttpEvent>, textToolCalls: Boole
             }
         }
     }
+    usage.finish()?.let { emit(it) }
 }
 
 private fun captureThinkingSignature(item: JsonObject): String? {
