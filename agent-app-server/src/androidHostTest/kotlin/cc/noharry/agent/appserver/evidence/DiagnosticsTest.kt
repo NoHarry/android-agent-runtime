@@ -1,8 +1,20 @@
 package cc.noharry.agent.appserver.evidence
+import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
+import cc.noharry.agent.transport.HttpTransport
 import cc.noharry.agent.appserver.usage.TokenDelta
+import java.io.IOException
 import java.nio.file.Files
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -122,6 +134,57 @@ class DiagnosticsTest {
         assertTrue(entries.isEmpty())
         kotlinx.coroutines.runBlocking { diagnostics.flush() }
         assertTrue(logged.toString().contains("prompt_tokens"))
+    }
+
+    @Test
+    fun loggingHttpTransportSkipsFailureLoggingWhenCancelled() = runBlocking {
+        val logged = StringBuilder()
+        val entries = mutableListOf<DiagnosticEntry>()
+        val diagnostics = AppDiagnostics(
+            logKey = "diagnostics-cancel-test",
+            appendTransport = { entry, _ -> logged.append(entry.title).append(' ').append(entry.body).append('\n') },
+            onEntry = { entries += it },
+            nowMillis = { 999L },
+        )
+        val startedStream = CompletableDeferred<Unit>()
+        val startedExecute = CompletableDeferred<Unit>()
+        val transport = diagnostics.wrapTransport("OpenAI", cancelToIoTransport(startedStream, startedExecute))
+        val request = HttpRequest("POST", "https://provider.test/v1/responses", body = "{}".toByteArray())
+
+        assertCancelledTransportCall(startedStream) { transport.stream(request).toList() }
+        assertCancelledTransportCall(startedExecute) { transport.execute(request) }
+
+        diagnostics.flush()
+        assertTrue("cancelled requests must not surface failure entries: $entries", entries.isEmpty())
+        assertFalse("cancelled requests must not log transport failures: $logged", logged.toString().contains("failed", ignoreCase = true))
+    }
+
+    private fun cancelToIoTransport(
+        startedStream: CompletableDeferred<Unit>,
+        startedExecute: CompletableDeferred<Unit>,
+    ): HttpTransport = object : HttpTransport {
+        override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
+            startedStream.complete(Unit)
+            try { awaitCancellation() } catch (_: CancellationException) { throw IOException("Canceled") }
+        }
+        override suspend fun execute(request: HttpRequest): HttpResponse {
+            startedExecute.complete(Unit)
+            try { awaitCancellation() } catch (_: CancellationException) { throw IOException("Canceled") }
+        }
+    }
+
+    private suspend fun assertCancelledTransportCall(
+        started: CompletableDeferred<Unit>,
+        block: suspend () -> Unit,
+    ) = kotlinx.coroutines.coroutineScope {
+        var error: Throwable? = null
+        val job = launch(Dispatchers.IO) {
+            try { block() } catch (t: Throwable) { error = t; throw t }
+        }
+        started.await()
+        job.cancel()
+        job.join()
+        assertTrue("expected CancellationException, got $error", error is CancellationException)
     }
 }
 

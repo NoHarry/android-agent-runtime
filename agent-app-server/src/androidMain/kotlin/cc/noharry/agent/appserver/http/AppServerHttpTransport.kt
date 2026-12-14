@@ -92,14 +92,17 @@ class AppServerHttpTransport(
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
-                    continuation.resumeWithException(e)
+                    if (continuation.isActive) continuation.resumeWithException(e)
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    val result = runCatching {
-                        response.use { HttpResponse(it.code, it.headers.toMultimap(), it.body?.bytes() ?: ByteArray(0)) }
+                    response.use {
+                        if (!continuation.isActive) return
+                        val result = runCatching {
+                            HttpResponse(it.code, it.headers.toMultimap(), it.body?.bytes() ?: ByteArray(0))
+                        }
+                        if (continuation.isActive) continuation.resumeWith(result)
                     }
-                    continuation.resumeWith(result)
                 }
             })
         }
@@ -176,7 +179,10 @@ internal fun streamAppServerCall(call: Call): Flow<HttpEvent> =
     }.flowOn(Dispatchers.IO).transform { item ->
         when (item) {
             is AppServerStreamItem.Event -> emit(item.event)
-            is AppServerStreamItem.Failure -> throw item.error
+            is AppServerStreamItem.Failure -> {
+                currentCoroutineContext().ensureActive()
+                throw item.error
+            }
         }
     }
 

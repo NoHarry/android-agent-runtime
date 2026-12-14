@@ -7,6 +7,8 @@ import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -104,12 +106,14 @@ internal suspend fun executeProviderRequest(
     } catch (error: CancellationException) {
         throw error
     } catch (error: RuntimeException) {
+        currentCoroutineContext().ensureActive()
         throw providerTransportFailure(provider, error)
     } catch (error: IOException) {
+        currentCoroutineContext().ensureActive()
         throw providerTransportFailure(provider, error)
     }
 
-internal fun streamProviderRequest(
+internal suspend fun streamProviderRequest(
     provider: String,
     transport: HttpTransport,
     request: HttpRequest,
@@ -119,8 +123,10 @@ internal fun streamProviderRequest(
     } catch (error: CancellationException) {
         throw error
     } catch (error: RuntimeException) {
+        currentCoroutineContext().ensureActive()
         throw providerTransportFailure(provider, error)
     } catch (error: IOException) {
+        currentCoroutineContext().ensureActive()
         throw providerTransportFailure(provider, error)
     }
 
@@ -183,9 +189,11 @@ internal suspend fun providerStreamText(provider: String, events: Flow<HttpEvent
     } catch (error: CancellationException) {
         throw error
     } catch (error: RuntimeException) {
+        currentCoroutineContext().ensureActive()
         if (error is ModelClientException) throw error
         throw providerTransportFailure(provider, error)
     } catch (error: IOException) {
+        currentCoroutineContext().ensureActive()
         throw providerTransportFailure(provider, error)
     }
 
@@ -219,9 +227,11 @@ internal fun providerSseEvents(
     } catch (error: CancellationException) {
         throw error
     } catch (error: RuntimeException) {
+        currentCoroutineContext().ensureActive()
         if (error is ModelClientException) throw error
         throw providerTransportFailure(provider, error)
     } catch (error: IOException) {
+        currentCoroutineContext().ensureActive()
         throw providerTransportFailure(provider, error)
     }
 }

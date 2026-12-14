@@ -22,7 +22,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 internal class NativeToolLoop(
     private val modelClient: ModelClient?,
     private val mcpRegistry: ToolProviderRegistry,
@@ -546,6 +548,7 @@ internal class NativeToolLoop(
                 if (round !is RoundOutcome.Failed || !round.isRetryableModelFailure()) {
                     return ModelRetryRound(round, candidate)
                 }
+                currentCoroutineContext().ensureActive()
                 lastFailure = round
                 if (attempt < modelRetryConfig.maxAttempts) {
                     val delayMillis = modelRetryConfig.delayMillis(attempt)
@@ -563,6 +566,7 @@ internal class NativeToolLoop(
             }
             val fallback = candidates.getOrNull(candidateIndex + 1)
             if (fallback != null && lastFailure != null) {
+                currentCoroutineContext().ensureActive()
                 val delayMillis = modelRetryConfig.delayMillis(modelRetryConfig.maxAttempts)
                 log.retry(sent + 1, delayMillis, candidate, fallback, noticeAttempt = 1)
                 publicEvents.recordRetryAttempted(

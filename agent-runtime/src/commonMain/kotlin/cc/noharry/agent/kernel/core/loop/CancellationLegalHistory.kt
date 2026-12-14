@@ -4,6 +4,8 @@ import cc.noharry.agent.kernel.core.tools.withWireCalls
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /**
  * A round cut by [original] while it streamed or ran its calls (`docs/design/log-as-source-detail.md` 2.3): [held], the
@@ -24,3 +26,12 @@ internal fun roundCut(
     toolResults: List<ModelMessage>,
     wireCalls: Map<String, ModelEvent.ToolCall>,
 ): LegalHistoryCancellationException = LegalHistoryCancellationException(toolResults.withWireCalls(wireCalls), error)
+
+/** Returns the active coroutine's cancellation exception if already cancelled, or null while active. */
+internal suspend fun activeCancellationOrNull(): CancellationException? =
+    try {
+        currentCoroutineContext().ensureActive()
+        null
+    } catch (cancelled: CancellationException) {
+        cancelled
+    }

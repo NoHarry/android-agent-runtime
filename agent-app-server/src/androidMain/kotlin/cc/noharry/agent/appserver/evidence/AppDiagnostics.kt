@@ -16,6 +16,9 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -42,7 +45,10 @@ class AppDiagnostics internal constructor(
     suspend fun flush() = DiagnosticWrites.flush(logKey)
 
     fun transport(provider: ModelProvider): HttpTransport =
-        LoggingHttpTransport(provider.label, this, AppServerHttpTransport(requireNotNull(appContext)))
+        wrapTransport(provider.label, AppServerHttpTransport(requireNotNull(appContext)))
+
+    internal fun wrapTransport(providerLabel: String, delegate: HttpTransport): HttpTransport =
+        LoggingHttpTransport(providerLabel, this, delegate)
 
     internal fun recordSessionStart(provider: ModelProvider, streamLabel: String, configSummary: String) {
         // File-only: provider transport chatter must not flood the conversation timeline.
@@ -237,10 +243,14 @@ private class LoggingHttpTransport(
                 }
                 emit(event)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: RuntimeException) {
+            currentCoroutineContext().ensureActive()
             diagnostics.recordFailure(provider, "stream", callId, error)
             throw error
         } catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
             diagnostics.recordFailure(provider, "stream", callId, error)
             throw error
         }
@@ -252,10 +262,14 @@ private class LoggingHttpTransport(
             delegate.execute(request).also { response ->
                 diagnostics.recordResponse(provider, "execute", callId, response)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (error: RuntimeException) {
+            currentCoroutineContext().ensureActive()
             diagnostics.recordFailure(provider, "execute", callId, error)
             throw error
         } catch (error: IOException) {
+            currentCoroutineContext().ensureActive()
             diagnostics.recordFailure(provider, "execute", callId, error)
             throw error
         }

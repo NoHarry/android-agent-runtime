@@ -174,7 +174,10 @@ private fun OkHttpCalls.streamFlow(request: HttpRequest, strictSingleAttempt: Bo
     }.flowOn(Dispatchers.IO).transform { item ->
         when (item) {
             is OkHttpStreamItem.Event -> emit(item.event)
-            is OkHttpStreamItem.Failure -> throw item.error
+            is OkHttpStreamItem.Failure -> {
+                currentCoroutineContext().ensureActive()
+                throw item.error
+            }
         }
     }
 

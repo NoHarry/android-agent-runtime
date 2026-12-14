@@ -13,8 +13,17 @@ import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
 import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -145,6 +154,45 @@ class AppServerHttpTransportTest {
         assertEquals(listOf("partial"), observed.filterIsInstance<ModelEvent.TextDelta>().map { it.text })
         assertTrue(observed.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
         assertTrue(observed.none { it is ModelEvent.Completed })
+    }
+
+    @Test
+    fun cancelledStreamAndExecutePropagateCancellationWithoutIoException() = runBlocking {
+        val held = CopyOnWriteArrayList<Socket>()
+        val silentServer = ServerSocket(0, 0, InetAddress.getLoopbackAddress())
+        val acceptedStream = CompletableDeferred<Unit>()
+        val acceptedExecute = CompletableDeferred<Unit>()
+        val serverThread = thread(isDaemon = true) {
+            while (!silentServer.isClosed) {
+                val socket = runCatching { silentServer.accept() }.getOrNull() ?: break
+                held += socket
+                if (!acceptedStream.isCompleted) acceptedStream.complete(Unit) else acceptedExecute.complete(Unit)
+            }
+        }
+        try {
+            val transport = AppServerHttpTransport(app)
+            val req = HttpRequest("POST", "http://127.0.0.1:${silentServer.localPort}/v1/messages", body = "{}".toByteArray())
+            assertCancelsWithCancellationException(acceptedStream) { transport.stream(req).toList() }
+            assertCancelsWithCancellationException(acceptedExecute) { transport.execute(req) }
+        } finally {
+            held.forEach { runCatching { it.close() } }
+            silentServer.close()
+            serverThread.join(1_000L)
+        }
+    }
+
+    private suspend fun assertCancelsWithCancellationException(
+        started: CompletableDeferred<Unit>,
+        block: suspend () -> Unit,
+    ) = kotlinx.coroutines.coroutineScope {
+        var failure: Throwable? = null
+        val job = launch(Dispatchers.IO) {
+            try { block() } catch (t: Throwable) { failure = t; throw t }
+        }
+        started.await()
+        job.cancel()
+        job.join()
+        assertTrue("expected CancellationException, got $failure", failure is CancellationException)
     }
 
     private fun inMemoryAppServerStreamTransport(payload: String, errorMessage: String): HttpTransport {

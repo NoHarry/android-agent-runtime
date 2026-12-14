@@ -199,10 +199,9 @@ internal class NativeRoundRunner(
         } catch (failure: LogFailedException) {
             throw failure // The log the turn depends on failed: the turn stops (docs/design/log-as-source-detail.md 1.7).
         } catch (error: CancellationException) {
-            timing?.finish(SESSION_MODEL_CALL_STATUS_CANCELLED)
-            sending?.end(ResponseStatus.CANCELLED)
-            throw roundCut(error, toolResults, wireCalls)
+            throw cancelRound(timing, sending, error, toolResults, wireCalls)
         } catch (error: ModelClientException) {
+            activeCancellationOrNull()?.let { throw cancelRound(timing, sending, it, toolResults, wireCalls) }
             timing?.finish(SESSION_MODEL_CALL_STATUS_FAILED, error.code.wireCode)
             sending?.end(ResponseStatus.FAILED, error.asTurnError())
             callUsage.publish(publicEvents)
@@ -213,6 +212,7 @@ internal class NativeRoundRunner(
                 messages = toolResults.withWireCalls(wireCalls).toList(),
             )
         } catch (error: RuntimeException) {
+            activeCancellationOrNull()?.let { throw cancelRound(timing, sending, it, toolResults, wireCalls) }
             timing?.finish(SESSION_MODEL_CALL_STATUS_FAILED, RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode)
             sending?.end(ResponseStatus.FAILED, error.asTurnError())
             callUsage.publish(publicEvents)
@@ -274,6 +274,15 @@ internal class NativeRoundRunner(
                 publicEvents = publicEvents,
             )
         }.withComparedCalls(comparedCalls)
+    }
+
+    private fun cancelRound(
+        timing: ModelCallProbe?, sending: SentRequest?, error: CancellationException,
+        toolResults: List<ModelMessage>, wireCalls: Map<String, ModelEvent.ToolCall>,
+    ): LegalHistoryCancellationException {
+        timing?.finish(SESSION_MODEL_CALL_STATUS_CANCELLED)
+        sending?.end(ResponseStatus.CANCELLED)
+        return roundCut(error, toolResults, wireCalls)
     }
 
     /** Times one model call and records it in the session's store, from now. */

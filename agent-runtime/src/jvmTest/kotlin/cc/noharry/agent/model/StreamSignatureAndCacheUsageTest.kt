@@ -15,7 +15,9 @@ import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.transform
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -695,5 +698,43 @@ class StreamSignatureAndCacheUsageTest {
         assertEquals(30, published.outputTokens)
         assertEquals(Int.MAX_VALUE, published.cacheReadTokens)
         assertEquals(0, published.cacheWriteTokens)
+    }
+
+    @Test fun cancelledProviderStreamAndExecutePropagateCancellationInsteadOfTransportFailure() = runBlocking {
+        suspend fun assertCancelsCleanly(runCall: suspend (HttpTransport) -> Unit) {
+            val started = CompletableDeferred<Unit>()
+            val transport = object : HttpTransport {
+                override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
+                    emit(HttpEvent.Response(200))
+                    started.complete(Unit)
+                    try { awaitCancellation() } catch (_: CancellationException) { throw IOException("Canceled") }
+                }
+                override suspend fun execute(request: HttpRequest): HttpResponse {
+                    started.complete(Unit)
+                    try { awaitCancellation() } catch (_: CancellationException) { throw IOException("Canceled") }
+                }
+            }
+            var failure: Throwable? = null
+            val job = launch(Dispatchers.IO) {
+                try { runCall(transport) } catch (t: Throwable) { failure = t; throw t }
+            }
+            started.await()
+            job.cancel()
+            job.join()
+            assertTrue("expected CancellationException, got $failure", failure is CancellationException)
+        }
+
+        assertCancelsCleanly { transport ->
+            AnthropicModelClient({ "k" }, model = "claude-sonnet", baseUrl = "https://provider.test", stream = true, transport = transport)
+                .complete(request).toList()
+        }
+        assertCancelsCleanly { transport ->
+            OpenAiModelClient({ "k" }, model = "gpt-5", baseUrl = "https://provider.test/v1", stream = true, endpoint = "responses", transport = transport)
+                .complete(request).toList()
+        }
+        assertCancelsCleanly { transport ->
+            OpenAiModelClient({ "k" }, model = "gpt-5", baseUrl = "https://provider.test/v1", stream = false, transport = transport)
+                .complete(request).toList()
+        }
     }
 }
