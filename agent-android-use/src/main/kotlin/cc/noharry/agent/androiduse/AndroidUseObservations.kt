@@ -123,8 +123,9 @@ internal class ObservationBook(
 }
 
 /**
- * Nodes worth naming, as in "say what you see" voice control: labelled nodes that can be clicked (or sit inside
- * something clickable), editable fields, checkable/expandable controls, scrollable containers, and sliders.
+ * Nodes worth naming, as in "say what you see" voice control: labelled nodes that can be clicked or long-clicked
+ * (or sit inside something clickable/long-clickable), editable fields, checkable/expandable controls, scrollable
+ * containers, and sliders.
  */
 internal fun selectElements(nodes: List<ScreenNode>, ownPackage: String?, systemAreas: List<PixelRect> = emptyList()): List<ScreenNode> =
     nodes.asSequence()
@@ -132,8 +133,9 @@ internal fun selectElements(nodes: List<ScreenNode>, ownPackage: String?, system
         .filter { node -> systemAreas.none { it.contains(node.bounds.centerX, node.bounds.centerY) } }
         .filter { node ->
             val labelled = node.text.isNotBlank() || node.description.isNotBlank() || node.hint.isNotBlank()
-            (labelled && (node.clickable || node.inClickableContext)) || node.editable || node.scrollable ||
-                (node.clickable && node.viewId.isNotBlank()) || node.isSlider() ||
+            val pressable = node.clickable || node.inClickableContext || node.longClickable || node.inLongClickableContext
+            (labelled && pressable) || node.editable || node.scrollable ||
+                ((node.clickable || node.longClickable) && node.viewId.isNotBlank()) || node.isSlider() ||
                 node.checked != null || node.expanded != null
         }
         .distinctBy { listOf(it.bounds, redactedNodeText(it), it.description, it.hint) }

@@ -187,6 +187,8 @@ internal class FakeDevice : AndroidUseDevice {
         hint: String = "",
         password: Boolean = false,
         heading: Boolean = false,
+        longClickable: Boolean = false,
+        inLongClickableContext: Boolean = false,
     ) = ScreenNode(
         handle = handle,
         text = text,
@@ -207,6 +209,8 @@ internal class FakeDevice : AndroidUseDevice {
         hint = hint,
         password = password,
         heading = heading,
+        longClickable = longClickable,
+        inLongClickableContext = inLongClickableContext,
     )
 }
 

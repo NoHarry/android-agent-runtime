@@ -1,9 +1,16 @@
 package cc.noharry.agent.appserver.evidence
+import cc.noharry.agent.appserver.http.streamAppServerCall
+import cc.noharry.agent.appserver.usage.TokenDelta
+import cc.noharry.agent.model.AnthropicModelClient
+import cc.noharry.agent.spi.model.ModelClientException
+import cc.noharry.agent.spi.model.ModelEvent
+import cc.noharry.agent.spi.model.ModelMessage
+import cc.noharry.agent.spi.model.ModelRequest
+import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
 import cc.noharry.agent.transport.HttpTransport
-import cc.noharry.agent.appserver.usage.TokenDelta
 import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.CancellationException
@@ -15,6 +22,17 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.Source
+import okio.Timeout
+import okio.buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -157,6 +175,127 @@ class DiagnosticsTest {
         diagnostics.flush()
         assertTrue("cancelled requests must not surface failure entries: $entries", entries.isEmpty())
         assertFalse("cancelled requests must not log transport failures: $logged", logged.toString().contains("failed", ignoreCase = true))
+    }
+
+    @Test
+    fun loggingHttpTransportDoesNotLogDownstreamParserFailuresOnDefaultOrIoDispatchers() = runBlocking {
+        val authSse = "event: error\ndata: {\"error\":{\"status_code\":401,\"message\":\"bad key\"}}\n\n"
+        val unfinishedSse =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":800,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"cut\"}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n"
+        val logged = StringBuilder()
+        val entries = mutableListOf<DiagnosticEntry>()
+        val diagnostics = AppDiagnostics(
+            logKey = "diagnostics-downstream-test",
+            appendTransport = { entry, _ -> logged.append(entry.title).append(' ').append(entry.body).append('\n') },
+            onEntry = { entries += it },
+            nowMillis = { 1000L },
+        )
+        val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
+
+        for (dispatcher in listOf(Dispatchers.Default, Dispatchers.IO)) {
+            withContext(dispatcher) {
+                val authError = collectAnthropicFailure(diagnostics.wrapTransport("Anthropic", sseStreamTransport(authSse)), modelRequest)
+                assertEquals(RuntimeErrorCode.PROVIDER_AUTH_FAILED, authError.code)
+                assertFalse(authError.recoverable)
+
+                val malformedError = collectAnthropicFailure(diagnostics.wrapTransport("Anthropic", sseStreamTransport(unfinishedSse)), modelRequest)
+                assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, malformedError.code)
+            }
+        }
+        diagnostics.flush()
+        assertTrue("downstream parser errors must not log transport failure entries: $entries", entries.isEmpty())
+        assertFalse("downstream parser errors must not log transport failures: $logged", logged.toString().contains("Provider transport failure"))
+    }
+
+    @Test
+    fun loggingHttpTransportPreservesPostStopFifoAndLogsRealUpstreamFailuresOnBothDispatchers() = runBlocking {
+        val stopBody =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n" +
+                "data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":419,\"cache_read_input_tokens\":1026,\"output_tokens\":32}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n"
+        val preStopBody =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":500,\"output_tokens\":0}}}\n\n"
+        val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
+
+        val stopEntries = mutableListOf<DiagnosticEntry>()
+        val stopDiagnostics = AppDiagnostics(logKey = "diagnostics-post-stop", onEntry = { stopEntries += it }, nowMillis = { 1001L })
+        val postStop = stopDiagnostics.wrapTransport("Anthropic", sseStreamTransport(stopBody, trailingError = "reset after stop"))
+        for (dispatcher in listOf(Dispatchers.Default, Dispatchers.IO)) {
+            withContext(dispatcher) {
+                repeat(100) {
+                    val events = AnthropicModelClient({ "k" }, "claude-sonnet", "https://provider.test", stream = true, transport = postStop)
+                        .complete(modelRequest).toList()
+                    assertEquals(ModelEvent.Completed, events.last())
+                }
+            }
+        }
+        assertTrue("post-stop reset must not log transport failure: $stopEntries", stopEntries.isEmpty())
+
+        val failEntries = mutableListOf<DiagnosticEntry>()
+        val failDiagnostics = AppDiagnostics(logKey = "diagnostics-pre-stop", onEntry = { failEntries += it }, nowMillis = { 1002L })
+        val preStop = failDiagnostics.wrapTransport("Anthropic", sseStreamTransport(preStopBody, trailingError = "reset before stop"))
+        val transportError = withContext(Dispatchers.IO) { collectAnthropicFailure(preStop, modelRequest) }
+        assertEquals(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, transportError.code)
+        assertEquals(1, failEntries.count { it.title.startsWith("Provider transport failure") })
+    }
+
+    private suspend fun collectAnthropicFailure(transport: HttpTransport, modelRequest: ModelRequest): ModelClientException {
+        val caught = try {
+            AnthropicModelClient({ "k" }, "claude-sonnet", "https://provider.test", stream = true, transport = transport)
+                .complete(modelRequest).toList()
+            null
+        } catch (error: ModelClientException) {
+            error
+        }
+        return requireNotNull(caught)
+    }
+
+    private fun sseStreamTransport(payload: String, trailingError: String? = null): HttpTransport {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val body = if (trailingError == null) {
+                    val bytes = payload.toByteArray()
+                    Buffer().write(bytes).asResponseBody("text/event-stream".toMediaType(), bytes.size.toLong())
+                } else {
+                    OneChunkThenFailSseSource(payload.toByteArray(), trailingError)
+                        .buffer()
+                        .asResponseBody("text/event-stream".toMediaType(), -1L)
+                }
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body)
+                    .build()
+            }
+            .build()
+        return object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> =
+                streamAppServerCall { client.newCall(Request.Builder().url(request.url).build()) }
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+        }
+    }
+
+    private class OneChunkThenFailSseSource(
+        private val bytes: ByteArray,
+        private val errorMessage: String,
+    ) : Source {
+        private var delivered = false
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            if (!delivered) {
+                delivered = true
+                sink.write(bytes)
+                return bytes.size.toLong()
+            }
+            throw IOException(errorMessage)
+        }
+        override fun timeout(): Timeout = Timeout.NONE
+        override fun close() = Unit
     }
 
     private fun cancelToIoTransport(

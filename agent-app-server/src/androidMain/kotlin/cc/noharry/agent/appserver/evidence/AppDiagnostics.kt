@@ -20,8 +20,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onEach
 
 /**
  * What a run's model calls leave: their token use, failures for the transcript, the last prompt's size, and, when
@@ -225,34 +227,41 @@ private class LoggingHttpTransport(
     override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
         val callId = diagnostics.recordRequest(provider, "stream", request)
         val capture = StreamDiagnosticCapture()
-        try {
-            delegate.stream(request).collect { event ->
-                when (event) {
-                    is HttpEvent.Response -> diagnostics.recordStreamResponse(provider, callId, event.statusCode)
-                    is HttpEvent.Data -> capture.record(event.bytes)
-                    HttpEvent.Done -> {
-                        capture.usage?.let(diagnostics::recordTokenUsage)
-                        diagnostics.recordStreamDone(
-                            provider,
-                            callId,
-                            capture.chunks,
-                            capture.bytes,
-                            capture.prefixText(),
-                        )
-                    }
-                }
-                emit(event)
-            }
+        val upstream = try {
+            delegate.stream(request)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: RuntimeException) {
+        } catch (error: Exception) {
             currentCoroutineContext().ensureActive()
             diagnostics.recordFailure(provider, "stream", callId, error)
             throw error
-        } catch (error: IOException) {
-            currentCoroutineContext().ensureActive()
-            diagnostics.recordFailure(provider, "stream", callId, error)
-            throw error
+        }
+        emitAll(
+            upstream
+                .catch { failure ->
+                    if (failure is CancellationException) throw failure
+                    currentCoroutineContext().ensureActive()
+                    if (failure is Exception) diagnostics.recordFailure(provider, "stream", callId, failure)
+                    throw failure
+                }
+                .onEach { event -> recordStreamEvent(callId, capture, event) },
+        )
+    }
+
+    private fun recordStreamEvent(callId: Int, capture: StreamDiagnosticCapture, event: HttpEvent) {
+        when (event) {
+            is HttpEvent.Response -> diagnostics.recordStreamResponse(provider, callId, event.statusCode)
+            is HttpEvent.Data -> capture.record(event.bytes)
+            HttpEvent.Done -> {
+                capture.usage?.let(diagnostics::recordTokenUsage)
+                diagnostics.recordStreamDone(
+                    provider,
+                    callId,
+                    capture.chunks,
+                    capture.bytes,
+                    capture.prefixText(),
+                )
+            }
         }
     }
 

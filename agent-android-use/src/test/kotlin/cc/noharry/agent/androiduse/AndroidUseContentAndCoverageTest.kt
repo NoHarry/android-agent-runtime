@@ -163,4 +163,27 @@ class AndroidUseContentAndCoverageTest {
         visibleHost.callTool(ANDROID_OBSERVE, "{}", TEST_CONTEXT)
         assertEquals(1, visibleHost.callTool(ANDROID_OBSERVE, "{}", TEST_CONTEXT).images.size)
     }
+
+    @Test
+    fun longClickOnlyControlIsObservedAssignedElementIdAndExposesLongClickableJson() = runTest {
+        device.customNodes = listOf(
+            device.node(1, text = "Archive", bounds = PixelRect(100, 100, 500, 180), longClickable = true),
+            device.node(2, text = "Draft.txt", bounds = PixelRect(100, 220, 500, 300), inLongClickableContext = true),
+            device.node(3, text = "Send", bounds = PixelRect(100, 340, 500, 420), clickable = true),
+            device.node(4, text = "Read-only status", bounds = PixelRect(100, 460, 500, 520)),
+        )
+
+        val obs = provider().callTool(ANDROID_OBSERVE, """{"includeScreenshot":"never"}""", TEST_CONTEXT).observation()
+        val elements = obs.elements()
+        assertEquals(listOf("Archive", "Draft.txt", "Send"), elements.map { it.text("text") })
+        assertEquals(listOf("e1", "e2", "e3"), elements.map { it.text("id") })
+
+        assertEquals(true, elements[0].bool("longClickable"))
+        assertNull(elements[0]["clickable"])
+        assertEquals(true, elements[1].bool("longClickable"))
+        assertNull(elements[1]["clickable"])
+        assertEquals(true, elements[2].bool("clickable"))
+        assertNull(elements[2]["longClickable"])
+        assertEquals(listOf("Read-only status"), obs.contentItems().map { it.text("text") })
+    }
 }

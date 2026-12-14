@@ -24,6 +24,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.transform
@@ -84,7 +85,7 @@ class AppServerHttpTransport(
     internal fun forStrictSingleAttempt(): HttpTransport = StrictSingleAttemptView(this)
 
     internal fun streamWith(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> =
-        streamAppServerCall(clientFor(request, strictSingleAttempt).newCall(request.toOkHttpRequest()))
+        streamAppServerCall { clientFor(request, strictSingleAttempt).newCall(request.toOkHttpRequest()) }
 
     internal suspend fun executeWith(request: HttpRequest, strictSingleAttempt: Boolean): HttpResponse =
         suspendCancellableCoroutine { continuation ->
@@ -166,16 +167,13 @@ private sealed interface AppServerStreamItem {
     data class Failure(val error: Throwable) : AppServerStreamItem
 }
 
-internal fun streamAppServerCall(call: Call): Flow<HttpEvent> =
+internal fun streamAppServerCall(callFactory: () -> Call): Flow<HttpEvent> =
     flow<AppServerStreamItem> {
-        try {
-            executeStreamingCall(call) { event -> emit(AppServerStreamItem.Event(event)) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            currentCoroutineContext().ensureActive()
-            emit(AppServerStreamItem.Failure(failure))
-        }
+        executeStreamingCall(callFactory()) { event -> emit(AppServerStreamItem.Event(event)) }
+    }.catch { cause ->
+        if (cause is CancellationException) throw cause
+        currentCoroutineContext().ensureActive()
+        emit(AppServerStreamItem.Failure(cause))
     }.flowOn(Dispatchers.IO).transform { item ->
         when (item) {
             is AppServerStreamItem.Event -> emit(item.event)

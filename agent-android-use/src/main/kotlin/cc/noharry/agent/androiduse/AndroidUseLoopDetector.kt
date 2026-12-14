@@ -133,6 +133,7 @@ private fun mixElement(
     hasher.mixString(node.className)
     hasher.mixRect(viewport.toLogicalRect(node.bounds))
     hasher.mixBoolean(node.clickable || node.inClickableContext)
+    hasher.mixBoolean(node.longClickable || node.inLongClickableContext)
     hasher.mixBoolean(node.editable)
     hasher.mixBoolean(node.scrollable)
     hasher.mixNullableBoolean(node.checked)

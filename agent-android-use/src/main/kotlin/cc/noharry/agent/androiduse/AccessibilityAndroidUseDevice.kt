@@ -73,12 +73,12 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
 
     override suspend fun click(handle: Int): Boolean {
         val node = reader.node(handle) ?: throw StaleNodeException(handle)
-        return withContext(Dispatchers.IO) { clickChain(node, SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS) }
+        return withContext(Dispatchers.IO) { clickChain(node, handle, SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS) }
     }
 
     override suspend fun longClick(handle: Int): Boolean {
         val node = reader.node(handle) ?: throw StaleNodeException(handle)
-        return withContext(Dispatchers.IO) { longClickChain(node, SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS) }
+        return withContext(Dispatchers.IO) { longClickChain(node, handle, SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS) }
     }
 
     override fun longPressTimeoutMillis(): Long =
@@ -155,35 +155,63 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
         }
     }
 
-    private fun clickChain(start: AccessibilityNodeInfo, deadline: Long): Boolean {
-        if (!start.refresh()) return false
-        var current: AccessibilityNodeInfo? = start
-        repeat(MAX_CLICK_ANCESTORS) {
-            val node = current ?: return false
-            if (SystemClock.uptimeMillis() > deadline) return false
-            if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
-            current = node.parent
-        }
-        return false
-    }
+    internal fun clickChain(
+        start: AccessibilityNodeInfo,
+        handle: Int = UNKNOWN_NODE_HANDLE,
+        deadline: Long = SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS,
+    ): Boolean = performActionOnAncestors(
+        start = start,
+        handle = handle,
+        deadline = deadline,
+        action = AccessibilityNodeInfo.ACTION_CLICK,
+        matches = { it.isClickable },
+    )
 
     internal fun longClickChain(
         start: AccessibilityNodeInfo,
+        handle: Int = UNKNOWN_NODE_HANDLE,
         deadline: Long = SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS,
+    ): Boolean = performActionOnAncestors(
+        start = start,
+        handle = handle,
+        deadline = deadline,
+        action = AccessibilityNodeInfo.ACTION_LONG_CLICK,
+        matches = AccessibilityNodeInfo::supportsLongClick,
+    )
+
+    private fun performActionOnAncestors(
+        start: AccessibilityNodeInfo,
+        handle: Int,
+        deadline: Long,
+        action: Int,
+        matches: (AccessibilityNodeInfo) -> Boolean,
     ): Boolean {
-        if (!start.refresh()) return false
-        var current: AccessibilityNodeInfo? = start
-        repeat(MAX_CLICK_ANCESTORS) {
-            val node = current ?: return false
-            if (SystemClock.uptimeMillis() > deadline) return false
-            if (supportsLongClick(node) && node.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)) return true
-            current = node.parent
+        if (!start.refresh()) throw StaleNodeException(handle)
+        val acquiredAncestors = ArrayList<AccessibilityNodeInfo>()
+        try {
+            var current: AccessibilityNodeInfo? = start
+            for (depth in 0 until MAX_CLICK_ANCESTORS) {
+                val node = current ?: return false
+                if (SystemClock.uptimeMillis() > deadline) return false
+                if (matches(node) && node.performAction(action)) return true
+                if (depth + 1 >= MAX_CLICK_ANCESTORS) return false
+                val parent = node.parent ?: return false
+                if (parent !== start && acquiredAncestors.none { it === parent }) acquiredAncestors += parent
+                current = parent
+            }
+            return false
+        } finally {
+            recycleLegacyNodes(acquiredAncestors)
         }
-        return false
     }
 
-    private fun supportsLongClick(node: AccessibilityNodeInfo): Boolean =
-        node.isLongClickable || node.actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_LONG_CLICK }
+    @Suppress("DEPRECATION")
+    private fun recycleLegacyNodes(nodes: List<AccessibilityNodeInfo>) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        for (node in nodes) {
+            runCatching { node.recycle() }
+        }
+    }
 
     @TargetApi(Build.VERSION_CODES.N)
     internal fun gestureOf(displayId: Int, path: GesturePath): GestureDescription {
@@ -324,6 +352,7 @@ private val screenshotExecutor = Dispatchers.Default.asExecutor()
 private const val SCREENSHOT_RETRY_MILLIS = 350L
 private const val CLICK_TIMEOUT_MILLIS = 500L
 private const val MAX_CLICK_ANCESTORS = 20
+private const val UNKNOWN_NODE_HANDLE = -1
 // Media and settings apps redraw after a service round trip; a shorter wait screenshots the old icon.
 private const val MIN_SETTLE_MILLIS = 500L
 private const val SETTLE_POLL_MILLIS = 50L

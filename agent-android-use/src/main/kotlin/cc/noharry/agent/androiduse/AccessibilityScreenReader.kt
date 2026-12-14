@@ -57,23 +57,31 @@ internal class AccessibilityScreenReader(
             PixelRect(rect.left, rect.top, rect.right, rect.bottom)
         }.filter { !it.isEmpty() && isSystemBar(it, size.x, size.y) }
 
-    private fun walk(root: AccessibilityNodeInfo, out: MutableList<ScreenNode>, liveNodes: MutableMap<Int, AccessibilityNodeInfo>) {
-        val stack = ArrayDeque<Pair<AccessibilityNodeInfo, Boolean>>()
-        stack.addLast(root to false)
+    internal fun walk(root: AccessibilityNodeInfo, out: MutableList<ScreenNode>, liveNodes: MutableMap<Int, AccessibilityNodeInfo>) {
+        val stack = ArrayDeque<WalkEntry>()
+        stack.addLast(WalkEntry(root, ancestorClickable = false, ancestorLongClickable = false))
         while (stack.isNotEmpty() && out.size < MAX_NODES) {
-            val (node, ancestorClickable) = stack.removeLast()
+            val entry = stack.removeLast()
+            val node = entry.node
             if (!node.isVisibleToUser) continue
             val handle = live.nextHandle()
             liveNodes[handle] = node
-            out += node.toScreenNode(handle, ancestorClickable)
-            val childContext = ancestorClickable || node.isClickable
+            val nodeLongClickable = node.supportsLongClick()
+            out += node.toScreenNode(handle, entry.ancestorClickable, nodeLongClickable, entry.ancestorLongClickable)
+            val childClickable = entry.ancestorClickable || node.isClickable
+            val childLongClickable = entry.ancestorLongClickable || nodeLongClickable
             for (index in node.childCount - 1 downTo 0) {
-                node.getChild(index)?.let { stack.addLast(it to childContext) }
+                node.getChild(index)?.let { stack.addLast(WalkEntry(it, childClickable, childLongClickable)) }
             }
         }
     }
 
-    private fun AccessibilityNodeInfo.toScreenNode(handle: Int, ancestorClickable: Boolean): ScreenNode {
+    private fun AccessibilityNodeInfo.toScreenNode(
+        handle: Int,
+        ancestorClickable: Boolean,
+        nodeLongClickable: Boolean,
+        ancestorLongClickable: Boolean,
+    ): ScreenNode {
         val rect = Rect().also(::getBoundsInScreen)
         val rawText = text?.toString()?.trim().orEmpty()
         val rawDesc = contentDescription?.toString()?.trim().orEmpty()
@@ -102,8 +110,16 @@ internal class AccessibilityScreenReader(
             hint = safeHint,
             password = isPassword,
             heading = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isHeading else false,
+            longClickable = nodeLongClickable,
+            inLongClickableContext = ancestorLongClickable,
         )
     }
+
+    private class WalkEntry(
+        val node: AccessibilityNodeInfo,
+        val ancestorClickable: Boolean,
+        val ancestorLongClickable: Boolean,
+    )
 
     private fun AccessibilityNodeInfo.expandedState(): Boolean? {
         val actions = actionList ?: return null
@@ -169,6 +185,9 @@ internal fun unsupportedSecondaryDisplayMessage(displayId: Int): String =
 
 internal fun displayNotFoundMessage(displayId: Int): String =
     "Display $displayId does not exist."
+
+internal fun AccessibilityNodeInfo.supportsLongClick(): Boolean =
+    isLongClickable || actionList.orEmpty().any { it.id == AccessibilityNodeInfo.ACTION_LONG_CLICK }
 
 internal const val DEFAULT_DISPLAY_ID = Display.DEFAULT_DISPLAY
 private const val MAX_NODES = 1_500

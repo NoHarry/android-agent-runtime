@@ -3,6 +3,7 @@ package cc.noharry.agent.transport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.transform
@@ -155,22 +156,19 @@ private sealed interface OkHttpStreamItem {
 
 private fun OkHttpCalls.streamFlow(request: HttpRequest, strictSingleAttempt: Boolean): Flow<HttpEvent> =
     flow<OkHttpStreamItem> {
-        try {
-            stream(
-                request = request,
-                strictSingleAttempt = strictSingleAttempt,
-                onResponse = { statusCode, headers ->
-                    emit(OkHttpStreamItem.Event(HttpEvent.Response(statusCode, headers)))
-                },
-                onData = { bytes -> emit(OkHttpStreamItem.Event(HttpEvent.Data(bytes))) },
-            )
-            emit(OkHttpStreamItem.Event(HttpEvent.Done))
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            currentCoroutineContext().ensureActive()
-            emit(OkHttpStreamItem.Failure(failure))
-        }
+        stream(
+            request = request,
+            strictSingleAttempt = strictSingleAttempt,
+            onResponse = { statusCode, headers ->
+                emit(OkHttpStreamItem.Event(HttpEvent.Response(statusCode, headers)))
+            },
+            onData = { bytes -> emit(OkHttpStreamItem.Event(HttpEvent.Data(bytes))) },
+        )
+        emit(OkHttpStreamItem.Event(HttpEvent.Done))
+    }.catch { cause ->
+        if (cause is CancellationException) throw cause
+        currentCoroutineContext().ensureActive()
+        emit(OkHttpStreamItem.Failure(cause))
     }.flowOn(Dispatchers.IO).transform { item ->
         when (item) {
             is OkHttpStreamItem.Event -> emit(item.event)

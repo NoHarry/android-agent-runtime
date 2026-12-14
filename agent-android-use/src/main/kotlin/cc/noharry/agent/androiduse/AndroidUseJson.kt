@@ -138,6 +138,7 @@ private fun ObservedElement.toJson(observation: Observation): JsonObject = build
     redactedNodeHint(node).takeIf { it.isNotBlank() }?.let { put("hint", it.take(MAX_ELEMENT_TEXT)) }
     node.viewId.substringAfter(VIEW_ID_SEPARATOR).takeIf { it.isNotBlank() }?.let { put("viewId", it) }
     if (node.clickable || node.inClickableContext) put("clickable", true)
+    if (node.longClickable || node.inLongClickableContext) put("longClickable", true)
     if (node.editable) put("editable", true)
     if (node.scrollable) put("scrollable", true)
     node.checked?.let { put("checked", it) }

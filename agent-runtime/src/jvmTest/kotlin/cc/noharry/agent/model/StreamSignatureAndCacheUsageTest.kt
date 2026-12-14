@@ -700,6 +700,53 @@ class StreamSignatureAndCacheUsageTest {
         assertEquals(0, published.cacheWriteTokens)
     }
 
+    @Test fun modelCallUsageIsPermutationInvariantAcrossOrderingsAndOverflow() = runBlocking {
+        suspend fun publish(vararg deltas: ModelEvent.UsageDelta): AgentEvent.TokenUsageDelta {
+            val usage = ModelCallUsage()
+            deltas.forEach(usage::add)
+            val emitted = mutableListOf<AgentEvent>()
+            usage.publish(NativePublicEventBuffer(runId = "perm", redactor = KernelTraceRedactor { it }, emitEvent = { emitted += it }))
+            return emitted.filterIsInstance<AgentEvent.TokenUsageDelta>().single()
+        }
+
+        val cacheFirst = publish(ModelEvent.UsageDelta(cacheReadTokens = 100), ModelEvent.UsageDelta(inputTokens = 200))
+        val inputFirst = publish(ModelEvent.UsageDelta(inputTokens = 200), ModelEvent.UsageDelta(cacheReadTokens = 100))
+        assertEquals(200, cacheFirst.inputTokens)
+        assertEquals(100, cacheFirst.cacheReadTokens)
+        assertEquals(0, cacheFirst.cacheWriteTokens)
+        assertEquals(inputFirst, cacheFirst)
+
+        val parts = listOf(
+            ModelEvent.UsageDelta(inputTokens = 120),
+            ModelEvent.UsageDelta(cacheReadTokens = 100),
+            ModelEvent.UsageDelta(cacheWriteTokens = 50, outputTokens = 7),
+        )
+        val permutations = listOf(
+            listOf(0, 1, 2), listOf(0, 2, 1), listOf(1, 0, 2),
+            listOf(1, 2, 0), listOf(2, 0, 1), listOf(2, 1, 0),
+        )
+        val expectedFloor = publish(*parts.toTypedArray())
+        assertEquals(150, expectedFloor.inputTokens)
+        assertEquals(7, expectedFloor.outputTokens)
+        assertEquals(100, expectedFloor.cacheReadTokens)
+        assertEquals(50, expectedFloor.cacheWriteTokens)
+        permutations.forEach { order ->
+            assertEquals(expectedFloor, publish(parts[order[0]], parts[order[1]], parts[order[2]]))
+        }
+
+        val overflowA = ModelEvent.UsageDelta(inputTokens = 100, cacheReadTokens = Int.MAX_VALUE - 10, reasoningTokens = Int.MAX_VALUE)
+        val overflowB = ModelEvent.UsageDelta(inputTokens = 500, cacheWriteTokens = 30, outputTokens = Int.MAX_VALUE, reasoningTokens = 50)
+        val overflowC = ModelEvent.UsageDelta(outputTokens = 10, inputTokens = -20)
+        val saturatedForward = publish(overflowA, overflowB, overflowC)
+        val saturatedReverse = publish(overflowC, overflowB, overflowA)
+        assertEquals(saturatedForward, saturatedReverse)
+        assertEquals(Int.MAX_VALUE, saturatedForward.inputTokens)
+        assertEquals(Int.MAX_VALUE, saturatedForward.outputTokens)
+        assertEquals(Int.MAX_VALUE, saturatedForward.reasoningTokens)
+        assertEquals(Int.MAX_VALUE - 10, saturatedForward.cacheReadTokens)
+        assertEquals(10, saturatedForward.cacheWriteTokens)
+    }
+
     @Test fun cancelledProviderStreamAndExecutePropagateCancellationInsteadOfTransportFailure() = runBlocking {
         suspend fun assertCancelsCleanly(runCall: suspend (HttpTransport) -> Unit) {
             val started = CompletableDeferred<Unit>()

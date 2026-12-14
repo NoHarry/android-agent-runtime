@@ -104,6 +104,8 @@ private fun contentCandidates(
                 node.handle !in emittedHandles &&
                 !node.clickable &&
                 !node.inClickableContext &&
+                !node.longClickable &&
+                !node.inLongClickableContext &&
                 !node.editable &&
                 !node.scrollable &&
                 !node.isSlider() &&
@@ -158,7 +160,7 @@ internal fun ScreenState.evaluateSemanticCoverage(
         if (isSignificantVisualContainer(node) && !isVisuallyCovered(node, emitted, content.items, options.jsonDescriptionActions)) {
             opaqueVisualContainer = true
         }
-        if (node.clickable) {
+        if (node.clickable || node.longClickable) {
             clickableCount++
             if (!hasReadableLabel(node, options.jsonDescriptionActions)) unlabeledClickableCount++
         }

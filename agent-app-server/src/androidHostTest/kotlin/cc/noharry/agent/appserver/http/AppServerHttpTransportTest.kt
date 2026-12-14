@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -38,6 +39,7 @@ import okio.Source
 import okio.Timeout
 import okio.buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -113,20 +115,97 @@ class AppServerHttpTransportTest {
         val postStopTransport = inMemoryAppServerStreamTransport(stopBody, "socket reset after stop")
         val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
 
-        repeat(100) {
-            val events = AnthropicModelClient(
+        for (dispatcher in listOf(Dispatchers.Default, Dispatchers.IO)) {
+            withContext(dispatcher) {
+                repeat(100) {
+                    val events = AnthropicModelClient(
+                        { "unit-test-key" },
+                        model = "claude-sonnet",
+                        baseUrl = "https://provider.test",
+                        stream = true,
+                        transport = postStopTransport,
+                    ).complete(modelRequest).toList()
+                    assertEquals(
+                        ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026),
+                        events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+                    )
+                    assertEquals(ModelEvent.Completed, events.last())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun streamPropagatesDownstreamAuthAndMalformedErrorsOnBothDispatchers() = runBlocking {
+        val authPayload = "event: error\ndata: {\"error\":{\"status_code\":401,\"message\":\"bad key\"}}\n\n"
+        val unfinishedPayload =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":800,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"cut\"}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n"
+        val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
+        MockWebServer().use { server ->
+            val transport = AppServerHttpTransport(app)
+            val baseUrl = server.url("").toString().removeSuffix("/")
+            for (dispatcher in listOf(Dispatchers.Default, Dispatchers.IO)) {
+                withContext(dispatcher) {
+                    server.enqueue(MockResponse().setResponseCode(200).addHeader("Content-Type", "text/event-stream").setBody(authPayload))
+                    val authError = collectAnthropicError(transport, baseUrl, modelRequest)
+                    assertEquals(RuntimeErrorCode.PROVIDER_AUTH_FAILED, authError.code)
+                    assertFalse(authError.recoverable)
+
+                    server.enqueue(MockResponse().setResponseCode(200).addHeader("Content-Type", "text/event-stream").setBody(unfinishedPayload))
+                    val malformedError = collectAnthropicError(transport, baseUrl, modelRequest)
+                    assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, malformedError.code)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun streamFlowIsSafelyRecollectable() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setResponseCode(200).setBody("first-stream"))
+            server.enqueue(MockResponse().setResponseCode(200).setBody("second-stream"))
+            val request = HttpRequest(
+                method = "POST",
+                url = server.url("/v1/stream").toString(),
+                headers = mapOf("Content-Type" to "application/json"),
+                body = """{"stream":true}""".toByteArray(),
+            )
+            val flow = AppServerHttpTransport(app).stream(request)
+
+            val first = flow.toList()
+            val second = flow.toList()
+
+            assertEquals(200, first.filterIsInstance<HttpEvent.Response>().single().statusCode)
+            assertEquals("first-stream", first.filterIsInstance<HttpEvent.Data>().joinToString("") { it.bytes.decodeToString() })
+            assertEquals(HttpEvent.Done, first.last())
+            assertEquals(200, second.filterIsInstance<HttpEvent.Response>().single().statusCode)
+            assertEquals("second-stream", second.filterIsInstance<HttpEvent.Data>().joinToString("") { it.bytes.decodeToString() })
+            assertEquals(HttpEvent.Done, second.last())
+            assertEquals(2, server.requestCount)
+        }
+    }
+
+    private suspend fun collectAnthropicError(
+        transport: HttpTransport,
+        baseUrl: String,
+        modelRequest: ModelRequest,
+    ): ModelClientException {
+        val caught = try {
+            AnthropicModelClient(
                 { "unit-test-key" },
                 model = "claude-sonnet",
-                baseUrl = "https://provider.test",
+                baseUrl = baseUrl,
                 stream = true,
-                transport = postStopTransport,
+                transport = transport,
             ).complete(modelRequest).toList()
-            assertEquals(
-                ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026),
-                events.filterIsInstance<ModelEvent.UsageDelta>().single(),
-            )
-            assertEquals(ModelEvent.Completed, events.last())
+            null
+        } catch (error: ModelClientException) {
+            error
         }
+        return requireNotNull(caught)
     }
 
     @Test
@@ -210,7 +289,7 @@ class AppServerHttpTransportTest {
             .build()
         return object : HttpTransport {
             override fun stream(request: HttpRequest): Flow<HttpEvent> =
-                streamAppServerCall(client.newCall(Request.Builder().url(request.url).build()))
+                streamAppServerCall { client.newCall(Request.Builder().url(request.url).build()) }
             override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
         }
     }

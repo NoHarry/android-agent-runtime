@@ -17,12 +17,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -35,6 +37,7 @@ import okio.Timeout
 import okio.buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -174,20 +177,64 @@ class OkHttpHttpTransportTest {
         val postStopTransport = okHttpHttpTransport(inMemoryFailingSseClient(stopBody, "socket reset after stop"))
         val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
 
-        repeat(100) {
-            val events = AnthropicModelClient(
+        for (dispatcher in listOf(Dispatchers.Default, Dispatchers.IO)) {
+            withContext(dispatcher) {
+                repeat(100) {
+                    val events = AnthropicModelClient(
+                        { "unit-test-key" },
+                        model = "claude-sonnet",
+                        baseUrl = "https://provider.test",
+                        stream = true,
+                        transport = postStopTransport,
+                    ).complete(modelRequest).toList()
+                    assertEquals(
+                        ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026),
+                        events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+                    )
+                    assertEquals(ModelEvent.Completed, events.last())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun streamPropagatesDownstreamAuthAndMalformedErrorsOnBothDispatchers() = runBlocking {
+        val authPayload = "event: error\ndata: {\"error\":{\"status_code\":401,\"message\":\"bad key\"}}\n\n"
+        val unfinishedPayload =
+            "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":800,\"output_tokens\":0}}}\n\n" +
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n" +
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"cut\"}}\n\n" +
+                "data: {\"type\":\"message_stop\"}\n\n"
+        val authTransport = okHttpHttpTransport(inMemorySseClient(authPayload))
+        val unfinishedTransport = okHttpHttpTransport(inMemorySseClient(unfinishedPayload))
+        val modelRequest = ModelRequest(messages = listOf(ModelMessage("user", "hi")))
+
+        for (dispatcher in listOf(Dispatchers.Default, Dispatchers.IO)) {
+            withContext(dispatcher) {
+                val authError = collectAnthropicError(authTransport, modelRequest)
+                assertEquals(RuntimeErrorCode.PROVIDER_AUTH_FAILED, authError.code)
+                assertFalse(authError.recoverable)
+
+                val malformedError = collectAnthropicError(unfinishedTransport, modelRequest)
+                assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, malformedError.code)
+            }
+        }
+    }
+
+    private suspend fun collectAnthropicError(transport: HttpTransport, modelRequest: ModelRequest): ModelClientException {
+        val caught = try {
+            AnthropicModelClient(
                 { "unit-test-key" },
                 model = "claude-sonnet",
                 baseUrl = "https://provider.test",
                 stream = true,
-                transport = postStopTransport,
+                transport = transport,
             ).complete(modelRequest).toList()
-            assertEquals(
-                ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026),
-                events.filterIsInstance<ModelEvent.UsageDelta>().single(),
-            )
-            assertEquals(ModelEvent.Completed, events.last())
+            null
+        } catch (error: ModelClientException) {
+            error
         }
+        return requireNotNull(caught)
     }
 
     @Test
@@ -293,6 +340,19 @@ class OkHttpHttpTransportTest {
             assertEquals(ModelEvent.Completed, events.last())
         }
     }
+
+    private fun inMemorySseClient(payload: String): OkHttpClient =
+        OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(payload.toByteArray().let { bytes -> Buffer().write(bytes).asResponseBody("text/event-stream".toMediaType(), bytes.size.toLong()) })
+                    .build()
+            }
+            .build()
 
     private fun inMemoryFailingSseClient(payload: String, errorMessage: String): OkHttpClient =
         OkHttpClient.Builder()

@@ -113,6 +113,8 @@ internal data class ScreenNode(
     val hint: String = "",
     val password: Boolean = false,
     val heading: Boolean = false,
+    val longClickable: Boolean = false,
+    val inLongClickableContext: Boolean = false,
 )
 
 internal data class NodeRange(val min: Float, val max: Float, val current: Float)
