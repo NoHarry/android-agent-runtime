@@ -34,7 +34,7 @@ class HarnessMetricsTests(unittest.TestCase):
             if " CREATE TABLE " in line or " CREATE INDEX " in line:
                 self.connection.execute(line[line.index("CREATE "):])
         self.connection.execute(f"PRAGMA application_id={APPLICATION_ID}")
-        self.connection.execute("PRAGMA user_version=1")
+        self.connection.execute("PRAGMA user_version=2")
         fixture = json.loads((TOOLS / "fixtures/session-log-v3.json").read_text())
         self.thread = fixture["thread"]
         self.connection.execute("INSERT INTO logs(log,thread,created,deleting) VALUES(1,?,0,0)", (self.thread,))

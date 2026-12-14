@@ -6,11 +6,12 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.nio.ByteBuffer
-import java.nio.charset.CharacterCodingException
-import java.nio.charset.CodingErrorAction
 import java.util.zip.ZipException
 import java.util.zip.ZipInputStream
+
+/** The checks of a downloaded package, before anything of it is written: its zip, its signature, its manifest. */
+internal fun checkPackage(bytes: ByteArray, serverVersion: String = PackageFormat.SERVER_VERSION): CheckedPackage =
+    checkPackage(readPackageArchive(bytes), serverVersion)
 
 /**
  * A package's files read from its zip, in memory and nothing written: each path checked ([checkPackagePath]), at most
@@ -62,43 +63,6 @@ internal fun readPackageDirectory(dir: File): Map<String, ByteArray> {
     return checkPackageFiles(files)
 }
 
-/** [path] as a package may name a file: relative, plain characters, no hidden or empty parts, not too deep or long. */
-internal fun checkPackagePath(path: String) {
-    val parts = path.split('/')
-    val ok = path.length <= PackageFormat.MAX_PATH_CHARS && parts.size <= PackageFormat.MAX_DEPTH && parts.all(PATH_PART::matches)
-    if (!ok) refuse(PackageProblem.BAD_PATH, path.take(PackageFormat.MAX_PATH_CHARS))
-}
-
-/**
- * The files' kinds: no compiled code (reserved, refused); markdown and json in UTF-8 and png that is png; under
- * `scripts/` JavaScript in UTF-8 only, each within [PackageFormat.MAX_SCRIPT_BYTES]. Whether a tool names each
- * script is the manifest's check ([checkPackageContents]).
- */
-internal fun checkPackageFiles(files: Map<String, ByteArray>): Map<String, ByteArray> {
-    files.keys.firstOrNull { it.startsWith(PackageFormat.CODE_DIR, ignoreCase = true) }?.let { refuse(PackageProblem.CARRIES_CODE, it) }
-    files.forEach { (path, bytes) ->
-        val extension = path.substringAfterLast('/').substringAfterLast('.', "")
-        val script = path.startsWith(PackageFormat.SCRIPTS_DIR)
-        when {
-            script != (extension == PackageFormat.SCRIPT_EXTENSION) -> refuse(PackageProblem.FILE_TYPE, path)
-            script -> {
-                if (bytes.size > PackageFormat.MAX_SCRIPT_BYTES) refuse(PackageProblem.TOO_LARGE, path)
-                if (!isUtf8(bytes)) refuse(PackageProblem.NOT_UTF8, path)
-            }
-            extension in PackageFormat.TEXT_EXTENSIONS -> if (!isUtf8(bytes)) refuse(PackageProblem.NOT_UTF8, path)
-            extension == PackageFormat.PNG_EXTENSION -> if (!bytes.startsWith(PNG_SIGNATURE)) refuse(PackageProblem.FILE_TYPE, path)
-            else -> refuse(PackageProblem.FILE_TYPE, path)
-        }
-    }
-    return files
-}
-
-/** [text] decoded as UTF-8, refusing what is not; a byte-order mark is dropped. */
-internal fun packageText(path: String, bytes: ByteArray): String {
-    if (!isUtf8(bytes)) refuse(PackageProblem.NOT_UTF8, path)
-    return bytes.toString(Charsets.UTF_8).removePrefix(BYTE_ORDER_MARK)
-}
-
 private fun addFile(files: MutableMap<String, ByteArray>, path: String, bytes: ByteArray) {
     checkPackagePath(path)
     if (path in files || files.keys.any { it.equals(path, ignoreCase = true) }) refuse(PackageProblem.DUPLICATE_FILE, path)
@@ -123,20 +87,4 @@ private class SizeCounter {
     }
 }
 
-private fun isUtf8(bytes: ByteArray): Boolean = try {
-    Charsets.UTF_8.newDecoder()
-        .onMalformedInput(CodingErrorAction.REPORT)
-        .onUnmappableCharacter(CodingErrorAction.REPORT)
-        .decode(ByteBuffer.wrap(bytes))
-    true
-} catch (_: CharacterCodingException) {
-    false
-}
-
-private fun ByteArray.startsWith(prefix: ByteArray): Boolean = size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
-
-/** One part of a path: letters, digits, `.`, `_` and `-`, not starting with a dot (no `.`, `..` or hidden files). */
-private val PATH_PART = Regex("""[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}""")
-private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-private const val BYTE_ORDER_MARK = "\uFEFF"
 private const val BUFFER_BYTES = 8192

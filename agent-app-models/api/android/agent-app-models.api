@@ -1,3 +1,318 @@
+public final class cc/noharry/agent/appserver/models/ClassifiedCoreModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public fun <init> (Lcc/noharry/agent/spi/model/ModelClient;ZLkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Lcc/noharry/agent/spi/model/ModelClient;ZLkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/appserver/models/CoreModelServiceAdapter {
+	public fun balance (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun balance$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun checkRelay (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun checkRelay$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun classify (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelServiceFailure;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public fun createClient (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/spi/model/ModelClient;
+	public static synthetic fun createClient$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelClient;
+	public fun facts (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/ModelFacts;
+	public abstract fun getServices ()Ljava/util/List;
+	public fun listModels (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listModels$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun price (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public static synthetic fun price$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public fun serviceOf (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public fun shareKeys (Ljava/util/List;)Ljava/util/List;
+	public fun supportsNativeUpdates (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;)Z
+}
+
+public final class cc/noharry/agent/appserver/models/CoreModelServiceAdapter$DefaultImpls {
+	public static fun balance (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun balance$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun checkRelay (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun checkRelay$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun classify (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelServiceFailure;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static fun createClient (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/spi/model/ModelClient;
+	public static synthetic fun createClient$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelClient;
+	public static fun facts (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/ModelFacts;
+	public static fun listModels (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listModels$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun price (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public static synthetic fun price$default (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public static fun serviceOf (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public static fun shareKeys (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Ljava/util/List;)Ljava/util/List;
+	public static fun supportsNativeUpdates (Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;)Z
+}
+
+public final class cc/noharry/agent/appserver/models/CoreModelsPlugin : cc/noharry/agent/appserver/server/CoreAppServerPlugin {
+	public static final field Companion Lcc/noharry/agent/appserver/models/CoreModelsPlugin$Companion;
+	public static final field FEATURE_ID Ljava/lang/String;
+	public static final field PLUGIN_ID Ljava/lang/String;
+	public fun <init> ()V
+	public fun <init> (Lcc/noharry/agent/transport/HttpTransport;Ljava/util/List;)V
+	public synthetic fun <init> (Lcc/noharry/agent/transport/HttpTransport;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun apply (Lcc/noharry/agent/appserver/server/CorePluginContext;)V
+	public fun clearWhileOff (Lcc/noharry/agent/appserver/server/AppServerPlatform;Lcc/noharry/agent/appserver/server/DataClearing;)Z
+	public fun getId ()Ljava/lang/String;
+	public fun getNeeds ()Ljava/util/Set;
+	public fun getPreserveHostDataOnClear ()Z
+	public fun getRequired ()Z
+}
+
+public final class cc/noharry/agent/appserver/models/CoreModelsPlugin$Companion {
+	public final fun defaultAdapters ()Ljava/util/List;
+	public final fun getSERVICE_KEY ()Lcc/noharry/agent/appserver/server/ServiceKey;
+}
+
+public final class cc/noharry/agent/appserver/models/CoreServiceCatalog {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/models/CoreServiceCatalog;
+	public static final field RESOURCE Ljava/lang/String;
+	public final fun currentUtcDate ()Lcc/noharry/agent/appserver/protocol/CalendarDate;
+	public final fun getEmbeddedJson ()Ljava/lang/String;
+	public final fun getFormat ()I
+	public final fun getServices ()Ljava/util/List;
+	public final fun parseJson (Ljava/lang/String;)Ljava/util/List;
+	public final fun service (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public final fun serviceAt (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public final fun serviceOrNull (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public final fun serviceViews ()Ljava/util/List;
+}
+
+public class cc/noharry/agent/appserver/models/DefaultModelServiceAdapter : cc/noharry/agent/appserver/models/CoreModelServiceAdapter {
+	public fun <init> (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;)V
+	public fun balance (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun checkRelay (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun classify (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelServiceFailure;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public fun createClient (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/spi/model/ModelClient;
+	public fun facts (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/ModelFacts;
+	public fun getServices ()Ljava/util/List;
+	public fun listModels (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun price (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public fun serviceOf (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public fun shareKeys (Ljava/util/List;)Ljava/util/List;
+	public fun supportsNativeUpdates (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelClientFactory {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/models/ModelClientFactory;
+	public final fun buildModelsListRequest (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;)Lcc/noharry/agent/transport/HttpRequest;
+	public final fun createClient (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/spi/model/ModelClient;
+	public static synthetic fun createClient$default (Lcc/noharry/agent/appserver/models/ModelClientFactory;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/appserver/models/CoreModelServiceAdapter;Lcc/noharry/agent/transport/HttpTransport;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelClient;
+	public final fun defaultSearchCapability (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;)Lcc/noharry/agent/model/ServerSideSearchCapability;
+	public final fun fetchModels (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fetchModels$default (Lcc/noharry/agent/appserver/models/ModelClientFactory;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun resolveDefaults (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/appserver/models/ModelConnectionConfig;
+	public static synthetic fun resolveDefaults$default (Lcc/noharry/agent/appserver/models/ModelClientFactory;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelConnectionConfig;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelConnectionConfig {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelProvider;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/lang/Boolean;Ljava/lang/Integer;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelProvider;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/lang/Boolean;Ljava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/Boolean;
+	public final fun component11 ()Ljava/lang/Integer;
+	public final fun component12 ()Z
+	public final fun component2 ()Lcc/noharry/agent/appserver/protocol/ModelProvider;
+	public final fun component3 ()Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun component9 ()Lcc/noharry/agent/model/ServerSideSearchCapability;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelProvider;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/lang/Boolean;Ljava/lang/Integer;Z)Lcc/noharry/agent/appserver/models/ModelConnectionConfig;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelProvider;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/lang/Boolean;Ljava/lang/Integer;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelConnectionConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApiKey ()Ljava/lang/String;
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getEndpoint ()Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;
+	public final fun getEndpointGiven ()Z
+	public final fun getMaxOutputTokens ()Ljava/lang/Integer;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getProfileId ()Ljava/lang/String;
+	public final fun getPromptCaching ()Ljava/lang/Boolean;
+	public final fun getProvider ()Lcc/noharry/agent/appserver/protocol/ModelProvider;
+	public final fun getSearchCapability ()Lcc/noharry/agent/model/ServerSideSearchCapability;
+	public final fun getServerSideSearch ()Z
+	public final fun getStream ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelErrorRule {
+	public fun <init> (Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;Ljava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getKind ()Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public final fun getPattern ()Ljava/lang/String;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun matches (Lcc/noharry/agent/appserver/models/ModelServiceFailure;)Z
+}
+
+public final class cc/noharry/agent/appserver/models/ModelFailureClassificationKt {
+	public static final fun genericKind (Lcc/noharry/agent/appserver/models/ModelServiceFailure;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static final fun kindBy (Lcc/noharry/agent/appserver/models/ModelServiceFailure;Ljava/util/List;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static final fun toModelServiceFailure (Lcc/noharry/agent/spi/model/ModelClientException;)Lcc/noharry/agent/appserver/models/ModelServiceFailure;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelRetryPolicy {
+	public fun <init> (IJJ)V
+	public final fun component1 ()I
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun copy (IJJ)Lcc/noharry/agent/appserver/models/ModelRetryPolicy;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/models/ModelRetryPolicy;IJJILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelRetryPolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttempts ()I
+	public final fun getInitialBackoffMillis ()J
+	public final fun getMaxBackoffMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelServiceDescriptor {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ZLjava/lang/String;Lcc/noharry/agent/appserver/models/ModelUsageFields;Ljava/util/List;Lcc/noharry/agent/appserver/models/ModelRetryPolicy;ZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ZLjava/lang/String;Lcc/noharry/agent/appserver/models/ModelUsageFields;Ljava/util/List;Lcc/noharry/agent/appserver/models/ModelRetryPolicy;ZZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun defaultEndpointFor (Lcc/noharry/agent/appserver/protocol/ModelProvider;)Lcc/noharry/agent/appserver/models/ModelServiceEndpoint;
+	public final fun endpointFor (Lcc/noharry/agent/appserver/protocol/ModelProvider;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;)Lcc/noharry/agent/appserver/models/ModelServiceEndpoint;
+	public static synthetic fun endpointFor$default (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/protocol/ModelProvider;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelServiceEndpoint;
+	public final fun getAllHosts ()Ljava/util/Set;
+	public final fun getAsOf ()Ljava/lang/String;
+	public final fun getBalance ()Z
+	public final fun getDefaultModel ()Ljava/lang/String;
+	public final fun getDefaultRegion ()Ljava/lang/String;
+	public final fun getEndpoints ()Ljava/util/List;
+	public final fun getErrors ()Ljava/util/List;
+	public final fun getHostRegions ()Ljava/util/Map;
+	public final fun getHosts ()Ljava/util/Set;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getKeyHint ()Ljava/lang/String;
+	public final fun getKeyPages ()Ljava/util/Map;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun getListedIdPrefix ()Ljava/lang/String;
+	public final fun getListsModels ()Z
+	public final fun getModels ()Ljava/util/List;
+	public final fun getModelsUrl ()Ljava/lang/String;
+	public final fun getRelayCheck ()Z
+	public final fun getRetry ()Lcc/noharry/agent/appserver/models/ModelRetryPolicy;
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getUsageFields ()Lcc/noharry/agent/appserver/models/ModelUsageFields;
+	public final fun keyPageFor (Ljava/lang/String;)Ljava/lang/String;
+	public final fun model (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceEntry;
+	public final fun regionOf (Ljava/lang/String;)Ljava/lang/String;
+	public final fun serves (Ljava/lang/String;)Z
+	public fun toString ()Ljava/lang/String;
+	public final fun view ()Lcc/noharry/agent/appserver/protocol/ServiceView;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelServiceEndpoint {
+	public fun <init> (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceEndpoint;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/models/ModelServiceEndpoint;Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelServiceEndpoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getEndpoint ()Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;
+	public final fun getRegion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelServiceEntry {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelFacts;Lcc/noharry/agent/appserver/protocol/ModelPrice;Ljava/util/Set;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/ModelFacts;Lcc/noharry/agent/appserver/protocol/ModelPrice;Ljava/util/Set;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAliases ()Ljava/util/Set;
+	public final fun getFacts ()Lcc/noharry/agent/appserver/protocol/ModelFacts;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPrice ()Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public final fun getPrices ()Ljava/util/List;
+	public final fun isNamed (Ljava/lang/String;)Z
+	public final fun priceIn (Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelServiceFailure {
+	public fun <init> (Ljava/lang/Integer;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeErrorCode;Z)V
+	public synthetic fun <init> (Ljava/lang/Integer;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeErrorCode;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Integer;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/spi/reliability/RuntimeErrorCode;
+	public final fun component4 ()Z
+	public final fun copy (Ljava/lang/Integer;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeErrorCode;Z)Lcc/noharry/agent/appserver/models/ModelServiceFailure;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/models/ModelServiceFailure;Ljava/lang/Integer;Ljava/lang/String;Lcc/noharry/agent/spi/reliability/RuntimeErrorCode;ZILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelServiceFailure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()Ljava/lang/String;
+	public final fun getCode ()Lcc/noharry/agent/spi/reliability/RuntimeErrorCode;
+	public final fun getStatus ()Ljava/lang/Integer;
+	public final fun getTimedOut ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelServiceFailureKind : java/lang/Enum {
+	public static final field AUTH Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static final field CONTEXT_WINDOW Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static final field QUOTA Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static final field RATE_LIMIT Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static final field SERVER Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static final field TIMEOUT Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public final fun getCode ()Lcc/noharry/agent/spi/reliability/RuntimeErrorCode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getRecoverable ()Z
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public static fun values ()[Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelServicesRegistry {
+	public static final field Companion Lcc/noharry/agent/appserver/models/ModelServicesRegistry$Companion;
+	public fun <init> (Ljava/util/List;Lcc/noharry/agent/transport/HttpTransport;)V
+	public synthetic fun <init> (Ljava/util/List;Lcc/noharry/agent/transport/HttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun adapterFor (Ljava/lang/String;)Lkotlin/Pair;
+	public final fun adapterNamed (Ljava/lang/String;)Lkotlin/Pair;
+	public final fun classify (Ljava/lang/String;Lcc/noharry/agent/appserver/models/ModelServiceFailure;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public final fun createClient (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/spi/model/ModelClient;
+	public static synthetic fun createClient$default (Lcc/noharry/agent/appserver/models/ModelServicesRegistry;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelClient;
+	public final fun facts (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lcc/noharry/agent/appserver/protocol/ModelFacts;
+	public static synthetic fun facts$default (Lcc/noharry/agent/appserver/models/ModelServicesRegistry;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ModelFacts;
+	public final fun getAdapters ()Ljava/util/List;
+	public final fun getServices ()Ljava/util/List;
+	public final fun getTransport ()Lcc/noharry/agent/transport/HttpTransport;
+	public final fun listModels (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listModels$default (Lcc/noharry/agent/appserver/models/ModelServicesRegistry;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun price (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;Ljava/util/Map;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public static synthetic fun price$default (Lcc/noharry/agent/appserver/models/ModelServicesRegistry;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public final fun resolveDefaults (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelConnectionConfig;
+	public static synthetic fun resolveDefaults$default (Lcc/noharry/agent/appserver/models/ModelServicesRegistry;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelConnectionConfig;
+	public final fun service (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public final fun serviceViews ()Ljava/util/List;
+	public final fun shareKeys (Ljava/util/List;)Ljava/util/List;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelServicesRegistry$Companion {
+	public final fun default (Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/appserver/models/ModelServicesRegistry;
+	public static synthetic fun default$default (Lcc/noharry/agent/appserver/models/ModelServicesRegistry$Companion;Lcc/noharry/agent/transport/HttpTransport;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelServicesRegistry;
+	public final fun defaultAdapters ()Ljava/util/List;
+	public final fun getSERVICE_KEY ()Lcc/noharry/agent/appserver/server/ServiceKey;
+}
+
+public final class cc/noharry/agent/appserver/models/ModelUsageFields {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelUsageFields;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/models/ModelUsageFields;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/ModelUsageFields;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCacheHit ()Ljava/lang/String;
+	public final fun getCacheMiss ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class cc/noharry/agent/appserver/models/ModelsPlugin : cc/noharry/agent/appserver/server/AppServerPlugin {
 	public static final field INSTANCE Lcc/noharry/agent/appserver/models/ModelsPlugin;
 	public fun apply (Lcc/noharry/agent/appserver/server/PluginContext;)V
@@ -6,6 +321,24 @@ public final class cc/noharry/agent/appserver/models/ModelsPlugin : cc/noharry/a
 	public fun getNeeds ()Ljava/util/Set;
 	public fun getPreserveHostDataOnClear ()Z
 	public fun getRequired ()Z
+}
+
+public final class cc/noharry/agent/appserver/models/deepseek/CoreDeepSeekAdapter : cc/noharry/agent/appserver/models/CoreModelServiceAdapter {
+	public static final field INSTANCE Lcc/noharry/agent/appserver/models/deepseek/CoreDeepSeekAdapter;
+	public static final field SERVICE_ID Ljava/lang/String;
+	public fun balance (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun checkRelay (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun classify (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelServiceFailure;)Lcc/noharry/agent/appserver/models/ModelServiceFailureKind;
+	public fun createClient (Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/spi/model/ModelClient;
+	public fun facts (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;)Lcc/noharry/agent/appserver/protocol/ModelFacts;
+	public fun getServices ()Ljava/util/List;
+	public fun listModels (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Lcc/noharry/agent/appserver/models/ModelConnectionConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun price (Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/appserver/protocol/CalendarDate;)Lcc/noharry/agent/appserver/protocol/ModelPrice;
+	public fun serviceOf (Ljava/lang/String;)Lcc/noharry/agent/appserver/models/ModelServiceDescriptor;
+	public fun shareKeys (Ljava/util/List;)Ljava/util/List;
+	public fun supportsNativeUpdates (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;)Z
+	public final fun toolsClient (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/appserver/models/deepseek/DeepSeekToolsClient;
+	public static synthetic fun toolsClient$default (Lcc/noharry/agent/appserver/models/deepseek/CoreDeepSeekAdapter;Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/deepseek/DeepSeekToolsClient;
 }
 
 public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekAdapter : cc/noharry/agent/appserver/model/ProviderAdapter {
@@ -57,10 +390,23 @@ public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekBalance {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekBalanceClient {
+	public fun <init> ()V
+	public fun <init> (Lcc/noharry/agent/transport/HttpTransport;)V
+	public synthetic fun <init> (Lcc/noharry/agent/transport/HttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun fetch-0E7RQCE (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fetch-0E7RQCE$default (Lcc/noharry/agent/appserver/models/deepseek/DeepSeekBalanceClient;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekBalanceCoreKt {
+	public static final fun fetchDeepSeekBalance (Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun fetchDeepSeekBalance$default (Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun view (Lcc/noharry/agent/appserver/models/deepseek/DeepSeekBalance;)Lcc/noharry/agent/appserver/protocol/BalanceView;
+}
+
 public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekBalanceKt {
 	public static final fun fetchDeepSeekBalance (Ljava/lang/String;Lokhttp3/OkHttpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun fetchDeepSeekBalance$default (Ljava/lang/String;Lokhttp3/OkHttpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
-	public static final fun view (Lcc/noharry/agent/appserver/models/deepseek/DeepSeekBalance;)Lcc/noharry/agent/appserver/protocol/BalanceView;
 }
 
 public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekCheck {
@@ -77,9 +423,30 @@ public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekCheck {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekFetchedPage {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/models/deepseek/DeepSeekFetchedPage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/models/deepseek/DeepSeekFetchedPage;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/deepseek/DeepSeekFetchedPage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMarkdown ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekFindingException : java/lang/Exception {
+	public fun <init> (Lcc/noharry/agent/appserver/protocol/Finding;)V
+	public final fun getFinding ()Lcc/noharry/agent/appserver/protocol/Finding;
+}
+
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekLookupCoreKt {
+	public static final fun isDeepSeekUrl (Ljava/lang/String;)Z
+}
+
 public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekLookupKt {
 	public static final fun isDeepSeek (Lcc/noharry/agent/appserver/model/ProviderProfile;)Z
-	public static final fun isDeepSeekUrl (Ljava/lang/String;)Z
 }
 
 public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekProbe {
@@ -101,8 +468,10 @@ public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekProbe {
 	public fun toString ()Ljava/lang/String;
 }
 
-public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekProbeKt {
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekProbeCoreKt {
 	public static final fun describe (Lcc/noharry/agent/appserver/models/deepseek/DeepSeekProbe;)Ljava/lang/String;
+	public static final fun probeDeepSeek (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun probeDeepSeek$default (Lcc/noharry/agent/appserver/protocol/ProviderEndpoint;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekProbes {
@@ -113,5 +482,38 @@ public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekProbes {
 	public final fun launch (Lkotlin/jvm/functions/Function1;)V
 	public final fun save (Landroid/content/Context;Ljava/lang/String;Lcc/noharry/agent/appserver/models/deepseek/DeepSeekProbe;)V
 	public final fun saved (Landroid/content/Context;Ljava/lang/String;)Lcc/noharry/agent/appserver/models/deepseek/DeepSeekProbe;
+}
+
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekSearchHit {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/appserver/models/deepseek/DeepSeekSearchHit;
+	public static synthetic fun copy$default (Lcc/noharry/agent/appserver/models/deepseek/DeepSeekSearchHit;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/appserver/models/deepseek/DeepSeekSearchHit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDate ()Ljava/lang/String;
+	public final fun getSite ()Ljava/lang/String;
+	public final fun getSummary ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekToolsClient {
+	public fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun fetch (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getLabel ()Ljava/lang/String;
+	public final fun search (Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/appserver/models/deepseek/DeepSeekToolsException : java/lang/RuntimeException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 }
 

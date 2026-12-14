@@ -4,6 +4,11 @@ package cc.noharry.agent.appserver.packages
 
 import cc.noharry.agent.exec.js.ZiplineExecEngine
 import cc.noharry.agent.spi.ExecEngine
+import cc.noharry.agent.spi.ExecRequest
+import cc.noharry.agent.spi.reliability.RuntimeErrorCode
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The JavaScript sandbox scripts run in (plugin packages' tools written as scripts, `exec_js` of the `scripts`
@@ -38,4 +43,50 @@ internal object JsSandbox {
     fun execEngine(): ExecEngine = ZiplineExecEngine()
 
     private const val ENGINE_CLASS = "cc.noharry.agent.exec.js.ZiplineExecEngine"
+}
+
+/** Android adapter exposing [JsSandbox] (`agent-exec-js`) through the platform-neutral [JsSandboxEngine] contract. */
+internal object AndroidQuickJsSandbox : JsSandboxEngine {
+    override val name: String = "android-quickjs"
+
+    override val available: Boolean
+        get() = JsSandbox.available
+
+    override fun openSession(limits: JsSandboxLimits): JsSandboxSession = AndroidQuickJsSession(limits)
+}
+
+private class AndroidQuickJsSession(private val sessionLimits: JsSandboxLimits) : JsSandboxSession {
+    private val closed = AtomicBoolean(false)
+
+    override val isClosed: Boolean
+        get() = closed.get()
+
+    override suspend fun evaluate(request: JsSandboxRequest, bridge: JsHostBridge): JsSandboxResult {
+        check(!closed.get()) { "JsSandboxSession is closed." }
+        if (!JsSandbox.available) {
+            return JsSandboxResult(ok = false, errorKind = JsSandboxErrorKind.ENGINE_UNAVAILABLE, errorMessage = JsSandbox.MISSING)
+        }
+        val effective = JsSandboxLimits(
+            timeoutMillis = minOf(sessionLimits.timeoutMillis, request.limits.timeoutMillis),
+            memoryLimitBytes = listOfNotNull(sessionLimits.memoryLimitBytes, request.limits.memoryLimitBytes).minOrNull(),
+            maxStackSizeBytes = listOfNotNull(sessionLimits.maxStackSizeBytes, request.limits.maxStackSizeBytes).minOrNull(),
+            maxHostCalls = minOf(sessionLimits.maxHostCalls, request.limits.maxHostCalls),
+            outputTokenBudget = minOf(sessionLimits.outputTokenBudget, request.limits.outputTokenBudget),
+        )
+        val execEngine = JsSandbox.engine(effective.maxHostCalls, effective.memoryLimitBytes)
+        val execRequest = ExecRequest(request.runId, request.code, effective.timeoutMillis, effective.outputTokenBudget)
+        val execResult = withContext(Dispatchers.IO) { execEngine.run(execRequest, bridge.toExecToolBridge()) }
+        if (execResult.ok) return JsSandboxResult(ok = true, output = execResult.output)
+        val kind = when (execResult.errorCode) {
+            RuntimeErrorCode.EXEC_TIMEOUT.wireCode -> JsSandboxErrorKind.TIMEOUT
+            RuntimeErrorCode.EXEC_ENGINE_NOT_CONFIGURED.wireCode ->
+                if ("LC_NUMERIC" in execResult.message) JsSandboxErrorKind.LOCALE_UNSAFE else JsSandboxErrorKind.ENGINE_UNAVAILABLE
+            else -> JsSandboxErrorKind.EXECUTION_FAILED
+        }
+        return JsSandboxResult(ok = false, errorKind = kind, errorMessage = execResult.message)
+    }
+
+    override fun close() {
+        closed.set(true)
+    }
 }

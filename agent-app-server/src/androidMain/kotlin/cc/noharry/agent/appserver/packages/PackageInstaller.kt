@@ -1,9 +1,7 @@
 package cc.noharry.agent.appserver.packages
 
 import android.util.Log
-import cc.noharry.agent.appserver.protocol.PackageChange
 import cc.noharry.agent.appserver.protocol.PackageProblem
-import cc.noharry.agent.appserver.protocol.PackageView
 import cc.noharry.agent.appserver.protocol.PluginConfirmParams
 import cc.noharry.agent.appserver.protocol.PluginInstallResult
 import cc.noharry.agent.appserver.protocol.PluginView
@@ -228,46 +226,3 @@ internal class PackageInstaller(
         const val MAX_PENDING = 3
     }
 }
-
-/**
- * The values [manifest]'s secrets take: those [given] (named by it, not empty, not too long, no line breaks), else those
- * [kept] from the version installed before; every one it asks for is needed. A refusal names a secret, never a value.
- */
-internal fun secretValues(manifest: PackageManifest, given: Map<String, String>, kept: Map<String, String>): Map<String, String> {
-    val names = manifest.secrets.map { it.name }.toSet()
-    given.keys.firstOrNull { it !in names }?.let { refuse(PackageProblem.BAD_SECRET, it) }
-    given.forEach { (name, value) ->
-        if (value.isEmpty() || value.length > MAX_SECRET_CHARS || value.any { it.isISOControl() }) refuse(PackageProblem.BAD_SECRET, name)
-    }
-    return manifest.secrets.associate { secret ->
-        secret.name to (given[secret.name] ?: kept[secret.name] ?: refuse(PackageProblem.MISSING_SECRET, secret.name))
-    }
-}
-
-/**
- * What [view] (the new version) asks for or brings that [old] (the installed one, null when unreadable) did not; a
- * tool is new when its name is, when it asked before and does not now, or when it asks for more time than before (as
- * asked, whatever the host holds it to).
- */
-internal fun changeOf(fromVersion: String, old: PackageManifest?, view: PackageView): PackageChange {
-    val hosts = old?.network.orEmpty().toSet()
-    val secrets = old?.secrets.orEmpty().map { it.name }.toSet()
-    val servers = old?.mcpServers.orEmpty().map { it.id to it.host }.toSet()
-    val skills = old?.let { manifest -> manifest.skills.map { scopedSkillName(manifest.id, it.name) } }.orEmpty().toSet()
-    val hostTools = old?.hostTools.orEmpty().toSet()
-    val oldTools = old?.tools.orEmpty().associateBy { it.name }
-    return PackageChange(
-        fromVersion = fromVersion,
-        network = view.permissions.network.filter { it.host !in hosts },
-        secrets = view.permissions.secrets.filter { it.name !in secrets },
-        mcpServers = view.contents.mcpServers.filter { (it.id to it.host) !in servers },
-        skills = view.contents.skills.filter { it.name !in skills },
-        hostTools = view.permissions.hostTools.filter { it !in hostTools },
-        // An update is signed by the same key, so trust is the same: a tool that did not say it only reads asked.
-        tools = view.contents.tools.filter { tool ->
-            oldTools[tool.name]?.let { old -> (!old.readOnly && !tool.asks) || tool.timeoutSeconds > old.timeoutSeconds } ?: true
-        },
-    )
-}
-
-private const val MAX_SECRET_CHARS = 4096

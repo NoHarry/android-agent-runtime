@@ -7,11 +7,12 @@ import cc.noharry.agent.appserver.model.ProviderAdapter
 import cc.noharry.agent.appserver.model.ProviderConfig
 import cc.noharry.agent.appserver.model.ProviderProfile
 import cc.noharry.agent.appserver.model.WebLookup
+import cc.noharry.agent.appserver.models.ModelServiceEntry
 import cc.noharry.agent.appserver.models.ServiceCatalog
 import cc.noharry.agent.appserver.protocol.BalanceView
+import cc.noharry.agent.appserver.protocol.CalendarDate
 import cc.noharry.agent.appserver.protocol.ModelPrice
 import cc.noharry.agent.appserver.protocol.ProviderEndpoint
-import cc.noharry.agent.appserver.protocol.ServiceCheckPart
 import cc.noharry.agent.appserver.protocol.ServiceCheckView
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
@@ -26,27 +27,17 @@ import kotlinx.coroutines.withContext
 @cc.noharry.agent.appserver.AppServerPluginApi
 object DeepSeekAdapter : ProviderAdapter {
     /** DeepSeek's id among the services. */
-    const val SERVICE_ID: String = "deepseek"
+    const val SERVICE_ID: String = CoreDeepSeekAdapter.SERVICE_ID
 
     override val services: List<ModelService> by lazy { listOf(ServiceCatalog.service(SERVICE_ID)) }
 
-    /**
-     * A model DeepSeek lists is priced at its list; one named as DeepSeek's that it does not list (an older version, a
-     * name a relay uses) at its own model of that kind: every flash model at deepseek-flash, any other at the listed model
-     * of the same last word (pro) whose name shares the longest start with it. Null for any other name.
-     */
     override fun price(service: ModelService, model: String, region: String?, day: LocalDate): ModelPrice? {
-        service.model(model)?.let { return it.priceIn(region, day) }
-        val key = model.lowercase()
-        if (!key.startsWith(SERVICE_ID) || '/' in key) return null
-        val tier = if (key.split('-', '.').contains(FLASH)) FLASH else key.substringAfterLast('-')
-        val best = service.models.filter { it.priceIn(region, day) != null && it.id.split('-').contains(tier) }
-            .maxWithOrNull(compareBy({ it.id.commonPrefixWith(key).length }, { -it.id.length }))
-            ?: return null
-        return best.priceIn(region, day)?.copy(pricedAs = best.id)
+        val entries = service.models.map { ModelServiceEntry(it.id, it.facts, it.price, it.aliases, it.prices) }
+        return CoreDeepSeekAdapter.priceDeepSeekModel(entries, model, region, CalendarDate(day.year, day.monthValue, day.dayOfMonth))
     }
 
-    override fun lookup(context: Context, config: ProviderConfig, profile: ProviderProfile): WebLookup? = config.deepSeekToolsOf(context, profile)
+    override fun lookup(context: Context, config: ProviderConfig, profile: ProviderProfile): WebLookup? =
+        config.deepSeekToolsOf(context, profile)
 
     // Only where the APIs are: a relay's client waits for the trust store, which start-up loads off the main thread.
     override fun hasLookup(context: Context, config: ProviderConfig, profile: ProviderProfile): Boolean =
@@ -72,8 +63,6 @@ object DeepSeekAdapter : ProviderAdapter {
         DeepSeekProbes.check(context, profile, apiKey).view(profile, apiKey)
 
     override fun shareKeys(profiles: List<ProviderProfile>): List<ProviderProfile> = profiles.withSharedDeepSeekApiKeys()
-
-    private const val FLASH = "flash"
 }
 
 /** DeepSeek's own Anthropic-compatible endpoint: system updates and `tool_addition` in history, `defer_loading` declarations. */
@@ -92,16 +81,5 @@ internal fun List<ProviderProfile>.withSharedDeepSeekApiKeys(): List<ProviderPro
  * [this] check (null: none made) as the screens see it for [profile] with [apiKey] as now filled in: its parts only when
  * it was made for that endpoint, address and key.
  */
-internal fun DeepSeekProbe?.view(profile: ProviderProfile, apiKey: ConnectionKey): ServiceCheckView {
-    val current = this?.takeIf { it.fingerprint == deepSeekProbeFingerprint(profile.endpoint, profile.baseUrl, apiKey) }
-    return ServiceCheckView(
-        checked = this != null,
-        current = current != null,
-        hasKey = !apiKey.isBlank,
-        balance = current?.balance?.part(),
-        lookup = current?.tools?.part(),
-        nativeUpdates = current?.passthrough?.part(),
-    )
-}
-
-private fun DeepSeekCheck.part() = ServiceCheckPart(passed, note, url)
+internal fun DeepSeekProbe?.view(profile: ProviderProfile, apiKey: ConnectionKey): ServiceCheckView =
+    deepSeekProbeView(this, deepSeekProbeFingerprint(profile.endpoint, profile.baseUrl, apiKey), !apiKey.isBlank)

@@ -1,33 +1,49 @@
 package cc.noharry.agent.transport
 
+import cc.noharry.agent.platform.PlatformReentrantLock
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.channels.ProducerScope
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.channels.trySendBlocking
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okio.IOException
 import platform.Foundation.NSData
+import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
 import platform.Foundation.NSMutableURLRequest
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSURL
+import platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData
+import platform.Foundation.NSURLResponse
 import platform.Foundation.NSURLSession
 import platform.Foundation.NSURLSessionConfiguration
+import platform.Foundation.NSURLSessionDataDelegateProtocol
+import platform.Foundation.NSURLSessionDataTask
+import platform.Foundation.NSURLSessionResponseAllow
+import platform.Foundation.NSURLSessionResponseCancel
+import platform.Foundation.NSURLSessionResponseDisposition
+import platform.Foundation.NSURLSessionTask
 import platform.Foundation.addValue
 import platform.Foundation.dataTaskWithRequest
 import platform.Foundation.dataWithBytes
 import platform.Foundation.setHTTPBody
 import platform.Foundation.setHTTPMethod
+import platform.darwin.NSObject
 import platform.posix.memcpy
 
 /**
- * Apple `NSURLSession`-backed [HttpTransport] foundation for iOS targets.
+ * Apple `NSURLSession`-backed [HttpTransport] for iOS targets.
  *
- * Mirrors [HttpTransport] cancellation and timeout semantics; incremental SSE delegate streaming
- * can be layered on top without changing the public contract.
+ * [stream] delivers HTTP headers and response body chunks incrementally via
+ * [NSURLSessionDataDelegateProtocol] into a [callbackFlow] without buffering the full body in memory,
+ * cancelling the active [NSURLSessionDataTask] and invalidating its delegate session on cancellation.
  */
 @OptIn(ExperimentalForeignApi::class)
 class DarwinHttpTransport(
@@ -42,13 +58,19 @@ class DarwinHttpTransport(
         session = if (isDefault) defaultSession else createSession(readTimeoutMillis)
     }
 
-    override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
-        val response = execute(request)
-        emit(HttpEvent.Response(response.statusCode, response.headers))
-        if (response.body.isNotEmpty()) {
-            emit(HttpEvent.Data(response.body))
+    override fun stream(request: HttpRequest): Flow<HttpEvent> = callbackFlow {
+        val urlRequest = request.toNSURLRequest()
+        val delegateQueue = createDelegateQueue()
+        val delegate = StreamingSessionDelegate(scope = this)
+        val streamSession = createStreamingSession(readTimeoutMillis, delegate, delegateQueue)
+        val task = streamSession.dataTaskWithRequest(urlRequest)
+        task.resume()
+        awaitClose {
+            delegate.markCancelled()
+            task.cancel()
+            streamSession.invalidateAndCancel()
+            delegateQueue.cancelAllOperations()
         }
-        emit(HttpEvent.Done)
     }
 
     override suspend fun execute(request: HttpRequest): HttpResponse {
@@ -86,7 +108,115 @@ class DarwinHttpTransport(
             config.timeoutIntervalForRequest = readTimeoutMillis.toDouble() / MILLIS_PER_SECOND
             return NSURLSession.sessionWithConfiguration(config)
         }
+
+        private fun createStreamingSession(
+            readTimeoutMillis: Long,
+            delegate: NSURLSessionDataDelegateProtocol,
+            delegateQueue: NSOperationQueue,
+        ): NSURLSession {
+            val config = NSURLSessionConfiguration.ephemeralSessionConfiguration
+            config.timeoutIntervalForRequest = readTimeoutMillis.toDouble() / MILLIS_PER_SECOND
+            config.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
+            config.URLCache = null
+            return NSURLSession.sessionWithConfiguration(
+                configuration = config,
+                delegate = delegate,
+                delegateQueue = delegateQueue,
+            )
+        }
+
+        private fun createDelegateQueue(): NSOperationQueue = NSOperationQueue().apply {
+            maxConcurrentOperationCount = 1
+            name = "cc.noharry.agent.transport.DarwinHttpStream"
+        }
     }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private class StreamingSessionDelegate(
+    private val scope: ProducerScope<HttpEvent>,
+) : NSObject(), NSURLSessionDataDelegateProtocol {
+    private val stateLock = PlatformReentrantLock()
+    private var cancelled = false
+    private var responseEmitted = false
+
+    fun markCancelled() {
+        stateLock.withLock { cancelled = true }
+    }
+
+    override fun URLSession(
+        session: NSURLSession,
+        dataTask: NSURLSessionDataTask,
+        didReceiveResponse: NSURLResponse,
+        completionHandler: (NSURLSessionResponseDisposition) -> Unit,
+    ) {
+        if (isCancelled()) {
+            completionHandler(NSURLSessionResponseCancel)
+            return
+        }
+        val httpResponse = didReceiveResponse as? NSHTTPURLResponse
+        if (httpResponse == null) {
+            completionHandler(NSURLSessionResponseCancel)
+            scope.close(IOException("Expected NSHTTPURLResponse."))
+            return
+        }
+        val sent = scope.trySendBlocking(
+            HttpEvent.Response(
+                statusCode = httpResponse.statusCode.toInt(),
+                headers = httpResponse.toHeaderMap(),
+            ),
+        )
+        if (sent.isFailure) {
+            markCancelled()
+            completionHandler(NSURLSessionResponseCancel)
+            return
+        }
+        stateLock.withLock { responseEmitted = true }
+        completionHandler(NSURLSessionResponseAllow)
+    }
+
+    override fun URLSession(
+        session: NSURLSession,
+        dataTask: NSURLSessionDataTask,
+        didReceiveData: NSData,
+    ) {
+        if (isCancelled()) {
+            dataTask.cancel()
+            return
+        }
+        val chunk = didReceiveData.toByteArray()
+        if (chunk.isEmpty()) return
+        val sent = scope.trySendBlocking(HttpEvent.Data(chunk))
+        if (sent.isFailure) {
+            markCancelled()
+            dataTask.cancel()
+        }
+    }
+
+    override fun URLSession(
+        session: NSURLSession,
+        task: NSURLSessionTask,
+        didCompleteWithError: NSError?,
+    ) {
+        session.finishTasksAndInvalidate()
+        if (isCancelled()) {
+            scope.close()
+            return
+        }
+        if (didCompleteWithError != null) {
+            scope.close(IOException(didCompleteWithError.localizedDescription))
+            return
+        }
+        val emitted = stateLock.withLock { responseEmitted }
+        if (!emitted) {
+            scope.close(IOException("HTTP stream completed without response."))
+            return
+        }
+        scope.trySendBlocking(HttpEvent.Done)
+        scope.close()
+    }
+
+    private fun isCancelled(): Boolean = stateLock.withLock { cancelled }
 }
 
 @OptIn(ExperimentalForeignApi::class)

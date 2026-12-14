@@ -11,9 +11,6 @@ import cc.noharry.agent.spi.ToolProvider
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
-/** A package's script tool with its script's text. */
-internal class ScriptTool(val tool: ManifestTool, val script: String)
-
 /**
  * A package's script tools in one run, as one tool server named for the package ([providerId]): each described with
  * the package's input schema, as read-only only when it says so and its publisher is [trusted] (so the gate lets it

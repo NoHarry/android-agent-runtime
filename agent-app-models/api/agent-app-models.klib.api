@@ -6,3 +6,520 @@
 // - Show declarations: true
 
 // Library unique name: <cc.noharry:agent-app-models>
+final enum class cc.noharry.agent.appserver.models/ModelServiceFailureKind : kotlin/Enum<cc.noharry.agent.appserver.models/ModelServiceFailureKind> { // cc.noharry.agent.appserver.models/ModelServiceFailureKind|null[0]
+    enum entry AUTH // cc.noharry.agent.appserver.models/ModelServiceFailureKind.AUTH|null[0]
+    enum entry CONTEXT_WINDOW // cc.noharry.agent.appserver.models/ModelServiceFailureKind.CONTEXT_WINDOW|null[0]
+    enum entry QUOTA // cc.noharry.agent.appserver.models/ModelServiceFailureKind.QUOTA|null[0]
+    enum entry RATE_LIMIT // cc.noharry.agent.appserver.models/ModelServiceFailureKind.RATE_LIMIT|null[0]
+    enum entry SERVER // cc.noharry.agent.appserver.models/ModelServiceFailureKind.SERVER|null[0]
+    enum entry TIMEOUT // cc.noharry.agent.appserver.models/ModelServiceFailureKind.TIMEOUT|null[0]
+
+    final val code // cc.noharry.agent.appserver.models/ModelServiceFailureKind.code|{}code[0]
+        final fun <get-code>(): cc.noharry.agent.spi.reliability/RuntimeErrorCode // cc.noharry.agent.appserver.models/ModelServiceFailureKind.code.<get-code>|<get-code>(){}[0]
+    final val entries // cc.noharry.agent.appserver.models/ModelServiceFailureKind.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.appserver.models/ModelServiceFailureKind> // cc.noharry.agent.appserver.models/ModelServiceFailureKind.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val recoverable // cc.noharry.agent.appserver.models/ModelServiceFailureKind.recoverable|{}recoverable[0]
+        final fun <get-recoverable>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceFailureKind.recoverable.<get-recoverable>|<get-recoverable>(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.appserver.models/ModelServiceFailureKind // cc.noharry.agent.appserver.models/ModelServiceFailureKind.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.appserver.models/ModelServiceFailureKind> // cc.noharry.agent.appserver.models/ModelServiceFailureKind.values|values#static(){}[0]
+}
+
+abstract interface cc.noharry.agent.appserver.models/CoreModelServiceAdapter { // cc.noharry.agent.appserver.models/CoreModelServiceAdapter|null[0]
+    abstract val services // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.services|{}services[0]
+        abstract fun <get-services>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceDescriptor> // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.services.<get-services>|<get-services>(){}[0]
+
+    open fun classify(cc.noharry.agent.appserver.models/ModelServiceDescriptor, cc.noharry.agent.appserver.models/ModelServiceFailure): cc.noharry.agent.appserver.models/ModelServiceFailureKind? // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.classify|classify(cc.noharry.agent.appserver.models.ModelServiceDescriptor;cc.noharry.agent.appserver.models.ModelServiceFailure){}[0]
+    open fun createClient(cc.noharry.agent.appserver.models/ModelConnectionConfig, cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.spi.model/ModelClient // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.createClient|createClient(cc.noharry.agent.appserver.models.ModelConnectionConfig;cc.noharry.agent.transport.HttpTransport){}[0]
+    open fun facts(cc.noharry.agent.appserver.models/ModelServiceDescriptor, kotlin/String): cc.noharry.agent.appserver.protocol/ModelFacts? // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.facts|facts(cc.noharry.agent.appserver.models.ModelServiceDescriptor;kotlin.String){}[0]
+    open fun price(cc.noharry.agent.appserver.models/ModelServiceDescriptor, kotlin/String, kotlin/String?, cc.noharry.agent.appserver.protocol/CalendarDate = ...): cc.noharry.agent.appserver.protocol/ModelPrice? // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.price|price(cc.noharry.agent.appserver.models.ModelServiceDescriptor;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.CalendarDate){}[0]
+    open fun serviceOf(kotlin/String): cc.noharry.agent.appserver.models/ModelServiceDescriptor? // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.serviceOf|serviceOf(kotlin.String){}[0]
+    open fun shareKeys(kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig>): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig> // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.shareKeys|shareKeys(kotlin.collections.List<cc.noharry.agent.appserver.models.ModelConnectionConfig>){}[0]
+    open fun supportsNativeUpdates(cc.noharry.agent.appserver.protocol/ProviderEndpoint, kotlin/String): kotlin/Boolean // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.supportsNativeUpdates|supportsNativeUpdates(cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String){}[0]
+    open suspend fun balance(kotlin/String, kotlin/String? = ..., cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.appserver.protocol/BalanceView? // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.balance|balance(kotlin.String;kotlin.String?;cc.noharry.agent.transport.HttpTransport){}[0]
+    open suspend fun checkRelay(cc.noharry.agent.appserver.protocol/ProviderEndpoint, kotlin/String, kotlin/String, kotlin/String, cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.appserver.protocol/ServiceCheckView? // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.checkRelay|checkRelay(cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.transport.HttpTransport){}[0]
+    open suspend fun listModels(cc.noharry.agent.appserver.models/ModelServiceDescriptor, cc.noharry.agent.appserver.models/ModelConnectionConfig, cc.noharry.agent.transport/HttpTransport = ...): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.models/CoreModelServiceAdapter.listModels|listModels(cc.noharry.agent.appserver.models.ModelServiceDescriptor;cc.noharry.agent.appserver.models.ModelConnectionConfig;cc.noharry.agent.transport.HttpTransport){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount { // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String) // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+
+    final val currency // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.currency|{}currency[0]
+        final fun <get-currency>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.currency.<get-currency>|<get-currency>(){}[0]
+    final val granted // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.granted|{}granted[0]
+        final fun <get-granted>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.granted.<get-granted>|<get-granted>(){}[0]
+    final val toppedUp // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.toppedUp|{}toppedUp[0]
+        final fun <get-toppedUp>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.toppedUp.<get-toppedUp>|<get-toppedUp>(){}[0]
+    final val total // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.total|{}total[0]
+        final fun <get-total>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.total.<get-total>|<get-total>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance { // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance|null[0]
+    constructor <init>(kotlin/Boolean, kotlin.collections/List<cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount>) // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.<init>|<init>(kotlin.Boolean;kotlin.collections.List<cc.noharry.agent.appserver.models.deepseek.DeepSeekAmount>){}[0]
+
+    final val amounts // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.amounts|{}amounts[0]
+        final fun <get-amounts>(): kotlin.collections/List<cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount> // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.amounts.<get-amounts>|<get-amounts>(){}[0]
+    final val available // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.available|{}available[0]
+        final fun <get-available>(): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.available.<get-available>|<get-available>(){}[0]
+
+    final fun component1(): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount> // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.component2|component2(){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin.collections/List<cc.noharry.agent.appserver.models.deepseek/DeepSeekAmount> = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.copy|copy(kotlin.Boolean;kotlin.collections.List<cc.noharry.agent.appserver.models.deepseek.DeepSeekAmount>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekBalanceClient { // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalanceClient|null[0]
+    constructor <init>(cc.noharry.agent.transport/HttpTransport = ...) // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalanceClient.<init>|<init>(cc.noharry.agent.transport.HttpTransport){}[0]
+
+    final suspend fun fetch(kotlin/String, kotlin/String = ...): kotlin/Result<cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance> // cc.noharry.agent.appserver.models.deepseek/DeepSeekBalanceClient.fetch|fetch(kotlin.String;kotlin.String){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck { // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck|null[0]
+    constructor <init>(kotlin/String?, cc.noharry.agent.appserver.protocol/Finding) // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.<init>|<init>(kotlin.String?;cc.noharry.agent.appserver.protocol.Finding){}[0]
+
+    final val note // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.note|{}note[0]
+        final fun <get-note>(): cc.noharry.agent.appserver.protocol/Finding // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.note.<get-note>|<get-note>(){}[0]
+    final val passed // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.passed|{}passed[0]
+        final fun <get-passed>(): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.passed.<get-passed>|<get-passed>(){}[0]
+    final val url // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.url|{}url[0]
+        final fun <get-url>(): kotlin/String? // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String? // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.appserver.protocol/Finding // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.component2|component2(){}[0]
+    final fun copy(kotlin/String? = ..., cc.noharry.agent.appserver.protocol/Finding = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.copy|copy(kotlin.String?;cc.noharry.agent.appserver.protocol.Finding){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage { // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage|null[0]
+    constructor <init>(kotlin/String, kotlin/String) // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.<init>|<init>(kotlin.String;kotlin.String){}[0]
+
+    final val markdown // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.markdown|{}markdown[0]
+        final fun <get-markdown>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.markdown.<get-markdown>|<get-markdown>(){}[0]
+    final val title // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.title|{}title[0]
+        final fun <get-title>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.title.<get-title>|<get-title>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.copy|copy(kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekFindingException : kotlin/Exception { // cc.noharry.agent.appserver.models.deepseek/DeepSeekFindingException|null[0]
+    constructor <init>(cc.noharry.agent.appserver.protocol/Finding) // cc.noharry.agent.appserver.models.deepseek/DeepSeekFindingException.<init>|<init>(cc.noharry.agent.appserver.protocol.Finding){}[0]
+
+    final val finding // cc.noharry.agent.appserver.models.deepseek/DeepSeekFindingException.finding|{}finding[0]
+        final fun <get-finding>(): cc.noharry.agent.appserver.protocol/Finding // cc.noharry.agent.appserver.models.deepseek/DeepSeekFindingException.finding.<get-finding>|<get-finding>(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe { // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe|null[0]
+    constructor <init>(kotlin/String, cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck, cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck, cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck?, kotlin/Long) // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.<init>|<init>(kotlin.String;cc.noharry.agent.appserver.models.deepseek.DeepSeekCheck;cc.noharry.agent.appserver.models.deepseek.DeepSeekCheck;cc.noharry.agent.appserver.models.deepseek.DeepSeekCheck?;kotlin.Long){}[0]
+
+    final val balance // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.balance|{}balance[0]
+        final fun <get-balance>(): cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.balance.<get-balance>|<get-balance>(){}[0]
+    final val checkedAt // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.checkedAt|{}checkedAt[0]
+        final fun <get-checkedAt>(): kotlin/Long // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.checkedAt.<get-checkedAt>|<get-checkedAt>(){}[0]
+    final val fingerprint // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.fingerprint|{}fingerprint[0]
+        final fun <get-fingerprint>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.fingerprint.<get-fingerprint>|<get-fingerprint>(){}[0]
+    final val passthrough // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.passthrough|{}passthrough[0]
+        final fun <get-passthrough>(): cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck? // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.passthrough.<get-passthrough>|<get-passthrough>(){}[0]
+    final val tools // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.tools|{}tools[0]
+        final fun <get-tools>(): cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.tools.<get-tools>|<get-tools>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck? // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.component4|component4(){}[0]
+    final fun component5(): kotlin/Long // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck = ..., cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck = ..., cc.noharry.agent.appserver.models.deepseek/DeepSeekCheck? = ..., kotlin/Long = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.copy|copy(kotlin.String;cc.noharry.agent.appserver.models.deepseek.DeepSeekCheck;cc.noharry.agent.appserver.models.deepseek.DeepSeekCheck;cc.noharry.agent.appserver.models.deepseek.DeepSeekCheck?;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit { // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ...) // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?){}[0]
+
+    final val date // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.date|{}date[0]
+        final fun <get-date>(): kotlin/String? // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.date.<get-date>|<get-date>(){}[0]
+    final val site // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.site|{}site[0]
+        final fun <get-site>(): kotlin/String? // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.site.<get-site>|<get-site>(){}[0]
+    final val summary // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.summary|{}summary[0]
+        final fun <get-summary>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.summary.<get-summary>|<get-summary>(){}[0]
+    final val title // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.title|{}title[0]
+        final fun <get-title>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.title.<get-title>|<get-title>(){}[0]
+    final val url // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.url|{}url[0]
+        final fun <get-url>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient { // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient|null[0]
+    constructor <init>(kotlin/Function0<kotlin/String>, kotlin/String = ..., cc.noharry.agent.transport/HttpTransport = ...) // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient.<init>|<init>(kotlin.Function0<kotlin.String>;kotlin.String;cc.noharry.agent.transport.HttpTransport){}[0]
+
+    final val label // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient.label|{}label[0]
+        final fun <get-label>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient.label.<get-label>|<get-label>(){}[0]
+
+    final suspend fun fetch(kotlin/String): cc.noharry.agent.appserver.models.deepseek/DeepSeekFetchedPage? // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient.fetch|fetch(kotlin.String){}[0]
+    final suspend fun search(kotlin/String, kotlin/Int): kotlin.collections/List<cc.noharry.agent.appserver.models.deepseek/DeepSeekSearchHit> // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient.search|search(kotlin.String;kotlin.Int){}[0]
+}
+
+final class cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsException : kotlin/RuntimeException { // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsException|null[0]
+    constructor <init>(kotlin/String, kotlin/Throwable? = ...) // cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsException.<init>|<init>(kotlin.String;kotlin.Throwable?){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ClassifiedCoreModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient|null[0]
+    constructor <init>(cc.noharry.agent.spi.model/ModelClient, kotlin/Boolean = ..., kotlin/Function1<cc.noharry.agent.appserver.models/ModelServiceFailure, cc.noharry.agent.appserver.models/ModelServiceFailureKind?>) // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient.<init>|<init>(cc.noharry.agent.spi.model.ModelClient;kotlin.Boolean;kotlin.Function1<cc.noharry.agent.appserver.models.ModelServiceFailure,cc.noharry.agent.appserver.models.ModelServiceFailureKind?>){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun prepare(cc.noharry.agent.spi.model/ModelRequest): cc.noharry.agent.spi.model/ModelRequest // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient.prepare|prepare(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun supportsImageInput(cc.noharry.agent.spi.model/ModelRef?): kotlin/Boolean // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient.supportsImageInput|supportsImageInput(cc.noharry.agent.spi.model.ModelRef?){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.appserver.models/ClassifiedCoreModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/CoreModelsPlugin : cc.noharry.agent.appserver.server/CoreAppServerPlugin { // cc.noharry.agent.appserver.models/CoreModelsPlugin|null[0]
+    constructor <init>(cc.noharry.agent.transport/HttpTransport = ..., kotlin.collections/List<cc.noharry.agent.appserver.models/CoreModelServiceAdapter> = ...) // cc.noharry.agent.appserver.models/CoreModelsPlugin.<init>|<init>(cc.noharry.agent.transport.HttpTransport;kotlin.collections.List<cc.noharry.agent.appserver.models.CoreModelServiceAdapter>){}[0]
+
+    final val id // cc.noharry.agent.appserver.models/CoreModelsPlugin.id|{}id[0]
+        final fun <get-id>(): kotlin/String // cc.noharry.agent.appserver.models/CoreModelsPlugin.id.<get-id>|<get-id>(){}[0]
+
+    final fun apply(cc.noharry.agent.appserver.server/CorePluginContext) // cc.noharry.agent.appserver.models/CoreModelsPlugin.apply|apply(cc.noharry.agent.appserver.server.CorePluginContext){}[0]
+
+    final object Companion { // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion|null[0]
+        final const val FEATURE_ID // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion.FEATURE_ID|{}FEATURE_ID[0]
+            final fun <get-FEATURE_ID>(): kotlin/String // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion.FEATURE_ID.<get-FEATURE_ID>|<get-FEATURE_ID>(){}[0]
+        final const val PLUGIN_ID // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion.PLUGIN_ID|{}PLUGIN_ID[0]
+            final fun <get-PLUGIN_ID>(): kotlin/String // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion.PLUGIN_ID.<get-PLUGIN_ID>|<get-PLUGIN_ID>(){}[0]
+
+        final val SERVICE_KEY // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion.SERVICE_KEY|{}SERVICE_KEY[0]
+            final fun <get-SERVICE_KEY>(): cc.noharry.agent.appserver.server/ServiceKey<cc.noharry.agent.appserver.models/ModelServicesRegistry> // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion.SERVICE_KEY.<get-SERVICE_KEY>|<get-SERVICE_KEY>(){}[0]
+
+        final fun defaultAdapters(): kotlin.collections/List<cc.noharry.agent.appserver.models/CoreModelServiceAdapter> // cc.noharry.agent.appserver.models/CoreModelsPlugin.Companion.defaultAdapters|defaultAdapters(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.models/ModelConnectionConfig { // cc.noharry.agent.appserver.models/ModelConnectionConfig|null[0]
+    constructor <init>(kotlin/String = ..., cc.noharry.agent.appserver.protocol/ModelProvider = ..., cc.noharry.agent.appserver.protocol/ProviderEndpoint = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., cc.noharry.agent.model/ServerSideSearchCapability? = ..., kotlin/Boolean? = ..., kotlin/Int? = ..., kotlin/Boolean = ...) // cc.noharry.agent.appserver.models/ModelConnectionConfig.<init>|<init>(kotlin.String;cc.noharry.agent.appserver.protocol.ModelProvider;cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Boolean;cc.noharry.agent.model.ServerSideSearchCapability?;kotlin.Boolean?;kotlin.Int?;kotlin.Boolean){}[0]
+
+    final val apiKey // cc.noharry.agent.appserver.models/ModelConnectionConfig.apiKey|{}apiKey[0]
+        final fun <get-apiKey>(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.apiKey.<get-apiKey>|<get-apiKey>(){}[0]
+    final val baseUrl // cc.noharry.agent.appserver.models/ModelConnectionConfig.baseUrl|{}baseUrl[0]
+        final fun <get-baseUrl>(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.baseUrl.<get-baseUrl>|<get-baseUrl>(){}[0]
+    final val endpoint // cc.noharry.agent.appserver.models/ModelConnectionConfig.endpoint|{}endpoint[0]
+        final fun <get-endpoint>(): cc.noharry.agent.appserver.protocol/ProviderEndpoint // cc.noharry.agent.appserver.models/ModelConnectionConfig.endpoint.<get-endpoint>|<get-endpoint>(){}[0]
+    final val endpointGiven // cc.noharry.agent.appserver.models/ModelConnectionConfig.endpointGiven|{}endpointGiven[0]
+        final fun <get-endpointGiven>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelConnectionConfig.endpointGiven.<get-endpointGiven>|<get-endpointGiven>(){}[0]
+    final val maxOutputTokens // cc.noharry.agent.appserver.models/ModelConnectionConfig.maxOutputTokens|{}maxOutputTokens[0]
+        final fun <get-maxOutputTokens>(): kotlin/Int? // cc.noharry.agent.appserver.models/ModelConnectionConfig.maxOutputTokens.<get-maxOutputTokens>|<get-maxOutputTokens>(){}[0]
+    final val model // cc.noharry.agent.appserver.models/ModelConnectionConfig.model|{}model[0]
+        final fun <get-model>(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.model.<get-model>|<get-model>(){}[0]
+    final val profileId // cc.noharry.agent.appserver.models/ModelConnectionConfig.profileId|{}profileId[0]
+        final fun <get-profileId>(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.profileId.<get-profileId>|<get-profileId>(){}[0]
+    final val promptCaching // cc.noharry.agent.appserver.models/ModelConnectionConfig.promptCaching|{}promptCaching[0]
+        final fun <get-promptCaching>(): kotlin/Boolean? // cc.noharry.agent.appserver.models/ModelConnectionConfig.promptCaching.<get-promptCaching>|<get-promptCaching>(){}[0]
+    final val provider // cc.noharry.agent.appserver.models/ModelConnectionConfig.provider|{}provider[0]
+        final fun <get-provider>(): cc.noharry.agent.appserver.protocol/ModelProvider // cc.noharry.agent.appserver.models/ModelConnectionConfig.provider.<get-provider>|<get-provider>(){}[0]
+    final val searchCapability // cc.noharry.agent.appserver.models/ModelConnectionConfig.searchCapability|{}searchCapability[0]
+        final fun <get-searchCapability>(): cc.noharry.agent.model/ServerSideSearchCapability? // cc.noharry.agent.appserver.models/ModelConnectionConfig.searchCapability.<get-searchCapability>|<get-searchCapability>(){}[0]
+    final val serverSideSearch // cc.noharry.agent.appserver.models/ModelConnectionConfig.serverSideSearch|{}serverSideSearch[0]
+        final fun <get-serverSideSearch>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelConnectionConfig.serverSideSearch.<get-serverSideSearch>|<get-serverSideSearch>(){}[0]
+    final val stream // cc.noharry.agent.appserver.models/ModelConnectionConfig.stream|{}stream[0]
+        final fun <get-stream>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelConnectionConfig.stream.<get-stream>|<get-stream>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.component1|component1(){}[0]
+    final fun component10(): kotlin/Boolean? // cc.noharry.agent.appserver.models/ModelConnectionConfig.component10|component10(){}[0]
+    final fun component11(): kotlin/Int? // cc.noharry.agent.appserver.models/ModelConnectionConfig.component11|component11(){}[0]
+    final fun component12(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelConnectionConfig.component12|component12(){}[0]
+    final fun component2(): cc.noharry.agent.appserver.protocol/ModelProvider // cc.noharry.agent.appserver.models/ModelConnectionConfig.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.appserver.protocol/ProviderEndpoint // cc.noharry.agent.appserver.models/ModelConnectionConfig.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.component4|component4(){}[0]
+    final fun component5(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.component5|component5(){}[0]
+    final fun component6(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelConnectionConfig.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelConnectionConfig.component8|component8(){}[0]
+    final fun component9(): cc.noharry.agent.model/ServerSideSearchCapability? // cc.noharry.agent.appserver.models/ModelConnectionConfig.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., cc.noharry.agent.appserver.protocol/ModelProvider = ..., cc.noharry.agent.appserver.protocol/ProviderEndpoint = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., cc.noharry.agent.model/ServerSideSearchCapability? = ..., kotlin/Boolean? = ..., kotlin/Int? = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.models/ModelConnectionConfig // cc.noharry.agent.appserver.models/ModelConnectionConfig.copy|copy(kotlin.String;cc.noharry.agent.appserver.protocol.ModelProvider;cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Boolean;cc.noharry.agent.model.ServerSideSearchCapability?;kotlin.Boolean?;kotlin.Int?;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelConnectionConfig.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models/ModelConnectionConfig.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models/ModelConnectionConfig.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ModelErrorRule { // cc.noharry.agent.appserver.models/ModelErrorRule|null[0]
+    constructor <init>(cc.noharry.agent.appserver.models/ModelServiceFailureKind, kotlin/Int? = ..., kotlin/String? = ...) // cc.noharry.agent.appserver.models/ModelErrorRule.<init>|<init>(cc.noharry.agent.appserver.models.ModelServiceFailureKind;kotlin.Int?;kotlin.String?){}[0]
+
+    final val kind // cc.noharry.agent.appserver.models/ModelErrorRule.kind|{}kind[0]
+        final fun <get-kind>(): cc.noharry.agent.appserver.models/ModelServiceFailureKind // cc.noharry.agent.appserver.models/ModelErrorRule.kind.<get-kind>|<get-kind>(){}[0]
+    final val pattern // cc.noharry.agent.appserver.models/ModelErrorRule.pattern|{}pattern[0]
+        final fun <get-pattern>(): kotlin/String? // cc.noharry.agent.appserver.models/ModelErrorRule.pattern.<get-pattern>|<get-pattern>(){}[0]
+    final val status // cc.noharry.agent.appserver.models/ModelErrorRule.status|{}status[0]
+        final fun <get-status>(): kotlin/Int? // cc.noharry.agent.appserver.models/ModelErrorRule.status.<get-status>|<get-status>(){}[0]
+
+    final fun matches(cc.noharry.agent.appserver.models/ModelServiceFailure): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelErrorRule.matches|matches(cc.noharry.agent.appserver.models.ModelServiceFailure){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ModelRetryPolicy { // cc.noharry.agent.appserver.models/ModelRetryPolicy|null[0]
+    constructor <init>(kotlin/Int, kotlin/Long, kotlin/Long) // cc.noharry.agent.appserver.models/ModelRetryPolicy.<init>|<init>(kotlin.Int;kotlin.Long;kotlin.Long){}[0]
+
+    final val attempts // cc.noharry.agent.appserver.models/ModelRetryPolicy.attempts|{}attempts[0]
+        final fun <get-attempts>(): kotlin/Int // cc.noharry.agent.appserver.models/ModelRetryPolicy.attempts.<get-attempts>|<get-attempts>(){}[0]
+    final val initialBackoffMillis // cc.noharry.agent.appserver.models/ModelRetryPolicy.initialBackoffMillis|{}initialBackoffMillis[0]
+        final fun <get-initialBackoffMillis>(): kotlin/Long // cc.noharry.agent.appserver.models/ModelRetryPolicy.initialBackoffMillis.<get-initialBackoffMillis>|<get-initialBackoffMillis>(){}[0]
+    final val maxBackoffMillis // cc.noharry.agent.appserver.models/ModelRetryPolicy.maxBackoffMillis|{}maxBackoffMillis[0]
+        final fun <get-maxBackoffMillis>(): kotlin/Long // cc.noharry.agent.appserver.models/ModelRetryPolicy.maxBackoffMillis.<get-maxBackoffMillis>|<get-maxBackoffMillis>(){}[0]
+
+    final fun component1(): kotlin/Int // cc.noharry.agent.appserver.models/ModelRetryPolicy.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // cc.noharry.agent.appserver.models/ModelRetryPolicy.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.appserver.models/ModelRetryPolicy.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Long = ..., kotlin/Long = ...): cc.noharry.agent.appserver.models/ModelRetryPolicy // cc.noharry.agent.appserver.models/ModelRetryPolicy.copy|copy(kotlin.Int;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelRetryPolicy.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models/ModelRetryPolicy.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models/ModelRetryPolicy.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ModelServiceDescriptor { // cc.noharry.agent.appserver.models/ModelServiceDescriptor|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceEndpoint>, kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ..., kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceEntry> = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/String = ..., cc.noharry.agent.appserver.models/ModelUsageFields? = ..., kotlin.collections/List<cc.noharry.agent.appserver.models/ModelErrorRule> = ..., cc.noharry.agent.appserver.models/ModelRetryPolicy? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...) // cc.noharry.agent.appserver.models/ModelServiceDescriptor.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<cc.noharry.agent.appserver.models.ModelServiceEndpoint>;kotlin.collections.Set<kotlin.String>;kotlin.String;kotlin.collections.List<cc.noharry.agent.appserver.models.ModelServiceEntry>;kotlin.String?;kotlin.Boolean;kotlin.String;cc.noharry.agent.appserver.models.ModelUsageFields?;kotlin.collections.List<cc.noharry.agent.appserver.models.ModelErrorRule>;cc.noharry.agent.appserver.models.ModelRetryPolicy?;kotlin.Boolean;kotlin.Boolean;kotlin.String;kotlin.String;kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+
+    final val allHosts // cc.noharry.agent.appserver.models/ModelServiceDescriptor.allHosts|{}allHosts[0]
+        final fun <get-allHosts>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.appserver.models/ModelServiceDescriptor.allHosts.<get-allHosts>|<get-allHosts>(){}[0]
+    final val asOf // cc.noharry.agent.appserver.models/ModelServiceDescriptor.asOf|{}asOf[0]
+        final fun <get-asOf>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.asOf.<get-asOf>|<get-asOf>(){}[0]
+    final val balance // cc.noharry.agent.appserver.models/ModelServiceDescriptor.balance|{}balance[0]
+        final fun <get-balance>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceDescriptor.balance.<get-balance>|<get-balance>(){}[0]
+    final val defaultModel // cc.noharry.agent.appserver.models/ModelServiceDescriptor.defaultModel|{}defaultModel[0]
+        final fun <get-defaultModel>(): kotlin/String? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.defaultModel.<get-defaultModel>|<get-defaultModel>(){}[0]
+    final val defaultRegion // cc.noharry.agent.appserver.models/ModelServiceDescriptor.defaultRegion|{}defaultRegion[0]
+        final fun <get-defaultRegion>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.defaultRegion.<get-defaultRegion>|<get-defaultRegion>(){}[0]
+    final val endpoints // cc.noharry.agent.appserver.models/ModelServiceDescriptor.endpoints|{}endpoints[0]
+        final fun <get-endpoints>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceEndpoint> // cc.noharry.agent.appserver.models/ModelServiceDescriptor.endpoints.<get-endpoints>|<get-endpoints>(){}[0]
+    final val errors // cc.noharry.agent.appserver.models/ModelServiceDescriptor.errors|{}errors[0]
+        final fun <get-errors>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelErrorRule> // cc.noharry.agent.appserver.models/ModelServiceDescriptor.errors.<get-errors>|<get-errors>(){}[0]
+    final val hostRegions // cc.noharry.agent.appserver.models/ModelServiceDescriptor.hostRegions|{}hostRegions[0]
+        final fun <get-hostRegions>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.appserver.models/ModelServiceDescriptor.hostRegions.<get-hostRegions>|<get-hostRegions>(){}[0]
+    final val hosts // cc.noharry.agent.appserver.models/ModelServiceDescriptor.hosts|{}hosts[0]
+        final fun <get-hosts>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.appserver.models/ModelServiceDescriptor.hosts.<get-hosts>|<get-hosts>(){}[0]
+    final val id // cc.noharry.agent.appserver.models/ModelServiceDescriptor.id|{}id[0]
+        final fun <get-id>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.id.<get-id>|<get-id>(){}[0]
+    final val keyHint // cc.noharry.agent.appserver.models/ModelServiceDescriptor.keyHint|{}keyHint[0]
+        final fun <get-keyHint>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.keyHint.<get-keyHint>|<get-keyHint>(){}[0]
+    final val keyPages // cc.noharry.agent.appserver.models/ModelServiceDescriptor.keyPages|{}keyPages[0]
+        final fun <get-keyPages>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.appserver.models/ModelServiceDescriptor.keyPages.<get-keyPages>|<get-keyPages>(){}[0]
+    final val label // cc.noharry.agent.appserver.models/ModelServiceDescriptor.label|{}label[0]
+        final fun <get-label>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.label.<get-label>|<get-label>(){}[0]
+    final val listedIdPrefix // cc.noharry.agent.appserver.models/ModelServiceDescriptor.listedIdPrefix|{}listedIdPrefix[0]
+        final fun <get-listedIdPrefix>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.listedIdPrefix.<get-listedIdPrefix>|<get-listedIdPrefix>(){}[0]
+    final val listsModels // cc.noharry.agent.appserver.models/ModelServiceDescriptor.listsModels|{}listsModels[0]
+        final fun <get-listsModels>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceDescriptor.listsModels.<get-listsModels>|<get-listsModels>(){}[0]
+    final val models // cc.noharry.agent.appserver.models/ModelServiceDescriptor.models|{}models[0]
+        final fun <get-models>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceEntry> // cc.noharry.agent.appserver.models/ModelServiceDescriptor.models.<get-models>|<get-models>(){}[0]
+    final val modelsUrl // cc.noharry.agent.appserver.models/ModelServiceDescriptor.modelsUrl|{}modelsUrl[0]
+        final fun <get-modelsUrl>(): kotlin/String? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.modelsUrl.<get-modelsUrl>|<get-modelsUrl>(){}[0]
+    final val relayCheck // cc.noharry.agent.appserver.models/ModelServiceDescriptor.relayCheck|{}relayCheck[0]
+        final fun <get-relayCheck>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceDescriptor.relayCheck.<get-relayCheck>|<get-relayCheck>(){}[0]
+    final val retry // cc.noharry.agent.appserver.models/ModelServiceDescriptor.retry|{}retry[0]
+        final fun <get-retry>(): cc.noharry.agent.appserver.models/ModelRetryPolicy? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.retry.<get-retry>|<get-retry>(){}[0]
+    final val source // cc.noharry.agent.appserver.models/ModelServiceDescriptor.source|{}source[0]
+        final fun <get-source>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.source.<get-source>|<get-source>(){}[0]
+    final val usageFields // cc.noharry.agent.appserver.models/ModelServiceDescriptor.usageFields|{}usageFields[0]
+        final fun <get-usageFields>(): cc.noharry.agent.appserver.models/ModelUsageFields? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.usageFields.<get-usageFields>|<get-usageFields>(){}[0]
+
+    final fun defaultEndpointFor(cc.noharry.agent.appserver.protocol/ModelProvider): cc.noharry.agent.appserver.models/ModelServiceEndpoint? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.defaultEndpointFor|defaultEndpointFor(cc.noharry.agent.appserver.protocol.ModelProvider){}[0]
+    final fun endpointFor(cc.noharry.agent.appserver.protocol/ModelProvider, cc.noharry.agent.appserver.protocol/ProviderEndpoint? = ...): cc.noharry.agent.appserver.models/ModelServiceEndpoint? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.endpointFor|endpointFor(cc.noharry.agent.appserver.protocol.ModelProvider;cc.noharry.agent.appserver.protocol.ProviderEndpoint?){}[0]
+    final fun keyPageFor(kotlin/String): kotlin/String? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.keyPageFor|keyPageFor(kotlin.String){}[0]
+    final fun model(kotlin/String): cc.noharry.agent.appserver.models/ModelServiceEntry? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.model|model(kotlin.String){}[0]
+    final fun regionOf(kotlin/String): kotlin/String? // cc.noharry.agent.appserver.models/ModelServiceDescriptor.regionOf|regionOf(kotlin.String){}[0]
+    final fun serves(kotlin/String): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceDescriptor.serves|serves(kotlin.String){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceDescriptor.toString|toString(){}[0]
+    final fun view(): cc.noharry.agent.appserver.protocol/ServiceView // cc.noharry.agent.appserver.models/ModelServiceDescriptor.view|view(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ModelServiceEndpoint { // cc.noharry.agent.appserver.models/ModelServiceEndpoint|null[0]
+    constructor <init>(cc.noharry.agent.appserver.protocol/ProviderEndpoint, kotlin/String, kotlin/String = ...) // cc.noharry.agent.appserver.models/ModelServiceEndpoint.<init>|<init>(cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String;kotlin.String){}[0]
+
+    final val baseUrl // cc.noharry.agent.appserver.models/ModelServiceEndpoint.baseUrl|{}baseUrl[0]
+        final fun <get-baseUrl>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceEndpoint.baseUrl.<get-baseUrl>|<get-baseUrl>(){}[0]
+    final val endpoint // cc.noharry.agent.appserver.models/ModelServiceEndpoint.endpoint|{}endpoint[0]
+        final fun <get-endpoint>(): cc.noharry.agent.appserver.protocol/ProviderEndpoint // cc.noharry.agent.appserver.models/ModelServiceEndpoint.endpoint.<get-endpoint>|<get-endpoint>(){}[0]
+    final val region // cc.noharry.agent.appserver.models/ModelServiceEndpoint.region|{}region[0]
+        final fun <get-region>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceEndpoint.region.<get-region>|<get-region>(){}[0]
+
+    final fun component1(): cc.noharry.agent.appserver.protocol/ProviderEndpoint // cc.noharry.agent.appserver.models/ModelServiceEndpoint.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceEndpoint.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceEndpoint.component3|component3(){}[0]
+    final fun copy(cc.noharry.agent.appserver.protocol/ProviderEndpoint = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.appserver.models/ModelServiceEndpoint // cc.noharry.agent.appserver.models/ModelServiceEndpoint.copy|copy(cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceEndpoint.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models/ModelServiceEndpoint.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceEndpoint.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ModelServiceEntry { // cc.noharry.agent.appserver.models/ModelServiceEntry|null[0]
+    constructor <init>(kotlin/String, cc.noharry.agent.appserver.protocol/ModelFacts = ..., cc.noharry.agent.appserver.protocol/ModelPrice? = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/ModelPrice> = ...) // cc.noharry.agent.appserver.models/ModelServiceEntry.<init>|<init>(kotlin.String;cc.noharry.agent.appserver.protocol.ModelFacts;cc.noharry.agent.appserver.protocol.ModelPrice?;kotlin.collections.Set<kotlin.String>;kotlin.collections.List<cc.noharry.agent.appserver.protocol.ModelPrice>){}[0]
+
+    final val aliases // cc.noharry.agent.appserver.models/ModelServiceEntry.aliases|{}aliases[0]
+        final fun <get-aliases>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.appserver.models/ModelServiceEntry.aliases.<get-aliases>|<get-aliases>(){}[0]
+    final val facts // cc.noharry.agent.appserver.models/ModelServiceEntry.facts|{}facts[0]
+        final fun <get-facts>(): cc.noharry.agent.appserver.protocol/ModelFacts // cc.noharry.agent.appserver.models/ModelServiceEntry.facts.<get-facts>|<get-facts>(){}[0]
+    final val id // cc.noharry.agent.appserver.models/ModelServiceEntry.id|{}id[0]
+        final fun <get-id>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceEntry.id.<get-id>|<get-id>(){}[0]
+    final val price // cc.noharry.agent.appserver.models/ModelServiceEntry.price|{}price[0]
+        final fun <get-price>(): cc.noharry.agent.appserver.protocol/ModelPrice? // cc.noharry.agent.appserver.models/ModelServiceEntry.price.<get-price>|<get-price>(){}[0]
+    final val prices // cc.noharry.agent.appserver.models/ModelServiceEntry.prices|{}prices[0]
+        final fun <get-prices>(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/ModelPrice> // cc.noharry.agent.appserver.models/ModelServiceEntry.prices.<get-prices>|<get-prices>(){}[0]
+
+    final fun isNamed(kotlin/String): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceEntry.isNamed|isNamed(kotlin.String){}[0]
+    final fun priceIn(kotlin/String?, cc.noharry.agent.appserver.protocol/CalendarDate): cc.noharry.agent.appserver.protocol/ModelPrice? // cc.noharry.agent.appserver.models/ModelServiceEntry.priceIn|priceIn(kotlin.String?;cc.noharry.agent.appserver.protocol.CalendarDate){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ModelServiceFailure { // cc.noharry.agent.appserver.models/ModelServiceFailure|null[0]
+    constructor <init>(kotlin/Int?, kotlin/String, cc.noharry.agent.spi.reliability/RuntimeErrorCode, kotlin/Boolean = ...) // cc.noharry.agent.appserver.models/ModelServiceFailure.<init>|<init>(kotlin.Int?;kotlin.String;cc.noharry.agent.spi.reliability.RuntimeErrorCode;kotlin.Boolean){}[0]
+
+    final val body // cc.noharry.agent.appserver.models/ModelServiceFailure.body|{}body[0]
+        final fun <get-body>(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceFailure.body.<get-body>|<get-body>(){}[0]
+    final val code // cc.noharry.agent.appserver.models/ModelServiceFailure.code|{}code[0]
+        final fun <get-code>(): cc.noharry.agent.spi.reliability/RuntimeErrorCode // cc.noharry.agent.appserver.models/ModelServiceFailure.code.<get-code>|<get-code>(){}[0]
+    final val status // cc.noharry.agent.appserver.models/ModelServiceFailure.status|{}status[0]
+        final fun <get-status>(): kotlin/Int? // cc.noharry.agent.appserver.models/ModelServiceFailure.status.<get-status>|<get-status>(){}[0]
+    final val timedOut // cc.noharry.agent.appserver.models/ModelServiceFailure.timedOut|{}timedOut[0]
+        final fun <get-timedOut>(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceFailure.timedOut.<get-timedOut>|<get-timedOut>(){}[0]
+
+    final fun component1(): kotlin/Int? // cc.noharry.agent.appserver.models/ModelServiceFailure.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceFailure.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.spi.reliability/RuntimeErrorCode // cc.noharry.agent.appserver.models/ModelServiceFailure.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceFailure.component4|component4(){}[0]
+    final fun copy(kotlin/Int? = ..., kotlin/String = ..., cc.noharry.agent.spi.reliability/RuntimeErrorCode = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.models/ModelServiceFailure // cc.noharry.agent.appserver.models/ModelServiceFailure.copy|copy(kotlin.Int?;kotlin.String;cc.noharry.agent.spi.reliability.RuntimeErrorCode;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelServiceFailure.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models/ModelServiceFailure.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models/ModelServiceFailure.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.appserver.models/ModelServicesRegistry { // cc.noharry.agent.appserver.models/ModelServicesRegistry|null[0]
+    constructor <init>(kotlin.collections/List<cc.noharry.agent.appserver.models/CoreModelServiceAdapter>, cc.noharry.agent.transport/HttpTransport = ...) // cc.noharry.agent.appserver.models/ModelServicesRegistry.<init>|<init>(kotlin.collections.List<cc.noharry.agent.appserver.models.CoreModelServiceAdapter>;cc.noharry.agent.transport.HttpTransport){}[0]
+
+    final val adapters // cc.noharry.agent.appserver.models/ModelServicesRegistry.adapters|{}adapters[0]
+        final fun <get-adapters>(): kotlin.collections/List<cc.noharry.agent.appserver.models/CoreModelServiceAdapter> // cc.noharry.agent.appserver.models/ModelServicesRegistry.adapters.<get-adapters>|<get-adapters>(){}[0]
+    final val services // cc.noharry.agent.appserver.models/ModelServicesRegistry.services|{}services[0]
+        final fun <get-services>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceDescriptor> // cc.noharry.agent.appserver.models/ModelServicesRegistry.services.<get-services>|<get-services>(){}[0]
+    final val transport // cc.noharry.agent.appserver.models/ModelServicesRegistry.transport|{}transport[0]
+        final fun <get-transport>(): cc.noharry.agent.transport/HttpTransport // cc.noharry.agent.appserver.models/ModelServicesRegistry.transport.<get-transport>|<get-transport>(){}[0]
+
+    final fun adapterFor(kotlin/String): kotlin/Pair<cc.noharry.agent.appserver.models/CoreModelServiceAdapter, cc.noharry.agent.appserver.models/ModelServiceDescriptor>? // cc.noharry.agent.appserver.models/ModelServicesRegistry.adapterFor|adapterFor(kotlin.String){}[0]
+    final fun adapterNamed(kotlin/String): kotlin/Pair<cc.noharry.agent.appserver.models/CoreModelServiceAdapter, cc.noharry.agent.appserver.models/ModelServiceDescriptor>? // cc.noharry.agent.appserver.models/ModelServicesRegistry.adapterNamed|adapterNamed(kotlin.String){}[0]
+    final fun classify(kotlin/String, cc.noharry.agent.appserver.models/ModelServiceFailure): cc.noharry.agent.appserver.models/ModelServiceFailureKind? // cc.noharry.agent.appserver.models/ModelServicesRegistry.classify|classify(kotlin.String;cc.noharry.agent.appserver.models.ModelServiceFailure){}[0]
+    final fun createClient(cc.noharry.agent.appserver.models/ModelConnectionConfig, cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.spi.model/ModelClient // cc.noharry.agent.appserver.models/ModelServicesRegistry.createClient|createClient(cc.noharry.agent.appserver.models.ModelConnectionConfig;cc.noharry.agent.transport.HttpTransport){}[0]
+    final fun facts(kotlin/String, kotlin/String? = ..., kotlin.collections/Map<kotlin/String, cc.noharry.agent.appserver.protocol/ModelFacts> = ...): cc.noharry.agent.appserver.protocol/ModelFacts // cc.noharry.agent.appserver.models/ModelServicesRegistry.facts|facts(kotlin.String;kotlin.String?;kotlin.collections.Map<kotlin.String,cc.noharry.agent.appserver.protocol.ModelFacts>){}[0]
+    final fun price(kotlin/String, kotlin/String? = ..., cc.noharry.agent.appserver.protocol/CalendarDate = ..., kotlin.collections/Map<kotlin/String, cc.noharry.agent.appserver.protocol/ModelPrice> = ...): cc.noharry.agent.appserver.protocol/ModelPrice? // cc.noharry.agent.appserver.models/ModelServicesRegistry.price|price(kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.CalendarDate;kotlin.collections.Map<kotlin.String,cc.noharry.agent.appserver.protocol.ModelPrice>){}[0]
+    final fun resolveDefaults(cc.noharry.agent.appserver.models/ModelConnectionConfig, kotlin/String? = ...): cc.noharry.agent.appserver.models/ModelConnectionConfig // cc.noharry.agent.appserver.models/ModelServicesRegistry.resolveDefaults|resolveDefaults(cc.noharry.agent.appserver.models.ModelConnectionConfig;kotlin.String?){}[0]
+    final fun service(kotlin/String): cc.noharry.agent.appserver.models/ModelServiceDescriptor? // cc.noharry.agent.appserver.models/ModelServicesRegistry.service|service(kotlin.String){}[0]
+    final fun serviceViews(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/ServiceView> // cc.noharry.agent.appserver.models/ModelServicesRegistry.serviceViews|serviceViews(){}[0]
+    final fun shareKeys(kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig>): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig> // cc.noharry.agent.appserver.models/ModelServicesRegistry.shareKeys|shareKeys(kotlin.collections.List<cc.noharry.agent.appserver.models.ModelConnectionConfig>){}[0]
+    final suspend fun listModels(cc.noharry.agent.appserver.models/ModelConnectionConfig, cc.noharry.agent.transport/HttpTransport = ...): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.models/ModelServicesRegistry.listModels|listModels(cc.noharry.agent.appserver.models.ModelConnectionConfig;cc.noharry.agent.transport.HttpTransport){}[0]
+
+    final object Companion { // cc.noharry.agent.appserver.models/ModelServicesRegistry.Companion|null[0]
+        final val SERVICE_KEY // cc.noharry.agent.appserver.models/ModelServicesRegistry.Companion.SERVICE_KEY|{}SERVICE_KEY[0]
+            final fun <get-SERVICE_KEY>(): cc.noharry.agent.appserver.server/ServiceKey<cc.noharry.agent.appserver.models/ModelServicesRegistry> // cc.noharry.agent.appserver.models/ModelServicesRegistry.Companion.SERVICE_KEY.<get-SERVICE_KEY>|<get-SERVICE_KEY>(){}[0]
+
+        final fun default(cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.appserver.models/ModelServicesRegistry // cc.noharry.agent.appserver.models/ModelServicesRegistry.Companion.default|default(cc.noharry.agent.transport.HttpTransport){}[0]
+        final fun defaultAdapters(): kotlin.collections/List<cc.noharry.agent.appserver.models/CoreModelServiceAdapter> // cc.noharry.agent.appserver.models/ModelServicesRegistry.Companion.defaultAdapters|defaultAdapters(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.models/ModelUsageFields { // cc.noharry.agent.appserver.models/ModelUsageFields|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ...) // cc.noharry.agent.appserver.models/ModelUsageFields.<init>|<init>(kotlin.String;kotlin.String?){}[0]
+
+    final val cacheHit // cc.noharry.agent.appserver.models/ModelUsageFields.cacheHit|{}cacheHit[0]
+        final fun <get-cacheHit>(): kotlin/String // cc.noharry.agent.appserver.models/ModelUsageFields.cacheHit.<get-cacheHit>|<get-cacheHit>(){}[0]
+    final val cacheMiss // cc.noharry.agent.appserver.models/ModelUsageFields.cacheMiss|{}cacheMiss[0]
+        final fun <get-cacheMiss>(): kotlin/String? // cc.noharry.agent.appserver.models/ModelUsageFields.cacheMiss.<get-cacheMiss>|<get-cacheMiss>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.models/ModelUsageFields.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // cc.noharry.agent.appserver.models/ModelUsageFields.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ...): cc.noharry.agent.appserver.models/ModelUsageFields // cc.noharry.agent.appserver.models/ModelUsageFields.copy|copy(kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.models/ModelUsageFields.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.models/ModelUsageFields.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.models/ModelUsageFields.toString|toString(){}[0]
+}
+
+open class cc.noharry.agent.appserver.models/DefaultModelServiceAdapter : cc.noharry.agent.appserver.models/CoreModelServiceAdapter { // cc.noharry.agent.appserver.models/DefaultModelServiceAdapter|null[0]
+    constructor <init>(cc.noharry.agent.appserver.models/ModelServiceDescriptor) // cc.noharry.agent.appserver.models/DefaultModelServiceAdapter.<init>|<init>(cc.noharry.agent.appserver.models.ModelServiceDescriptor){}[0]
+
+    open val services // cc.noharry.agent.appserver.models/DefaultModelServiceAdapter.services|{}services[0]
+        open fun <get-services>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceDescriptor> // cc.noharry.agent.appserver.models/DefaultModelServiceAdapter.services.<get-services>|<get-services>(){}[0]
+
+    open fun shareKeys(kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig>): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig> // cc.noharry.agent.appserver.models/DefaultModelServiceAdapter.shareKeys|shareKeys(kotlin.collections.List<cc.noharry.agent.appserver.models.ModelConnectionConfig>){}[0]
+    open fun toString(): kotlin/String // cc.noharry.agent.appserver.models/DefaultModelServiceAdapter.toString|toString(){}[0]
+}
+
+final object cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter : cc.noharry.agent.appserver.models/CoreModelServiceAdapter { // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter|null[0]
+    final const val SERVICE_ID // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.SERVICE_ID|{}SERVICE_ID[0]
+        final fun <get-SERVICE_ID>(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.SERVICE_ID.<get-SERVICE_ID>|<get-SERVICE_ID>(){}[0]
+
+    final val services // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.services|{}services[0]
+        final fun <get-services>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceDescriptor> // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.services.<get-services>|<get-services>(){}[0]
+
+    final fun price(cc.noharry.agent.appserver.models/ModelServiceDescriptor, kotlin/String, kotlin/String?, cc.noharry.agent.appserver.protocol/CalendarDate): cc.noharry.agent.appserver.protocol/ModelPrice? // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.price|price(cc.noharry.agent.appserver.models.ModelServiceDescriptor;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.CalendarDate){}[0]
+    final fun shareKeys(kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig>): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelConnectionConfig> // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.shareKeys|shareKeys(kotlin.collections.List<cc.noharry.agent.appserver.models.ModelConnectionConfig>){}[0]
+    final fun supportsNativeUpdates(cc.noharry.agent.appserver.protocol/ProviderEndpoint, kotlin/String): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.supportsNativeUpdates|supportsNativeUpdates(cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String){}[0]
+    final fun toolsClient(kotlin/Function0<kotlin/String>, kotlin/String = ..., cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekToolsClient // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.toolsClient|toolsClient(kotlin.Function0<kotlin.String>;kotlin.String;cc.noharry.agent.transport.HttpTransport){}[0]
+    final suspend fun balance(kotlin/String, kotlin/String?, cc.noharry.agent.transport/HttpTransport): cc.noharry.agent.appserver.protocol/BalanceView // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.balance|balance(kotlin.String;kotlin.String?;cc.noharry.agent.transport.HttpTransport){}[0]
+    final suspend fun checkRelay(cc.noharry.agent.appserver.protocol/ProviderEndpoint, kotlin/String, kotlin/String, kotlin/String, cc.noharry.agent.transport/HttpTransport): cc.noharry.agent.appserver.protocol/ServiceCheckView // cc.noharry.agent.appserver.models.deepseek/CoreDeepSeekAdapter.checkRelay|checkRelay(cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.transport.HttpTransport){}[0]
+}
+
+final object cc.noharry.agent.appserver.models/CoreServiceCatalog { // cc.noharry.agent.appserver.models/CoreServiceCatalog|null[0]
+    final const val RESOURCE // cc.noharry.agent.appserver.models/CoreServiceCatalog.RESOURCE|{}RESOURCE[0]
+        final fun <get-RESOURCE>(): kotlin/String // cc.noharry.agent.appserver.models/CoreServiceCatalog.RESOURCE.<get-RESOURCE>|<get-RESOURCE>(){}[0]
+
+    final val embeddedJson // cc.noharry.agent.appserver.models/CoreServiceCatalog.embeddedJson|{}embeddedJson[0]
+        final fun <get-embeddedJson>(): kotlin/String // cc.noharry.agent.appserver.models/CoreServiceCatalog.embeddedJson.<get-embeddedJson>|<get-embeddedJson>(){}[0]
+    final val format // cc.noharry.agent.appserver.models/CoreServiceCatalog.format|{}format[0]
+        final fun <get-format>(): kotlin/Int // cc.noharry.agent.appserver.models/CoreServiceCatalog.format.<get-format>|<get-format>(){}[0]
+    final val services // cc.noharry.agent.appserver.models/CoreServiceCatalog.services|{}services[0]
+        final fun <get-services>(): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceDescriptor> // cc.noharry.agent.appserver.models/CoreServiceCatalog.services.<get-services>|<get-services>(){}[0]
+
+    final fun currentUtcDate(): cc.noharry.agent.appserver.protocol/CalendarDate // cc.noharry.agent.appserver.models/CoreServiceCatalog.currentUtcDate|currentUtcDate(){}[0]
+    final fun parseJson(kotlin/String): kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceDescriptor> // cc.noharry.agent.appserver.models/CoreServiceCatalog.parseJson|parseJson(kotlin.String){}[0]
+    final fun service(kotlin/String): cc.noharry.agent.appserver.models/ModelServiceDescriptor // cc.noharry.agent.appserver.models/CoreServiceCatalog.service|service(kotlin.String){}[0]
+    final fun serviceAt(kotlin/String): cc.noharry.agent.appserver.models/ModelServiceDescriptor? // cc.noharry.agent.appserver.models/CoreServiceCatalog.serviceAt|serviceAt(kotlin.String){}[0]
+    final fun serviceOrNull(kotlin/String): cc.noharry.agent.appserver.models/ModelServiceDescriptor? // cc.noharry.agent.appserver.models/CoreServiceCatalog.serviceOrNull|serviceOrNull(kotlin.String){}[0]
+    final fun serviceViews(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/ServiceView> // cc.noharry.agent.appserver.models/CoreServiceCatalog.serviceViews|serviceViews(){}[0]
+}
+
+final object cc.noharry.agent.appserver.models/ModelClientFactory { // cc.noharry.agent.appserver.models/ModelClientFactory|null[0]
+    final fun buildModelsListRequest(cc.noharry.agent.appserver.models/ModelServiceDescriptor?, cc.noharry.agent.appserver.models/ModelConnectionConfig): cc.noharry.agent.transport/HttpRequest // cc.noharry.agent.appserver.models/ModelClientFactory.buildModelsListRequest|buildModelsListRequest(cc.noharry.agent.appserver.models.ModelServiceDescriptor?;cc.noharry.agent.appserver.models.ModelConnectionConfig){}[0]
+    final fun createClient(cc.noharry.agent.appserver.models/ModelConnectionConfig, cc.noharry.agent.appserver.models/CoreModelServiceAdapter? = ..., cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.spi.model/ModelClient // cc.noharry.agent.appserver.models/ModelClientFactory.createClient|createClient(cc.noharry.agent.appserver.models.ModelConnectionConfig;cc.noharry.agent.appserver.models.CoreModelServiceAdapter?;cc.noharry.agent.transport.HttpTransport){}[0]
+    final fun defaultSearchCapability(cc.noharry.agent.appserver.protocol/ProviderEndpoint): cc.noharry.agent.model/ServerSideSearchCapability // cc.noharry.agent.appserver.models/ModelClientFactory.defaultSearchCapability|defaultSearchCapability(cc.noharry.agent.appserver.protocol.ProviderEndpoint){}[0]
+    final fun resolveDefaults(cc.noharry.agent.appserver.models/ModelConnectionConfig, kotlin/String? = ..., kotlin.collections/List<cc.noharry.agent.appserver.models/ModelServiceDescriptor> = ...): cc.noharry.agent.appserver.models/ModelConnectionConfig // cc.noharry.agent.appserver.models/ModelClientFactory.resolveDefaults|resolveDefaults(cc.noharry.agent.appserver.models.ModelConnectionConfig;kotlin.String?;kotlin.collections.List<cc.noharry.agent.appserver.models.ModelServiceDescriptor>){}[0]
+    final suspend fun fetchModels(cc.noharry.agent.appserver.models/ModelConnectionConfig, cc.noharry.agent.appserver.models/ModelServiceDescriptor? = ..., cc.noharry.agent.transport/HttpTransport = ...): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.models/ModelClientFactory.fetchModels|fetchModels(cc.noharry.agent.appserver.models.ModelConnectionConfig;cc.noharry.agent.appserver.models.ModelServiceDescriptor?;cc.noharry.agent.transport.HttpTransport){}[0]
+}
+
+final fun (cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance).cc.noharry.agent.appserver.models.deepseek/view(): cc.noharry.agent.appserver.protocol/BalanceView // cc.noharry.agent.appserver.models.deepseek/view|view@cc.noharry.agent.appserver.models.deepseek.DeepSeekBalance(){}[0]
+final fun (cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe).cc.noharry.agent.appserver.models.deepseek/describe(): kotlin/String // cc.noharry.agent.appserver.models.deepseek/describe|describe@cc.noharry.agent.appserver.models.deepseek.DeepSeekProbe(){}[0]
+final fun (cc.noharry.agent.appserver.models/ModelServiceFailure).cc.noharry.agent.appserver.models/genericKind(): cc.noharry.agent.appserver.models/ModelServiceFailureKind? // cc.noharry.agent.appserver.models/genericKind|genericKind@cc.noharry.agent.appserver.models.ModelServiceFailure(){}[0]
+final fun (cc.noharry.agent.appserver.models/ModelServiceFailure).cc.noharry.agent.appserver.models/kindBy(kotlin.collections/List<cc.noharry.agent.appserver.models/ModelErrorRule>): cc.noharry.agent.appserver.models/ModelServiceFailureKind? // cc.noharry.agent.appserver.models/kindBy|kindBy@cc.noharry.agent.appserver.models.ModelServiceFailure(kotlin.collections.List<cc.noharry.agent.appserver.models.ModelErrorRule>){}[0]
+final fun (cc.noharry.agent.spi.model/ModelClientException).cc.noharry.agent.appserver.models/toModelServiceFailure(): cc.noharry.agent.appserver.models/ModelServiceFailure // cc.noharry.agent.appserver.models/toModelServiceFailure|toModelServiceFailure@cc.noharry.agent.spi.model.ModelClientException(){}[0]
+final fun (kotlin/String).cc.noharry.agent.appserver.models.deepseek/isDeepSeekUrl(): kotlin/Boolean // cc.noharry.agent.appserver.models.deepseek/isDeepSeekUrl|isDeepSeekUrl@kotlin.String(){}[0]
+final suspend fun cc.noharry.agent.appserver.models.deepseek/fetchDeepSeekBalance(kotlin/String, cc.noharry.agent.transport/HttpTransport, kotlin/String = ...): kotlin/Result<cc.noharry.agent.appserver.models.deepseek/DeepSeekBalance> // cc.noharry.agent.appserver.models.deepseek/fetchDeepSeekBalance|fetchDeepSeekBalance(kotlin.String;cc.noharry.agent.transport.HttpTransport;kotlin.String){}[0]
+final suspend fun cc.noharry.agent.appserver.models.deepseek/probeDeepSeek(cc.noharry.agent.appserver.protocol/ProviderEndpoint, kotlin/String, kotlin/String, kotlin/String, cc.noharry.agent.transport/HttpTransport = ...): cc.noharry.agent.appserver.models.deepseek/DeepSeekProbe // cc.noharry.agent.appserver.models.deepseek/probeDeepSeek|probeDeepSeek(cc.noharry.agent.appserver.protocol.ProviderEndpoint;kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.transport.HttpTransport){}[0]

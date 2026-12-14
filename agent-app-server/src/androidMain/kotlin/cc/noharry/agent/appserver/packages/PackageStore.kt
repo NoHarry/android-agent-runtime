@@ -14,9 +14,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** An installed package: its id, the version installed, and its publisher's key (hex), null when it is unsigned. */
-internal class PackageRecord(val id: String, val version: String, val publisherKey: String?)
-
 /**
  * Where installed packages live, in the app's private files where no other app can change them, under the server's
  * own directory ([DIR]): each version's files in `<id>/<version>/`, and which version is installed in

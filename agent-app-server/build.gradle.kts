@@ -57,6 +57,9 @@ kotlin {
                 implementation("com.squareup.okio:okio:$OKIO_VERSION")
             }
         }
+        jvmMain.dependencies {
+            compileOnly("app.cash.zipline:zipline-jvm:1.16.0")
+        }
         androidMain.dependencies {
             compileOnly(project(":agent-exec-js"))
             implementation("androidx.annotation:annotation:1.9.1")
@@ -68,6 +71,7 @@ kotlin {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$COROUTINES_VERSION")
         }
         jvmTest.dependencies {
+            implementation("app.cash.zipline:zipline-jvm:1.16.0")
             implementation("junit:junit:4.13.2")
             implementation("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
         }

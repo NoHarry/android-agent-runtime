@@ -1,3 +1,13 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.CacheableTask
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
     id("com.android.kotlin.multiplatform.library")
@@ -7,6 +17,86 @@ plugins {
 
 description = "The app server's model services: what is known of DeepSeek, OpenAI, Anthropic and other services " +
     "(connection defaults, models, facts, prices, failures, DeepSeek's extras), loaded by default. Experimental."
+
+@CacheableTask
+abstract class GenerateServicesCatalogTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val catalogFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    init {
+        group = "build"
+        description = "Generates an embedded Kotlin representation of services.json for all KMP targets."
+    }
+
+    @TaskAction
+    fun generate() {
+        val text = catalogFile.get().asFile.readText(Charsets.UTF_8)
+        val chunks = splitChunks(text, MAX_CHUNK_CHARS)
+        val root = outputDirectory.get().asFile
+        root.deleteRecursively()
+        val targetDir = root.resolve("cc/noharry/agent/appserver/models").apply { mkdirs() }
+        targetDir.resolve("EmbeddedServicesCatalog.kt").writeText(renderSource(chunks), Charsets.UTF_8)
+    }
+
+    private fun renderSource(chunks: List<String>): String = buildString {
+        appendLine("package cc.noharry.agent.appserver.models")
+        appendLine()
+        appendLine("/** Generated at build time from `services.json` so JVM, Android, and iOS share one catalog. */")
+        appendLine("internal object EmbeddedServicesCatalog {")
+        appendLine("    val json: String by lazy {")
+        appendLine("        buildString {")
+        chunks.indices.forEach { idx -> appendLine("            append(CHUNK_$idx)") }
+        appendLine("        }")
+        appendLine("    }")
+        appendLine()
+        chunks.forEachIndexed { idx, chunk ->
+            append("    private const val CHUNK_").append(idx).append(" = \"")
+            appendEscaped(this, chunk)
+            appendLine("\"")
+        }
+        appendLine("}")
+    }
+
+    private fun splitChunks(text: String, maxChars: Int): List<String> {
+        val out = mutableListOf<String>()
+        var index = 0
+        while (index < text.length) {
+            var end = minOf(index + maxChars, text.length)
+            if (end < text.length && text[end - 1].isHighSurrogate()) end--
+            out += text.substring(index, end)
+            index = end
+        }
+        return out
+    }
+
+    private fun appendEscaped(out: StringBuilder, text: String) {
+        for (ch in text) {
+            when {
+                ch == '\\' -> out.append("\\\\")
+                ch == '"' -> out.append("\\\"")
+                ch == '$' -> out.append("\\$")
+                ch == '\n' -> out.append("\\n")
+                ch == '\r' -> out.append("\\r")
+                ch == '\t' -> out.append("\\t")
+                ch < ' ' -> out.append("\\u").append(ch.code.toString(16).padStart(4, '0'))
+                else -> out.append(ch)
+            }
+        }
+    }
+
+    private companion object {
+        const val MAX_CHUNK_CHARS = 4_000
+    }
+}
+
+val generateEmbeddedServicesCatalog = tasks.register<GenerateServicesCatalogTask>("generateEmbeddedServicesCatalog") {
+    catalogFile.set(layout.projectDirectory.file("src/commonMain/resources/cc/noharry/agent/appserver/models/services.json"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/source/servicesCatalog"))
+}
 
 kotlin {
     jvmToolchain(17)
@@ -29,10 +119,13 @@ kotlin {
     iosSimulatorArm64()
 
     sourceSets {
-        commonMain.dependencies {
-            api(project(":agent-app-server"))
-            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$COROUTINES_VERSION")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$SERIALIZATION_VERSION")
+        commonMain {
+            kotlin.srcDir(generateEmbeddedServicesCatalog)
+            dependencies {
+                api(project(":agent-app-server"))
+                implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:$COROUTINES_VERSION")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:$SERIALIZATION_VERSION")
+            }
         }
         androidMain.dependencies {
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$COROUTINES_VERSION")

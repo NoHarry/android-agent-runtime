@@ -14,7 +14,7 @@ internal object PackageFormat {
 
     /**
      * The server's version as packages name it in `minServer`: the version it was built as ([BUILT_VERSION]), without
-     * a pre-release (a 0.5.0-SNAPSHOT build serves packages that need 0.5.0).
+     * a pre-release (a 1.0.0-SNAPSHOT build serves packages that need 1.0.0).
      */
     val SERVER_VERSION: String = BUILT_VERSION.substringBefore('-')
 
@@ -55,7 +55,17 @@ internal object PackageFormat {
      */
     const val DEFAULT_TOOL_SECONDS = 10
     const val MAX_TOOL_SECONDS = 120
+
+    /** Whether [serverVersion] satisfies a package's `minServer` requirement. */
+    fun isServerVersionCompatible(minServer: String, serverVersion: String = SERVER_VERSION): Boolean {
+        val wanted = SemVer.parse(minServer) ?: return false
+        val current = SemVer.parse(serverVersion) ?: return false
+        return wanted <= current
+    }
 }
+
+/** An installed package: its id, the version installed, and its publisher's key (hex), null when it is unsigned. */
+internal class PackageRecord(val id: String, val version: String, val publisherKey: String?)
 
 /** A package refused, or a step of installing it: [problem], and [detail] (the file, member or value it is about). */
 internal class PackageException(val problem: PackageProblem, val detail: String = "") :
@@ -117,6 +127,52 @@ internal fun hostReach(host: String): HostReach {
 internal fun isPackageHost(host: String): Boolean =
     ipv4(host) != null || (host.length <= MAX_HOST_CHARS && HOST_NAME.matches(host) && host.substringAfterLast('.').first().isLetter())
 
+/** [path] as a package may name a file: relative, plain characters, no hidden or empty parts, not too deep or long. */
+internal fun checkPackagePath(path: String) {
+    val parts = path.split('/')
+    val ok = path.length <= PackageFormat.MAX_PATH_CHARS && parts.size <= PackageFormat.MAX_DEPTH && parts.all(PATH_PART::matches)
+    if (!ok) refuse(PackageProblem.BAD_PATH, path.take(PackageFormat.MAX_PATH_CHARS))
+}
+
+/**
+ * The files' kinds: no compiled code (reserved, refused); markdown and json in UTF-8 and png that is png; under
+ * `scripts/` JavaScript in UTF-8 only, each within [PackageFormat.MAX_SCRIPT_BYTES]. Whether a tool names each
+ * script is the manifest's check ([checkPackageContents]).
+ */
+internal fun checkPackageFiles(files: Map<String, ByteArray>): Map<String, ByteArray> {
+    files.keys.firstOrNull { it.startsWith(PackageFormat.CODE_DIR, ignoreCase = true) }?.let { refuse(PackageProblem.CARRIES_CODE, it) }
+    files.forEach { (path, bytes) ->
+        val extension = path.substringAfterLast('/').substringAfterLast('.', "")
+        val script = path.startsWith(PackageFormat.SCRIPTS_DIR)
+        when {
+            script != (extension == PackageFormat.SCRIPT_EXTENSION) -> refuse(PackageProblem.FILE_TYPE, path)
+            script -> {
+                if (bytes.size > PackageFormat.MAX_SCRIPT_BYTES) refuse(PackageProblem.TOO_LARGE, path)
+                if (!isUtf8(bytes)) refuse(PackageProblem.NOT_UTF8, path)
+            }
+            extension in PackageFormat.TEXT_EXTENSIONS -> if (!isUtf8(bytes)) refuse(PackageProblem.NOT_UTF8, path)
+            extension == PackageFormat.PNG_EXTENSION -> if (!bytes.hasPrefix(PNG_SIGNATURE)) refuse(PackageProblem.FILE_TYPE, path)
+            else -> refuse(PackageProblem.FILE_TYPE, path)
+        }
+    }
+    return files
+}
+
+/** [bytes] decoded as UTF-8, refusing what is not; a byte-order mark is dropped. */
+internal fun packageText(path: String, bytes: ByteArray): String =
+    decodeUtf8OrNull(bytes)?.removePrefix(BYTE_ORDER_MARK) ?: refuse(PackageProblem.NOT_UTF8, path)
+
+/** Whether [bytes] is strictly valid UTF-8 with no malformed or unmappable byte sequences. */
+internal fun isUtf8(bytes: ByteArray): Boolean = decodeUtf8OrNull(bytes) != null
+
+private fun decodeUtf8OrNull(bytes: ByteArray): String? = try {
+    bytes.decodeToString(throwOnInvalidSequence = true)
+} catch (_: CharacterCodingException) {
+    null
+}
+
+private fun ByteArray.hasPrefix(prefix: ByteArray): Boolean = size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
+
 private fun ipv4(host: String): List<Int>? {
     val parts = host.split('.')
     if (parts.size != IPV4_PARTS || parts.any { !IPV4_PART.matches(it) }) return null
@@ -129,6 +185,7 @@ private fun isPrivate(ip: List<Int>): Boolean {
 }
 
 private const val LOCALHOST = "localhost"
+
 /** 127/8 is loopback; 0.0.0.0 reaches this device too on Linux. */
 private val DEVICE_OCTETS = setOf(0, 127)
 private const val MDNS_SUFFIX = ".local"
@@ -137,3 +194,8 @@ private const val MAX_OCTET = 255
 private const val MAX_HOST_CHARS = 253
 private val IPV4_PART = Regex("""0|[1-9]\d{0,2}""")
 private val HOST_NAME = Regex("""[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*""")
+
+/** One part of a path: letters, digits, `.`, `_` and `-`, not starting with a dot (no `.`, `..` or hidden files). */
+private val PATH_PART = Regex("""[A-Za-z0-9_-][A-Za-z0-9._-]{0,99}""")
+private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+private const val BYTE_ORDER_MARK = "\uFEFF"

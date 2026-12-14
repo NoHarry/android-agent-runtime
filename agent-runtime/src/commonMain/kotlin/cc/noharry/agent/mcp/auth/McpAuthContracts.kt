@@ -20,31 +20,32 @@ data class McpAuthChallenge(
 
     /** Space-delimited scopes requested by the server, if any. */
     val requiredScopes: Set<String>
-        get() = scope?.split(' ')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet().orEmpty()
+        get() = parseSpaceDelimitedScopes(scope)
 
     companion object {
         const val HTTP_UNAUTHORIZED = 401
         const val HTTP_FORBIDDEN = 403
         const val ERROR_INSUFFICIENT_SCOPE = "insufficient_scope"
+        const val SCHEME_BEARER = "Bearer"
 
         /** Parses an HTTP 401/403 `WWW-Authenticate` header value into a structured [McpAuthChallenge]. */
         fun parse(statusCode: Int, wwwAuthenticate: String?): McpAuthChallenge {
             val raw = wwwAuthenticate?.trim()?.takeIf(String::isNotEmpty)
                 ?: return McpAuthChallenge(statusCode = statusCode)
-            val spaceIndex = raw.indexOf(' ')
-            val scheme = if (spaceIndex < 0) raw else raw.substring(0, spaceIndex)
-            val params = if (spaceIndex < 0) emptyMap() else parseAuthParams(raw.substring(spaceIndex + 1))
-            return McpAuthChallenge(
-                statusCode = statusCode,
-                wwwAuthenticate = raw,
-                scheme = scheme,
-                realm = params["realm"],
-                error = params["error"],
-                errorDescription = params["error_description"],
-                scope = params["scope"],
-                resourceMetadataUrl = params["resource_metadata"],
-                parameters = params,
-            )
+            val parsed = parseChallenges(raw)
+            val chosen = parsed.firstOrNull { it.scheme.equals(SCHEME_BEARER, ignoreCase = true) }
+                ?: parsed.firstOrNull()
+                ?: return McpAuthChallenge(statusCode = statusCode, wwwAuthenticate = raw)
+            return buildChallenge(statusCode, raw, chosen)
+        }
+
+        /** Parses multiple `WWW-Authenticate` response header values, preferring any `Bearer` challenge. */
+        fun parseHeaders(statusCode: Int, wwwAuthenticateHeaders: List<String>): McpAuthChallenge {
+            val nonBlank = wwwAuthenticateHeaders.map(String::trim).filter(String::isNotEmpty)
+            if (nonBlank.isEmpty()) return McpAuthChallenge(statusCode = statusCode)
+            val candidates = nonBlank.map { parse(statusCode, it) }
+            return candidates.firstOrNull { it.scheme.equals(SCHEME_BEARER, ignoreCase = true) }
+                ?: candidates.first()
         }
     }
 }
@@ -54,12 +55,16 @@ data class McpAuthContext(
     val serverUrl: String,
     val method: String? = null,
     val requiredScopes: Set<String> = emptySet(),
+    val interactive: Boolean = true,
+    val account: String? = null,
 )
 
 /** Action returned by [McpAuthProvider.onAuthChallenge] after inspecting an HTTP 401/403 challenge. */
 sealed interface McpAuthRetryDecision {
     /** Retry the failed request once with the refreshed or stepped-up [authorizationHeader]. */
-    data class Retry(val authorizationHeader: String) : McpAuthRetryDecision
+    data class Retry(val authorizationHeader: String) : McpAuthRetryDecision {
+        override fun toString(): String = "Retry(authorizationHeader=<redacted>)"
+    }
 
     /** Stop retrying and surface [message] as a non-retryable transport auth failure. */
     data class Fail(
@@ -76,6 +81,8 @@ class AuthRequiredException(
     val challenge: McpAuthChallenge,
     message: String = challenge.errorDescription ?: "Authentication required (HTTP ${challenge.statusCode}).",
     cause: Throwable? = null,
+    val authorizationUrl: String? = null,
+    val requiredScopes: Set<String> = challenge.requiredScopes,
 ) : Exception(message, cause)
 
 /**
@@ -100,30 +107,88 @@ interface McpAuthProvider {
     )
 }
 
-private fun parseAuthParams(input: String): Map<String, String> {
-    val result = linkedMapOf<String, String>()
+internal fun parseSpaceDelimitedScopes(raw: String?): Set<String> =
+    raw?.split(' ', '\t', '\r', '\n')
+        ?.asSequence()
+        ?.map(String::trim)
+        ?.filter(String::isNotEmpty)
+        ?.toSet()
+        .orEmpty()
+
+private data class ParsedRawChallenge(
+    val scheme: String,
+    val params: MutableMap<String, String> = linkedMapOf(),
+)
+
+private fun buildChallenge(
+    statusCode: Int,
+    raw: String,
+    parsed: ParsedRawChallenge,
+): McpAuthChallenge {
+    val params = parsed.params.toMap()
+    return McpAuthChallenge(
+        statusCode = statusCode,
+        wwwAuthenticate = raw,
+        scheme = parsed.scheme,
+        realm = params["realm"],
+        error = params["error"],
+        errorDescription = params["error_description"],
+        scope = params["scope"],
+        resourceMetadataUrl = params["resource_metadata"],
+        parameters = params,
+    )
+}
+
+private fun parseChallenges(input: String): List<ParsedRawChallenge> {
+    val challenges = mutableListOf<ParsedRawChallenge>()
     var index = 0
     while (index < input.length) {
-        while (index < input.length && (input[index] == ' ' || input[index] == ',')) index++
+        index = skipDelimiters(input, index)
         if (index >= input.length) break
-        val eq = input.indexOf('=', index)
-        if (eq < 0) break
-        val key = input.substring(index, eq).trim().lowercase()
-        index = eq + 1
-        while (index < input.length && input[index] == ' ') index++
-        if (index >= input.length) break
-        val (value, nextIndex) = readAuthParamValue(input, index)
-        if (key.isNotEmpty()) result[key] = value
-        index = nextIndex
+        val (token, afterToken) = readToken(input, index)
+        if (token.isEmpty()) {
+            index++
+            continue
+        }
+        val afterSpaces = skipHorizontalSpace(input, afterToken)
+        if (afterSpaces < input.length && input[afterSpaces] == '=') {
+            val current = challenges.lastOrNull()
+            val valueStart = skipHorizontalSpace(input, afterSpaces + 1)
+            val (value, nextIndex) = readAuthParamValue(input, valueStart)
+            if (current != null) current.params[token.lowercase()] = value
+            index = nextIndex
+        } else {
+            challenges += ParsedRawChallenge(scheme = token)
+            index = afterSpaces
+        }
     }
-    return result
+    return challenges
+}
+
+private fun skipDelimiters(input: String, start: Int): Int {
+    var i = start
+    while (i < input.length && (input[i] == ' ' || input[i] == '\t' || input[i] == ',')) i++
+    return i
+}
+
+private fun skipHorizontalSpace(input: String, start: Int): Int {
+    var i = start
+    while (i < input.length && (input[i] == ' ' || input[i] == '\t')) i++
+    return i
+}
+
+private fun readToken(input: String, start: Int): Pair<String, Int> {
+    var i = start
+    while (i < input.length && input[i] !in charArrayOf(' ', '\t', ',', '=')) i++
+    return input.substring(start, i) to i
 }
 
 private fun readAuthParamValue(input: String, start: Int): Pair<String, Int> {
+    if (start >= input.length) return "" to start
     if (input[start] != '"') {
-        val comma = input.indexOf(',', start)
-        val end = if (comma < 0) input.length else comma
-        return input.substring(start, end).trim() to (if (comma < 0) input.length else comma + 1)
+        var i = start
+        while (i < input.length && input[i] != ',') i++
+        return input.substring(start, i).trim() to (if (i < input.length) i + 1 else i)
     }
     val out = StringBuilder()
     var i = start + 1

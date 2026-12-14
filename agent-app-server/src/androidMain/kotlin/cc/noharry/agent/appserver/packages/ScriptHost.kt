@@ -117,8 +117,6 @@ private suspend fun listedTools(provider: ToolProvider): List<ToolDescriptor> = 
     emptyList()
 }
 
-internal const val HOST_HTTP = "host.http"
-internal const val HOST_TOOL = "host.tool"
 private const val KEY_VALUE = "value"
 private const val KEY_ERROR = "error"
 private const val KEY_NAME = "name"

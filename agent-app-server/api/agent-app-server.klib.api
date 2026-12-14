@@ -28,6 +28,10 @@ final enum class cc.noharry.agent.appserver.server/PluginState : kotlin/Enum<cc.
     final fun values(): kotlin/Array<cc.noharry.agent.appserver.server/PluginState> // cc.noharry.agent.appserver.server/PluginState.values|values#static(){}[0]
 }
 
+abstract fun interface cc.noharry.agent.appserver.server/IosAuthSessionLauncher { // cc.noharry.agent.appserver.server/IosAuthSessionLauncher|null[0]
+    abstract suspend fun authenticate(cc.noharry.agent.appserver.server/IosAuthSessionRequest): cc.noharry.agent.appserver.server/IosAuthSessionResult // cc.noharry.agent.appserver.server/IosAuthSessionLauncher.authenticate|authenticate(cc.noharry.agent.appserver.server.IosAuthSessionRequest){}[0]
+}
+
 abstract fun interface cc.noharry.agent.appserver.server/RouteModule { // cc.noharry.agent.appserver.server/RouteModule|null[0]
     abstract fun (cc.noharry.agent.appserver.server/RouteTable).install() // cc.noharry.agent.appserver.server/RouteModule.install|install@cc.noharry.agent.appserver.server.RouteTable(){}[0]
 }
@@ -134,6 +138,43 @@ abstract interface cc.noharry.agent.appserver.server/RouteTable { // cc.noharry.
 
 abstract interface cc.noharry.agent.appserver.server/ServiceLookup { // cc.noharry.agent.appserver.server/ServiceLookup|null[0]
     abstract fun <#A1: kotlin/Any> service(cc.noharry.agent.appserver.server/ServiceKey<#A1>): #A1? // cc.noharry.agent.appserver.server/ServiceLookup.service|service(cc.noharry.agent.appserver.server.ServiceKey<0:0>){0§<kotlin.Any>}[0]
+}
+
+sealed interface cc.noharry.agent.appserver.server/IosAuthSessionResult { // cc.noharry.agent.appserver.server/IosAuthSessionResult|null[0]
+    final class Callback : cc.noharry.agent.appserver.server/IosAuthSessionResult { // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.<init>|<init>(kotlin.String){}[0]
+
+        final val callbackUrl // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.callbackUrl|{}callbackUrl[0]
+            final fun <get-callbackUrl>(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.callbackUrl.<get-callbackUrl>|<get-callbackUrl>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionResult.Callback.toString|toString(){}[0]
+    }
+
+    final class Failed : cc.noharry.agent.appserver.server/IosAuthSessionResult { // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed|null[0]
+        constructor <init>(kotlin/String, kotlin/Long? = ...) // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.<init>|<init>(kotlin.String;kotlin.Long?){}[0]
+
+        final val errorCode // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.errorCode|{}errorCode[0]
+            final fun <get-errorCode>(): kotlin/Long? // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.errorCode.<get-errorCode>|<get-errorCode>(){}[0]
+        final val message // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.message|{}message[0]
+            final fun <get-message>(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.message.<get-message>|<get-message>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.component1|component1(){}[0]
+        final fun component2(): kotlin/Long? // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Long? = ...): cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.copy|copy(kotlin.String;kotlin.Long?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionResult.Failed.toString|toString(){}[0]
+    }
+
+    final object Cancelled : cc.noharry.agent.appserver.server/IosAuthSessionResult { // cc.noharry.agent.appserver.server/IosAuthSessionResult.Cancelled|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/IosAuthSessionResult.Cancelled.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/IosAuthSessionResult.Cancelled.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionResult.Cancelled.toString|toString(){}[0]
+    }
 }
 
 final class <#A: kotlin/Any> cc.noharry.agent.appserver.server/ServiceKey { // cc.noharry.agent.appserver.server/ServiceKey|null[0]
@@ -262,6 +303,12 @@ final class cc.noharry.agent.appserver.server/AppServerStrings { // cc.noharry.a
         final val DEFAULT // cc.noharry.agent.appserver.server/AppServerStrings.Companion.DEFAULT|{}DEFAULT[0]
             final fun <get-DEFAULT>(): cc.noharry.agent.appserver.server/AppServerStrings // cc.noharry.agent.appserver.server/AppServerStrings.Companion.DEFAULT.<get-DEFAULT>|<get-DEFAULT>(){}[0]
     }
+}
+
+final class cc.noharry.agent.appserver.server/AsWebAuthenticationSessionLauncher : cc.noharry.agent.appserver.server/IosAuthSessionLauncher { // cc.noharry.agent.appserver.server/AsWebAuthenticationSessionLauncher|null[0]
+    constructor <init>(kotlin/Function0<platform.AuthenticationServices/ASWebAuthenticationPresentationContextProvidingProtocol?> = ...) // cc.noharry.agent.appserver.server/AsWebAuthenticationSessionLauncher.<init>|<init>(kotlin.Function0<platform.AuthenticationServices.ASWebAuthenticationPresentationContextProvidingProtocol?>){}[0]
+
+    final suspend fun authenticate(cc.noharry.agent.appserver.server/IosAuthSessionRequest): cc.noharry.agent.appserver.server/IosAuthSessionResult // cc.noharry.agent.appserver.server/AsWebAuthenticationSessionLauncher.authenticate|authenticate(cc.noharry.agent.appserver.server.IosAuthSessionRequest){}[0]
 }
 
 final class cc.noharry.agent.appserver.server/CoreAppServerConfig { // cc.noharry.agent.appserver.server/CoreAppServerConfig|null[0]
@@ -412,14 +459,20 @@ final class cc.noharry.agent.appserver.server/InMemoryPluginSwitches : cc.noharr
 }
 
 final class cc.noharry.agent.appserver.server/IosAppServerPlatform : cc.noharry.agent.appserver.server/AppServerPlatform { // cc.noharry.agent.appserver.server/IosAppServerPlatform|null[0]
-    constructor <init>(kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.appserver.server/AppServerStrings = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin/String = ..., cc.noharry.agent.appserver.server/PluginSwitches = ..., cc.noharry.agent.appserver.server/AppServerPlatformHooks = ..., kotlin/String? = ...) // cc.noharry.agent.appserver.server/IosAppServerPlatform.<init>|<init>(kotlin.String;kotlin.String;cc.noharry.agent.appserver.server.AppServerStrings;kotlinx.coroutines.CoroutineDispatcher;kotlinx.coroutines.CoroutineDispatcher;kotlin.String;cc.noharry.agent.appserver.server.PluginSwitches;cc.noharry.agent.appserver.server.AppServerPlatformHooks;kotlin.String?){}[0]
+    constructor <init>(kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.appserver.server/AppServerStrings = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlinx.coroutines/CoroutineDispatcher = ..., kotlin/String = ..., cc.noharry.agent.appserver.server/PluginSwitches = ..., cc.noharry.agent.appserver.server/AppServerPlatformHooks = ..., kotlin/String? = ..., cc.noharry.agent.appserver.server/IosAuthSessionLauncher = ..., cc.noharry.agent.runtime.log.store/IosLogStorageFactory = ..., cc.noharry.agent.platform/IosKeychainStore = ...) // cc.noharry.agent.appserver.server/IosAppServerPlatform.<init>|<init>(kotlin.String;kotlin.String;cc.noharry.agent.appserver.server.AppServerStrings;kotlinx.coroutines.CoroutineDispatcher;kotlinx.coroutines.CoroutineDispatcher;kotlin.String;cc.noharry.agent.appserver.server.PluginSwitches;cc.noharry.agent.appserver.server.AppServerPlatformHooks;kotlin.String?;cc.noharry.agent.appserver.server.IosAuthSessionLauncher;cc.noharry.agent.runtime.log.store.IosLogStorageFactory;cc.noharry.agent.platform.IosKeychainStore){}[0]
 
     final val appVersion // cc.noharry.agent.appserver.server/IosAppServerPlatform.appVersion|{}appVersion[0]
         final fun <get-appVersion>(): kotlin/String // cc.noharry.agent.appserver.server/IosAppServerPlatform.appVersion.<get-appVersion>|<get-appVersion>(){}[0]
+    final val authSessionLauncher // cc.noharry.agent.appserver.server/IosAppServerPlatform.authSessionLauncher|{}authSessionLauncher[0]
+        final fun <get-authSessionLauncher>(): cc.noharry.agent.appserver.server/IosAuthSessionLauncher // cc.noharry.agent.appserver.server/IosAppServerPlatform.authSessionLauncher.<get-authSessionLauncher>|<get-authSessionLauncher>(){}[0]
     final val hooks // cc.noharry.agent.appserver.server/IosAppServerPlatform.hooks|{}hooks[0]
         final fun <get-hooks>(): cc.noharry.agent.appserver.server/AppServerPlatformHooks // cc.noharry.agent.appserver.server/IosAppServerPlatform.hooks.<get-hooks>|<get-hooks>(){}[0]
     final val ioDispatcher // cc.noharry.agent.appserver.server/IosAppServerPlatform.ioDispatcher|{}ioDispatcher[0]
         final fun <get-ioDispatcher>(): kotlinx.coroutines/CoroutineDispatcher // cc.noharry.agent.appserver.server/IosAppServerPlatform.ioDispatcher.<get-ioDispatcher>|<get-ioDispatcher>(){}[0]
+    final val keychainStore // cc.noharry.agent.appserver.server/IosAppServerPlatform.keychainStore|{}keychainStore[0]
+        final fun <get-keychainStore>(): cc.noharry.agent.platform/IosKeychainStore // cc.noharry.agent.appserver.server/IosAppServerPlatform.keychainStore.<get-keychainStore>|<get-keychainStore>(){}[0]
+    final val logStorageFactory // cc.noharry.agent.appserver.server/IosAppServerPlatform.logStorageFactory|{}logStorageFactory[0]
+        final fun <get-logStorageFactory>(): cc.noharry.agent.runtime.log.store/IosLogStorageFactory // cc.noharry.agent.appserver.server/IosAppServerPlatform.logStorageFactory.<get-logStorageFactory>|<get-logStorageFactory>(){}[0]
     final val mainDispatcher // cc.noharry.agent.appserver.server/IosAppServerPlatform.mainDispatcher|{}mainDispatcher[0]
         final fun <get-mainDispatcher>(): kotlinx.coroutines/CoroutineDispatcher // cc.noharry.agent.appserver.server/IosAppServerPlatform.mainDispatcher.<get-mainDispatcher>|<get-mainDispatcher>(){}[0]
     final val pluginSwitches // cc.noharry.agent.appserver.server/IosAppServerPlatform.pluginSwitches|{}pluginSwitches[0]
@@ -431,7 +484,31 @@ final class cc.noharry.agent.appserver.server/IosAppServerPlatform : cc.noharry.
     final val workspaceRootPath // cc.noharry.agent.appserver.server/IosAppServerPlatform.workspaceRootPath|{}workspaceRootPath[0]
         final fun <get-workspaceRootPath>(): kotlin/String // cc.noharry.agent.appserver.server/IosAppServerPlatform.workspaceRootPath.<get-workspaceRootPath>|<get-workspaceRootPath>(){}[0]
 
+    final fun blobsDirectoryPath(): kotlin/String // cc.noharry.agent.appserver.server/IosAppServerPlatform.blobsDirectoryPath|blobsDirectoryPath(){}[0]
+    final fun createHttpTransport(kotlin/Long = ..., kotlin/Long = ...): cc.noharry.agent.transport/HttpTransport // cc.noharry.agent.appserver.server/IosAppServerPlatform.createHttpTransport|createHttpTransport(kotlin.Long;kotlin.Long){}[0]
+    final fun databasePath(): kotlin/String // cc.noharry.agent.appserver.server/IosAppServerPlatform.databasePath|databasePath(){}[0]
+    final fun ensureDirectories() // cc.noharry.agent.appserver.server/IosAppServerPlatform.ensureDirectories|ensureDirectories(){}[0]
+    final fun openLogStorage(kotlin/Boolean = ..., kotlin/Function0<cc.noharry.agent.runtime.log.store/IosCommitBatch> = ...): cc.noharry.agent.runtime.log.store/IosLogStorage // cc.noharry.agent.appserver.server/IosAppServerPlatform.openLogStorage|openLogStorage(kotlin.Boolean;kotlin.Function0<cc.noharry.agent.runtime.log.store.IosCommitBatch>){}[0]
     final fun readAssetOrNull(kotlin/String): kotlin/ByteArray? // cc.noharry.agent.appserver.server/IosAppServerPlatform.readAssetOrNull|readAssetOrNull(kotlin.String){}[0]
+}
+
+final class cc.noharry.agent.appserver.server/IosAuthSessionRequest { // cc.noharry.agent.appserver.server/IosAuthSessionRequest|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean = ...) // cc.noharry.agent.appserver.server/IosAuthSessionRequest.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+
+    final val authorizationUrl // cc.noharry.agent.appserver.server/IosAuthSessionRequest.authorizationUrl|{}authorizationUrl[0]
+        final fun <get-authorizationUrl>(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionRequest.authorizationUrl.<get-authorizationUrl>|<get-authorizationUrl>(){}[0]
+    final val callbackUrlScheme // cc.noharry.agent.appserver.server/IosAuthSessionRequest.callbackUrlScheme|{}callbackUrlScheme[0]
+        final fun <get-callbackUrlScheme>(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionRequest.callbackUrlScheme.<get-callbackUrlScheme>|<get-callbackUrlScheme>(){}[0]
+    final val prefersEphemeralWebBrowserSession // cc.noharry.agent.appserver.server/IosAuthSessionRequest.prefersEphemeralWebBrowserSession|{}prefersEphemeralWebBrowserSession[0]
+        final fun <get-prefersEphemeralWebBrowserSession>(): kotlin/Boolean // cc.noharry.agent.appserver.server/IosAuthSessionRequest.prefersEphemeralWebBrowserSession.<get-prefersEphemeralWebBrowserSession>|<get-prefersEphemeralWebBrowserSession>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionRequest.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionRequest.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean // cc.noharry.agent.appserver.server/IosAuthSessionRequest.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.server/IosAuthSessionRequest // cc.noharry.agent.appserver.server/IosAuthSessionRequest.copy|copy(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.server/IosAuthSessionRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.server/IosAuthSessionRequest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.server/IosAuthSessionRequest.toString|toString(){}[0]
 }
 
 final class cc.noharry.agent.appserver.server/PluginMcpServer { // cc.noharry.agent.appserver.server/PluginMcpServer|null[0]

@@ -3,16 +3,9 @@ package cc.noharry.agent.appserver.packages
 import android.util.Log
 import cc.noharry.agent.appserver.http.appServerHttpClient
 import cc.noharry.agent.appserver.mcp.PluginMcpServers
-import cc.noharry.agent.appserver.protocol.PackageContents
-import cc.noharry.agent.appserver.protocol.PackageHost
-import cc.noharry.agent.appserver.protocol.PackageMcpServer
-import cc.noharry.agent.appserver.protocol.PackagePermissions
 import cc.noharry.agent.appserver.protocol.PackageProblem
 import cc.noharry.agent.appserver.protocol.PackagePublisher
 import cc.noharry.agent.appserver.protocol.PackageRefusal
-import cc.noharry.agent.appserver.protocol.PackageSecret
-import cc.noharry.agent.appserver.protocol.PackageSkill
-import cc.noharry.agent.appserver.protocol.PackageTool
 import cc.noharry.agent.appserver.protocol.PackageView
 import cc.noharry.agent.appserver.protocol.PluginSource
 import cc.noharry.agent.appserver.protocol.PluginView
@@ -27,15 +20,6 @@ import cc.noharry.agent.appserver.skills.checkCustomSkill
 import cc.noharry.agent.spi.ToolProvider
 import java.io.File
 import okhttp3.OkHttpClient
-
-/** Which publishers the host vouches for ([trustedPublishers], public keys as hex), and whether it takes unsigned packages. */
-internal class PackageTrust(trustedPublishers: Collection<String> = emptyList(), val allowUnsigned: Boolean = false) {
-    private val keys = trustedPublishers.map { key ->
-        requireNotNull(normalizedKeyHex(key)) { "A trusted publisher's key is not an ECDSA P-256 public key (hex of its DER encoding)." }
-    }.toSet()
-
-    fun trusts(key: String?): Boolean = key != null && key in keys
-}
 
 /**
  * An installed package as a plugin of the server: each time it starts, its files are checked again (digests, and the
@@ -205,9 +189,6 @@ internal fun packageToolServers(manifest: PackageManifest): Set<String> = buildS
     manifest.mcpServers.forEach { add(packageMcpServerName(manifest.id, it.id)) }
 }
 
-/** A package's skill as the model reads it: one path segment, the package's id before it. */
-internal fun scopedSkillName(id: String, skill: String): String = "$id$SKILL_SEPARATOR$skill"
-
 /**
  * [text] (a checked SKILL.md) as the model reads a package's skill: its header names it [name] and says in its
  * description where it comes from, and a line under the header says the package cannot widen what the user allowed.
@@ -228,70 +209,5 @@ private fun fromPackage(manifest: PackageManifest): String = modelText(
         "the user allowed:",
 )
 
-/**
- * What a client shows of an installed package; with no [manifest] (it never checked), what the record knows. Its
- * script tools' time is shown as asked and as it runs under the host's [maxScriptSeconds].
- */
-internal fun packageView(
-    record: PackageRecord,
-    manifest: PackageManifest?,
-    ruleLines: Int,
-    trusted: Boolean,
-    secretsSet: Set<String>,
-    damage: PackageException?,
-    maxScriptSeconds: Int = DEFAULT_MAX_SCRIPT_SECONDS,
-): PackageView {
-    val key = record.publisherKey
-    val base = PackageView(
-        id = record.id,
-        name = manifest?.name ?: record.id,
-        version = record.version,
-        publisher = PackagePublisher(manifest?.publisher.orEmpty(), key, key?.let(::keyFingerprint), trusted),
-        unsigned = key == null,
-        damaged = damage != null,
-        damage = damage?.let { PackageRefusal(it.problem, it.detail) },
-    )
-    manifest ?: return base
-    return base.copy(
-        description = manifest.description,
-        permissions = permissionsOf(manifest, secretsSet),
-        contents = contentsOf(record.id, manifest, ruleLines, trusted, maxScriptSeconds),
-    )
-}
-
-internal fun permissionsOf(manifest: PackageManifest, secretsSet: Set<String>): PackagePermissions = PackagePermissions(
-    network = manifest.network.map { PackageHost(it, hostReach(it)) },
-    secrets = manifest.secrets.map { PackageSecret(it.name, it.label, it.name in secretsSet) },
-    hostTools = manifest.hostTools,
-)
-
-internal fun contentsOf(id: String, manifest: PackageManifest, ruleLines: Int, trusted: Boolean, maxScriptSeconds: Int): PackageContents = PackageContents(
-    skills = manifest.skills.map { PackageSkill(scopedSkillName(id, it.name), it.preload && trusted) },
-    mcpServers = manifest.mcpServers.map { PackageMcpServer(it.id, it.label, it.host, it.reach) },
-    ruleLines = ruleLines,
-    tools = manifest.tools.map { tool ->
-        PackageTool(
-            name = tool.name,
-            description = tool.description,
-            readOnly = tool.readOnly,
-            asks = scriptToolAsks(tool, trusted),
-            timeoutSeconds = tool.timeoutSeconds,
-            effectiveTimeoutSeconds = scriptToolSeconds(tool, maxScriptSeconds),
-        )
-    },
-)
-
-/**
- * Whether a call of [tool] waits for the person's yes: unless it says it only reads and its publisher is trusted (an
- * unknown publisher's word that a tool only reads is not taken).
- */
-internal fun scriptToolAsks(tool: ManifestTool, trusted: Boolean): Boolean = !(tool.readOnly && trusted)
-
 private const val FENCE = "---"
 private const val LOG_TAG = "AppServerPackages"
-
-/**
- * Between a package's id and its skill's name. The design writes `<id>/<skill>`; the runtime reads a skill's name as
- * one segment of `/.agents/skills/<name>/SKILL.md`, so the scope is set off with a colon instead.
- */
-private const val SKILL_SEPARATOR = ":"

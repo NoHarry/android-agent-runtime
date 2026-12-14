@@ -1,7 +1,6 @@
 package cc.noharry.agent.appserver.packages
 
 import cc.noharry.agent.appserver.protocol.PackageProblem
-import java.math.BigDecimal
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -13,7 +12,7 @@ import kotlinx.serialization.json.booleanOrNull
  * The part of JSON Schema a script tool's `inputSchema` may use, so that what it declares is what a call is held to:
  * `type`, `properties`, `required`, `additionalProperties`, `items`, `enum`, `const`, the bounds of numbers, strings
  * and arrays, and the annotations (`description`, `title`, `default`, `examples`, `format`, `$schema`), which are not
- * checked. Anything else (`pattern`, `$ref`, `oneOf`, …) is refused when the package is checked; `pattern` especially,
+ * checked. Anything else (`pattern`, `$ref`, `oneOf`, ...) is refused when the package is checked; `pattern` especially,
  * as a package's regular expression would run on the host.
  */
 internal object ScriptSchema {
@@ -57,8 +56,9 @@ internal object ScriptSchema {
 
     private fun arrayProblem(schema: JsonObject, value: JsonArray, at: String): String? {
         val where = at.ifEmpty { "arguments" }
-        schema.number(MIN_ITEMS)?.let { if (BigDecimal(value.size) < it) return "$where: fewer than $it items" }
-        schema.number(MAX_ITEMS)?.let { if (BigDecimal(value.size) > it) return "$where: more than $it items" }
+        val size = JsonDecimal.ofInt(value.size)
+        schema.number(MIN_ITEMS)?.let { if (size < it) return "$where: fewer than $it items" }
+        schema.number(MAX_ITEMS)?.let { if (size > it) return "$where: more than $it items" }
         val items = schema[ITEMS] as? JsonObject ?: return null
         value.forEachIndexed { index, item -> problem(items, item, "$where[$index]")?.let { return it } }
         return null
@@ -66,7 +66,7 @@ internal object ScriptSchema {
 
     private fun primitiveProblem(schema: JsonObject, value: JsonPrimitive, where: String): String? {
         if (value.isString) {
-            val length = BigDecimal(value.content.codePointCount(0, value.content.length))
+            val length = JsonDecimal.ofInt(value.content.unicodeCodePointCount())
             schema.number(MIN_LENGTH)?.let { if (length < it) return "$where: shorter than $it characters" }
             schema.number(MAX_LENGTH)?.let { if (length > it) return "$where: longer than $it characters" }
             return null
@@ -94,7 +94,7 @@ internal object ScriptSchema {
         }
         node[ENUM]?.let { if ((it as? JsonArray)?.isNotEmpty() != true) bad(ENUM) }
         (BOUNDS + COUNTS).forEach { key -> node[key]?.let { if ((it as? JsonPrimitive)?.number() == null) bad(key) } }
-        COUNTS.forEach { key -> node.number(key)?.let { if (it.signum() < 0 || it.stripTrailingZeros().scale() > 0) bad(key) } }
+        COUNTS.forEach { key -> node.number(key)?.let { if (it.isNegative || !it.isInteger) bad(key) } }
     }
 
     private fun types(type: JsonElement): List<String> = when (type) {
@@ -110,13 +110,13 @@ internal object ScriptSchema {
         "string" -> value is JsonPrimitive && value.isString
         "boolean" -> value is JsonPrimitive && !value.isString && value.booleanOrNull != null
         "number" -> value is JsonPrimitive && value.number() != null
-        "integer" -> value is JsonPrimitive && value.number()?.let { it.stripTrailingZeros().scale() <= 0 } == true
+        "integer" -> value is JsonPrimitive && value.number()?.isInteger == true
         else -> false
     }
 
-    private fun JsonPrimitive.number(): BigDecimal? = if (isString || this is JsonNull) null else content.toBigDecimalOrNull()
+    private fun JsonPrimitive.number(): JsonDecimal? = if (isString || this is JsonNull) null else JsonDecimal.parse(content)
 
-    private fun JsonObject.number(key: String): BigDecimal? = (this[key] as? JsonPrimitive)?.number()
+    private fun JsonObject.number(key: String): JsonDecimal? = (this[key] as? JsonPrimitive)?.number()
 
     private fun path(at: String, name: String): String = if (at.isEmpty()) name else "$at.$name"
 
@@ -141,4 +141,72 @@ internal object ScriptSchema {
     private val TYPES = setOf(OBJECT, "array", "string", "number", "integer", "boolean", "null")
     private val ANNOTATIONS = setOf("description", "title", "default", "examples", "format", "\$schema")
     private val KEYWORDS = setOf(TYPE, PROPERTIES, REQUIRED, ADDITIONAL_PROPERTIES, ITEMS, ENUM, CONST) + BOUNDS + COUNTS + ANNOTATIONS
+}
+
+/** Exact arbitrary-precision decimal for JSON Schema bounds and integer checks without `java.math.BigDecimal`. */
+private class JsonDecimal private constructor(
+    private val raw: String,
+    private val sign: Int,
+    private val digits: String,
+    private val exponent: Long,
+) : Comparable<JsonDecimal> {
+    val isNegative: Boolean get() = sign < 0
+    val isInteger: Boolean get() = sign == 0 || exponent >= digits.length
+
+    override fun compareTo(other: JsonDecimal): Int {
+        if (sign != other.sign) return sign.compareTo(other.sign)
+        if (sign == 0) return 0
+        val magnitude = exponent.compareTo(other.exponent).takeIf { it != 0 } ?: digits.compareTo(other.digits)
+        return magnitude * sign
+    }
+
+    override fun toString(): String = raw
+
+    companion object {
+        fun ofInt(value: Int): JsonDecimal = checkNotNull(parse(value.toString()))
+
+        fun parse(text: String): JsonDecimal? {
+            if (text.isEmpty()) return null
+            val expIdx = text.indexOfFirst { it == 'e' || it == 'E' }
+            val mantissa = if (expIdx < 0) text else text.substring(0, expIdx)
+            val exp = if (expIdx < 0) 0L else parseExponent(text.substring(expIdx + 1)) ?: return null
+            val negative = mantissa.startsWith('-')
+            val unsigned = if (negative || mantissa.startsWith('+')) mantissa.substring(1) else mantissa
+            val dot = unsigned.indexOf('.')
+            val intPart = if (dot < 0) unsigned else unsigned.substring(0, dot)
+            val fracPart = if (dot < 0) "" else unsigned.substring(dot + 1)
+            if (dot >= 0 && '.' in fracPart) return null
+            val combined = intPart + fracPart
+            if (combined.isEmpty() || !combined.all { it in '0'..'9' }) return null
+            val first = combined.indexOfFirst { it != '0' }
+            if (first < 0) return JsonDecimal(text, sign = 0, digits = "", exponent = 0L)
+            val last = combined.indexOfLast { it != '0' }
+            val scaleShift = (intPart.length - first).toLong()
+            val totalExp = checkedAdd(scaleShift, exp) ?: return null
+            return JsonDecimal(text, if (negative) -1 else 1, combined.substring(first, last + 1), totalExp)
+        }
+
+        private fun parseExponent(text: String): Long? {
+            if (text.isEmpty()) return null
+            val body = if (text[0] == '+' || text[0] == '-') text.substring(1) else text
+            if (body.isEmpty() || !body.all { it in '0'..'9' }) return null
+            return text.toLongOrNull()
+        }
+
+        private fun checkedAdd(a: Long, b: Long): Long? {
+            val sum = a + b
+            return if (((a xor sum) and (b xor sum)) < 0L) null else sum
+        }
+    }
+}
+
+/** Counts Unicode scalar values (code points) in a UTF-16 Kotlin string. */
+private fun String.unicodeCodePointCount(): Int {
+    var count = 0
+    var i = 0
+    while (i < length) {
+        count++
+        i += if (this[i].isHighSurrogate() && i + 1 < length && this[i + 1].isLowSurrogate()) 2 else 1
+    }
+    return count
 }

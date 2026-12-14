@@ -2,8 +2,6 @@ package cc.noharry.agent.appserver.packages
 
 import cc.noharry.agent.appserver.protocol.HostReach
 import cc.noharry.agent.appserver.protocol.PackageProblem
-import java.net.URI
-import java.net.URISyntaxException
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -68,7 +66,7 @@ internal class ManifestMcpServer(
     val host: String,
     /** [url] without the query parameters that take a secret. */
     val baseUrl: String,
-    /** Query parameters set from secrets: parameter → secret. */
+    /** Query parameters set from secrets: parameter -> secret. */
     val secretQuery: Map<String, String>,
 ) {
     val reach: HostReach get() = hostReach(host)
@@ -139,7 +137,7 @@ private fun tool(item: JsonObject): ManifestTool {
     val name = (item[KEY_NAME] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: refuse(PackageProblem.BAD_TOOL, "$KEY_TOOLS.$KEY_NAME")
     if (!TOOL_NAME.matches(name)) refuse(PackageProblem.BAD_TOOL, "name ${name.take(MAX_LABEL_CHARS)}")
     val description = (item[KEY_DESCRIPTION] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()
-    val hidden = description?.any { (it.isISOControl() && it != '\n') || Character.getType(it) == Character.FORMAT.toInt() } ?: false
+    val hidden = description?.any { (it.isISOControl() && it != '\n') || it.category == CharCategory.FORMAT } ?: false
     if (description.isNullOrEmpty() || description.length > MAX_TOOL_DESCRIPTION_CHARS || hidden) {
         refuse(PackageProblem.BAD_TOOL, "$name $KEY_DESCRIPTION")
     }
@@ -228,10 +226,8 @@ private fun mcpAddress(url: String, server: String, secrets: Set<String>): McpAd
     if (url.length > MAX_URL_CHARS || '#' in url || url.any { it.isWhitespace() || it.isISOControl() }) bad("form")
     val base = url.substringBefore('?')
     if (PLACEHOLDER_START in base) bad("a secret outside the query")
-    val uri = try { URI(base) } catch (_: URISyntaxException) { bad("form") }
-    val host = uri.host ?: bad("no host")
-    val scheme = uri.scheme
-    if (uri.rawUserInfo != null || !isPackageHost(host) || !base.startsWith("$scheme://$host")) bad("host")
+    val (scheme, host) = parseHttpBaseUrl(base) ?: bad("form")
+    if (!isPackageHost(host) || !base.startsWith("$scheme://$host")) bad("host")
     if (scheme != HTTPS && !(scheme == HTTP && hostReach(host) == HostReach.DEVICE)) bad("not HTTPS")
     val kept = mutableListOf<String>()
     val secretQuery = linkedMapOf<String, String>()
@@ -249,6 +245,47 @@ private fun mcpAddress(url: String, server: String, secrets: Set<String>): McpAd
     }
     return McpAddress(host, if (kept.isEmpty()) base else "$base?${kept.joinToString("&")}", secretQuery)
 }
+
+/** Pure-Kotlin parser for `scheme://host[:port][/path]` rejecting userinfo, illegal path chars, and bad ports. */
+private fun parseHttpBaseUrl(base: String): Pair<String, String>? {
+    val sep = base.indexOf("://")
+    if (sep <= 0) return null
+    val scheme = base.substring(0, sep)
+    if (!URI_SCHEME.matches(scheme)) return null
+    val afterScheme = base.substring(sep + 3)
+    val slash = afterScheme.indexOf('/')
+    val authority = if (slash < 0) afterScheme else afterScheme.substring(0, slash)
+    val path = if (slash < 0) "" else afterScheme.substring(slash)
+    if (authority.isEmpty() || '@' in authority) return null
+    val colon = authority.indexOf(':')
+    val host = if (colon < 0) authority else authority.substring(0, colon)
+    if (host.isEmpty()) return null
+    if (colon >= 0) {
+        val portText = authority.substring(colon + 1)
+        val port = portText.takeIf { it.isNotEmpty() && it.all { c -> c in '0'..'9' } }?.toIntOrNull() ?: return null
+        if (port !in 1..MAX_PORT) return null
+    }
+    if (!isValidUriPath(path)) return null
+    return scheme to host
+}
+
+private fun isValidUriPath(path: String): Boolean {
+    var i = 0
+    while (i < path.length) {
+        val c = path[i]
+        if (c == '%') {
+            if (i + 2 >= path.length || !isHexDigit(path[i + 1]) || !isHexDigit(path[i + 2])) return false
+            i += 3
+        } else if (c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in URI_PATH_PUNCT || (c.code > 0x7F && !c.isWhitespace() && !c.isISOControl())) {
+            i++
+        } else {
+            return false
+        }
+    }
+    return true
+}
+
+private fun isHexDigit(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
 
 /** Whether [name] is a package's id as the format writes one: reverse-domain, at most 100 characters. */
 internal fun isPackageId(name: String): Boolean = name.length <= MAX_ID_CHARS && ID.matches(name)
@@ -325,7 +362,7 @@ private fun JsonObject.text(key: String, required: Boolean = false): String? {
 /** Text a screen shows: not blank, no control or formatting characters (which could reorder what it shows), short. */
 private fun JsonObject.display(key: String, max: Int, required: Boolean = false): String? {
     val value = text(key, required)?.trim() ?: return null
-    val hidden = value.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+    val hidden = value.any { it.isISOControl() || it.category == CharCategory.FORMAT }
     if ((required && value.isEmpty()) || value.length > max || hidden) refuse(PackageProblem.BAD_MANIFEST, key)
     return value
 }
@@ -383,6 +420,9 @@ private const val MAX_HEADERS = 10
 private const val MAX_SKILLS = 20
 private const val MAX_HOST_TOOLS = 20
 private const val MAX_TOOL_DESCRIPTION_CHARS = 1000
+private const val MAX_PORT = 65535
+private const val URI_PATH_PUNCT = "-._~!$&'()*+,;=:@/"
+private val URI_SCHEME = Regex("""[A-Za-z][A-Za-z0-9+.-]*""")
 
 /**
  * A script tool's name: short enough that `mcp__<server>__<tool>` stays within the 64 characters model services take

@@ -1,4 +1,4 @@
-"""Prompt-cache and tool-discovery report for a thread in its v3 log.db.
+"""Prompt-cache and tool-discovery report for a thread in its v3/v4 log.db.
 
 Reads a database (pulled from a device with --pull, or already on disk) and reports, per run and
 in total: model calls, input tokens, provider cache reads, search_tools calls, and how each model request differs from
@@ -18,7 +18,15 @@ import subprocess
 import shutil
 import sqlite3
 import tempfile
-from session_log import children, database_path, load_records, open_database, runs as log_runs
+from session_log import (
+    FORMAT4_USER_VERSION,
+    children,
+    database_path,
+    load_records,
+    open_database,
+    runs as log_runs,
+    schema_version,
+)
 
 # The app whose logs --pull reads, and where it keeps them (AndroidAgentRuntime.builder's default); see --package.
 PACKAGE = ""
@@ -66,10 +74,21 @@ def pull(serial, session, out, stop=False):
                 try:
                     if connection.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
                         raise ValueError("The copied log failed quick_check")
+                    blob_shas = (
+                        [row[0] for row in connection.execute("SELECT DISTINCT lower(hex(sha256)) FROM blob_refs")]
+                        if schema_version(connection) == FORMAT4_USER_VERSION
+                        else []
+                    )
                 finally:
                     connection.close()
+                for sha in blob_shas:
+                    rel = f"blobs/{sha[:2]}/{sha}"
+                    raw = adb(serial, "exec-out", "run-as", PACKAGE, "cat", f"{LOG_ROOT}/{rel}", binary=True)
+                    dest_blob = copied / rel
+                    dest_blob.parent.mkdir(parents=True, exist_ok=True)
+                    dest_blob.write_bytes(raw)
                 selected = load_records(copied, None if session == "latest" else session)[0]["thread"]
-            except (ValueError, OSError, sqlite3.Error):
+            except (ValueError, OSError, sqlite3.Error, subprocess.CalledProcessError):
                 if attempt == 4:
                     raise
                 continue
@@ -78,6 +97,13 @@ def pull(serial, session, out, stop=False):
             for name in ("log.db", "log.db-wal"):
                 if (copied / name).exists():
                     shutil.copyfile(copied / name, target / name)
+            copied_blobs = copied / "blobs"
+            if copied_blobs.is_dir():
+                for blob_file in copied_blobs.rglob("*"):
+                    if blob_file.is_file():
+                        dest_blob = target / blob_file.relative_to(copied)
+                        dest_blob.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(blob_file, dest_blob)
             return selected
 
 

@@ -33,8 +33,13 @@ kotlin {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
     }
-    iosArm64()
-    iosSimulatorArm64()
+    listOf(iosArm64(), iosSimulatorArm64()).forEach { iosTarget ->
+        iosTarget.compilations.getByName("main") {
+            cinterops.create("sqlite3") {
+                definitionFile.set(project.file("src/nativeInterop/cinterop/sqlite3.def"))
+            }
+        }
+    }
 
     sourceSets {
         val jvmAndAndroidMain by creating {

@@ -1,4 +1,4 @@
-"""Read a v3 log.db (or archived v2 events); report timings without inferring task success."""
+"""Read a v3/v4 log.db (or archived v2 events); report timings without inferring task success."""
 
 from __future__ import annotations
 

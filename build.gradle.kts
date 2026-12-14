@@ -312,6 +312,7 @@ val checkAppServerLayering by tasks.registering(PackageRulesTask::class) {
     sources.from(
         fileTree(rootDir) {
             include("agent-*/src/**/*.kt", "agent-*/src/**/*.java", "samples/**/src/**/*.kt", "samples/**/src/**/*.java")
+            exclude("**/build/**")
         },
     )
     rootDirectory.set(layout.projectDirectory)
@@ -321,6 +322,7 @@ val checkCoreServiceNames by tasks.registering(ServiceNamesTask::class) {
     sources.from(
         fileTree(rootDir) {
             include("agent-app-protocol/src/*Main/**", "agent-app-server/src/*Main/**")
+            exclude("**/build/**")
         },
     )
     rootDirectory.set(layout.projectDirectory)

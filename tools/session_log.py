@@ -1,4 +1,4 @@
-"""Read a v3 session log database without relying on its rebuildable indexes or snapshots."""
+"""Read a Format 3 (v1) or Format 4 (v2) session log database without relying on rebuildable indexes or snapshots."""
 
 from __future__ import annotations
 
@@ -13,6 +13,12 @@ SEQ_BITS = 40
 MAX_SEQ = (1 << SEQ_BITS) - 1
 PART_BYTES = 256 * 1024
 APPLICATION_ID = 0x41474C47
+LEGACY_USER_VERSION = 1
+FORMAT4_USER_VERSION = 2
+SUPPORTED_USER_VERSIONS = frozenset({LEGACY_USER_VERSION, FORMAT4_USER_VERSION})
+BLOB_STORAGE_FORMAT_RAW = 1
+BLOB_STRING_BYTES = 4096
+SHA256_RE = re.compile(r"[0-9a-f]{64}")
 ACTIVITY_TYPES = frozenset("""
 thread.created thread.title thread.imported import.turn run.started run.status run.finished user.message
 input.received input.consumed input.dropped request.header request.tools model.request model.block tool.call
@@ -40,14 +46,31 @@ def database_path(path):
     return path / "log.db" if path.is_dir() else path
 
 
+def schema_version(connection):
+    return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def blobs_dir_for_connection(connection, blobs_dir=None):
+    if blobs_dir is not None:
+        return Path(blobs_dir)
+    rows = connection.execute("PRAGMA database_list").fetchall()
+    db_file = next((row[2] for row in rows if row[1] == "main" and row[2]), None)
+    if not db_file:
+        raise ValueError("Cannot locate CAS blobs directory for in-memory database")
+    db_path = Path(db_file)
+    name = "blobs.salvage" if db_path.name == "log.db.salvage" else "blobs"
+    return db_path.parent / name
+
+
 def open_database(path):
-    """Open only an existing database; BEGIN fixes the records and blobs to the same SQLite snapshot."""
+    """Open only an existing database; BEGIN fixes records and blob metadata to one SQLite snapshot."""
     connection = sqlite3.connect(database_path(path).resolve().as_uri() + "?mode=ro", uri=True)
     try:
+        connection.execute("PRAGMA query_only = 1")
         connection.execute("BEGIN")
         if connection.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
             raise ValueError("Not an agent session log database")
-        if connection.execute("PRAGMA user_version").fetchone()[0] != 1:
+        if schema_version(connection) not in SUPPORTED_USER_VERSIONS:
             raise ValueError("Unsupported session log database schema")
         return connection
     except BaseException:
@@ -55,10 +78,7 @@ def open_database(path):
         raise
 
 
-def read_blob(connection, log, digest):
-    if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
-        raise ValueError("Invalid log blob digest")
-    key = bytes.fromhex(digest)
+def _read_v1_blob(connection, log, digest, key):
     if not connection.execute("SELECT 1 FROM blob_refs WHERE log=? AND sha256=?", (log, key)).fetchone():
         raise ValueError("The log does not hold the referenced blob")
     parts = connection.execute("SELECT part, bytes FROM blobs WHERE sha256=? ORDER BY part", (key,)).fetchall()
@@ -71,17 +91,58 @@ def read_blob(connection, log, digest):
     return raw
 
 
-def resolve_blobs(connection, log, value):
+def _read_v2_blob(connection, log, digest, key, blobs_dir=None):
+    row = connection.execute(
+        "SELECT o.bytes, o.generation, o.storage_format "
+        "FROM blob_refs r LEFT JOIN blob_objects o ON o.sha256 = r.sha256 "
+        "WHERE r.log=? AND r.sha256=?",
+        (log, key),
+    ).fetchone()
+    if row is None:
+        raise ValueError("The log does not hold the referenced blob")
+    expected_bytes, _generation, storage_format = row
+    if expected_bytes is None or storage_format is None:
+        raise ValueError("Missing blob_objects metadata for referenced blob")
+    if storage_format != BLOB_STORAGE_FORMAT_RAW:
+        raise ValueError(f"Unsupported blob storage_format: {storage_format}")
+    cas_root = blobs_dir_for_connection(connection, blobs_dir)
+    blob_file = cas_root / digest[:2] / digest
+    if not blob_file.is_file():
+        raise ValueError(f"Missing CAS blob file for {digest}")
+    raw = blob_file.read_bytes()
+    if len(raw) != expected_bytes:
+        raise ValueError("Log blob size mismatch")
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError("Log blob checksum mismatch")
+    return raw
+
+
+def read_blob(connection, log, digest, blobs_dir=None):
+    if not isinstance(digest, str) or not SHA256_RE.fullmatch(digest):
+        raise ValueError("Invalid log blob digest")
+    key = bytes.fromhex(digest)
+    version = schema_version(connection)
+    if version == LEGACY_USER_VERSION:
+        return _read_v1_blob(connection, log, digest, key)
+    if version == FORMAT4_USER_VERSION:
+        return _read_v2_blob(connection, log, digest, key, blobs_dir=blobs_dir)
+    raise ValueError("Unsupported session log database schema")
+
+
+def resolve_blobs(connection, log, value, blobs_dir=None):
     if isinstance(value, list):
-        return [resolve_blobs(connection, log, item) for item in value]
+        return [resolve_blobs(connection, log, item, blobs_dir=blobs_dir) for item in value]
     if not isinstance(value, dict):
         return value
     if set(value) == {"$blob", "n"}:
-        raw = read_blob(connection, log, value["$blob"])
-        if len(raw) != value["n"]:
+        expected = value["n"]
+        if not isinstance(expected, int) or isinstance(expected, bool) or expected < 0:
+            raise ValueError("Invalid log blob size")
+        raw = read_blob(connection, log, value["$blob"], blobs_dir=blobs_dir)
+        if len(raw) != expected:
             raise ValueError("Log blob size mismatch")
         return raw.decode("utf-8")
-    return {key: resolve_blobs(connection, log, item) for key, item in value.items()}
+    return {key: resolve_blobs(connection, log, item, blobs_dir=blobs_dir) for key, item in value.items()}
 
 
 def resolve_message(message, record, previous):
