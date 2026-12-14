@@ -28,11 +28,11 @@ internal fun TurnLog.offloadToolResult(result: ModelMessage, id: NodeId) {
     if (result.role != "tool" || result.toolName == "search_history" ||
         result.content.length <= MAX_INLINE_TOOL_RESULT_CHARS || result.content.isToolResultPointer()
     ) return
-    val stored = history { state -> state.nodeList.last { it.id == id }.message }
-    val content = (stored.content as? LoggedText.Inline)?.text ?: return
+    val node = history { state -> state.nodeList.last { it.id == id } }
+    val content = node.textMessage(blobs).content
     if (content.length <= MAX_INLINE_TOOL_RESULT_CHARS || content.isToolResultPointer()) return
-    val preview = offloadPreview(stored.toolName, id.seq, content)
-    val replacement = MessageRecord(MessageOrigin.ROUND, stored.copy(content = LoggedText.Inline(preview)))
+    val preview = offloadPreview(node.projected.toolName, id.seq, content)
+    val replacement = MessageRecord(MessageOrigin.ROUND, node.message.copy(content = LoggedText.Inline(preview)))
     append(HistoryEditRecord(EditOp.REPLACE, id, id, listOf(replacement), EditReason.COMPACTION))
 }
 

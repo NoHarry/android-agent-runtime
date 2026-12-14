@@ -22,7 +22,7 @@ internal class PluginInstaller(
         plugins: List<AgentPlugin>,
         kernelApiVersion: KernelApiVersion,
         rollbackAllOnFailure: Boolean,
-    ) = synchronized(registry) {
+    ) = registry.withRegistryLock {
         PluginPreflight.validateBatch(
             plugins = plugins,
             kernelApiVersion = kernelApiVersion,

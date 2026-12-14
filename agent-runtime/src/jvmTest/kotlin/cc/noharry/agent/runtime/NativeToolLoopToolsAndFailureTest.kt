@@ -203,7 +203,7 @@ class NativeToolLoopToolsAndFailureTest {
         override val serverId: String = TEST_MCP_SERVER_ID
         override val displayName: String = TEST_MCP_SERVER_ID
         override val providerConcurrency: ProviderConcurrencyDeclaration = ProviderConcurrencyDeclaration.serialized()
-        override suspend fun listTools(): List<ToolDescriptor> = listOf(mcpTool("ring"))
+        override suspend fun listTools(): List<ToolDescriptor> = listOf(mcpTool("ring").copy(effectKind = "READ_ONLY"))
         override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult = throw throwable
     }
 

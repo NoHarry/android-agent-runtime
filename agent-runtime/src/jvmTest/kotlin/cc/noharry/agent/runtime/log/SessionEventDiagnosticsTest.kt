@@ -105,7 +105,7 @@ class SessionEventDiagnosticsTest {
     private fun assertTurn(runtime: AgentRuntime, all: List<SessionEvent>, replay: List<SessionEvent>) = runBlocking {
         assertEquals((0L..all.last().seq).toList(), all.map { it.seq })
         assertEquals(SessionEventType.THREAD_CREATED, all.first().type)
-        assertTrue(all.all { it.threadId == "t1" && it.schemaVersion == 3 })
+        assertTrue(all.all { it.threadId == "t1" && it.schemaVersion == cc.noharry.agent.spi.SessionEvent.SCHEMA_VERSION })
         val execution = checkNotNull(runtime.diagnostics.getRunState("t1", "turn-1")).runId
         assertEquals(all.filter { it.turnId == "turn-1" }, replay)
         assertTrue(replay.all { it.spanId == execution })

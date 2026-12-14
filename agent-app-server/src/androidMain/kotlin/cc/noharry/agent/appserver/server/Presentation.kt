@@ -7,54 +7,12 @@ import cc.noharry.agent.appserver.protocol.PresentResult
 import cc.noharry.agent.appserver.protocol.PresentStartParams
 import cc.noharry.agent.appserver.protocol.PresentWakeParams
 import cc.noharry.agent.appserver.protocol.PresentationRequests
-import cc.noharry.agent.appserver.protocol.PresentationState
-import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.NotificationMethod
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-
-/**
- * The client presenting the assistant on this device (the app's overlay), as [hub] reaches it over the protocol: how
- * it last said it stands, and requests and notifications for it. Without a presenting client every ask answers as
- * "not presented" at once. [changed] hears the assistant coming up or going.
- */
-internal class PresentationLink(private val hub: ServerHub) {
-    @Volatile var state = PresentationState()
-        private set
-
-    @Volatile var changed: (ready: Boolean) -> Unit = {}
-
-    /** The presenting client said how the assistant stands now. Main thread. */
-    fun reported(next: PresentationState) {
-        val was = state
-        state = next
-        if (was.ready != next.ready) changed(next.ready)
-    }
-
-    /** The answer to [method], or null when no client presents or it would not answer. */
-    suspend fun <P, R> ask(method: RequestMethod<P, R>, params: P): R? {
-        val presenter = hub.presenter() ?: return null
-        return try {
-            presenter.request(method, params)
-        } catch (refused: JsonRpcException) {
-            null
-        }
-    }
-
-    internal fun <P> tell(method: NotificationMethod<P>, params: P) {
-        hub.presenter()?.notify(method, params)
-    }
-
-    /** What a presenting ask came to: null when done, else why not; a screen that keeps no assistant up wakes the server. */
-    suspend fun present(ask: suspend () -> PresentResult?): String? {
-        val answer = ask() ?: return NOT_PRESENTED
-        if (answer.noResting) hub.ensureStarted()
-        return answer.refusal
-    }
-}
 
 /**
  * The assistant on screen as the server's code asks for it: the presenting client of the running server

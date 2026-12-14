@@ -44,26 +44,11 @@ import cc.noharry.agent.spi.model.ModelClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcRequest
 import cc.noharry.agent.appserver.protocol.jsonrpc.ProtocolJson
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
-
-/** What the server publishes, as a plugin adds to it: each change goes out at once. Main thread. */
-interface PublishedState {
-    /** What features published so far (their sections). */
-    val current: ServerState
-
-    fun update(change: ServerState.() -> ServerState)
-
-    /** Every value of [flow] into what is published. */
-    fun <T> follow(flow: Flow<T>, into: ServerState.(T) -> ServerState)
-
-    /** A notification beside the state, to every client. */
-    fun broadcast(notification: JsonRpcNotification)
-}
 
 /**
  * Everything a host app says about its server, as values. A simple host needs only the first fields: its [name] (the
@@ -163,7 +148,12 @@ class AppServerConfig(
  * first one.
  */
 @ExperimentalAppServerApi
-object AppServer {
+actual object AppServer {
+    actual fun start(
+        platform: AppServerPlatform,
+        config: CoreAppServerConfig,
+    ): AppServerInstance = startCoreAppServer(platform, config)
+
     @Volatile private var config = AppServerConfig(name = "app")
 
     @Volatile private var hub: ServerHub? = null
@@ -265,20 +255,23 @@ object AppServer {
     }
 
     private fun start(app: Context): ServerHub {
+        val platform = AndroidAppServerPlatform(app)
         val runtime = RuntimeBackend(app)
         lateinit var created: ServerHub
         var sources: StateSources? = null
         created = ServerHub(
             backend = runtime,
             settings = runtime,
-            main = Dispatchers.Main.immediate,
+            main = platform.mainDispatcher,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + ServerFaults.handler("The server")),
-            serverInfo = ServerInfo(config.name, app.versionName()),
+            serverInfo = ServerInfo(config.name, platform.appVersion),
             features = { config.builtIns.offered() + AppHost.additions.offers },
             modules = coreModules(app),
             // The state's sources start with the first client that takes state, not with the app's presentation.
             startSources = { StateSources(app, created, pluginHost).also { sources = it }.start() },
             closeSourcesForTests = { sources?.closeForTests(); sources = null },
+            strings = platform.strings,
+            hooks = platform.hooks,
         )
         RuntimeSession.threads.followed = created::isFollowed
         Presenter.link = created.presentation.apply {
@@ -291,9 +284,6 @@ object AppServer {
         }
         return created
     }
-
-    private fun Context.versionName(): String =
-        runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
 }
 
 /**

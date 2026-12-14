@@ -5,15 +5,15 @@ import cc.noharry.agent.spi.ConfirmationChoice
 import cc.noharry.agent.spi.ConfirmationDecision
 import cc.noharry.agent.spi.ConfirmationResumeResult
 import cc.noharry.agent.spi.PendingConfirmation
+import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 
 internal class InMemoryConfirmationStore(
     private val nowEpochMillis: () -> Long,
 ) {
-    private val records = ConcurrentHashMap<String, ConfirmationRecord>()
-    private val nextSequenceByRunId = ConcurrentHashMap<String, AtomicInteger>()
+    private val lock = PlatformReentrantLock()
+    private val records = hashMapOf<String, ConfirmationRecord>()
+    private val nextSequenceByRunId = hashMapOf<String, Int>()
     private val consumedPendingIds = BoundedStringSet(MAX_CONSUMED_CONFIRMATION_TOMBSTONES)
 
     fun create(
@@ -23,9 +23,9 @@ internal class InMemoryConfirmationStore(
         prompt: String = "",
         toolName: String? = null,
         argumentsJson: String? = null,
-    ): PendingConfirmation {
-        val sequence = nextSequenceByRunId.computeIfAbsent(runId) { AtomicInteger() }
-            .incrementAndGet()
+    ): PendingConfirmation = lock.withLock {
+        val sequence = (nextSequenceByRunId[runId] ?: 0) + 1
+        nextSequenceByRunId[runId] = sequence
         val basePendingId = "$runId:confirmation"
         val pendingId = if (sequence == 1) basePendingId else "$basePendingId:$sequence"
         val pending = PendingConfirmation(
@@ -39,30 +39,26 @@ internal class InMemoryConfirmationStore(
             argumentsJson = argumentsJson,
         )
         records[pendingId] = ConfirmationRecord(pending)
-        return pending
+        pending
     }
 
-    fun getPending(pendingId: String): PendingConfirmation? {
+    fun getPending(pendingId: String): PendingConfirmation? = lock.withLock {
         val record = records[pendingId] ?: return null
-        return synchronized(record) {
-            if (record.isExpired() || record.status != ConfirmationStatus.PENDING) {
-                null
-            } else {
-                record.pending
-            }
+        if (record.isExpired() || record.status != ConfirmationStatus.PENDING) {
+            null
+        } else {
+            record.pending
         }
     }
 
-    fun resume(decision: ConfirmationDecision): ConfirmationResume {
+    fun resume(decision: ConfirmationDecision): ConfirmationResume = lock.withLock {
         val record = records[decision.pendingId]
             ?: return if (decision.pendingId in consumedPendingIds) {
                 ConfirmationResume(ConfirmationResumeResult.AlreadyConsumed)
             } else {
                 ConfirmationResume(ConfirmationResumeResult.NotFound)
             }
-        return synchronized(record) {
-            resumeLocked(record, decision)
-        }
+        resumeLocked(record, decision)
     }
 
     private fun resumeLocked(
@@ -99,29 +95,31 @@ internal class InMemoryConfirmationStore(
         }
     }
 
-    fun cancel(request: CancelPendingConfirmationRequest): ConfirmationCancel {
+    fun cancel(request: CancelPendingConfirmationRequest): ConfirmationCancel = lock.withLock {
         val record = records[request.pendingId]
             ?: return if (request.pendingId in consumedPendingIds) {
                 ConfirmationCancel(CancelPendingResult.AlreadyConsumed)
             } else {
                 ConfirmationCancel(CancelPendingResult.NotFound)
             }
-        return synchronized(record) {
-            cancelLocked(record, request)
-        }
+        cancelLocked(record, request)
     }
 
     fun clearRun(runId: String) {
-        records.entries.forEach { entry ->
-            if (entry.value.pending.runId == runId) {
-                consumedPendingIds.add(entry.key)
-                records.remove(entry.key, entry.value)
+        lock.withLock {
+            val iterator = records.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.value.pending.runId == runId) {
+                    consumedPendingIds.add(entry.key)
+                    iterator.remove()
+                }
             }
+            nextSequenceByRunId.remove(runId)
         }
-        nextSequenceByRunId.remove(runId)
     }
 
-    fun cachedRecordCount(): Int = records.size
+    fun cachedRecordCount(): Int = lock.withLock { records.size }
 
     private fun cancelLocked(
         record: ConfirmationRecord,

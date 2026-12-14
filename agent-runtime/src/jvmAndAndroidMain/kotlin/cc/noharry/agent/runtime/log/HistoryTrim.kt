@@ -2,11 +2,11 @@ package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.runtime.log.projections.HistoryNode
 import cc.noharry.agent.runtime.log.projections.HistoryRun
+import cc.noharry.agent.runtime.log.projections.ProjectedMessage
+import cc.noharry.agent.runtime.log.projections.ProjectedText
 import cc.noharry.agent.runtime.log.records.EditOp
 import cc.noharry.agent.runtime.log.records.EditReason
 import cc.noharry.agent.runtime.log.records.HistoryEditRecord
-import cc.noharry.agent.runtime.log.records.LoggedMessage
-import cc.noharry.agent.runtime.log.records.LoggedText
 
 /**
  * The history store's memory guard as edits of the log (`docs/design/log-as-source-detail.md` 2.3, "Other state",
@@ -26,10 +26,10 @@ internal object HistoryTrim {
         if (runs.sumOf { bytes(it.nodes) } <= limit) return emptyList()
         val edits = ArrayList<HistoryEditRecord>()
         val older = runs.dropLast(1)
-        if (older.any { run -> run.nodes.any { it.message.images.isNotEmpty() } }) {
+        if (older.any { run -> run.nodes.any { it.projected.images.isNotEmpty() } }) {
             edits += edit(EditOp.STRIP_IMAGES, surface, older.flatMap { it.nodes })
         }
-        val kept = runs.mapIndexed { index, run -> if (index == runs.lastIndex) run.nodes.map { it.message } else run.nodes.map { withoutImages(it.message) } }
+        val kept = runs.mapIndexed { index, run -> if (index == runs.lastIndex) run.nodes.map { it.projected } else run.nodes.map { withoutImages(it) } }
         var total = kept.sumOf(::messageBytes)
         if (total <= limit) return edits
         var removed = 0
@@ -50,25 +50,35 @@ internal object HistoryTrim {
         return HistoryEditRecord(op, nodes.first().id, nodes.last().id, reason = EditReason.TRIM, except = except)
     }
 
-    private fun withoutImages(message: LoggedMessage): LoggedMessage {
+    private fun withoutImages(node: HistoryNode): ProjectedMessage {
+        val message = node.projected
         if (message.images.isEmpty()) return message
-        return message.copy(images = emptyList(), content = LoggedText.Inline(message.content.text().ifBlank { IMAGE_OMITTED }))
+        val nextContent = when (val content = message.content) {
+            is ProjectedText.Inline -> ProjectedText.Inline(content.text.ifBlank { IMAGE_OMITTED })
+            is ProjectedText.BlobRef -> if (content.bytes == 0 || node.resolveText(content).isBlank()) {
+                ProjectedText.Inline(IMAGE_OMITTED)
+            } else {
+                content
+            }
+        }
+        return message.copy(images = emptyList(), content = nextContent)
     }
 
-    private fun bytes(nodes: List<HistoryNode>): Long = messageBytes(nodes.map { it.message })
+    private fun bytes(nodes: List<HistoryNode>): Long = messageBytes(nodes.map { it.projected })
 
     /** What 0.5's session history counted of a run: every string of each message, and each image's bytes and names. */
-    private fun messageBytes(run: List<LoggedMessage>): Long = run.sumOf { message ->
+    private fun messageBytes(run: List<ProjectedMessage>): Long = run.sumOf { message ->
         listOfNotNull(
-            message.role, message.content.text(), message.toolCallId, message.toolName, message.args?.text(), message.signature,
-            message.reasoning?.text(), message.said,
-        ).sumOf(::utf8) + message.additions.sumOf(::utf8) +
+            message.role, message.toolCallId, message.toolName, message.signature, message.said,
+        ).sumOf(::utf8) +
+            message.content.utf8ByteSize.toLong() +
+            (message.args?.utf8ByteSize?.toLong() ?: 0L) +
+            (message.reasoning?.utf8ByteSize?.toLong() ?: 0L) +
+            message.additions.sumOf(::utf8) +
             message.images.sumOf { it.size + utf8(it.mediaType) + utf8(it.sourcePath) + utf8(it.detail) }
     }
 
-    private fun LoggedText.text(): String = (this as? LoggedText.Inline)?.text ?: error("A history node holds no reference.")
-
-    private fun utf8(text: String): Long = text.toByteArray(Charsets.UTF_8).size.toLong()
+    private fun utf8(text: String): Long = text.encodeToByteArray().size.toLong()
 }
 
 /** What a trimmed message that was only images says in their place (`history.edit STRIP_IMAGES`). */

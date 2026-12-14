@@ -272,7 +272,9 @@ internal suspend fun compactAfterRound(
     if (!compactor.wouldCompact(text, latest)) return changed
     val nodes = log.ownNodes()
     val own = log.ownMessages()
-    val result = compactor.compact(own, context, recorder, latest) { request -> log.runSummary(request, nodes) }
+    val result = compactor.compact(own, context, recorder, latest) { request ->
+        log.runSummary(request, nodes)?.let(::SentRequestCompactionLog)
+    }
     if (result.messages !== own) log.replaced(nodes, result.messages)
     return when (result) {
         is CompactionResult.Unchanged -> changed
@@ -392,3 +394,11 @@ Merge any earlier $CHECKPOINT_OPEN block with the newer messages. Use the user's
 
 Do not guess missing details, call tools or mention this compaction. Output only the checkpoint.
 """.trimIndent()
+
+private class SentRequestCompactionLog(private val sent: SentRequest) : HistoryCompactionRequestLog {
+    override val request: ModelRequest get() = sent.request
+    override fun accept(event: ModelEvent) { sent.accept(event) }
+    override fun completed() { sent.end(ResponseStatus.COMPLETED) }
+    override fun cancelled() { sent.end(ResponseStatus.CANCELLED) }
+    override fun failed(error: Throwable) { sent.end(ResponseStatus.FAILED, error.asTurnError()) }
+}

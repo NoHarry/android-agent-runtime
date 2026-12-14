@@ -1,6 +1,8 @@
 package cc.noharry.agent.runtime.log.records
 
+import cc.noharry.agent.runtime.log.LogCodec
 import cc.noharry.agent.runtime.log.RecordType
+import cc.noharry.agent.runtime.log.store.LogSchema
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,7 +15,8 @@ class LogCatalogTest {
 
     @Test
     fun everyRecordTypeIsListedInOrderWithItsIgn() {
-        val expected = listOf("format 3") +
+        assertEquals(4, LogCodec.FORMAT_VERSION)
+        val expected = listOf("format 4") +
             RecordType.entries.map { if (it.ignorable) "${it.wireName} ign" else it.wireName } +
             LogCatalog.CANONICAL_REQUEST + LogCatalog.SCHEMA
 
@@ -24,8 +27,8 @@ class LogCatalogTest {
     fun theSchemaIsLastAsTheStoreCreatesIt() {
         val schema = text.substringAfter("\n${LogCatalog.SCHEMA}\n").lines().filter { it.isNotBlank() }.map { it.trim() }
 
-        assertEquals(cc.noharry.agent.runtime.log.store.LogSchema.catalogue(), schema)
-        assertTrue(schema.first(), schema.first() == "user_version 1")
+        assertEquals(LogSchema.catalogue(), schema)
+        assertTrue(schema.first(), schema.first() == "user_version ${LogSchema.USER_VERSION}")
         assertTrue(schema.any { it.startsWith("records CREATE TABLE records (id INTEGER PRIMARY KEY,") })
     }
 

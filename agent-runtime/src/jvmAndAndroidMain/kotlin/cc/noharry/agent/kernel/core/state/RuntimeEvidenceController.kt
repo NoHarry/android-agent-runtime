@@ -1,21 +1,21 @@
 package cc.noharry.agent.kernel.core.state
+import cc.noharry.agent.kernel.core.KernelTraceRedactor
+import cc.noharry.agent.kernel.core.PlatformConcurrentMap
+import cc.noharry.agent.kernel.core.defaultKernelTraceRedactor
 import cc.noharry.agent.spi.reliability.RuntimeEvidence
 import cc.noharry.agent.spi.reliability.RuntimeEvidenceType
-import cc.noharry.agent.runtime.DefaultTraceRedactor
-import cc.noharry.agent.runtime.TraceRedactor
-import java.util.concurrent.ConcurrentHashMap
 
 internal class RuntimeEvidenceController(
     private val nowEpochMillis: () -> Long,
-    private val redactor: TraceRedactor = DefaultTraceRedactor,
+    private val redactor: KernelTraceRedactor = defaultKernelTraceRedactor(),
     private val storage: ReliabilityStorage? = null,
     private val locks: RunStateLockRegistry = RunStateLockRegistry(),
     private val retentionPolicy: RuntimeStateRetentionPolicy = RuntimeStateRetentionPolicy(),
     /** The thread of a run, which its evidence ids name ([EvidenceIds]). */
     private val threadOf: (String) -> String? = { null },
 ) {
-    private val evidence = ConcurrentHashMap<String, RuntimeEvidence>()
-    private val evidenceIdsByRun = ConcurrentHashMap<String, ArrayDeque<String>>()
+    private val evidence = PlatformConcurrentMap<String, RuntimeEvidence>()
+    private val evidenceIdsByRun = PlatformConcurrentMap<String, ArrayDeque<String>>()
     private val evictedRuns = BoundedStringSet(retentionPolicy.maxTerminalRuns)
 
     fun record(

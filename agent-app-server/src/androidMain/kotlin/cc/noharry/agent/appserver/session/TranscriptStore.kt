@@ -469,7 +469,6 @@ internal class TranscriptStore(
 }
 
 private const val MAX_TRANSCRIPT_ITEMS = 300
-internal const val TURN_PREVIEW_CHARS = 60
 private val transientIds = java.util.concurrent.atomic.AtomicLong(-1L)
 
 private fun <T> swapList(a: MutableList<T>, b: MutableList<T>) {

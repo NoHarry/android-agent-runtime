@@ -52,8 +52,11 @@ class McpHttpClientTest {
 
     private fun sse(text: String) = HttpResponse(200, mapOf("content-type" to listOf("text/event-stream")), text.toByteArray())
 
-    private fun client(server: FakeServer, headers: Map<String, String> = emptyMap()) =
-        McpHttpClient("https://mcp.test/mcp", { headers }, server, "sample", "1.0")
+    private fun client(
+        server: FakeServer,
+        headers: Map<String, String> = emptyMap(),
+        protocolMode: McpProtocolMode = McpProtocolMode.LEGACY_2025,
+    ) = McpHttpClient("https://mcp.test/mcp", { headers }, server, "sample", "1.0", protocolMode = protocolMode)
 
     private val toolsReply = """{"tools":[{"name":"get_weather","description":"天气","inputSchema":{"type":"object"}}]}"""
 
@@ -182,7 +185,17 @@ class McpHttpClientTest {
                 else -> HttpResponse(202)
             }
         }
-        val mcp = McpHttpClient("https://mcp.test/mcp", { emptyMap() }, server, "sample", "1.0", unreachableCooldownMillis = 60_000L, nowMillis = { now }, retryScope = this)
+        val mcp = McpHttpClient(
+            "https://mcp.test/mcp",
+            { emptyMap() },
+            server,
+            "sample",
+            "1.0",
+            unreachableCooldownMillis = 60_000L,
+            nowMillis = { now },
+            retryScope = this,
+            protocolMode = McpProtocolMode.LEGACY_2025,
+        )
         assertFalse(mcp.connect().ok)
         up = true
         now = 61_000L
@@ -258,5 +271,30 @@ class McpHttpClientTest {
         val refused = McpHttpClient("https://mcp.test/mcp", { emptyMap() }, refusing, "sample", "1.0", messages = messages).connect()
 
         assertEquals("refused-401", refused.errorMessage)
+    }
+
+    @Test
+    fun defaultAutoModeUsesModern2026FirstAndFallsBackToLegacy2025WhenNeeded() = runBlocking {
+        val modernServer = FakeServer { method, id, request ->
+            assertEquals("2026-07-28", request.headers["MCP-Protocol-Version"])
+            assertEquals(method, request.headers["Mcp-Method"])
+            json("""{"jsonrpc":"2.0","id":$id,"result":$toolsReply}""")
+        }
+        val modernClient = McpHttpClient("https://mcp.test/mcp", { emptyMap() }, modernServer, "sample", "1.0")
+        assertEquals(McpProtocolMode.AUTO, modernClient.protocolMode)
+        assertEquals(listOf("get_weather"), listMcpToolsCatalog(modernClient).map { it.name })
+        assertEquals(listOf("tools/list"), modernServer.methods())
+
+        val legacyServer = FakeServer { method, id, request ->
+            when {
+                method == "initialize" -> json("""{"jsonrpc":"2.0","id":$id,"result":{"protocolVersion":"2025-03-26"}}""", "Mcp-Session-Id" to "s-leg")
+                method == "notifications/initialized" -> HttpResponse(202)
+                request.headers["Mcp-Session-Id"] != "s-leg" -> HttpResponse(400, body = "Missing session".toByteArray())
+                else -> json("""{"jsonrpc":"2.0","id":$id,"result":$toolsReply}""")
+            }
+        }
+        val autoFallbackClient = McpHttpClient("https://mcp.test/mcp", { emptyMap() }, legacyServer, "sample", "1.0")
+        assertEquals(listOf("get_weather"), listMcpToolsCatalog(autoFallbackClient).map { it.name })
+        assertEquals(listOf("tools/list", "initialize", "notifications/initialized", "tools/list"), legacyServer.methods())
     }
 }

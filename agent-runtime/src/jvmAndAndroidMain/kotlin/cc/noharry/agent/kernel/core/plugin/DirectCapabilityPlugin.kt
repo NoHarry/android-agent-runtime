@@ -1,6 +1,7 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.kernel.core.plugin
+import cc.noharry.agent.kernel.core.platformClassSimpleName
 import cc.noharry.agent.spi.AgentCapabilities
 import cc.noharry.agent.spi.AgentPlugin
 import cc.noharry.agent.spi.AgentPluginDescriptor
@@ -109,7 +110,7 @@ private fun sharedConcurrency(value: Any): ProviderConcurrencyDeclaration {
         else -> ProviderConcurrencyDeclaration.serialized()
     }
     check(declared.mode != ProviderConcurrencyMode.SESSION_FACTORY) {
-        "${RuntimeCompositionMessages.UNSUPPORTED_FACTORY_COMPOSITION}: ${value::class.java.simpleName}"
+        "${RuntimeCompositionMessages.UNSUPPORTED_FACTORY_COMPOSITION}: ${value.platformClassSimpleName()}"
     }
     return declared
 }

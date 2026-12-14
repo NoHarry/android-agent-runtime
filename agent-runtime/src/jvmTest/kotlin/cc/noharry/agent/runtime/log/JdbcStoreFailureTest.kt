@@ -130,7 +130,7 @@ class JdbcStoreFailureTest {
         val fixture = fixture()
         val writer = fixture.logs
         val a = writer.create("a", obj("id" to "a"))
-        a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(400)))
+        a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(200)))
         a.flushNow()
         val b = writer.create("b", obj("id" to "b"))
         b.appendMessages(2)
@@ -225,7 +225,7 @@ class JdbcStoreFailureTest {
         val logs = fixture.store(factory = faulty)
         val a = logs.create("a", obj("id" to "a"))
         repeat(100) { n -> a.append(RecordType.MESSAGE, obj("text" to "a-pad-$n " + "p".repeat(200))) }
-        a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(400)))
+        a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(200)))
         repeat(100) { n -> a.append(RecordType.MESSAGE, obj("text" to "a-tail-$n " + "p".repeat(200))) }
         a.flushNow()
         assertTrue(a.evictIfIdle(System.nanoTime(), 0))

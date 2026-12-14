@@ -279,10 +279,19 @@ internal class NativeLoopLog(
         CompactionLog(calls, round, client) { prompt -> ModelCalls.systemParts(prompt, suffix()) }
 
     /**
-     * F3: the body of call [callId] is about to run; its start is logged, durable first when the tool acts. The context the
-     * body runs in, which names the call.
+     * F3: the body of call [callId] is about to run; its start is logged, durable first when the tool acts or when
+     * [flushBeforeCall] is required by its resolved [cc.noharry.agent.spi.EffectiveToolExecutionPolicy].
      */
-    suspend fun beforeToolBody(callId: String): kotlin.coroutines.CoroutineContext = log.beforeToolBody(callId)
+    suspend fun beforeToolBody(
+        callId: String,
+        flushBeforeCall: Boolean = false,
+    ): kotlin.coroutines.CoroutineContext {
+        val element = log.beforeToolBody(callId)
+        if (flushBeforeCall && element.startedSeq >= 0 && log.log.durableSeq < element.startedSeq) {
+            log.log.flush(element.startedSeq)
+        }
+        return element
+    }
 
     private fun ended(round: List<ModelMessage>, last: Pair<MessageOrigin, ModelMessage>?) {
         ended = true

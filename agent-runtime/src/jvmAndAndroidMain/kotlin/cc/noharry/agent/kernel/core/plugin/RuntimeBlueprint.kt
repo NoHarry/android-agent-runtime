@@ -1,11 +1,15 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.kernel.core.plugin
+import cc.noharry.agent.kernel.core.tools.ToolProviderBlueprint
+import cc.noharry.agent.spi.AgentCapabilities
 import cc.noharry.agent.spi.AgentProfile
 import cc.noharry.agent.spi.CapabilityKey
 import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.ProviderConcurrencyMode
 import cc.noharry.agent.spi.SessionCapabilityContext
+import cc.noharry.agent.spi.ToolExecutionTrustLevel
+import cc.noharry.agent.spi.ToolProvider
 
 /**
  * Immutable compiled snapshot of [AgentProfile] plus installed plugins.
@@ -15,7 +19,8 @@ import cc.noharry.agent.spi.SessionCapabilityContext
 internal class RuntimeBlueprint internal constructor(
     val profile: AgentProfile,
     private val registry: PluginRegistry,
-) : AutoCloseable {
+    private val providerTrustLevels: Map<String, ToolExecutionTrustLevel> = emptyMap(),
+) : AutoCloseable, ToolProviderBlueprint {
     /** Snapshot of installed plugin ids in commit order. */
     val installedPluginIds: List<String> = registry.installedIds()
 
@@ -43,6 +48,18 @@ internal class RuntimeBlueprint internal constructor(
         providedKeys().filter { key ->
             concurrencyFor(key).any { it.mode == ProviderConcurrencyMode.SESSION_FACTORY }
         }.toSet()
+
+    override fun resolveSharedToolProviders(): List<ToolProvider> =
+        resolveSharedAll(AgentCapabilities.TOOL_PROVIDER)
+
+    override fun resolveSessionToolProviders(sessionId: String): List<ToolProvider> =
+        resolveSessionAll(SessionCapabilityContext(sessionId), AgentCapabilities.TOOL_PROVIDER)
+
+    override fun hasToolProviderFactories(): Boolean =
+        factoryKeys().any { it === AgentCapabilities.TOOL_PROVIDER }
+
+    override fun providerTrustLevel(providerId: String): ToolExecutionTrustLevel? =
+        providerTrustLevels[providerId]
 
     fun closeSession(context: SessionCapabilityContext) {
         check(!closed) { "Runtime blueprint is closed." }

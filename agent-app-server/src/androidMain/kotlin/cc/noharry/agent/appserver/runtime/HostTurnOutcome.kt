@@ -110,10 +110,3 @@ private suspend fun AgentRuntime.queryFailedTurnRow(
     val error = (finished?.payload as? SessionEventPayload.RunFinished)?.error
     return finished?.failedTurnRow()?.takeIf { error?.code == event.error.code }
 }
-
-/** Whether a reply asks the person something: a question in what is spoken, or choices to pick from. */
-internal fun String.asksPerson(): Boolean {
-    val shown = trim()
-    val spoken = shown.substringBefore("\n\n")
-    return spoken.contains('？') || spoken.contains('?') || shown.displayChoiceReply().choices.isNotEmpty()
-}

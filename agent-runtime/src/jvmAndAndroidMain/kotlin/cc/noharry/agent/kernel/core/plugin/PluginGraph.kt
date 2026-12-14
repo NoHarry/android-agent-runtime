@@ -4,7 +4,6 @@ package cc.noharry.agent.kernel.core.plugin
 import cc.noharry.agent.spi.AgentPlugin
 import cc.noharry.agent.spi.CapabilityKey
 import cc.noharry.agent.spi.PluginContractMessages
-import java.util.TreeSet
 
 internal class PluginDependencyGraph(
     private val ids: List<String>,
@@ -13,10 +12,10 @@ internal class PluginDependencyGraph(
     fun sortedIds(): List<String> {
         val remaining = ids.associateWith { id -> blockers[id].orEmpty().size }.toMutableMap()
         val dependents = reverseEdges()
-        val ready = TreeSet(remaining.filterValues { it == 0 }.keys)
+        val ready = remaining.filterValues { it == 0 }.keys.toMutableSet()
         val ordered = ArrayList<String>(ids.size)
         while (ready.isNotEmpty()) {
-            val id = ready.first()
+            val id = ready.min()
             ready.remove(id)
             ordered += id
             dependents[id].orEmpty().forEach { child ->

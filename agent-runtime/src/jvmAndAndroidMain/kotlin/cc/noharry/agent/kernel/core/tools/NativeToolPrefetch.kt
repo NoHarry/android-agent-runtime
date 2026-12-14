@@ -8,6 +8,7 @@ import cc.noharry.agent.spi.ToolPrefetchTrace
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.kernel.core.trace.PreparationTimings
+import cc.noharry.agent.platform.PlatformClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -31,10 +32,10 @@ internal suspend fun prefetchRuntimeTools(
     val catalog = timings.measure("prefetchCatalogMs") { registry.prefetchCatalog(context, snapshot) }
     if (catalog.isEmpty()) return
     val indices = snapshot?.servers?.mapIndexed { index, server -> server.provider to index }?.toMap()
-    val start = System.nanoTime()
+    val start = PlatformClock.monotonicNanos()
     var remainingTools = MAX_PREFETCH_TOOLS
     for ((provider, tools) in catalog) {
-        val remainingMs = PREFETCH_BUDGET_MS - (System.nanoTime() - start) / NANOS_PER_MILLI
+        val remainingMs = PREFETCH_BUDGET_MS - (PlatformClock.monotonicNanos() - start) / NANOS_PER_MILLI
         if (remainingMs <= 0 || remainingTools <= 0) break
         val selector = provider as ToolPrefetchProvider
         val local = localPrefetchTools(selector, tools, input, context, recorder, remainingTools, timings, indices?.get(provider))
@@ -48,7 +49,7 @@ internal suspend fun prefetchRuntimeTools(
         val selected = prefetchProvider(
             selector, unactivated, input, context, recorder, registry,
             minOf(selector.prefetchTimeoutMillis.coerceAtLeast(1L),
-                (PREFETCH_BUDGET_MS - (System.nanoTime() - start) / NANOS_PER_MILLI).coerceAtLeast(0L)), remainingTools,
+                (PREFETCH_BUDGET_MS - (PlatformClock.monotonicNanos() - start) / NANOS_PER_MILLI).coerceAtLeast(0L)), remainingTools,
             timings = timings,
         )
         val additional = selected.filter { remote -> local.none { it.qualifiedName == remote.qualifiedName } }
@@ -70,7 +71,7 @@ private fun localPrefetchTools(
     timings: PreparationTimings, providerIndex: Int?,
 ): List<McpToolRef> {
     val request = ToolPrefetchRequest(input, tools.map { it.descriptor }, context.toMcpCallContext(), maxTools)
-    val started = System.nanoTime()
+    val started = PlatformClock.monotonicNanos()
     val names = try {
         selector.localToolNames(request).distinct()
     } catch (cancelled: CancellationException) {
@@ -78,7 +79,7 @@ private fun localPrefetchTools(
     } catch (_: Exception) {
         return emptyList()
     } finally {
-        val elapsed = System.nanoTime() - started
+        val elapsed = PlatformClock.monotonicNanos() - started
         timings.add("localToolNamesMs", elapsed)
         if (providerIndex != null) timings.add("provider.$providerIndex.localToolNamesMs", elapsed)
     }
@@ -142,7 +143,7 @@ private class PrefetchRecording(
     private var event: ModelEvent.ToolCall? = null
     private var response: JsonElement? = null
     private var diagnostics: JsonObject? = null
-    private var startedAtNanos = System.nanoTime()
+    private var startedAtNanos = PlatformClock.monotonicNanos()
     private var stage = 0
 
     inline fun <T> measureJson(action: () -> T): T =
@@ -161,7 +162,7 @@ private class PrefetchRecording(
             finishStage("OK", emptyList())
         }
         stage++
-        startedAtNanos = System.nanoTime()
+        startedAtNanos = PlatformClock.monotonicNanos()
         val callId = if (stage == 1) callIdPrefix else "$callIdPrefix:$stage"
         val call = ModelEvent.ToolCall(callId, "prefetch_tools", json)
         event = call
@@ -193,15 +194,15 @@ private class PrefetchRecording(
             put("ok", status == "OK")
             put("status", status)
             put("stage", stage)
-            put("durationMs", (System.nanoTime() - startedAtNanos) / NANOS_PER_MILLI)
+            put("durationMs", (PlatformClock.monotonicNanos() - startedAtNanos) / NANOS_PER_MILLI)
             response?.let { put("response", it) }
             diagnostics?.let { put("diagnostics", it) }
             putJsonArray("selectedTools") { tools.forEach { add(JsonPrimitive(it.qualifiedName)) } }
         }
         val encoded = measureJson { result.toString() }
-        val before = System.nanoTime()
+        val before = PlatformClock.monotonicNanos()
         recorder.recordToolFinished(context, call, DynamicToolSource.NATIVE_READ, encoded)
-        timings?.add("prefetchRecordMs", System.nanoTime() - before)
+        timings?.add("prefetchRecordMs", PlatformClock.monotonicNanos() - before)
         event = null
         response = null
         diagnostics = null

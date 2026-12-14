@@ -49,10 +49,219 @@ public final class cc/noharry/agent/ToolCatalogSnapshot {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class cc/noharry/agent/mcp/InvalidatableMcpToolCatalog : cc/noharry/agent/mcp/McpToolCatalog {
+	public abstract fun invalidate ()V
+}
+
+public final class cc/noharry/agent/mcp/McpCacheScope : java/lang/Enum {
+	public static final field GLOBAL Lcc/noharry/agent/mcp/McpCacheScope;
+	public static final field NONE Lcc/noharry/agent/mcp/McpCacheScope;
+	public static final field SESSION Lcc/noharry/agent/mcp/McpCacheScope;
+	public static final field TURN Lcc/noharry/agent/mcp/McpCacheScope;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/mcp/McpCacheScope;
+	public static fun values ()[Lcc/noharry/agent/mcp/McpCacheScope;
+}
+
+public final class cc/noharry/agent/mcp/McpCallOptions {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Boolean;Ljava/lang/Long;Ljava/util/Map;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/Boolean;Ljava/lang/Long;Ljava/util/Map;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Boolean;
+	public final fun component2 ()Ljava/lang/Long;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/Boolean;Ljava/lang/Long;Ljava/util/Map;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpCallOptions;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpCallOptions;Ljava/lang/Boolean;Ljava/lang/Long;Ljava/util/Map;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpCallOptions;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIdempotent ()Ljava/lang/Boolean;
+	public final fun getMeta ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getRoutingParams ()Ljava/util/Map;
+	public final fun getTimeoutMillis ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/mcp/McpCallOutcome {
+}
+
+public final class cc/noharry/agent/mcp/McpCallOutcome$Complete : cc/noharry/agent/mcp/McpCallOutcome {
+	public fun <init> (Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpCallOutcome$Complete;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpCallOutcome$Complete;Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpCallOutcome$Complete;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMeta ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getResult ()Lkotlinx/serialization/json/JsonElement;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpCallOutcome$InputRequired : cc/noharry/agent/mcp/McpCallOutcome {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInputRequest;Lkotlinx/serialization/json/JsonObject;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/mcp/interaction/McpInputRequest;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInputRequest;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpCallOutcome$InputRequired;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpCallOutcome$InputRequired;Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInputRequest;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpCallOutcome$InputRequired;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPrompt ()Lcc/noharry/agent/mcp/interaction/McpInputRequest;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getRequestState ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpCallOutcome$RpcFailure : cc/noharry/agent/mcp/McpCallOutcome {
+	public fun <init> (ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;)V
+	public synthetic fun <init> (ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun copy (ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;)Lcc/noharry/agent/mcp/McpCallOutcome$RpcFailure;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpCallOutcome$RpcFailure;ILjava/lang/String;Lkotlinx/serialization/json/JsonElement;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpCallOutcome$RpcFailure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()I
+	public final fun getData ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpCallOutcome$TaskAccepted : cc/noharry/agent/mcp/McpCallOutcome {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Long;
+	public final fun component4 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpCallOutcome$TaskAccepted;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpCallOutcome$TaskAccepted;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpCallOutcome$TaskAccepted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPollAfterMs ()Ljava/lang/Long;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getStatus ()Ljava/lang/String;
+	public final fun getTaskId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpCallOutcome$TransportFailure : cc/noharry/agent/mcp/McpCallOutcome {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Integer;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Integer;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Integer;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/Integer;Z)Lcc/noharry/agent/mcp/McpCallOutcome$TransportFailure;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpCallOutcome$TransportFailure;Ljava/lang/String;Ljava/lang/Integer;ZILjava/lang/Object;)Lcc/noharry/agent/mcp/McpCallOutcome$TransportFailure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getRetryable ()Z
+	public final fun getStatusCode ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpCallOutcome$UnknownOutcome : cc/noharry/agent/mcp/McpCallOutcome {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/mcp/McpCallOutcome$UnknownOutcome;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpCallOutcome$UnknownOutcome;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpCallOutcome$UnknownOutcome;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCauseMessage ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpCatalogCache {
+	public static final field Companion Lcc/noharry/agent/mcp/McpCatalogCache$Companion;
+	public static final field DEFAULT_CATALOG_TTL_MS J
+	public static final field DEFAULT_SCOPE_KEY Ljava/lang/String;
+	public fun <init> ()V
+	public fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun generation (Ljava/lang/String;)J
+	public static synthetic fun generation$default (Lcc/noharry/agent/mcp/McpCatalogCache;Ljava/lang/String;ILjava/lang/Object;)J
+	public final fun getCacheScope ()Lcc/noharry/agent/mcp/McpCacheScope;
+	public final fun getOrThrow (Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getOrThrow$default (Lcc/noharry/agent/mcp/McpCatalogCache;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getResult (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getResult$default (Lcc/noharry/agent/mcp/McpCatalogCache;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getTtlMs ()J
+	public final fun invalidate (Ljava/lang/String;)V
+	public static synthetic fun invalidate$default (Lcc/noharry/agent/mcp/McpCatalogCache;Ljava/lang/String;ILjava/lang/Object;)V
+}
+
+public final class cc/noharry/agent/mcp/McpCatalogCache$Companion {
+}
+
+public abstract interface class cc/noharry/agent/mcp/McpClient {
+	public static final field Companion Lcc/noharry/agent/mcp/McpClient$Companion;
+	public abstract fun addNotificationListener (Lkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function0;
+	public abstract fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun call$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun callTool (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun callTool$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun connect (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun discover (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun getNegotiatedDialect ()Lcc/noharry/agent/mcp/McpDialectKind;
+	public fun getPrompt (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getPrompt$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun getProtocolMode ()Lcc/noharry/agent/mcp/McpProtocolMode;
+	public fun listPrompts (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listPrompts$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun listResourceTemplates (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResourceTemplates$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun listResources (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResources$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun listTools (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listTools$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun listenSubscriptions (Lcc/noharry/agent/mcp/McpSubscriptionRequest;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun listenSubscriptions$default (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpSubscriptionRequest;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public abstract fun openEventStream ()Lkotlinx/coroutines/flow/Flow;
+	public fun readResource (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun resumeInputRequired (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun resumeInputRequired$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/mcp/McpClient$Companion {
+	public final fun http (Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/mcp/McpProtocolMode;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJJLcc/noharry/agent/mcp/auth/McpAuthProvider;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/McpDialectCache;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;JJ)Lcc/noharry/agent/mcp/McpClient;
+	public static synthetic fun http$default (Lcc/noharry/agent/mcp/McpClient$Companion;Ljava/lang/String;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/mcp/McpProtocolMode;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJJLcc/noharry/agent/mcp/auth/McpAuthProvider;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/McpDialectCache;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;JJILjava/lang/Object;)Lcc/noharry/agent/mcp/McpClient;
+}
+
+public final class cc/noharry/agent/mcp/McpClient$DefaultImpls {
+	public static synthetic fun call$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun callTool (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun callTool$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun getPrompt (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getPrompt$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun listPrompts (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listPrompts$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun listResourceTemplates (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResourceTemplates$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun listResources (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResources$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun listTools (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listTools$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun listenSubscriptions$default (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpSubscriptionRequest;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static fun readResource (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun resumeInputRequired (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun resumeInputRequired$default (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
 public abstract interface class cc/noharry/agent/mcp/McpClientMessages {
 	public static final field Default Lcc/noharry/agent/mcp/McpClientMessages$Default;
 	public fun httpProblem (I)Ljava/lang/String;
 	public fun initializeRefused (Ljava/lang/String;)Ljava/lang/String;
+	public fun listingCursorRepeated (Ljava/lang/String;)Ljava/lang/String;
+	public fun listingFailed (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public fun listingTooManyPages (Ljava/lang/String;I)Ljava/lang/String;
 	public fun notJsonRpc ()Ljava/lang/String;
 	public fun timedOut (J)Ljava/lang/String;
 	public fun toolsListCursorRepeated ()Ljava/lang/String;
@@ -60,12 +269,16 @@ public abstract interface class cc/noharry/agent/mcp/McpClientMessages {
 	public fun toolsListFailed (I)Ljava/lang/String;
 	public fun toolsListNotJson ()Ljava/lang/String;
 	public fun toolsListTooManyPages (I)Ljava/lang/String;
+	public fun unknownOutcome (Ljava/lang/String;)Ljava/lang/String;
 	public fun unreachable (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/mcp/McpClientMessages$Default : cc/noharry/agent/mcp/McpClientMessages {
 	public fun httpProblem (I)Ljava/lang/String;
 	public fun initializeRefused (Ljava/lang/String;)Ljava/lang/String;
+	public fun listingCursorRepeated (Ljava/lang/String;)Ljava/lang/String;
+	public fun listingFailed (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public fun listingTooManyPages (Ljava/lang/String;I)Ljava/lang/String;
 	public fun notJsonRpc ()Ljava/lang/String;
 	public fun timedOut (J)Ljava/lang/String;
 	public fun toolsListCursorRepeated ()Ljava/lang/String;
@@ -73,12 +286,16 @@ public final class cc/noharry/agent/mcp/McpClientMessages$Default : cc/noharry/a
 	public fun toolsListFailed (I)Ljava/lang/String;
 	public fun toolsListNotJson ()Ljava/lang/String;
 	public fun toolsListTooManyPages (I)Ljava/lang/String;
+	public fun unknownOutcome (Ljava/lang/String;)Ljava/lang/String;
 	public fun unreachable (Ljava/lang/String;)Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/mcp/McpClientMessages$DefaultImpls {
 	public static fun httpProblem (Lcc/noharry/agent/mcp/McpClientMessages;I)Ljava/lang/String;
 	public static fun initializeRefused (Lcc/noharry/agent/mcp/McpClientMessages;Ljava/lang/String;)Ljava/lang/String;
+	public static fun listingCursorRepeated (Lcc/noharry/agent/mcp/McpClientMessages;Ljava/lang/String;)Ljava/lang/String;
+	public static fun listingFailed (Lcc/noharry/agent/mcp/McpClientMessages;Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+	public static fun listingTooManyPages (Lcc/noharry/agent/mcp/McpClientMessages;Ljava/lang/String;I)Ljava/lang/String;
 	public static fun notJsonRpc (Lcc/noharry/agent/mcp/McpClientMessages;)Ljava/lang/String;
 	public static fun timedOut (Lcc/noharry/agent/mcp/McpClientMessages;J)Ljava/lang/String;
 	public static fun toolsListCursorRepeated (Lcc/noharry/agent/mcp/McpClientMessages;)Ljava/lang/String;
@@ -86,6 +303,7 @@ public final class cc/noharry/agent/mcp/McpClientMessages$DefaultImpls {
 	public static fun toolsListFailed (Lcc/noharry/agent/mcp/McpClientMessages;I)Ljava/lang/String;
 	public static fun toolsListNotJson (Lcc/noharry/agent/mcp/McpClientMessages;)Ljava/lang/String;
 	public static fun toolsListTooManyPages (Lcc/noharry/agent/mcp/McpClientMessages;I)Ljava/lang/String;
+	public static fun unknownOutcome (Lcc/noharry/agent/mcp/McpClientMessages;Ljava/lang/String;)Ljava/lang/String;
 	public static fun unreachable (Lcc/noharry/agent/mcp/McpClientMessages;Ljava/lang/String;)Ljava/lang/String;
 }
 
@@ -106,23 +324,473 @@ public final class cc/noharry/agent/mcp/McpConnectResult {
 	public fun toString ()Ljava/lang/String;
 }
 
+public abstract interface class cc/noharry/agent/mcp/McpContentBlock {
+}
+
+public final class cc/noharry/agent/mcp/McpContentBlock$EmbeddedResource : cc/noharry/agent/mcp/McpContentBlock {
+	public fun <init> (Lcc/noharry/agent/mcp/McpResourceContent;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/McpResourceContent;
+	public final fun copy (Lcc/noharry/agent/mcp/McpResourceContent;)Lcc/noharry/agent/mcp/McpContentBlock$EmbeddedResource;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpContentBlock$EmbeddedResource;Lcc/noharry/agent/mcp/McpResourceContent;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpContentBlock$EmbeddedResource;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getResource ()Lcc/noharry/agent/mcp/McpResourceContent;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpContentBlock$Image : cc/noharry/agent/mcp/McpContentBlock {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelImage;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelImage;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/spi/model/ModelImage;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelImage;Ljava/lang/String;)Lcc/noharry/agent/mcp/McpContentBlock$Image;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpContentBlock$Image;Ljava/lang/String;Lcc/noharry/agent/spi/model/ModelImage;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpContentBlock$Image;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getImage ()Lcc/noharry/agent/spi/model/ModelImage;
+	public final fun getMimeType ()Ljava/lang/String;
+	public final fun getRejectedReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpContentBlock$ResourceLink : cc/noharry/agent/mcp/McpContentBlock {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Long;
+	public final fun component7 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpContentBlock$ResourceLink;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpContentBlock$ResourceLink;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpContentBlock$ResourceLink;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnnotations ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getMimeType ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSize ()Ljava/lang/Long;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpContentBlock$Text : cc/noharry/agent/mcp/McpContentBlock {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/mcp/McpContentBlock$Text;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpContentBlock$Text;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpContentBlock$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpContentBlock$Unknown : cc/noharry/agent/mcp/McpContentBlock {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpContentBlock$Unknown;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpContentBlock$Unknown;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpContentBlock$Unknown;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpDialectCache {
+	public static final field Companion Lcc/noharry/agent/mcp/McpDialectCache$Companion;
+	public static final field DEFAULT_DIALECT_CACHE_TTL_MS J
+	public fun <init> ()V
+	public fun <init> (JLkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (JLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun clear ()V
+	public final fun get (Ljava/lang/String;)Lcc/noharry/agent/mcp/McpDialectKind;
+	public final fun invalidate (Ljava/lang/String;)V
+	public final fun put (Ljava/lang/String;Lcc/noharry/agent/mcp/McpDialectKind;)V
+}
+
+public final class cc/noharry/agent/mcp/McpDialectCache$Companion {
+}
+
+public abstract interface class cc/noharry/agent/mcp/McpDialectKind {
+	public abstract fun getProtocolVersion ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpDialectKind$Legacy2025 : cc/noharry/agent/mcp/McpDialectKind {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/mcp/McpDialectKind$Legacy2025;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpDialectKind$Legacy2025;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpDialectKind$Legacy2025;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getProtocolVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpDialectKind$Modern2026 : cc/noharry/agent/mcp/McpDialectKind {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/mcp/McpDialectKind$Modern2026;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpDialectKind$Modern2026;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpDialectKind$Modern2026;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getProtocolVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class cc/noharry/agent/mcp/McpHttpClient : cc/noharry/agent/mcp/McpRpcClient {
 	public static final field Companion Lcc/noharry/agent/mcp/McpHttpClient$Companion;
+	public static final field LEGACY_PROTOCOL_VERSION Ljava/lang/String;
 	public static final field PROTOCOL_VERSION Ljava/lang/String;
-	public fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJ)V
-	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJLcc/noharry/agent/mcp/McpProtocolMode;Lcc/noharry/agent/mcp/auth/McpAuthProvider;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/McpDialectCache;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;JLjava/lang/String;Ljava/util/List;JJ)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJLcc/noharry/agent/mcp/McpProtocolMode;Lcc/noharry/agent/mcp/auth/McpAuthProvider;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/McpDialectCache;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;JLjava/lang/String;Ljava/util/List;JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun addNotificationListener (Lkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function0;
+	public final fun asMcpClient ()Lcc/noharry/agent/mcp/McpClient;
+	public final fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun call$default (Lcc/noharry/agent/mcp/McpHttpClient;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun close ()V
+	public final fun closeSession (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun connect (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun discover (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getNegotiatedDialect ()Lcc/noharry/agent/mcp/McpDialectKind;
+	public final fun getPrompt (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getPrompt$default (Lcc/noharry/agent/mcp/McpHttpClient;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getProtocolMode ()Lcc/noharry/agent/mcp/McpProtocolMode;
+	public final fun listPrompts (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listPrompts$default (Lcc/noharry/agent/mcp/McpHttpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun listResourceTemplates (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResourceTemplates$default (Lcc/noharry/agent/mcp/McpHttpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun listResources (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResources$default (Lcc/noharry/agent/mcp/McpHttpClient;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun listenSubscriptions (Lcc/noharry/agent/mcp/McpSubscriptionRequest;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun listenSubscriptions$default (Lcc/noharry/agent/mcp/McpHttpClient;Lcc/noharry/agent/mcp/McpSubscriptionRequest;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public final fun openEventStream ()Lkotlinx/coroutines/flow/Flow;
+	public final fun readResource (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun sendRequest (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/mcp/McpHttpClient$Companion {
 }
 
+public final class cc/noharry/agent/mcp/McpListChangedKind : java/lang/Enum {
+	public static final field PROMPTS Lcc/noharry/agent/mcp/McpListChangedKind;
+	public static final field RESOURCES Lcc/noharry/agent/mcp/McpListChangedKind;
+	public static final field TOOLS Lcc/noharry/agent/mcp/McpListChangedKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/mcp/McpListChangedKind;
+	public static fun values ()[Lcc/noharry/agent/mcp/McpListChangedKind;
+}
+
+public final class cc/noharry/agent/mcp/McpListingException : java/lang/IllegalStateException {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getMessage ()Ljava/lang/String;
+	public final fun getMethod ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/mcp/McpListingResult {
+}
+
+public final class cc/noharry/agent/mcp/McpListingResult$Failure : cc/noharry/agent/mcp/McpListingResult {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Throwable;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Throwable;)Lcc/noharry/agent/mcp/McpListingResult$Failure;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpListingResult$Failure;Ljava/lang/String;Ljava/lang/Throwable;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpListingResult$Failure;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCause ()Ljava/lang/Throwable;
+	public final fun getProblem ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpListingResult$Success : cc/noharry/agent/mcp/McpListingResult {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcc/noharry/agent/mcp/McpListingResult$Success;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpListingResult$Success;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpListingResult$Success;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpMethods {
+	public static final field ELICITATION_CREATE Ljava/lang/String;
+	public static final field INITIALIZE Ljava/lang/String;
+	public static final field INSTANCE Lcc/noharry/agent/mcp/McpMethods;
+	public static final field META_CLIENT_CAPABILITIES Ljava/lang/String;
+	public static final field META_CLIENT_INFO Ljava/lang/String;
+	public static final field META_ELICITATION_RESPONSE Ljava/lang/String;
+	public static final field META_PROTOCOL_VERSION Ljava/lang/String;
+	public static final field META_REQUEST_STATE Ljava/lang/String;
+	public static final field NOTIFICATIONS_INITIALIZED Ljava/lang/String;
+	public static final field NOTIFICATIONS_PROGRESS Ljava/lang/String;
+	public static final field NOTIFICATIONS_PROMPTS_LIST_CHANGED Ljava/lang/String;
+	public static final field NOTIFICATIONS_RESOURCES_LIST_CHANGED Ljava/lang/String;
+	public static final field NOTIFICATIONS_RESOURCES_UPDATED Ljava/lang/String;
+	public static final field NOTIFICATIONS_SUBSCRIPTIONS_ACKNOWLEDGED Ljava/lang/String;
+	public static final field NOTIFICATIONS_TOOLS_LIST_CHANGED Ljava/lang/String;
+	public static final field PROMPTS_GET Ljava/lang/String;
+	public static final field PROMPTS_LIST Ljava/lang/String;
+	public static final field RESOURCES_LIST Ljava/lang/String;
+	public static final field RESOURCES_READ Ljava/lang/String;
+	public static final field RESOURCES_TEMPLATES_LIST Ljava/lang/String;
+	public static final field SERVER_DISCOVER Ljava/lang/String;
+	public static final field SUBSCRIPTIONS_LISTEN Ljava/lang/String;
+	public static final field TOOLS_CALL Ljava/lang/String;
+	public static final field TOOLS_LIST Ljava/lang/String;
+	public final fun getDEFAULT_IDEMPOTENT_METHODS ()Ljava/util/Set;
+	public final fun getSIDE_EFFECT_FREE_DISCOVERY_METHODS ()Ljava/util/Set;
+}
+
+public final class cc/noharry/agent/mcp/McpOutcomeParserKt {
+	public static final fun parseMcpToolCallOutput (Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/mcp/McpToolCallOutput;
+	public static synthetic fun parseMcpToolCallOutput$default (Lkotlinx/serialization/json/JsonElement;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpToolCallOutput;
+}
+
+public final class cc/noharry/agent/mcp/McpPromptArgument {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Z)Lcc/noharry/agent/mcp/McpPromptArgument;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpPromptArgument;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/mcp/McpPromptArgument;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getRequired ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpPromptCatalog {
+	public fun <init> ()V
+	public fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;)V
+	public synthetic fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun generation (Ljava/lang/String;)J
+	public static synthetic fun generation$default (Lcc/noharry/agent/mcp/McpPromptCatalog;Ljava/lang/String;ILjava/lang/Object;)J
+	public final fun getCache ()Lcc/noharry/agent/mcp/McpCatalogCache;
+	public final fun getPrompts (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getPrompts$default (Lcc/noharry/agent/mcp/McpPromptCatalog;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun invalidate (Ljava/lang/String;)V
+	public static synthetic fun invalidate$default (Lcc/noharry/agent/mcp/McpPromptCatalog;Ljava/lang/String;ILjava/lang/Object;)V
+}
+
+public final class cc/noharry/agent/mcp/McpPromptDescriptor {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/mcp/McpPromptDescriptor;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpPromptDescriptor;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpPromptDescriptor;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArguments ()Ljava/util/List;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun toToolPromptDescriptor ()Lcc/noharry/agent/spi/ToolPromptDescriptor;
+}
+
+public final class cc/noharry/agent/mcp/McpPromptGetResult {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpPromptGetResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpPromptGetResult;Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpPromptGetResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getMessages ()Ljava/util/List;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpPromptMessage {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/mcp/McpContentBlock;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/mcp/McpContentBlock;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/mcp/McpContentBlock;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/mcp/McpContentBlock;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpPromptMessage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpPromptMessage;Ljava/lang/String;Lcc/noharry/agent/mcp/McpContentBlock;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpPromptMessage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Lcc/noharry/agent/mcp/McpContentBlock;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getRole ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpProtocolMode : java/lang/Enum {
+	public static final field AUTO Lcc/noharry/agent/mcp/McpProtocolMode;
+	public static final field LEGACY_2025 Lcc/noharry/agent/mcp/McpProtocolMode;
+	public static final field MODERN_2026 Lcc/noharry/agent/mcp/McpProtocolMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/mcp/McpProtocolMode;
+	public static fun values ()[Lcc/noharry/agent/mcp/McpProtocolMode;
+}
+
+public final class cc/noharry/agent/mcp/McpProtocolVersions {
+	public static final field INSTANCE Lcc/noharry/agent/mcp/McpProtocolVersions;
+	public static final field LEGACY_2025_03 Ljava/lang/String;
+	public static final field LEGACY_2025_06 Ljava/lang/String;
+	public static final field LEGACY_2025_11 Ljava/lang/String;
+	public static final field MODERN_2026 Ljava/lang/String;
+	public final fun getALL_SUPPORTED ()Ljava/util/List;
+	public final fun getSUPPORTED_LEGACY ()Ljava/util/List;
+	public final fun getSUPPORTED_MODERN ()Ljava/util/List;
+	public final fun isLegacy (Ljava/lang/String;)Z
+	public final fun isModern (Ljava/lang/String;)Z
+	public final fun negotiateHighest (Ljava/util/Collection;Ljava/util/Collection;)Ljava/lang/String;
+	public static synthetic fun negotiateHighest$default (Lcc/noharry/agent/mcp/McpProtocolVersions;Ljava/util/Collection;Ljava/util/Collection;ILjava/lang/Object;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpResourceCatalog {
+	public fun <init> ()V
+	public fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;)V
+	public synthetic fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun generation (Ljava/lang/String;)J
+	public static synthetic fun generation$default (Lcc/noharry/agent/mcp/McpResourceCatalog;Ljava/lang/String;ILjava/lang/Object;)J
+	public final fun getResourceTemplates (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getResourceTemplates$default (Lcc/noharry/agent/mcp/McpResourceCatalog;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getResources (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getResources$default (Lcc/noharry/agent/mcp/McpResourceCatalog;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun getResourcesCache ()Lcc/noharry/agent/mcp/McpCatalogCache;
+	public final fun getTemplatesCache ()Lcc/noharry/agent/mcp/McpCatalogCache;
+	public final fun invalidate (Ljava/lang/String;)V
+	public static synthetic fun invalidate$default (Lcc/noharry/agent/mcp/McpResourceCatalog;Ljava/lang/String;ILjava/lang/Object;)V
+}
+
+public abstract interface class cc/noharry/agent/mcp/McpResourceContent {
+	public abstract fun getMimeType ()Ljava/lang/String;
+	public abstract fun getUri ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpResourceContent$Blob : cc/noharry/agent/mcp/McpResourceContent {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/mcp/McpResourceContent$Blob;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpResourceContent$Blob;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpResourceContent$Blob;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlobBase64 ()Ljava/lang/String;
+	public fun getMimeType ()Ljava/lang/String;
+	public fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpResourceContent$Text : cc/noharry/agent/mcp/McpResourceContent {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/mcp/McpResourceContent$Text;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpResourceContent$Text;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpResourceContent$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getMimeType ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpResourceDescriptor {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/Long;
+	public final fun component7 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpResourceDescriptor;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpResourceDescriptor;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpResourceDescriptor;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnnotations ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getMimeType ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSize ()Ljava/lang/Long;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public final fun toToolResourceDescriptor ()Lcc/noharry/agent/spi/ToolResourceDescriptor;
+}
+
+public final class cc/noharry/agent/mcp/McpResourceReadResult {
+	public fun <init> (Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpResourceReadResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpResourceReadResult;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpResourceReadResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContents ()Ljava/util/List;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpResourceTemplateDescriptor {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpResourceTemplateDescriptor;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpResourceTemplateDescriptor;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpResourceTemplateDescriptor;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnnotations ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getMimeType ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUriTemplate ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class cc/noharry/agent/mcp/McpRpcClient {
 	public abstract fun close ()V
 	public abstract fun connect (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun sendRequest (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/mcp/McpRpcErrorCodes {
+	public static final field CAPABILITY_UNSATISFIED I
+	public static final field HEADER_MISMATCH I
+	public static final field INSTANCE Lcc/noharry/agent/mcp/McpRpcErrorCodes;
+	public static final field METHOD_NOT_FOUND I
+	public static final field UNSUPPORTED_PROTOCOL_VERSION I
+	public static final field URL_ELICITATION_REQUIRED I
 }
 
 public final class cc/noharry/agent/mcp/McpRpcResponse {
@@ -143,34 +811,266 @@ public final class cc/noharry/agent/mcp/McpRpcResponse {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cc/noharry/agent/mcp/McpServerCatalogSet {
+	public fun <init> ()V
+	public fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;)V
+	public synthetic fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun attachTo (Lcc/noharry/agent/mcp/McpClient;)Lkotlin/jvm/functions/Function0;
+	public final fun getPrompts ()Lcc/noharry/agent/mcp/McpPromptCatalog;
+	public final fun getResources ()Lcc/noharry/agent/mcp/McpResourceCatalog;
+	public final fun getTools ()Lcc/noharry/agent/mcp/McpToolCatalogStore;
+	public final fun invalidateAll ()V
+	public final fun onNotification (Lcc/noharry/agent/mcp/McpServerNotification;)V
+}
+
+public final class cc/noharry/agent/mcp/McpServerDiscovery {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/mcp/McpServerInfo;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/mcp/McpServerInfo;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/mcp/McpServerInfo;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/mcp/McpServerInfo;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpServerDiscovery;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpServerDiscovery;Ljava/lang/String;Lcc/noharry/agent/mcp/McpServerInfo;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpServerDiscovery;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCapabilities ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getInstructions ()Ljava/lang/String;
+	public final fun getProtocolVersion ()Ljava/lang/String;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getServerInfo ()Lcc/noharry/agent/mcp/McpServerInfo;
+	public final fun getSupportedProtocolVersions ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpServerInfo {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/mcp/McpServerInfo;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpServerInfo;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpServerInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/mcp/McpServerNotification {
+}
+
+public final class cc/noharry/agent/mcp/McpServerNotification$Custom : cc/noharry/agent/mcp/McpServerNotification {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpServerNotification$Custom;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpServerNotification$Custom;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpServerNotification$Custom;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getParams ()Lkotlinx/serialization/json/JsonObject;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpServerNotification$ListChanged : cc/noharry/agent/mcp/McpServerNotification {
+	public fun <init> (Lcc/noharry/agent/mcp/McpListChangedKind;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/McpListChangedKind;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/McpListChangedKind;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Lcc/noharry/agent/mcp/McpListChangedKind;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpServerNotification$ListChanged;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpServerNotification$ListChanged;Lcc/noharry/agent/mcp/McpListChangedKind;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpServerNotification$ListChanged;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Lcc/noharry/agent/mcp/McpListChangedKind;
+	public final fun getParams ()Lkotlinx/serialization/json/JsonObject;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpServerNotification$Progress : cc/noharry/agent/mcp/McpServerNotification {
+	public fun <init> ()V
+	public fun <init> (Lkotlinx/serialization/json/JsonElement;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Lkotlinx/serialization/json/JsonElement;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component2 ()Ljava/lang/Double;
+	public final fun component3 ()Ljava/lang/Double;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Lkotlinx/serialization/json/JsonElement;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpServerNotification$Progress;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpServerNotification$Progress;Lkotlinx/serialization/json/JsonElement;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpServerNotification$Progress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getParams ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getProgress ()Ljava/lang/Double;
+	public final fun getProgressToken ()Lkotlinx/serialization/json/JsonElement;
+	public final fun getTotal ()Ljava/lang/Double;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpServerNotification$ResourceUpdated : cc/noharry/agent/mcp/McpServerNotification {
+	public fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpServerNotification$ResourceUpdated;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpServerNotification$ResourceUpdated;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpServerNotification$ResourceUpdated;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getParams ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getUri ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpServerNotification$SubscriptionsAcknowledged : cc/noharry/agent/mcp/McpServerNotification {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpServerNotification$SubscriptionsAcknowledged;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpServerNotification$SubscriptionsAcknowledged;Ljava/lang/String;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpServerNotification$SubscriptionsAcknowledged;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChannels ()Ljava/util/List;
+	public final fun getParams ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getSubscriptionId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpSseDecoderKt {
+	public static final field MCP_PARAM_HEADER_PREFIX Ljava/lang/String;
+	public static final fun decodeMcpSseStream (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function2;)Lkotlinx/coroutines/flow/Flow;
+	public static synthetic fun decodeMcpSseStream$default (Lkotlinx/coroutines/flow/Flow;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Lkotlinx/coroutines/flow/Flow;
+	public static final fun getRESERVED_MCP_HEADERS ()Ljava/util/Set;
+	public static final fun isReservedMcpHeader (Ljava/lang/String;)Z
+}
+
+public final class cc/noharry/agent/mcp/McpSseEvent {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Long;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;)Lcc/noharry/agent/mcp/McpSseEvent;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpSseEvent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpSseEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getData ()Ljava/lang/String;
+	public final fun getEvent ()Ljava/lang/String;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getRetryMs ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class cc/noharry/agent/mcp/McpStatus {
 	public static final field CONNECT_ERROR I
 	public static final field INSTANCE Lcc/noharry/agent/mcp/McpStatus;
 	public static final field OK I
 }
 
+public final class cc/noharry/agent/mcp/McpSubscriptionRequest {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpSubscriptionRequest;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpSubscriptionRequest;Ljava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpSubscriptionRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChannels ()Ljava/util/List;
+	public final fun getExtraParams ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getUris ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/McpToolCallOutput {
+	public fun <init> (ZLjava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (ZLjava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (ZLjava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/McpToolCallOutput;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/McpToolCallOutput;ZLjava/util/List;Ljava/util/List;Lkotlinx/serialization/json/JsonElement;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/McpToolCallOutput;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getContent ()Ljava/util/List;
+	public final fun getImages ()Ljava/util/List;
+	public final fun getMeta ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getSanitizedResultJson ()Ljava/lang/String;
+	public final fun getStructuredContent ()Lkotlinx/serialization/json/JsonElement;
+	public fun hashCode ()I
+	public final fun isError ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class cc/noharry/agent/mcp/McpToolCatalog {
 	public abstract fun get (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class cc/noharry/agent/mcp/McpToolCatalogStore : cc/noharry/agent/mcp/InvalidatableMcpToolCatalog {
+	public fun <init> ()V
+	public fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;)V
+	public synthetic fun <init> (JLcc/noharry/agent/mcp/McpCacheScope;Lkotlin/jvm/functions/Function0;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun generation (Ljava/lang/String;)J
+	public static synthetic fun generation$default (Lcc/noharry/agent/mcp/McpToolCatalogStore;Ljava/lang/String;ILjava/lang/Object;)J
+	public fun get (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getCache ()Lcc/noharry/agent/mcp/McpCatalogCache;
+	public final fun getForScope (Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun invalidate ()V
+	public final fun invalidate (Ljava/lang/String;)V
+}
+
 public final class cc/noharry/agent/mcp/McpToolProvider : cc/noharry/agent/spi/mcp/McpClientProvider {
-	public fun <init> (Lcc/noharry/agent/mcp/McpRpcClient;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/McpToolCatalog;Lkotlin/jvm/functions/Function1;)V
-	public synthetic fun <init> (Lcc/noharry/agent/mcp/McpRpcClient;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/McpToolCatalog;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/McpToolCatalog;Lkotlin/jvm/functions/Function1;Lcc/noharry/agent/mcp/McpResourceCatalog;Lcc/noharry/agent/mcp/McpPromptCatalog;Lcc/noharry/agent/spi/ToolExecutionTrustLevel;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/tasks/McpTaskStore;Lcc/noharry/agent/mcp/McpClientMessages;IILkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/McpClient;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/McpToolCatalog;Lkotlin/jvm/functions/Function1;Lcc/noharry/agent/mcp/McpResourceCatalog;Lcc/noharry/agent/mcp/McpPromptCatalog;Lcc/noharry/agent/spi/ToolExecutionTrustLevel;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/tasks/McpTaskStore;Lcc/noharry/agent/mcp/McpClientMessages;IILkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcc/noharry/agent/mcp/McpRpcClient;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/McpToolCatalog;Lkotlin/jvm/functions/Function1;Lcc/noharry/agent/mcp/McpResourceCatalog;Lcc/noharry/agent/mcp/McpPromptCatalog;Lcc/noharry/agent/spi/ToolExecutionTrustLevel;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/tasks/McpTaskStore;Lcc/noharry/agent/mcp/McpClientMessages;IILkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/McpRpcClient;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/McpToolCatalog;Lkotlin/jvm/functions/Function1;Lcc/noharry/agent/mcp/McpResourceCatalog;Lcc/noharry/agent/mcp/McpPromptCatalog;Lcc/noharry/agent/spi/ToolExecutionTrustLevel;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/tasks/McpTaskStore;Lcc/noharry/agent/mcp/McpClientMessages;IILkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun callTool (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/ToolCallContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getDisplayName ()Ljava/lang/String;
+	public final fun getPrompt (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getPrompt$default (Lcc/noharry/agent/mcp/McpToolProvider;Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
 	public fun getProviderId ()Ljava/lang/String;
 	public fun getServerId ()Ljava/lang/String;
 	public fun initialize (Lcc/noharry/agent/spi/ToolInitializeContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun listPromptDescriptors (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listPromptDescriptors$default (Lcc/noharry/agent/mcp/McpToolProvider;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun listPrompts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun listResourceDescriptors (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResourceDescriptors$default (Lcc/noharry/agent/mcp/McpToolProvider;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun listResourceTemplates (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listResourceTemplates$default (Lcc/noharry/agent/mcp/McpToolProvider;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public fun listResources (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun listTools (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun readResource (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/mcp/McpToolProviderKt {
-	public static final fun listMcpTools (Lcc/noharry/agent/mcp/McpRpcClient;Lcc/noharry/agent/mcp/McpClientMessages;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
-	public static synthetic fun listMcpTools$default (Lcc/noharry/agent/mcp/McpRpcClient;Lcc/noharry/agent/mcp/McpClientMessages;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun listMcpPrompts (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listMcpPrompts$default (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun listMcpResourceTemplates (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listMcpResourceTemplates$default (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun listMcpResources (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listMcpResources$default (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static final fun listMcpTools (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun listMcpTools (Lcc/noharry/agent/mcp/McpRpcClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listMcpTools$default (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun listMcpTools$default (Lcc/noharry/agent/mcp/McpRpcClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static final fun listMcpToolsCatalog (Lcc/noharry/agent/mcp/McpRpcClient;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static final fun listMcpToolsOrThrow (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listMcpToolsOrThrow$default (Lcc/noharry/agent/mcp/McpClient;Lcc/noharry/agent/mcp/McpClientMessages;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/mcp/McpToolsListing {
@@ -178,6 +1078,336 @@ public final class cc/noharry/agent/mcp/McpToolsListing {
 	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getProblem ()Ljava/lang/String;
 	public final fun getTools ()Ljava/util/List;
+}
+
+public final class cc/noharry/agent/mcp/StreamableMcpClient : cc/noharry/agent/mcp/McpClient {
+	public fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/mcp/McpProtocolMode;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJJLcc/noharry/agent/mcp/auth/McpAuthProvider;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/McpDialectCache;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;JJ)V
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/mcp/McpProtocolMode;JLkotlin/jvm/functions/Function0;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/mcp/McpClientMessages;JJJLcc/noharry/agent/mcp/auth/McpAuthProvider;Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;Lcc/noharry/agent/mcp/McpDialectCache;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/util/List;JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun addNotificationListener (Lkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function0;
+	public fun call (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun callTool (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ZLcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun connect (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun discover (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getNegotiatedDialect ()Lcc/noharry/agent/mcp/McpDialectKind;
+	public fun getPrompt (Ljava/lang/String;Ljava/util/Map;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getProtocolMode ()Lcc/noharry/agent/mcp/McpProtocolMode;
+	public fun listPrompts (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listResourceTemplates (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listResources (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listTools (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listenSubscriptions (Lcc/noharry/agent/mcp/McpSubscriptionRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun openEventStream ()Lkotlinx/coroutines/flow/Flow;
+	public fun readResource (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun resumeInputRequired (Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;Lcc/noharry/agent/mcp/McpCallOptions;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/mcp/auth/AuthRequiredException : java/lang/Exception {
+	public fun <init> (Lcc/noharry/agent/mcp/auth/McpAuthChallenge;Ljava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/auth/McpAuthChallenge;Ljava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getChallenge ()Lcc/noharry/agent/mcp/auth/McpAuthChallenge;
+}
+
+public final class cc/noharry/agent/mcp/auth/McpAuthChallenge {
+	public static final field Companion Lcc/noharry/agent/mcp/auth/McpAuthChallenge$Companion;
+	public static final field ERROR_INSUFFICIENT_SCOPE Ljava/lang/String;
+	public static final field HTTP_FORBIDDEN I
+	public static final field HTTP_UNAUTHORIZED I
+	public fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/util/Map;
+	public final fun copy (ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lcc/noharry/agent/mcp/auth/McpAuthChallenge;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/auth/McpAuthChallenge;ILjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/mcp/auth/McpAuthChallenge;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getError ()Ljava/lang/String;
+	public final fun getErrorDescription ()Ljava/lang/String;
+	public final fun getParameters ()Ljava/util/Map;
+	public final fun getRealm ()Ljava/lang/String;
+	public final fun getRequiredScopes ()Ljava/util/Set;
+	public final fun getResourceMetadataUrl ()Ljava/lang/String;
+	public final fun getScheme ()Ljava/lang/String;
+	public final fun getScope ()Ljava/lang/String;
+	public final fun getStatusCode ()I
+	public final fun getWwwAuthenticate ()Ljava/lang/String;
+	public fun hashCode ()I
+	public final fun isInsufficientScope ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/auth/McpAuthChallenge$Companion {
+	public final fun parse (ILjava/lang/String;)Lcc/noharry/agent/mcp/auth/McpAuthChallenge;
+}
+
+public final class cc/noharry/agent/mcp/auth/McpAuthContext {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Set;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;)Lcc/noharry/agent/mcp/auth/McpAuthContext;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/auth/McpAuthContext;Ljava/lang/String;Ljava/lang/String;Ljava/util/Set;ILjava/lang/Object;)Lcc/noharry/agent/mcp/auth/McpAuthContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getRequiredScopes ()Ljava/util/Set;
+	public final fun getServerUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/mcp/auth/McpAuthProvider {
+	public abstract fun authorizationHeader (Lcc/noharry/agent/mcp/auth/McpAuthContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onAuthChallenge (Lcc/noharry/agent/mcp/auth/McpAuthContext;Lcc/noharry/agent/mcp/auth/McpAuthChallenge;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/mcp/auth/McpAuthProvider$DefaultImpls {
+	public static fun onAuthChallenge (Lcc/noharry/agent/mcp/auth/McpAuthProvider;Lcc/noharry/agent/mcp/auth/McpAuthContext;Lcc/noharry/agent/mcp/auth/McpAuthChallenge;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class cc/noharry/agent/mcp/auth/McpAuthRetryDecision {
+}
+
+public final class cc/noharry/agent/mcp/auth/McpAuthRetryDecision$Fail : cc/noharry/agent/mcp/auth/McpAuthRetryDecision {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/mcp/auth/McpAuthChallenge;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/mcp/auth/McpAuthChallenge;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/mcp/auth/McpAuthChallenge;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/mcp/auth/McpAuthChallenge;)Lcc/noharry/agent/mcp/auth/McpAuthRetryDecision$Fail;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/auth/McpAuthRetryDecision$Fail;Ljava/lang/String;Lcc/noharry/agent/mcp/auth/McpAuthChallenge;ILjava/lang/Object;)Lcc/noharry/agent/mcp/auth/McpAuthRetryDecision$Fail;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChallenge ()Lcc/noharry/agent/mcp/auth/McpAuthChallenge;
+	public final fun getMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/auth/McpAuthRetryDecision$Retry : cc/noharry/agent/mcp/auth/McpAuthRetryDecision {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/mcp/auth/McpAuthRetryDecision$Retry;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/auth/McpAuthRetryDecision$Retry;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/auth/McpAuthRetryDecision$Retry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthorizationHeader ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/interaction/McpInputMode : java/lang/Enum {
+	public static final field FORM Lcc/noharry/agent/mcp/interaction/McpInputMode;
+	public static final field URL Lcc/noharry/agent/mcp/interaction/McpInputMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/mcp/interaction/McpInputMode;
+	public static fun values ()[Lcc/noharry/agent/mcp/interaction/McpInputMode;
+}
+
+public final class cc/noharry/agent/mcp/interaction/McpInputRequest {
+	public fun <init> ()V
+	public fun <init> (Lcc/noharry/agent/mcp/interaction/McpInputMode;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/interaction/McpInputMode;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/interaction/McpInputMode;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Lcc/noharry/agent/mcp/interaction/McpInputMode;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/interaction/McpInputRequest;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/interaction/McpInputRequest;Lcc/noharry/agent/mcp/interaction/McpInputMode;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/interaction/McpInputRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getElicitationId ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getMode ()Lcc/noharry/agent/mcp/interaction/McpInputMode;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getRequestState ()Ljava/lang/String;
+	public final fun getRequestedSchema ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/interaction/McpInteractionAction : java/lang/Enum {
+	public static final field ACCEPT Lcc/noharry/agent/mcp/interaction/McpInteractionAction;
+	public static final field CANCEL Lcc/noharry/agent/mcp/interaction/McpInteractionAction;
+	public static final field DECLINE Lcc/noharry/agent/mcp/interaction/McpInteractionAction;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/mcp/interaction/McpInteractionAction;
+	public static fun values ()[Lcc/noharry/agent/mcp/interaction/McpInteractionAction;
+}
+
+public abstract interface class cc/noharry/agent/mcp/interaction/McpInteractionHandler {
+	public fun getSupportsFormElicitation ()Z
+	public fun getSupportsUrlElicitation ()Z
+	public abstract fun handleInputRequired (Lcc/noharry/agent/mcp/interaction/McpInputRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/mcp/interaction/McpInteractionHandler$DefaultImpls {
+	public static fun getSupportsFormElicitation (Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;)Z
+	public static fun getSupportsUrlElicitation (Lcc/noharry/agent/mcp/interaction/McpInteractionHandler;)Z
+}
+
+public final class cc/noharry/agent/mcp/interaction/McpInteractionResponse {
+	public static final field Companion Lcc/noharry/agent/mcp/interaction/McpInteractionResponse$Companion;
+	public fun <init> (Lcc/noharry/agent/mcp/interaction/McpInteractionAction;Lkotlinx/serialization/json/JsonObject;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/interaction/McpInteractionAction;Lkotlinx/serialization/json/JsonObject;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/interaction/McpInteractionAction;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun component3 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Lcc/noharry/agent/mcp/interaction/McpInteractionAction;Lkotlinx/serialization/json/JsonObject;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;Lcc/noharry/agent/mcp/interaction/McpInteractionAction;Lkotlinx/serialization/json/JsonObject;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAction ()Lcc/noharry/agent/mcp/interaction/McpInteractionAction;
+	public final fun getContent ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getMeta ()Lkotlinx/serialization/json/JsonObject;
+	public fun hashCode ()I
+	public final fun toJsonObject ()Lkotlinx/serialization/json/JsonObject;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/interaction/McpInteractionResponse$Companion {
+	public final fun accept (Lkotlinx/serialization/json/JsonObject;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+	public static synthetic fun accept$default (Lcc/noharry/agent/mcp/interaction/McpInteractionResponse$Companion;Lkotlinx/serialization/json/JsonObject;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+	public final fun cancel (Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+	public static synthetic fun cancel$default (Lcc/noharry/agent/mcp/interaction/McpInteractionResponse$Companion;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+	public final fun decline (Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+	public static synthetic fun decline$default (Lcc/noharry/agent/mcp/interaction/McpInteractionResponse$Companion;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/interaction/McpInteractionResponse;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskDescriptor {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/tasks/McpTaskStatus;Ljava/lang/String;JJLjava/lang/Long;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/tasks/McpTaskStatus;Ljava/lang/String;JJLjava/lang/Long;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()J
+	public final fun component6 ()J
+	public final fun component7 ()Ljava/lang/Long;
+	public final fun component8 ()Ljava/lang/Long;
+	public final fun component9 ()Lkotlinx/serialization/json/JsonObject;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/tasks/McpTaskStatus;Ljava/lang/String;JJLjava/lang/Long;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;)Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/mcp/tasks/McpTaskStatus;Ljava/lang/String;JJLjava/lang/Long;Ljava/lang/Long;Lkotlinx/serialization/json/JsonObject;ILjava/lang/Object;)Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCreatedAtMillis ()J
+	public final fun getLastUpdatedAtMillis ()J
+	public final fun getPollIntervalMillis ()Ljava/lang/Long;
+	public final fun getRaw ()Lkotlinx/serialization/json/JsonObject;
+	public final fun getServerId ()Ljava/lang/String;
+	public final fun getStatus ()Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public final fun getStatusMessage ()Ljava/lang/String;
+	public final fun getTaskId ()Ljava/lang/String;
+	public final fun getTtlMillis ()Ljava/lang/Long;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/mcp/tasks/McpTaskState {
+	public abstract fun getDescriptor ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskState$Active : cc/noharry/agent/mcp/tasks/McpTaskState {
+	public fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun copy (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Active;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/tasks/McpTaskState$Active;Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;ILjava/lang/Object;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Active;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescriptor ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskState$Cancelled : cc/noharry/agent/mcp/tasks/McpTaskState {
+	public fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Cancelled;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/tasks/McpTaskState$Cancelled;Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Cancelled;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescriptor ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskState$Completed : cc/noharry/agent/mcp/tasks/McpTaskState {
+	public fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Lkotlinx/serialization/json/JsonElement;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun component2 ()Lkotlinx/serialization/json/JsonElement;
+	public final fun copy (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Lkotlinx/serialization/json/JsonElement;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Completed;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/tasks/McpTaskState$Completed;Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Lkotlinx/serialization/json/JsonElement;ILjava/lang/Object;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Completed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescriptor ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun getResult ()Lkotlinx/serialization/json/JsonElement;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskState$Failed : cc/noharry/agent/mcp/tasks/McpTaskState {
+	public fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun copy (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;Ljava/lang/Integer;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Failed;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/tasks/McpTaskState$Failed;Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)Lcc/noharry/agent/mcp/tasks/McpTaskState$Failed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescriptor ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun getErrorCode ()Ljava/lang/Integer;
+	public final fun getErrorMessage ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskState$InputRequired : cc/noharry/agent/mcp/tasks/McpTaskState {
+	public fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Lcc/noharry/agent/mcp/interaction/McpInputRequest;)V
+	public synthetic fun <init> (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Lcc/noharry/agent/mcp/interaction/McpInputRequest;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun component2 ()Lcc/noharry/agent/mcp/interaction/McpInputRequest;
+	public final fun copy (Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Lcc/noharry/agent/mcp/interaction/McpInputRequest;)Lcc/noharry/agent/mcp/tasks/McpTaskState$InputRequired;
+	public static synthetic fun copy$default (Lcc/noharry/agent/mcp/tasks/McpTaskState$InputRequired;Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;Lcc/noharry/agent/mcp/interaction/McpInputRequest;ILjava/lang/Object;)Lcc/noharry/agent/mcp/tasks/McpTaskState$InputRequired;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDescriptor ()Lcc/noharry/agent/mcp/tasks/McpTaskDescriptor;
+	public final fun getPrompt ()Lcc/noharry/agent/mcp/interaction/McpInputRequest;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskStatus : java/lang/Enum {
+	public static final field CANCELLED Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public static final field COMPLETED Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public static final field Companion Lcc/noharry/agent/mcp/tasks/McpTaskStatus$Companion;
+	public static final field FAILED Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public static final field INPUT_REQUIRED Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public static final field WORKING Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWireValue ()Ljava/lang/String;
+	public final fun isTerminal ()Z
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+	public static fun values ()[Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskStatus$Companion {
+	public final fun fromWire (Ljava/lang/String;)Lcc/noharry/agent/mcp/tasks/McpTaskStatus;
+}
+
+public abstract interface class cc/noharry/agent/mcp/tasks/McpTaskStore {
+	public abstract fun delete (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun get (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun list (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun list$default (Lcc/noharry/agent/mcp/tasks/McpTaskStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun save (Lcc/noharry/agent/mcp/tasks/McpTaskState;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/mcp/tasks/McpTaskStore$DefaultImpls {
+	public static synthetic fun list$default (Lcc/noharry/agent/mcp/tasks/McpTaskStore;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/model/AnthropicModelClient : cc/noharry/agent/spi/model/ModelClient {

@@ -28,7 +28,7 @@ internal object SurfaceInvariant {
 
     /** The indexes of the calls in [nodes] that their result does not follow at once. */
     fun violations(nodes: List<HistoryNode>): List<Int> =
-        violations(nodes.size) { index -> nodes[index].message.let { Shown(it.role, it.toolCallId) } }
+        violations(nodes.size) { index -> nodes[index].projected.let { Shown(it.role, it.toolCallId) } }
 
     /** Throws [IllegalStateException] naming the calls of [nodes] that break the invariant. */
     fun check(nodes: List<HistoryNode>) {
@@ -42,11 +42,11 @@ internal object SurfaceInvariant {
      * 0.5's session history did when it recorded a run.
      */
     fun closers(nodes: List<HistoryNode>): List<HistoryEditRecord> {
-        val answered = nodes.filter { it.message.role == TOOL }.mapNotNullTo(HashSet()) { it.message.toolCallId }
-        return nodes.filter { it.message.role == ASSISTANT && it.message.toolCallId != null && it.message.toolCallId !in answered }
+        val answered = nodes.filter { it.projected.role == TOOL }.mapNotNullTo(HashSet()) { it.projected.toolCallId }
+        return nodes.filter { it.projected.role == ASSISTANT && it.projected.toolCallId != null && it.projected.toolCallId !in answered }
             .map { node ->
                 val result = LoggedMessage(
-                    TOOL, LoggedText.Inline(UNANSWERED_CALL_RESULT), toolCallId = node.message.toolCallId, toolName = node.message.toolName,
+                    TOOL, LoggedText.Inline(UNANSWERED_CALL_RESULT), toolCallId = node.projected.toolCallId, toolName = node.projected.toolName,
                 )
                 HistoryEditRecord(EditOp.INSERT_AFTER, node.id, messages = listOf(MessageRecord(MessageOrigin.CLOSER, result)), reason = EditReason.CLOSER)
             }

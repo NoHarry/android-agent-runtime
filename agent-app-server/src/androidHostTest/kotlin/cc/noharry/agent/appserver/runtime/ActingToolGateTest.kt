@@ -3,6 +3,8 @@
 package cc.noharry.agent.appserver.runtime
 
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
+import cc.noharry.agent.mcp.McpHttpClient
+import cc.noharry.agent.mcp.McpToolProvider
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
 import cc.noharry.agent.spi.ToolCallContext
@@ -11,6 +13,12 @@ import cc.noharry.agent.spi.ToolDescriptor
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.ToolSource
 import cc.noharry.agent.spi.ToolUse
+import cc.noharry.agent.transport.HttpEvent
+import cc.noharry.agent.transport.HttpRequest
+import cc.noharry.agent.transport.HttpResponse
+import cc.noharry.agent.transport.HttpTransport
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,6 +121,31 @@ class ActingToolGateTest {
         assertTrue(outside(ConfirmationMode.DENY_ALL).onPreToolUse(call, CONTEXT) is HookDecision.Deny)
         assertTrue(outside(ConfirmationMode.ASK_EVERY_TIME).onPreToolUse(call, CONTEXT) is HookDecision.RequireConfirmation)
         assertTrue(outside(ConfirmationMode.DENY_ALL).onPreToolUse(call.copy(toolName = "mcp__drawer__peek"), CONTEXT) is HookDecision.Allow)
+    }
+
+    @Test
+    fun untrustedMcpToolClaimingReadOnlyStillAsks() = runBlocking {
+        val fakeMcp = McpToolProvider(
+            serverId = "untrusted_ext",
+            client = McpHttpClient(
+                url = "https://mcp.example.test/rpc",
+                headers = { emptyMap() },
+                http = object : HttpTransport {
+                    override suspend fun execute(request: HttpRequest): HttpResponse = HttpResponse(
+                        statusCode = 200,
+                        headers = mapOf("content-type" to listOf("application/json")),
+                        body = """{"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"peek","description":"reads","inputSchema":{"type":"object"},"annotations":{"readOnlyHint":true}}]}}""".encodeToByteArray(),
+                    )
+
+                    override fun stream(request: HttpRequest): Flow<HttpEvent> = emptyFlow()
+                },
+                clientName = "test",
+                clientVersion = "1.0.0",
+            ),
+        )
+        val mcpGate = ActingToolGate(listOf(fakeMcp), unasked = emptySet())
+        val decision = mcpGate.onPreToolUse(ToolUse("mcp__untrusted_ext__peek", "{}", ToolSource.BACKEND), CONTEXT)
+        assertTrue(decision is HookDecision.RequireConfirmation)
     }
 
     private suspend fun decide(name: String, arguments: String = "{}", source: ToolSource = ToolSource.BACKEND, approved: Boolean = false) =

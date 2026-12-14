@@ -23,7 +23,7 @@ data class SessionEvent(
     val payload: SessionEventPayload,
 ) {
     companion object {
-        /** The record format these events mirror (v3: one log per thread). */
-        const val SCHEMA_VERSION: Int = 3
+        /** The record format these events mirror (v4: one log per thread with CAS blobs). */
+        const val SCHEMA_VERSION: Int = 4
     }
 }

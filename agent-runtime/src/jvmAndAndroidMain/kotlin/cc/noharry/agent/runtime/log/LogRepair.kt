@@ -131,10 +131,10 @@ private class SpanRepair(
     private fun placeholders() {
         val approved = all<ApprovalDecidedRecord>().filter { it.second.state == ApprovalDecision.APPROVED }.mapNotNullTo(HashSet()) { it.second.callId }
         for (node in nodes.filter { it.origin == MessageOrigin.PLACEHOLDER }) {
-            val callId = node.message.toolCallId ?: continue
+            val callId = node.projected.toolCallId ?: continue
             val call = callRecord(callId)
             val result = if (callId in approved && call != null) RoundSurface.result(call, records, cancelled = false, blobs)
-                else LoggedMessage("tool", LoggedText.Inline(INTERRUPTED_CONFIRMATION_RESULT), toolCallId = callId, toolName = node.message.toolName)
+                else LoggedMessage("tool", LoggedText.Inline(INTERRUPTED_CONFIRMATION_RESULT), toolCallId = callId, toolName = node.projected.toolName)
             add(HistoryEditRecord(EditOp.REPLACE, node.id, messages = listOf(MessageRecord(MessageOrigin.CLOSER, result)), reason = EditReason.APPROVAL))
             calls++
         }
@@ -168,7 +168,7 @@ private class SpanRepair(
     private fun standaloneCalls() {
         val modeled = all<ToolCallRecord>().mapTo(HashSet()) { it.second.callId }
         val answered = all<ToolResultRecord>().mapTo(HashSet()) { it.second.callId }
-        nodes.filter { it.message.role == "tool" }.mapNotNullTo(answered) { it.message.toolCallId }
+        nodes.filter { it.projected.role == "tool" }.mapNotNullTo(answered) { it.projected.toolCallId }
         for ((_, started) in all<ToolStartedRecord>()) {
             if (started.callId in modeled || !answered.add(started.callId)) continue
             add(ToolResultRecord(started.callId, started.name, toolOutcomeUnknownResult(started.name),
@@ -244,7 +244,7 @@ private class SpanRepair(
         add(
             RunFinishedRecord(
                 status = status,
-                finalResponse = (answer?.message?.content as? LoggedText.Inline)?.text.orEmpty(),
+                finalResponse = answer?.textMessage(blobs)?.content.orEmpty(),
                 error = PROCESS_ENDED.takeIf { answer == null },
                 completion = answer?.let { completion() },
                 rounds = requests.size,
@@ -259,10 +259,10 @@ private class SpanRepair(
     private fun unansweredCalls() {
         for (index in SurfaceInvariant.violations(nodes)) {
             val node = nodes[index]
-            val callId = node.message.toolCallId ?: continue
-            if (nodes.any { it.message.role == "tool" && it.message.toolCallId == callId }) continue
+            val callId = node.projected.toolCallId ?: continue
+            if (nodes.any { it.projected.role == "tool" && it.projected.toolCallId == callId }) continue
             val result = callRecord(callId)?.let { RoundSurface.result(it, records, cancelled = false, blobs) }
-                ?: LoggedMessage("tool", LoggedText.Inline(UNANSWERED_CALL_RESULT), toolCallId = callId, toolName = node.message.toolName)
+                ?: LoggedMessage("tool", LoggedText.Inline(UNANSWERED_CALL_RESULT), toolCallId = callId, toolName = node.projected.toolName)
             add(HistoryEditRecord(EditOp.INSERT_AFTER, node.id, messages = listOf(MessageRecord(MessageOrigin.CLOSER, result)), reason = EditReason.CLOSER))
             calls++
         }

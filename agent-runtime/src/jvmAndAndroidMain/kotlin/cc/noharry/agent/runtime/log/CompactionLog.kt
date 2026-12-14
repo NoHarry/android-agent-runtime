@@ -7,6 +7,7 @@ import cc.noharry.agent.runtime.log.records.CompactionRange
 import cc.noharry.agent.runtime.log.records.EditOp
 import cc.noharry.agent.runtime.log.records.EditReason
 import cc.noharry.agent.runtime.log.records.HistoryEditRecord
+import cc.noharry.agent.runtime.log.records.LoggedMessage
 import cc.noharry.agent.runtime.log.records.LoggedText
 import cc.noharry.agent.runtime.log.records.MessageOrigin
 import cc.noharry.agent.runtime.log.records.MessageRecord
@@ -41,30 +42,45 @@ internal class CompactionLog(
 
     /** Only the result text changes. Keep the call pairing, image references and round origin. */
     fun clearResult(node: HistoryNode, pointer: String) {
-        val result = MessageRecord(MessageOrigin.ROUND, node.message.copy(content = LoggedText.Inline(pointer)))
+        val p = node.projected
+        val replacement = LoggedMessage(
+            role = p.role,
+            content = LoggedText.Inline(pointer),
+            images = p.images,
+            toolCallId = p.toolCallId,
+            toolName = p.toolName,
+            args = p.args?.let { LoggedText.Inline(node.resolveText(it)) },
+            signature = p.signature,
+            reasoning = p.reasoning?.let { LoggedText.Inline(node.resolveText(it)) },
+            said = p.said,
+            additions = p.additions,
+        )
+        val result = MessageRecord(MessageOrigin.ROUND, replacement)
         log.append(HistoryEditRecord(EditOp.REPLACE, node.id, node.id, listOf(result), EditReason.COMPACTION))
     }
 
     /** The history's runs before the run's own, oldest first, their messages with their images read. */
     fun earlierRuns(): List<EarlierRun> = log.history { state ->
         val own = state.chainOf(log.span.span)
-        state.runs().filter { it.span?.let(state::chainOf) != own }.map { run -> EarlierRun(run.nodes, run.nodes.map { it.toModelMessage(log.blobs) }) }
+        state.runs().filter { it.span?.let(state::chainOf) != own }
+            .map { run -> EarlierRun(run.nodes, state.modelMessages(run.nodes, log.blobs)) }
     }
 
     /** The messages of the runs before the run's own, images left out: for their size. */
     fun earlierText(): List<ModelMessage> = log.history { state ->
         val own = state.chainOf(log.span.span)
-        state.nodes.filter { node -> node.span?.let(state::chainOf) != own }.map { it.textMessage() }
+        val nodes = state.nodes.filter { node -> node.span?.let(state::chainOf) != own }
+        state.textMessages(nodes, log.blobs)
     }
 
     /** The run's own nodes: its span's, and those of the spans that continue it (`HistoryState.run`). */
     fun ownNodes(): List<HistoryNode> = log.history { state -> state.run(log.span.span).nodes }
 
     /** The run's own messages, their images read: what the run's compactor rewrites. */
-    fun ownMessages(): List<ModelMessage> = log.history { state -> state.run(log.span.span).nodes.map { it.toModelMessage(log.blobs) } }
+    fun ownMessages(): List<ModelMessage> = log.history { state -> state.modelMessages(state.run(log.span.span).nodes, log.blobs) }
 
     /** The run's own messages, images left out: for their size. */
-    fun ownText(): List<ModelMessage> = log.history { state -> state.run(log.span.span).nodes.map { it.textMessage() } }
+    fun ownText(): List<ModelMessage> = log.history { state -> state.textMessages(state.run(log.span.span).nodes, log.blobs) }
 
     /**
      * The conversation compactor's request over the first [count] of [nodes] (the earlier runs it summarises,

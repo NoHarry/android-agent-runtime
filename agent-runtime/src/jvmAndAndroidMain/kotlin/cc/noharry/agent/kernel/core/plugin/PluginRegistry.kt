@@ -12,17 +12,21 @@ import cc.noharry.agent.spi.ProviderConcurrencyMode
 import cc.noharry.agent.spi.SessionCapabilityContext
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.model.ModelClient
+import cc.noharry.agent.kernel.core.ReferenceIdentityKey
 import cc.noharry.agent.kernel.core.state.SessionSlot
-import java.util.IdentityHashMap
+import cc.noharry.agent.platform.PlatformReentrantLock
 
 internal class PluginRegistry : AutoCloseable {
+    private val lock = PlatformReentrantLock()
     private val capabilities = LinkedHashMap<CapabilityKey<*>, MutableList<CapabilityBinding>>()
     private val installed = LinkedHashMap<String, AgentPlugin>()
     private val ownedResources = mutableListOf<AutoCloseable>()
-    private val ownedIdentities = IdentityHashMap<AutoCloseable, Unit>()
+    private val ownedIdentities = HashMap<ReferenceIdentityKey, Unit>()
     private val sessions = PluginSessionStore()
     private val installer = PluginInstaller(this)
     private var closed = false
+
+    internal inline fun <T> withRegistryLock(block: () -> T): T = lock.withLock(block)
 
     fun install(plugin: AgentPlugin) {
         installer.install(plugin)
@@ -32,13 +36,13 @@ internal class PluginRegistry : AutoCloseable {
         installer.installAll(plugins, kernelApiVersion)
     }
 
-    fun <T : Any> resolve(key: CapabilityKey<T>): T? = synchronized(this) {
+    fun <T : Any> resolve(key: CapabilityKey<T>): T? = lock.withLock {
         requireSingle(key)
         checkOpen()
         sharedValues(key).singleOrNull()
     }
 
-    fun <T : Any> resolveAll(key: CapabilityKey<T>): List<T> = synchronized(this) {
+    fun <T : Any> resolveAll(key: CapabilityKey<T>): List<T> = lock.withLock {
         requireMultiple(key)
         checkOpen()
         sharedValues(key)
@@ -46,12 +50,9 @@ internal class PluginRegistry : AutoCloseable {
 
     fun <T : Any> resolveSession(context: SessionCapabilityContext, key: CapabilityKey<T>): T? {
         requireSingle(key)
-        val factories: List<CapabilityBinding>
-        val shared: List<T>
-        synchronized(this) {
+        val (factories, shared) = lock.withLock {
             checkOpen()
-            factories = factoryBindings(key)
-            shared = sharedValues(key)
+            factoryBindings(key) to sharedValues(key)
         }
         val realized = realizeFactories(context, key, factories)
         return realized.singleOrNull() ?: shared.singleOrNull()
@@ -62,18 +63,15 @@ internal class PluginRegistry : AutoCloseable {
         key: CapabilityKey<T>,
     ): List<T> {
         requireMultiple(key)
-        val factories: List<CapabilityBinding>
-        val shared: List<T>
-        synchronized(this) {
+        val (factories, shared) = lock.withLock {
             checkOpen()
-            factories = factoryBindings(key)
-            shared = sharedValues(key)
+            factoryBindings(key) to sharedValues(key)
         }
         return shared + realizeFactories(context, key, factories)
     }
 
     fun closeSession(context: SessionCapabilityContext) {
-        val detached = synchronized(this) {
+        val detached = lock.withLock {
             checkOpen()
             sessions.takeSession(context.sessionId)
         }
@@ -81,20 +79,19 @@ internal class PluginRegistry : AutoCloseable {
     }
 
     override fun close() {
-        val sessionValues: List<Any>
-        val resources: List<AutoCloseable>
-        synchronized(this) {
-            if (closed) return
+        val snapshot = lock.withLock {
+            if (closed) return@withLock null
             closed = true
-            sessionValues = sessions.takeAll()
-            resources = ownedResources.asReversed().toList()
+            val sessionValues = sessions.takeAll()
+            val resources = ownedResources.asReversed().toList()
             ownedResources.clear()
             ownedIdentities.clear()
             capabilities.clear()
             installed.clear()
-        }
-        sessionValues.forEach(::closeSafelyValue)
-        resources.forEach(::closeSafely)
+            sessionValues to resources
+        } ?: return
+        snapshot.first.forEach(::closeSafelyValue)
+        snapshot.second.forEach(::closeSafely)
     }
 
     fun abandon() {
@@ -103,7 +100,7 @@ internal class PluginRegistry : AutoCloseable {
 
     fun installedIds(): List<String> = installed.keys.toList()
 
-    fun providedKeys(): Set<CapabilityKey<*>> = synchronized(this) { capabilities.keys.toSet() }
+    fun providedKeys(): Set<CapabilityKey<*>> = lock.withLock { capabilities.keys.toSet() }
 
     fun requireAvailablePluginId(plugin: AgentPlugin): String {
         checkOpen()
@@ -122,13 +119,14 @@ internal class PluginRegistry : AutoCloseable {
     }
 
     fun claimOwnedResource(resource: AutoCloseable): Boolean {
-        if (ownedIdentities.containsKey(resource)) return false
-        ownedIdentities[resource] = Unit
+        val key = ReferenceIdentityKey(resource)
+        if (ownedIdentities.containsKey(key)) return false
+        ownedIdentities[key] = Unit
         return true
     }
 
     fun releaseOwnedResource(resource: AutoCloseable) {
-        ownedIdentities.remove(resource)
+        ownedIdentities.remove(ReferenceIdentityKey(resource))
     }
 
     fun newResourceLedger(): PluginResourceLedger =
@@ -170,14 +168,12 @@ internal class PluginRegistry : AutoCloseable {
         bindings: List<CapabilityBinding>,
     ): List<T> {
         if (bindings.isEmpty()) return emptyList()
-        val generation: Long
-        synchronized(this) {
+        val (cached, generation) = lock.withLock {
             checkOpen()
-            sessions.cachedValues(context, bindings)?.let { cached ->
-                return cached.map { it as T }
-            }
-            generation = sessions.generationOf(context.sessionId)
+            val existing = sessions.cachedValues(context, bindings)
+            existing to sessions.generationOf(context.sessionId)
         }
+        if (cached != null) return cached.map { it as T }
         val created = createFactoryValues(context, key, bindings, generation)
         return publishFactoryValues(context, key, bindings, created, generation)
     }
@@ -195,7 +191,7 @@ internal class PluginRegistry : AutoCloseable {
                 val slot = SessionSlot(context.sessionId, key, binding)
                 var existing: T? = null
                 var stale = false
-                synchronized(this) {
+                lock.withLock {
                     if (closed || sessions.generationOf(context.sessionId) != generation) {
                         stale = true
                     } else {
@@ -229,7 +225,7 @@ internal class PluginRegistry : AutoCloseable {
     ): List<T> {
         var closedDuring = false
         var drainedDuring = false
-        val published = synchronized(this) {
+        val published = lock.withLock {
             when {
                 closed -> {
                     closedDuring = true

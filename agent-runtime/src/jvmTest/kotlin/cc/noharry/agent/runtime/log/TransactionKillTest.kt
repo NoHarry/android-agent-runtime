@@ -138,9 +138,11 @@ class TransactionKillTest {
         ProjectionTestHarness.check(log, toy)
     }
 
-    /** The database and its WAL as a death leaves them, without the shared memory: opening them recovers the WAL. */
+    /** The database, its WAL, and CAS blobs directory as a death leaves them, without `-shm`: opening them recovers the WAL. */
     private fun copyFiles(root: File, copy: File) {
         listOf(LogSchema.DATABASE, "${LogSchema.DATABASE}-wal").map { File(root, it) }.filter { it.exists() }
             .forEach { it.copyTo(File(copy, it.name), overwrite = true) }
+        val blobs = File(root, "blobs")
+        if (blobs.isDirectory) blobs.copyRecursively(File(copy, "blobs"), overwrite = true)
     }
 }

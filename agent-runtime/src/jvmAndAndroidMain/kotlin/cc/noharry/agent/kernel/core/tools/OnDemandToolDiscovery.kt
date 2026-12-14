@@ -3,7 +3,8 @@
 package cc.noharry.agent.kernel.core.tools
 import cc.noharry.agent.spi.ToolPrefetchProvider
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
-import java.util.concurrent.atomic.AtomicLong
+import cc.noharry.agent.platform.PlatformClock
+import cc.noharry.agent.platform.PlatformReentrantLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -24,11 +25,11 @@ internal class OnDemandToolDiscovery {
         state.results[cacheKey]?.let { return@withLock it }
         val remaining = DISCOVERY_BUDGET_MS - state.spentMs
         if (remaining <= 0 || state.results.size >= MAX_DISCOVERY_REQUESTS) return@withLock emptyList()
-        val started = System.nanoTime()
+        val started = PlatformClock.monotonicNanos()
         val selected = try {
             discoverRuntimeTools(query, context, registry, recorder, activatedNames, maxTools, remaining)
         } finally {
-            state.spentMs += ((System.nanoTime() - started) / NANOS_PER_MILLI).coerceAtLeast(0L)
+            state.spentMs += ((PlatformClock.monotonicNanos() - started) / NANOS_PER_MILLI).coerceAtLeast(0L)
         }
         state.results[cacheKey] = selected
         selected
@@ -52,13 +53,13 @@ private suspend fun discoverRuntimeTools(
 ): List<McpToolSearchHit> {
     val catalog = registry.prefetchCatalog(context)
     val selected = mutableListOf<McpToolSearchHit>()
-    val started = System.nanoTime()
+    val started = PlatformClock.monotonicNanos()
     val limit = maxTools.coerceIn(0, MAX_DISCOVERY_TOOLS)
-    val discoveryId = ":search:${discoverySequence.incrementAndGet()}"
+    val discoveryId = ":search:${nextDiscoverySequence()}"
     for ((provider, tools) in catalog) {
         val selector = provider as ToolPrefetchProvider
         if (!selector.prefetchOnSearch || !selector.remotePrefetchEnabled) continue
-        val remainingMs = budgetMs - (System.nanoTime() - started) / NANOS_PER_MILLI
+        val remainingMs = budgetMs - (PlatformClock.monotonicNanos() - started) / NANOS_PER_MILLI
         if (remainingMs <= 0 || selected.size >= limit) break
         val candidates = tools.filterNot { it.qualifiedName in activatedNames }
         if (candidates.isEmpty()) continue
@@ -71,7 +72,12 @@ private suspend fun discoverRuntimeTools(
     return selected.distinctBy { it.tool.qualifiedName }
 }
 
-private val discoverySequence = AtomicLong()
+private val discoverySequenceLock = PlatformReentrantLock()
+private var discoverySequence = 0L
+private fun nextDiscoverySequence(): Long = discoverySequenceLock.withLock {
+    discoverySequence += 1L
+    discoverySequence
+}
 private const val DISCOVERY_BUDGET_MS = 15_000L
 private const val MAX_DISCOVERY_TOOLS = 24
 private const val MAX_DISCOVERY_REQUESTS = 3

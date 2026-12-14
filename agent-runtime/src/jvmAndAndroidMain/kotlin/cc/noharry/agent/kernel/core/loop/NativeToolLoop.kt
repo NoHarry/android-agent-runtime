@@ -786,6 +786,7 @@ internal class NativeToolLoop(
         val resumedPromptResolver = promptResolver.withContextSuffix(persistedContextSuffix)
         val confirmedEvent = pending.toToolCallEvent()
         val confirmedToolSet = toolRegistry.tools(pending.context)
+        log.calls.turnLog.toolSet = confirmedToolSet
         val executed = try {
             if (pending.toolUse.source == ToolSource.BACKEND) {
                 toolUseController.declareRequiredBackendObligation(

@@ -66,7 +66,7 @@ class PublicEventsTest {
     fun theEnvelopeIsTheRecords() {
         val record = LogRecord(9, 1_234, RecordType.RUN_STATUS.wireName, "span-1", "turn-1", listOf(3, 4), false, RecordCodecs.encode(RecordSamples.full.first { it.type == RecordType.RUN_STATUS }))
         val event = PublicEvents.of("thread-1", record, BlobSource.NONE) { null }
-        assertEquals(3, event.schemaVersion)
+        assertEquals(cc.noharry.agent.spi.SessionEvent.SCHEMA_VERSION, event.schemaVersion)
         assertEquals(listOf("thread-1", 9L, 1_234L, SessionEventType.RUN_STATUS, "span-1", "turn-1", listOf(3L, 4L), false),
             listOf(event.threadId, event.seq, event.recordedAtEpochMillis, event.type, event.spanId, event.turnId, event.causes, event.ignorable))
     }

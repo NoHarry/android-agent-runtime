@@ -2,7 +2,8 @@
 
 package cc.noharry.agent.kernel.core.trace
 
-import cc.noharry.agent.runtime.TraceRedactor
+import cc.noharry.agent.kernel.core.KernelLoopNoticeKind
+import cc.noharry.agent.kernel.core.KernelTraceRedactor
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.model.ModelRef
 import cc.noharry.agent.spi.reliability.OpenConfusion
@@ -21,7 +22,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import cc.noharry.agent.runtime.log.records.LoopNoticeKind
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -31,10 +31,10 @@ import kotlinx.serialization.json.jsonPrimitive
 
 internal class NativePublicEventBuffer(
     private val runId: String,
-    private val redactor: TraceRedactor,
+    private val redactor: KernelTraceRedactor,
     private val emitEvent: suspend (AgentEvent) -> Unit = {},
     /** Hears each notice the run emits (budget, compaction, empty completion), as the run's log records it (`loop.notice`). */
-    private val onNotice: (LoopNoticeKind, JsonObject) -> Unit = { _, _ -> },
+    private val onNotice: (KernelLoopNoticeKind, JsonObject) -> Unit = { _, _ -> },
     /** Hears what a call reached on the network (its id, domain, decision, status, truncation), which its `tool.result` records. */
     private val onNetwork: (String, String, String, Int?, Boolean) -> Unit = { _, _, _, _, _ -> },
 ) {
@@ -91,7 +91,7 @@ internal class NativePublicEventBuffer(
 
     suspend fun recordBudgetWarning(warning: LoopBudgetWarning) {
         onNotice(
-            LoopNoticeKind.BUDGET_LOW,
+            KernelLoopNoticeKind.BUDGET_LOW,
             buildJsonObject {
                 put("roundsRemaining", warning.roundsRemaining)
                 put("toolCallsRemaining", warning.toolCallsRemaining)
@@ -124,7 +124,7 @@ internal class NativePublicEventBuffer(
         summaryBytes: Int,
     ) {
         onNotice(
-            LoopNoticeKind.COMPACTION,
+            KernelLoopNoticeKind.COMPACTION,
             buildJsonObject {
                 put("beforeMessageCount", beforeMessageCount)
                 put("afterMessageCount", afterMessageCount)
@@ -154,7 +154,7 @@ internal class NativePublicEventBuffer(
         successfulBackendToolCount: Int,
     ) {
         onNotice(
-            LoopNoticeKind.EMPTY_COMPLETION,
+            KernelLoopNoticeKind.EMPTY_COMPLETION,
             buildJsonObject {
                 put("modelRound", modelRound)
                 put("kind", kind)
@@ -307,10 +307,10 @@ private class ForwardingEvents(val owner: NativePublicEventBuffer, val emit: sus
  * A completed run's response is the agent's answer to the user and goes out as written; any other run's response is
  * the runtime's own report (a failure, a block), which [redactor] filters.
  */
-internal fun RuntimeResult.redactedForPublic(redactor: TraceRedactor): RuntimeResult =
+internal fun RuntimeResult.redactedForPublic(redactor: KernelTraceRedactor): RuntimeResult =
     if (status == RuntimeRunStatus.COMPLETED) this else copy(response = redactor.redact(response))
 
-internal fun RuntimeHandoff.redactedForPublic(redactor: TraceRedactor): RuntimeHandoff =
+internal fun RuntimeHandoff.redactedForPublic(redactor: KernelTraceRedactor): RuntimeHandoff =
     copy(
         summary = redactor.redact(summary),
         done = done.map(redactor::redact),
@@ -323,16 +323,16 @@ internal fun RuntimeHandoff.redactedForPublic(redactor: TraceRedactor): RuntimeH
 
 /** The open question is the agent's question to the user and goes out as written. */
 @Suppress("UNUSED_PARAMETER")
-internal fun OpenConfusion.redactedForPublic(redactor: TraceRedactor): OpenConfusion = this
+internal fun OpenConfusion.redactedForPublic(redactor: KernelTraceRedactor): OpenConfusion = this
 
 /** A run waiting for the user carries the agent's question as its message, which goes out as written. */
-internal fun RuntimeBlocker.redactedForPublic(redactor: TraceRedactor): RuntimeBlocker =
+internal fun RuntimeBlocker.redactedForPublic(redactor: KernelTraceRedactor): RuntimeBlocker =
     copy(
         message = if (code == RuntimeErrorCode.WAITING_USER_INPUT.wireCode) message else redactor.redact(message),
         handoff = handoff?.redactedForPublic(redactor),
     )
 
-internal fun RuntimeWorkpad.redactedForPublic(redactor: TraceRedactor): RuntimeWorkpad =
+internal fun RuntimeWorkpad.redactedForPublic(redactor: KernelTraceRedactor): RuntimeWorkpad =
     copy(
         readPaths = readPaths.map(redactor::redact),
         writeArtifacts = writeArtifacts.map(redactor::redact),
@@ -343,10 +343,10 @@ internal fun RuntimeWorkpad.redactedForPublic(redactor: TraceRedactor): RuntimeW
         completionBar = completionBar.map { item -> item.copy(label = redactor.redact(item.label)) },
     )
 
-internal fun RuntimeEvidence.redactedForPublic(redactor: TraceRedactor): RuntimeEvidence =
+internal fun RuntimeEvidence.redactedForPublic(redactor: KernelTraceRedactor): RuntimeEvidence =
     copy(summary = redactor.redact(summary))
 
-private fun redactedPublicJson(value: String, redactor: TraceRedactor): String =
+private fun redactedPublicJson(value: String, redactor: KernelTraceRedactor): String =
     if (redactor.redact(value) == value) REDACTED_PUBLIC_JSON else REDACTED_SENSITIVE_PUBLIC_JSON
 
 private fun parseJsonObject(value: String): JsonObject? =

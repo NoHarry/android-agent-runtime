@@ -3404,16 +3404,19 @@ sealed class cc.noharry.agent.spi/SessionEventPayload { // cc.noharry.agent.spi/
     }
 
     final class ImageView { // cc.noharry.agent.spi/SessionEventPayload.ImageView|null[0]
-        constructor <init>(kotlin/Boolean, kotlin/Int) // cc.noharry.agent.spi/SessionEventPayload.ImageView.<init>|<init>(kotlin.Boolean;kotlin.Int){}[0]
+        constructor <init>(kotlin/Boolean, kotlin/Int, kotlin/Int? = ...) // cc.noharry.agent.spi/SessionEventPayload.ImageView.<init>|<init>(kotlin.Boolean;kotlin.Int;kotlin.Int?){}[0]
 
         final val enabled // cc.noharry.agent.spi/SessionEventPayload.ImageView.enabled|{}enabled[0]
             final fun <get-enabled>(): kotlin/Boolean // cc.noharry.agent.spi/SessionEventPayload.ImageView.enabled.<get-enabled>|<get-enabled>(){}[0]
+        final val foldStep // cc.noharry.agent.spi/SessionEventPayload.ImageView.foldStep|{}foldStep[0]
+            final fun <get-foldStep>(): kotlin/Int? // cc.noharry.agent.spi/SessionEventPayload.ImageView.foldStep.<get-foldStep>|<get-foldStep>(){}[0]
         final val keepNewest // cc.noharry.agent.spi/SessionEventPayload.ImageView.keepNewest|{}keepNewest[0]
             final fun <get-keepNewest>(): kotlin/Int // cc.noharry.agent.spi/SessionEventPayload.ImageView.keepNewest.<get-keepNewest>|<get-keepNewest>(){}[0]
 
         final fun component1(): kotlin/Boolean // cc.noharry.agent.spi/SessionEventPayload.ImageView.component1|component1(){}[0]
         final fun component2(): kotlin/Int // cc.noharry.agent.spi/SessionEventPayload.ImageView.component2|component2(){}[0]
-        final fun copy(kotlin/Boolean = ..., kotlin/Int = ...): cc.noharry.agent.spi/SessionEventPayload.ImageView // cc.noharry.agent.spi/SessionEventPayload.ImageView.copy|copy(kotlin.Boolean;kotlin.Int){}[0]
+        final fun component3(): kotlin/Int? // cc.noharry.agent.spi/SessionEventPayload.ImageView.component3|component3(){}[0]
+        final fun copy(kotlin/Boolean = ..., kotlin/Int = ..., kotlin/Int? = ...): cc.noharry.agent.spi/SessionEventPayload.ImageView // cc.noharry.agent.spi/SessionEventPayload.ImageView.copy|copy(kotlin.Boolean;kotlin.Int;kotlin.Int?){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.spi/SessionEventPayload.ImageView.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // cc.noharry.agent.spi/SessionEventPayload.ImageView.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // cc.noharry.agent.spi/SessionEventPayload.ImageView.toString|toString(){}[0]

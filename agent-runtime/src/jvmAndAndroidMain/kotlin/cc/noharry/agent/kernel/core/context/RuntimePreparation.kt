@@ -8,6 +8,7 @@ import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.kernel.core.tools.prefetchRuntimeTools
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.kernel.core.trace.PreparationTimings
+import cc.noharry.agent.platform.PlatformClock
 
 /** Pre-model preparation on the existing catalog/activation path, measured with a monotonic clock. */
 internal suspend fun prepareRuntimeTools(
@@ -41,6 +42,8 @@ internal fun runContextMessage(runContext: String, asSystem: Boolean = false): M
 internal fun runContextRole(asSystem: Boolean): String = if (asSystem) "system" else "user"
 
 internal fun preparationElapsedMs(started: Long): Long =
-    ((System.nanoTime() - started) / NANOS_PER_MILLI).coerceAtLeast(0L)
+    ((PlatformClock.monotonicNanos() - started) / NANOS_PER_MILLI).coerceAtLeast(0L)
+
+internal const val RUN_CONTEXT_HEADER = "From the app, not typed by the user: context for the request above."
 
 private const val NANOS_PER_MILLI = 1_000_000L

@@ -7,6 +7,13 @@ package cc.noharry.agent.runtime
  */
 internal object HostViewMemoryContract {
     fun expected(name: String, source: String): String {
+        if (name == "h08b") {
+            // 1.0.0 EffectiveToolExecutionPolicy: non-idempotent/mutating backend tool failures clamp retryable=false.
+            return source.replace(
+                """{"ok":false,"code":"BACKEND_CALL_FAILED","message":"tool open_window broke","retryable":true}""",
+                """{"ok":false,"code":"BACKEND_CALL_FAILED","message":"tool open_window broke","retryable":false}""",
+            )
+        }
         if (name != "h23" && name != "h29") return source
         var resumedFirst = false
         return source.lineSequence().mapNotNull { line ->

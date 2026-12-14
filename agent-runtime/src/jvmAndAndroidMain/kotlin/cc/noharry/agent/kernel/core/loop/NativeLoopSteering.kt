@@ -11,15 +11,3 @@ internal const val WITHHELD_FINISH_FALLBACK = "Delivered the previously accepted
 internal fun RuntimeSteeringInput.toModelMessageContent(): String =
     if (questionId == null) "User steering input (${requestId}):\n$text" else
         "Answer to question $questionId ($questionText):\n$text"
-
-/** Tools whose results never advance task state, so a todo reminder is not stale after them. */
-internal val TODO_NEUTRAL_TOOL_NAMES = setOf(
-    "list_dir",
-    "read_file",
-    "grep",
-    "search_tools",
-    "search_history",
-    "update_todo",
-    "finish",
-    "ask_async",
-)

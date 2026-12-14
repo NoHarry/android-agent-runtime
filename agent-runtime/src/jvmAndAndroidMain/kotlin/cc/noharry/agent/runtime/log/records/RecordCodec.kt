@@ -8,27 +8,6 @@ import cc.noharry.agent.runtime.log.ThreadLogs
 import cc.noharry.agent.spi.model.ModelImage
 import kotlinx.serialization.json.JsonObject
 
-/**
- * The payload of a record of the catalogue (`docs/design/log-as-source-detail.md` 1.12), one class per [RecordType];
- * each class's companion is its [RecordCodec].
- */
-internal sealed interface RecordPayload {
-    val type: RecordType
-}
-
-/** The codec of one record type's payload: its declared fields (the catalogue's entry) and how it is written and read. */
-internal abstract class RecordCodec<P : RecordPayload>(val type: RecordType) : Shape<P>() {
-    /** The payload of [record], which must be of this type; strings stored as blobs are read from [blobs]. */
-    fun decode(record: LogRecord, blobs: BlobSource = BlobSource.NONE): P {
-        require(record.type == type.wireName) { "Record ${record.seq} is ${record.type}, not ${type.wireName}." }
-        return try {
-            decode(record.data, blobs)
-        } catch (e: RecordFormatException) {
-            throw RecordFormatException("${type.wireName} at seq ${record.seq}: ${e.message}", e.cause)
-        }
-    }
-}
-
 /** Every record type's codec, in the catalogue's order. */
 internal object RecordCodecs {
     val all: List<RecordCodec<*>> = listOf(
@@ -70,8 +49,13 @@ internal fun LogRecord.payload(blobs: BlobSource = BlobSource.NONE): RecordPaylo
 internal fun ThreadLog.append(payload: RecordPayload, span: SpanRef? = null, cause: List<Long> = emptyList()): LogRecord =
     append(payload.type, RecordCodecs.encode(payload), span, cause)
 
-/** This log's blobs, pending or stored, as a [BlobSource]. */
-internal val ThreadLog.blobSource: BlobSource get() = BlobSource(::readBlob)
+/** This log's blobs, pending or stored, as a [BlobSource] supporting batched reads. */
+internal val ThreadLog.blobSource: BlobSource
+    get() = object : BlobSource {
+        override fun blob(sha256: String): ByteArray? = readBlob(sha256)
+
+        override fun readBatch(sha256s: Collection<String>): Map<String, ByteArray> = readBlobs(sha256s)
+    }
 
 /** Stores [image]'s bytes as a blob of this log, committed no later than the next record appended, and names it. */
 internal fun ThreadLog.putImage(image: ModelImage): LoggedImage = LoggedImage.of(image, putBlob(image.bytes, image.mediaType))

@@ -60,6 +60,19 @@ public abstract interface class cc/noharry/agent/acp/AcpTransport : java/lang/Au
 	public abstract fun send (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class cc/noharry/agent/acp/ChannelAcpTransport : cc/noharry/agent/acp/AcpTransport {
+	public static final field Companion Lcc/noharry/agent/acp/ChannelAcpTransport$Companion;
+	public fun <init> (Lkotlinx/coroutines/channels/ReceiveChannel;Lkotlinx/coroutines/channels/SendChannel;)V
+	public fun close ()V
+	public fun receive (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun send (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/acp/ChannelAcpTransport$Companion {
+	public final fun pair (ILkotlinx/coroutines/channels/BufferOverflow;)Lkotlin/Pair;
+	public static synthetic fun pair$default (Lcc/noharry/agent/acp/ChannelAcpTransport$Companion;ILkotlinx/coroutines/channels/BufferOverflow;ILjava/lang/Object;)Lkotlin/Pair;
+}
+
 public final class cc/noharry/agent/acp/StreamAcpTransport : cc/noharry/agent/acp/AcpTransport {
 	public fun <init> (Ljava/io/InputStream;Ljava/io/OutputStream;)V
 	public fun close ()V

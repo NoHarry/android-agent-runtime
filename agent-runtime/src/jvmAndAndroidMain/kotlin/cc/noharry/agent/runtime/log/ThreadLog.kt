@@ -85,7 +85,6 @@ internal class ThreadLog internal constructor(
     private val listeners = CopyOnWriteArrayList<LogListener>()
     private val pendingBlobs = ConcurrentHashMap<String, ByteArray>()
     internal val reportStarts = ConcurrentHashMap<String, StartedSubagentReport>()
-    private val foldingBlobs = ThreadLocal<Map<String, ByteArray>>()
     private val hostCache = HostProjectionCache(this)
 
     /** Blobs put on this log whose commit failed: a record naming one is refused until it is put again (1.5). */
@@ -168,15 +167,10 @@ internal class ThreadLog internal constructor(
                 val record = item.record
                 val added = item.blobs.filter { (sha, bytes) -> pendingBlobs.putIfAbsent(sha, bytes) == null }
                 added.forEach { (sha, bytes) -> addedBlobs += sha to bytes }
-                foldingBlobs.set(item.blobs)
-                val snapshot = try {
-                    foldedAny = true
-                    current.folder.apply(record)
-                    current.foldedSince = true
-                    snapshotDue(current, record)
-                } finally {
-                    foldingBlobs.remove()
-                }
+                foldedAny = true
+                current.folder.apply(record, item.foldContext)
+                current.foldedSince = true
+                val snapshot = snapshotDue(current, record)
                 added.forEach { (sha, bytes) -> items += WriteItem.Blob(this, sha, bytes) }
                 val row = RecordRow(logId, record.seq, record.at, record.type, record.span, record.turn, causeText(record), record.ignorable, item.data)
                 items += WriteItem.Row(this, row, newLog = null)
@@ -290,11 +284,10 @@ internal class ThreadLog internal constructor(
         val record = encoded.record
         if (!store.writer.isOpen) throw LogFailedException(LogErrorCodes.STORAGE_FAILED, "The log's store is closed.")
         checkLostBlobs(encoded)
-        // The reducer reads the encoded record, whose long strings already name these blobs.
+        // The reducer reads the encoded record, whose long strings already name these blobs via foldContext.
         val added = encoded.blobs.filter { (sha, bytes) -> pendingBlobs.putIfAbsent(sha, bytes) == null }
-        foldingBlobs.set(encoded.blobs)
         val snapshot = try {
-            current.folder.apply(record)
+            current.folder.apply(record, encoded.foldContext)
             current.foldedSince = true
             snapshotDue(current, record)
         } catch (e: Throwable) {
@@ -302,8 +295,6 @@ internal class ThreadLog internal constructor(
             if (e is Exception) throw corruptFold(e, record.seq)
             corruptFold(RuntimeException("A fold of the log failed with an error.", e), record.seq)
             throw e
-        } finally {
-            foldingBlobs.remove()
         }
         lastSeq = record.seq
         current.remember(record, committedSeq, threadId == null)
@@ -349,12 +340,25 @@ internal class ThreadLog internal constructor(
     }
 
     /** The blob [sha256], pending or committed and held by this log; null when there is none or it is damaged. */
-    fun readBlob(sha256: String): ByteArray? {
-        // A prior commit may remove the same SHA from pendingBlobs while this record is folding.
-        foldingBlobs.get()?.get(sha256)?.let { return it.copyOf() }
+    fun readBlob(sha256: String, foldContext: BlobFoldContext? = null): ByteArray? {
+        foldContext?.copyOf(sha256)?.let { return it }
         pendingBlobs[sha256]?.let { return it.copyOf() }
         return storageCall { store.readBlob(logId, sha256) }
     }
+
+    /** Reads a batch of unique blobs belonging to this log, deduplicating pending and CAS lookups. */
+    fun readBlobs(sha256s: Collection<String>): Map<String, ByteArray> {
+        if (sha256s.isEmpty()) return emptyMap()
+        val result = LinkedHashMap<String, ByteArray>(sha256s.size)
+        for (sha in sha256s) {
+            if (sha in result) continue
+            readBlob(sha)?.let { result[sha] = it }
+        }
+        return result
+    }
+
+    /** Hashes currently staged in memory for this log (not yet removed after commit). */
+    internal fun pendingBlobHashes(): Set<String> = pendingBlobs.keys.toSet()
 
     private sealed interface FlushPlan {
         data object Done : FlushPlan

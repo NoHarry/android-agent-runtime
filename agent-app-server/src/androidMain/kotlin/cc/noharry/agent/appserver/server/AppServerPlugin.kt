@@ -308,6 +308,14 @@ interface PluginContext {
     /** The service of [type] a running plugin offers, or null. */
     @AppServerPluginApi
     fun <T : Any> service(type: Class<T>): T?
+
+    /** Offers [service] under a multiplatform [ServiceKey] to other running plugins and the server. */
+    @AppServerPluginApi
+    fun <T : Any> provide(key: ServiceKey<T>, service: T)
+
+    /** The service registered under [key] by a running plugin, or null. */
+    @AppServerPluginApi
+    fun <T : Any> service(key: ServiceKey<T>): T?
 }
 
 /**
@@ -366,43 +374,6 @@ interface OutsideTurns {
     /** Stops run [runId]; returns once it stopped. */
     suspend fun cancel(sessionId: String, runId: String)
 }
-
-/**
- * What is being deleted ([PluginContext.onClearData]): the conversation [sessionId] when the person deletes it, or every
- * conversation (null) when the app's runtime data is cleared, and then also what the plugins named in [also] keep
- * beyond conversations (the memory plugin's book; `data/clear {also: ["memory"]}`).
- */
-class DataClearing(val sessionId: String?, val also: Set<String> = emptySet()) {
-    /** Whether plugin [id]'s own data beyond conversations goes too: every conversation is cleared, and it is named. */
-    fun alsoClears(id: String): Boolean = sessionId == null && id in also
-}
-
-/**
- * A skill a plugin brings: [name] as the skill catalog lists it and the model reads it
- * (`/.agents/skills/<name>/SKILL.md`, so one path segment), [description] what the catalog says of it, [text] the
- * whole SKILL.md. The model reads it when it needs it, or with every run when [preload].
- */
-class PluginSkill(val name: String, val description: String, val text: String, val preload: Boolean = false)
-
-/**
- * An MCP server a plugin brings, reached over Streamable HTTP at [url]: its tools are `mcp__<name>__<tool>` in each
- * run while the plugin runs ([name] is letters, digits and `_`; one another server has taken gets a digit). [headers]
- * and [query] (parameters added to the address) are read for every request, so a key they hold never sits in [url].
- * With [askBeforeActions], each call of one of its tools that the server does not mark read-only (MCP `readOnlyHint`)
- * asks the person first, every time, in every approval mode but "deny all", which refuses it. Without it, its tools are
- * held to the server's own rule, as a configured server's are: one not marked read-only asks, and the mode answers.
- * [readOnlyHints] false does not take the server's word: every tool of it counts as one that acts (a server named by a
- * package whose publisher the host does not trust).
- */
-class PluginMcpServer(
-    val name: String,
-    val label: String,
-    val url: String,
-    val headers: () -> Map<String, String> = { emptyMap() },
-    val query: () -> Map<String, String> = { emptyMap() },
-    val askBeforeActions: Boolean = false,
-    val readOnlyHints: Boolean = true,
-)
 
 /**
  * A tool server a plugin brings (the device's calendar, say), listed with the MCP servers under [id] (its tools are

@@ -3,24 +3,28 @@ package cc.noharry.agent.runtime.log
 import kotlinx.serialization.json.JsonObject
 
 /**
- * A record as a log keeps it, with the blobs its long strings became: what is folded, kept in memory and committed, so
- * memory and the database are equal.
+ * A record as a log keeps it, with the explicit [foldContext] holding the blobs its long strings became: what is
+ * folded, kept in memory and committed, so memory and the database are equal.
  */
-internal class EncodedRecord(val record: LogRecord, val data: String, val blobs: Map<String, ByteArray>)
+internal class EncodedRecord(
+    val record: LogRecord,
+    val data: String,
+    val foldContext: BlobFoldContext,
+) {
+    val blobs: Map<String, ByteArray> get() = foldContext.blobs
+}
 
 /**
- * Turns a record into what a log keeps (`docs/design/log-as-source-detail.md` 1.5, 1.6): redacted and guarded, its
- * strings over 32 KiB moved to blobs, then, while it encodes to more than 256 KiB, its longest strings over 1 KiB. A
- * record still over 1 MiB, or with a string over 16 MiB, is refused with [LogFailedException] (`STORAGE_FAILED`) naming
- * the size; a non-finite number with [IllegalArgumentException].
+ * Turns a record into what a log keeps (Format 4): redacted and guarded, its strings over 4096 UTF-8 bytes moved to
+ * blobs, then, while it encodes to more than 256 KiB, its longest strings over 1 KiB. A record still over 1 MiB, or
+ * with a string over 16 MiB, is refused with [LogFailedException] (`STORAGE_FAILED`) naming the size; a non-finite
+ * number with [IllegalArgumentException].
  */
 internal class RecordEncoder(val redactor: RecordRedactor) {
-    fun encode(record: LogRecord): EncodedRecord {
-        val blobs = LinkedHashMap<String, ByteArray>()
-        val sink = { sha: String, bytes: ByteArray -> blobs.putIfAbsent(sha, bytes); Unit }
-        var (data, text, size) = encodeInitial(redactor, record, blobs, sink)
+    fun encode(record: LogRecord, foldContext: BlobFoldContext = BlobFoldContext()): EncodedRecord {
+        var (data, text, size) = encodeInitial(redactor, record, foldContext)
         if (size > SHRINK_TARGET_BYTES) {
-            data = LongStrings.shrink(data, size, SHRINK_TARGET_BYTES, sink)
+            data = LongStrings.shrink(data, size, SHRINK_TARGET_BYTES, foldContext)
             text = data.toString()
             size = utf8ByteLength(text)
         }
@@ -28,18 +32,17 @@ internal class RecordEncoder(val redactor: RecordRedactor) {
             throw LogFailedException(LogErrorCodes.STORAGE_FAILED, "A ${record.type} record of $size bytes is over the limit of $MAX_RECORD_BYTES.")
         }
         val kept = if (data === record.data) record else record.copy(data = data)
-        return EncodedRecord(kept, text, blobs)
+        return EncodedRecord(kept, text, foldContext)
     }
 }
 
 private fun encodeInitial(
     redactor: RecordRedactor,
     record: LogRecord,
-    blobs: Map<String, ByteArray>,
-    sink: (String, ByteArray) -> Unit,
+    foldContext: BlobFoldContext,
 ): Triple<JsonObject, String, Int> {
     if (LongStrings.hasLargeString(record.data)) {
-        val data = redactor.redactAndExtractLarge(record.type, record.data, sink)
+        val data = redactor.redactAndExtractLarge(record.type, record.data, foldContext)
         val text = data.toString()
         val size = if (text.length <= BLOB_STRING_BYTES / 3) text.length else utf8ByteLength(text)
         return Triple(data, text, size)
@@ -50,8 +53,8 @@ private fun encodeInitial(
     if (text.length <= BLOB_STRING_BYTES / 3) return Triple(data, text, text.length)
     var size = utf8ByteLength(text)
     if (size > BLOB_STRING_BYTES) {
-        data = LongStrings.extract(data, sink)
-        if (blobs.isNotEmpty()) {
+        data = LongStrings.extract(data, foldContext)
+        if (!foldContext.isEmpty) {
             text = data.toString()
             size = utf8ByteLength(text)
         }

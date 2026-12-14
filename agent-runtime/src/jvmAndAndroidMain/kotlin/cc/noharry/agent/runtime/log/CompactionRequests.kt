@@ -52,9 +52,9 @@ internal object CompactionRequests {
             CompactionTemplate.CHECKPOINT -> CONVERSATION_COMPACTION_INSTRUCTION
             CompactionTemplate.CHECKPOINT_V2 -> CONVERSATION_COMPACTION_INSTRUCTION_V2
             CompactionTemplate.RUN_SUMMARY ->
-                return RunSummaryTemplate.request(nodes.map { it.textMessage() })
+                return RunSummaryTemplate.request(state.textMessages(nodes, blobs))
         }
         val header = checkNotNull(state.header) { "No request.header is in force." }
-        return header.request(nodes.map { it.toModelMessage(blobs) } + ModelMessage(role = "user", content = instruction))
+        return header.request(state.modelMessages(nodes, blobs) + ModelMessage(role = "user", content = instruction))
     }
 }

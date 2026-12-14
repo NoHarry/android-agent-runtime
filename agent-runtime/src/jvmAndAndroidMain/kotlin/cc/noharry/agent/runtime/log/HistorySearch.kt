@@ -195,12 +195,12 @@ internal fun ThreadLog.originalToolSeq(node: HistoryNode): Long? {
     if (node.id.inserted == null) return node.id.seq
     val edit = SessionEventReads.refLookup(this)(node.id.seq) ?: return null
     if ((edit.data["messages"] as? JsonArray)?.size == 1) return edit.seq
-    val text = (node.message.content as? LoggedText.Inline)?.text ?: return null
+    val text = node.textMessage(blobSource).content
     records(to = edit.seq - 1).use { cursor ->
         while (true) {
             val record = cursor.next() ?: return null
             val candidate = sourceMessage(record, "tool") ?: continue
-            if (candidate.callId == node.message.toolCallId && candidate.toolName == node.message.toolName &&
+            if (candidate.callId == node.projected.toolCallId && candidate.toolName == node.projected.toolName &&
                 candidate.content.equalsString(text)
             ) return record.seq
         }

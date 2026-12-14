@@ -1,7 +1,6 @@
 package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.runtime.log.store.RecordRow
-import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -15,8 +14,8 @@ import kotlinx.serialization.json.longOrNull
  * reads back equal to it.
  */
 internal object LogCodec {
-    /** The record format (`SessionEvent.schemaVersion`): v3 (1.10). */
-    const val FORMAT_VERSION = 3
+    /** The record format (`docs/design/log-as-source-detail.md` 1.10, Format 4). */
+    const val FORMAT_VERSION = LOG_FORMAT_VERSION
 
     fun row(log: Long, record: LogRecord): RecordRow = RecordRow(
         log = log,
@@ -106,23 +105,5 @@ internal sealed class DecodedRow {
     data class Newer(val reason: String) : DecodedRow()
 }
 
-/** Lowercase hex SHA-256 of [bytes]. */
-internal fun sha256Hex(bytes: ByteArray): String {
-    val md = SHA256.get()!!
-    md.reset()
-    val digest = md.digest(bytes)
-    val out = CharArray(digest.size * 2)
-    for (index in digest.indices) {
-        val value = digest[index].toInt() and 0xff
-        out[index * 2] = HEX[value ushr 4]
-        out[index * 2 + 1] = HEX[value and 0x0f]
-    }
-    return String(out)
-}
-
-private val SHA256: ThreadLocal<MessageDigest> = object : ThreadLocal<MessageDigest>() {
-    override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-256")
-}
-private val HEX = "0123456789abcdef".toCharArray()
 private val RETIRED_DEV_IMPORT_TYPES = setOf("thread.imported", "usage.imported", "import.turn")
 private const val UNREADABLE_IGNORABLE_TYPE = "ignorable.unreadable"

@@ -81,7 +81,7 @@ sealed class SessionEventPayload {
     /** A part of a request header's system prompt: [text], or part [same] of the previous header. */
     data class SystemPart(val text: String? = null, val same: Int? = null)
 
-    data class ImageView(val enabled: Boolean, val keepNewest: Int)
+    data class ImageView(val enabled: Boolean, val keepNewest: Int, val foldStep: Int? = null)
 
     /** The history range a compaction request summarises; nodes are `"<seq>"` or `"<seq>.<i>"`. */
     data class Compaction(val from: String, val to: String, val except: List<String> = emptyList(), val template: Int)

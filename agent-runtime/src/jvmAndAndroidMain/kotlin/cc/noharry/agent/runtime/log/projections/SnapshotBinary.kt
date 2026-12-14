@@ -45,6 +45,7 @@ internal class SnapshotBinaryReader(private val data: ByteArray) {
     fun takeString(): String { val n = takeLen(); return String(data, pos, n, Charsets.UTF_8).also { pos += n } }
     fun takeNullableString(): String? { val n = takeInt(); if (n == -1) return null; checkLen(n); return String(data, pos, n, Charsets.UTF_8).also { pos += n } }
     fun takeRaw(): ByteArray { val n = takeLen(); return data.copyOfRange(pos, pos + n).also { pos += n } }
+    fun takeFixedBytes(length: Int): ByteArray { need(length); return data.copyOfRange(pos, pos + length).also { pos += length } }
     fun <T : Enum<T>> takeEnum(values: Array<T>): T = takeByte().let { values.getOrNull(it) ?: throw RecordFormatException("bad enum $it") }
     private fun takeLen(): Int = takeInt().also(::checkLen)
     private fun checkLen(n: Int) { if (n < 0 || n > remaining) throw RecordFormatException("bad length $n for $remaining bytes") }

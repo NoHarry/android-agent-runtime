@@ -1,5 +1,7 @@
 package cc.noharry.agent.runtime.log
 
+import cc.noharry.agent.runtime.log.projections.HistoryState
+import cc.noharry.agent.runtime.log.records.BlobSource
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -41,7 +43,7 @@ internal class ProjectionFolder(
     fun add(projection: Projection<*>) {
         require(ID.matches(projection.id)) { "A projection id is [a-z0-9-]+: ${projection.id}" }
         require(slots.none { it.projection.id == projection.id }) { "Projection ids are unique per log: ${projection.id}" }
-        slots += Slot(projection)
+        slots += Slot(projection, ::attachState)
     }
 
     /** Takes over [other]'s projections with their states; [other] has folded the same records as this folder. */
@@ -61,13 +63,18 @@ internal class ProjectionFolder(
     fun remove(id: String): Boolean = slots.removeAll { it.projection.id == id }
 
     /** Folds [record], which follows the last record folded. */
-    fun apply(record: LogRecord) {
+    fun apply(record: LogRecord) = apply(record, BlobFoldContext.EMPTY)
+
+    /** Folds [record], which follows the last record folded, with optional staged blobs from [foldContext]. */
+    fun apply(record: LogRecord, foldContext: BlobFoldContext) {
         span.enter(record)
         context.folding = record
+        context.foldContext = foldContext
         try {
             slots.forEach { it.offer(record, context, tolerant) }
         } finally {
             context.folding = null
+            context.foldContext = BlobFoldContext.EMPTY
         }
         span.leave(record)
         last = record
@@ -151,8 +158,12 @@ internal class ProjectionFolder(
         }
     }
 
-    private class Slot<S : Any>(val projection: Projection<S>) {
-        private var state: S = projection.initial()
+    private fun attachState(state: Any) {
+        if (state is HistoryState) state.attachBlobs(BlobSource(blobs))
+    }
+
+    private class Slot<S : Any>(val projection: Projection<S>, private val onState: (Any) -> Unit) {
+        private var state: S = projection.initial().also(onState)
         var restoredAt = -1L
         var failed = false
 
@@ -180,7 +191,7 @@ internal class ProjectionFolder(
                 failed = true
                 return false
             }
-            state = restored
+            state = restored.also(onState)
             restoredAt = seq
             return true
         }
@@ -196,7 +207,7 @@ internal class ProjectionFolder(
                 failed = true
                 return false
             }
-            state = restored
+            state = restored.also(onState)
             restoredAt = seq
             return true
         }
@@ -212,7 +223,7 @@ internal class ProjectionFolder(
                 failed = true
                 return null
             }
-            state = restored
+            state = restored.also(onState)
             restoredAt = seq
             return checkpoint
         }
@@ -230,10 +241,12 @@ internal class ProjectionFolder(
 
     private inner class Context : FoldContext {
         var folding: LogRecord? = null
+        var foldContext: BlobFoldContext = BlobFoldContext.EMPTY
 
         override val threadId: String? get() = this@ProjectionFolder.threadId
 
-        override fun blob(sha256: String): ByteArray = blobs(sha256) ?: throw BlobMissingException(sha256)
+        override fun blob(sha256: String): ByteArray =
+            foldContext.copyOf(sha256) ?: blobs(sha256) ?: throw BlobMissingException(sha256)
 
         override fun record(seq: Long): LogRecord {
             val current = folding

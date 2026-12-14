@@ -5,6 +5,8 @@ import cc.noharry.agent.spi.PostUserInputRequest
 import cc.noharry.agent.spi.PostUserInputResult
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
+import cc.noharry.agent.platform.PlatformClock
+import cc.noharry.agent.platform.PlatformReentrantLock
 
 /**
  * One input owner per run. Each run has its own lock, so host input for one session never waits on
@@ -14,8 +16,9 @@ import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
  * event stream at its next safe point.
  */
 internal class RuntimeSteeringQueue(
-    private val nowEpochMillis: () -> Long = { System.currentTimeMillis() },
+    private val nowEpochMillis: () -> Long = { PlatformClock.currentTimeMillis() },
 ) {
+    private val runsLock = PlatformReentrantLock()
     private val runs = linkedMapOf<String, InputRun>()
 
     /**
@@ -23,13 +26,13 @@ internal class RuntimeSteeringQueue(
      * each fact at once, with the call that asked a question, in the order the queue takes them.
      */
     fun admit(runId: String, sessionId: String, log: ((InteractionFact, String?) -> Unit)? = null) {
-        val run = synchronized(runs) { runs.getOrPut(runId) { InputRun(sessionId) } }
-        if (log != null) synchronized(run) { run.log = log }
+        val run = runsLock.withLock { runs.getOrPut(runId) { InputRun(sessionId) } }
+        if (log != null) run.lock.withLock { run.log = log }
     }
 
     fun open(context: MaterializerContext, recorder: LoopSessionRecorder) {
-        val run = synchronized(runs) { runs.getOrPut(context.runId) { InputRun(context.sessionId) } }
-        synchronized(run) {
+        val run = runsLock.withLock { runs.getOrPut(context.runId) { InputRun(context.sessionId) } }
+        run.lock.withLock {
             val record: (InteractionFact) -> Unit = { recorder.recordInteraction(context, it) }
             run.recorder = record
             run.buffered.forEach(record)
@@ -44,20 +47,20 @@ internal class RuntimeSteeringQueue(
 
     fun post(request: PostUserInputRequest): PostUserInputResult {
         val run = find(request.runId) ?: return PostUserInputResult.NotFound
-        return synchronized(run) {
-            if (request.sessionId != null && request.sessionId != run.sessionId) return@synchronized rejected("SESSION_MISMATCH")
+        return run.lock.withLock {
+            if (request.sessionId != null && request.sessionId != run.sessionId) return@withLock rejected("SESSION_MISMATCH")
             if (request.requestId.isBlank() || request.text.isBlank() || request.text.length > MAX_INPUT_CHARS) {
-                return@synchronized rejected("INVALID_INPUT")
+                return@withLock rejected("INVALID_INPUT")
             }
             run.accepted[request.requestId]?.let { previous ->
-                return@synchronized if (previous.text == request.text && previous.questionId == request.questionId) {
+                return@withLock if (previous.text == request.text && previous.questionId == request.questionId) {
                     PostUserInputResult.Duplicate
                 } else rejected("REQUEST_ID_CONFLICT")
             }
-            if (!run.open) return@synchronized PostUserInputResult.RunNotActive
-            val question = request.questionId?.let { run.questions[it] ?: return@synchronized rejected("QUESTION_NOT_FOUND") }
-            if (question != null && question.state != "PENDING") return@synchronized rejected("QUESTION_ALREADY_ANSWERED")
-            if (run.pending.size >= MAX_PENDING_INPUTS || run.accepted.size >= MAX_RUN_INPUTS) return@synchronized rejected("INPUT_LIMIT")
+            if (!run.open) return@withLock PostUserInputResult.RunNotActive
+            val question = request.questionId?.let { run.questions[it] ?: return@withLock rejected("QUESTION_NOT_FOUND") }
+            if (question != null && question.state != "PENDING") return@withLock rejected("QUESTION_ALREADY_ANSWERED")
+            if (run.pending.size >= MAX_PENDING_INPUTS || run.accepted.size >= MAX_RUN_INPUTS) return@withLock rejected("INPUT_LIMIT")
             val input = RuntimeSteeringInput(request.runId, request.requestId, request.text, nowEpochMillis(), request.questionId, question?.text)
             run.record(input.fact("RECEIVED"))
             run.accepted[request.requestId] = input
@@ -89,7 +92,7 @@ internal class RuntimeSteeringQueue(
     /** Registers the run's async [questions], which the call [callId] asked. */
     fun questions(runId: String, questions: List<InteractionFact>, callId: String? = null): List<InteractionFact> {
         val run = checkNotNull(find(runId)) { "Run is not active" }
-        return synchronized(run) {
+        return run.lock.withLock {
             check(run.open) { "Run is not active" }
             check(run.questions.size + questions.size <= MAX_RUN_QUESTIONS) { "Question limit reached" }
             val batch = ++run.questionBatch
@@ -130,17 +133,18 @@ internal class RuntimeSteeringQueue(
     /** Forgets the run; [reason] labels anything still open, so pass the terminal status when it is known. */
     fun clear(runId: String, reason: String = "RUN_CLOSED") {
         close(runId, reason)
-        synchronized(runs) { runs.remove(runId) }
+        runsLock.withLock { runs.remove(runId) }
     }
 
-    private fun find(runId: String): InputRun? = synchronized(runs) { runs[runId] }
+    private fun find(runId: String): InputRun? = runsLock.withLock { runs[runId] }
 
     private inline fun <T> withRun(runId: String, block: InputRun.() -> T): T? {
         val run = find(runId) ?: return null
-        return synchronized(run) { run.block() }
+        return run.lock.withLock { run.block() }
     }
 
     private class InputRun(val sessionId: String) {
+        val lock = PlatformReentrantLock()
         var open = true
         var recorder: ((InteractionFact) -> Unit)? = null
         var log: ((InteractionFact, String?) -> Unit)? = null

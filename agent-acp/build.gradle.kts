@@ -35,6 +35,7 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(kotlin("test"))
+            implementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:$COROUTINES_VERSION")
         }
         jvmTest.dependencies {
             implementation("junit:junit:4.13.2")

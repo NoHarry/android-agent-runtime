@@ -508,6 +508,7 @@ internal class NativeRoundRunner(
                         toolUse = item.toolUse,
                         context = context.toolContext,
                         backendToolName = item.backendToolName,
+                        executionPolicy = context.toolSet.executionPolicy(item.event.name),
                     )
                 }
             }
@@ -949,9 +950,7 @@ private fun ModelEvent.ToolCall.isBackendTool(toolSet: DynamicToolSet): Boolean 
     toolSet.sourceFor(name) == DynamicToolSource.BACKEND
 
 private fun ModelEvent.ToolCall.isBatchableBackendTool(toolSet: DynamicToolSet): Boolean =
-    isBackendTool(toolSet) &&
-        toolSet.isReadOnlyBackendTool(name) &&
-        !toolSet.requiresObligationLedger(name)
+    isBackendTool(toolSet) && toolSet.isParallelReadOnlySafe(name)
 
 /** Provider-hosted search tool name; not present in [DynamicToolSet] as an executable entry. */
 private fun ModelEvent.ToolCall.isHostedWebSearchTool(): Boolean =

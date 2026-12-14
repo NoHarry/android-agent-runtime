@@ -65,21 +65,8 @@ private fun parseOptions(raw: JsonArray): List<String> {
 private fun JsonObject.string(name: String): String =
     (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.content
         ?: throw IllegalArgumentException("Missing $name")
-internal const val ASK_ASYNC = "ask_async"
+
 private const val MAX_QUESTIONS_PER_CALL = 3
 private const val MAX_QUESTION_CHARS = 4096
 private const val MAX_OPTIONS = 8
 private const val MAX_OPTION_CHARS = 512
-
-internal val INTERACTION_TOOLS = listOf(
-    ModelTool(ASK_ASYNC, """{
-      "type":"object","additionalProperties":false,"required":["questions"],
-      "description":"Ask optional clarification questions without stopping this run, only when meaningful independent work remains to do meanwhile. Returns question IDs immediately; answers arrive as new user messages. Continue working immediately without waiting, polling, or repeating unanswered questions. Unanswered questions expire when the run finishes, so finish after the independent work. If nothing useful can be done before the answer, use ask instead. No reply must not block task completion: state assumptions for optional preferences and skip/report actions missing required input or approval. A suggestion is not user approval.",
-      "properties":{"questions":{"type":"array","description":"One to three self-contained questions. Work continues without waiting for replies.","minItems":1,"maxItems":3,"items":{
-        "type":"object","additionalProperties":false,"required":["title"],"properties":{
-          "title":{"type":"string","description":"The complete question shown to the user.","minLength":1,"maxLength":4096},
-          "options":{"type":"array","description":"Optional suggested answers; free text is always allowed. Options are never submitted automatically.","minItems":1,"maxItems":8,"items":{"type":"string","minLength":1,"maxLength":512}}
-        }
-      }}}
-    }""".trimIndent()),
-)

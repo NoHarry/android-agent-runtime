@@ -11,7 +11,7 @@ import cc.noharry.agent.kernel.core.tools.DynamicToolSource
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 
 /** Session/event recording seam used by the protocol loop. */
-internal interface LoopSessionRecorder : ModelCallRecorder {
+internal interface LoopSessionRecorder : ModelCallRecorder, CompactionSessionRecorder {
     /** Records a question/input fact of the run's steering queue. */
     fun recordInteraction(context: MaterializerContext, interaction: cc.noharry.agent.kernel.core.loop.InteractionFact) = Unit
 
@@ -46,11 +46,11 @@ internal interface LoopSessionRecorder : ModelCallRecorder {
         telemetry: WorkspaceExecutionTelemetry = WorkspaceExecutionTelemetry(),
     ) = recordToolFinished(context, event, source, resultJson, telemetry)
 
-    fun recordUsage(context: MaterializerContext, delta: ModelEvent.UsageDelta)
+    override fun recordUsage(context: MaterializerContext, delta: ModelEvent.UsageDelta)
 
-    fun recordModelRequest(context: MaterializerContext, request: ModelRequest) = Unit
+    override fun recordModelRequest(context: MaterializerContext, request: ModelRequest) = Unit
 
-    fun recordModelStreamEvent(context: MaterializerContext, event: ModelEvent) = Unit
+    override fun recordModelStreamEvent(context: MaterializerContext, event: ModelEvent) = Unit
 
     /** Number-only diagnostics collected for the first turn request of the run. */
     fun recordPreparationTimings(context: MaterializerContext, timingsMs: Map<String, Long>) = Unit

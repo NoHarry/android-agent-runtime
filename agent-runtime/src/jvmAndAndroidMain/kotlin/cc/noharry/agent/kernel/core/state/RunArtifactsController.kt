@@ -7,19 +7,19 @@ import cc.noharry.agent.spi.reliability.RuntimeHandoff
 import cc.noharry.agent.spi.reliability.RuntimeResult
 import cc.noharry.agent.spi.reliability.RuntimeTraceEvent
 import cc.noharry.agent.spi.reliability.RuntimeWorkpad
+import cc.noharry.agent.kernel.core.KernelTraceRedactor
+import cc.noharry.agent.kernel.core.PlatformConcurrentMap
+import cc.noharry.agent.kernel.core.defaultKernelTraceRedactor
 import cc.noharry.agent.kernel.core.loop.NativeLoopSummary
 import cc.noharry.agent.kernel.core.tools.MCP_DEBUG_CALL_EVENT
 import cc.noharry.agent.kernel.core.tools.McpDebugCallRecord
-import cc.noharry.agent.runtime.DefaultTraceRedactor
-import cc.noharry.agent.runtime.TraceRedactor
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 
 internal class RunArtifactsController(
     private val nowEpochMillis: () -> Long,
-    private val traceRedactor: TraceRedactor = DefaultTraceRedactor,
+    private val traceRedactor: KernelTraceRedactor = defaultKernelTraceRedactor(),
     private val storage: ReliabilityStorage? = null,
     private val locks: RunStateLockRegistry = RunStateLockRegistry(),
     private val retentionPolicy: RuntimeStateRetentionPolicy = RuntimeStateRetentionPolicy(),
@@ -33,10 +33,10 @@ internal class RunArtifactsController(
         retentionPolicy = retentionPolicy,
         threadOf = threadOf,
     )
-    private val results = ConcurrentHashMap<String, RuntimeResult>()
-    private val handoffs = ConcurrentHashMap<String, RuntimeHandoff>()
-    private val workpads = ConcurrentHashMap<String, RuntimeWorkpad>()
-    private val traceEventsByRun = ConcurrentHashMap<String, ArrayDeque<RuntimeTraceEvent>>()
+    private val results = PlatformConcurrentMap<String, RuntimeResult>()
+    private val handoffs = PlatformConcurrentMap<String, RuntimeHandoff>()
+    private val workpads = PlatformConcurrentMap<String, RuntimeWorkpad>()
+    private val traceEventsByRun = PlatformConcurrentMap<String, ArrayDeque<RuntimeTraceEvent>>()
     private val evictedRuns = BoundedStringSet(retentionPolicy.maxTerminalRuns)
 
     fun createWorkpad(runId: String, now: Long) {

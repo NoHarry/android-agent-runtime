@@ -56,10 +56,10 @@ class ThreadStorageLayoutTest {
             runtime.deleteThread("gone")
             runtime.listThreads()
         }
-        // The v2 event log (`events/`) is written beside the log until it goes (L11); `cache/` holds the tool schema
-        // cache, rebuildable and never conversation data (1.2).
+        // Format 4 keeps the SQLite index/records (`log.db*`), single-writer lock (`writer.lock`), and CAS blob store
+        // (`blobs/`). `events/` is legacy v2 until removed, and `cache/` holds rebuildable tool schema cache.
         val files = File(root, "storage").listFiles().orEmpty().map { it.name }.filter { it != "events" && it != "cache" }.toSet()
-        assertTrue(files.toString(), files.all { it == "writer.lock" || it.startsWith("log.db") })
+        assertTrue(files.toString(), files.all { it == "writer.lock" || it == "blobs" || it.startsWith("log.db") })
         val outside = File(root, "storage").walkTopDown().onEnter { it.name != "events" && it.name != "cache" }
         assertTrue(outside.none { it.name.endsWith(".json") })
     }

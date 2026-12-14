@@ -160,7 +160,6 @@ internal fun validateSceneRules(scene: String, text: String) {
 }
 
 /** First line of the message that carries a host's run context (see NativeToolLoop's runContext). */
-internal const val RUN_CONTEXT_HEADER = "From the app, not typed by the user: context for the request above."
 
 internal fun validateRunContext(text: String) {
     require(text.toByteArray(Charsets.UTF_8).size <= MAX_HOST_SYSTEM_PROMPT_BYTES) {

@@ -13,20 +13,21 @@ import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import cc.noharry.agent.spi.reliability.RuntimeTraceEvent
 import cc.noharry.agent.spi.reliability.RuntimeWorkpad
 import cc.noharry.agent.spi.reliability.SuggestedNextAction
+import cc.noharry.agent.kernel.core.KernelTraceRedactor
+import cc.noharry.agent.kernel.core.PlatformConcurrentMap
+import cc.noharry.agent.kernel.core.defaultKernelTraceRedactor
 import cc.noharry.agent.kernel.core.loop.NativeLoopSummary
 import cc.noharry.agent.kernel.core.tools.McpDebugCallRecord
-import cc.noharry.agent.runtime.DefaultTraceRedactor
-import cc.noharry.agent.runtime.TraceRedactor
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.Volatile
 
 internal class RunStateController(
     private val nowEpochMillis: () -> Long,
-    traceRedactor: TraceRedactor = DefaultTraceRedactor,
+    traceRedactor: KernelTraceRedactor = defaultKernelTraceRedactor(),
     private val storage: ReliabilityStorage? = null,
     private val locks: RunStateLockRegistry = RunStateLockRegistry(),
     private val retentionPolicy: RuntimeStateRetentionPolicy = RuntimeStateRetentionPolicy(),
 ) {
-    private val runs = ConcurrentHashMap<String, CachedRunState>()
+    private val runs = PlatformConcurrentMap<String, CachedRunState>()
     private val artifacts = RunArtifactsController(
         nowEpochMillis = nowEpochMillis,
         traceRedactor = traceRedactor,
@@ -35,7 +36,7 @@ internal class RunStateController(
         retentionPolicy = retentionPolicy,
         threadOf = { runId -> runs[runId]?.snapshot?.sessionId },
     )
-    private val openConfusions = ConcurrentHashMap<String, OpenConfusion>()
+    private val openConfusions = PlatformConcurrentMap<String, OpenConfusion>()
 
     /** Told each status a run takes and the one it had before (null for a new run), under the run's lock. */
     @Volatile

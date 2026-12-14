@@ -9,6 +9,7 @@ import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.RuntimeContextProvider
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.RuntimeTurnObserver
+import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.kernel.core.plugin.CanonicalCapabilityKeys
@@ -23,9 +24,10 @@ internal object RuntimeProfileAdapter {
         profile: AgentProfile,
         declarations: RuntimeCapabilityDeclarations,
         packagedPlugins: List<AgentPlugin>,
+        providerTrustLevels: Map<String, ToolExecutionTrustLevel> = emptyMap(),
     ): RuntimeBlueprint {
         val plugins = listOfNotNull(DirectCapabilityPlugin.from(declarations)) + packagedPlugins
-        val blueprint = ProfileCompiler().compile(profile, plugins)
+        val blueprint = ProfileCompiler().compile(profile, plugins, providerTrustLevels = providerTrustLevels)
         try {
             CanonicalCapabilityKeys.validate(blueprint)
             return blueprint

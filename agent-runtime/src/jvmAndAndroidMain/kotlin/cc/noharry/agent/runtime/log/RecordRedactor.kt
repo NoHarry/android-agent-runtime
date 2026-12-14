@@ -37,19 +37,19 @@ internal class RecordRedactor(
 
     /**
      * Tree-first fast path for records containing strings that may exceed [BLOB_STRING_BYTES]: redacts, validates
-     * surrogates/numbers, and extracts strings over [BLOB_STRING_BYTES] into [sink] directly before full JSON
+     * surrogates/numbers, and extracts strings over [BLOB_STRING_BYTES] into [foldContext] directly before full JSON
      * serialization, avoiding serializing and scanning large payloads multiple times.
      */
     fun redactAndExtractLarge(
         type: String,
         data: JsonObject,
-        sink: (sha256: String, bytes: ByteArray) -> Unit,
+        foldContext: BlobFoldContext,
     ): JsonObject {
         val allSecrets = secrets.current()
         val patterned = type == RecordType.DIAG.wireName ||
             type == RecordType.LOOP_NOTICE.wireName ||
             (type == RecordType.FACT.wireName && (data["kind"] as? JsonPrimitive)?.content == TRANSPORT_KIND)
-        return Walk(allSecrets, patterned, extractSink = sink).obj(data)
+        return Walk(allSecrets, patterned, foldContext = foldContext).obj(data)
     }
 
     /** [text] with every form of the known secrets replaced: for a text blob's content (1.6). */
@@ -68,7 +68,7 @@ internal class RecordRedactor(
         private val found: List<Secret>,
         private val patterns: Boolean,
         private val view: Boolean = false,
-        private val extractSink: ((sha256: String, bytes: ByteArray) -> Unit)? = null,
+        private val foldContext: BlobFoldContext? = null,
     ) {
         fun viewText(text: String, parseJson: Boolean = true): String = text(JsonPrimitive(text), patterns = true, parseJson).content
 
@@ -100,8 +100,8 @@ internal class RecordRedactor(
 
         private fun textElement(primitive: JsonPrimitive, patterns: Boolean, inText: Boolean): JsonElement {
             val result = text(primitive, patterns)
-            if (!inText && extractSink != null) {
-                LongStrings.moveIfLarge(result.content, extractSink)?.let { return it }
+            if (!inText && foldContext != null) {
+                LongStrings.moveIfLarge(result.content, foldContext)?.let { return it }
             }
             return result
         }

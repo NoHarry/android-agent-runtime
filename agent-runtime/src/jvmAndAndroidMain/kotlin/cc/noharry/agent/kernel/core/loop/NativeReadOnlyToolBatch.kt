@@ -7,7 +7,7 @@ import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.kernel.core.tools.DynamicToolSet
 import cc.noharry.agent.kernel.core.tools.DynamicToolSource
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
-import java.util.concurrent.TimeUnit
+import cc.noharry.agent.platform.PlatformClock
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -31,7 +31,7 @@ internal class NativeReadOnlyToolBatchExecutor(
             context.summaryBuilder.recordToolCall(event.name, event.argumentsJson)
             sessionRecorder.recordToolStarted(context.toolContext, event, source)
             context.publicEvents.recordStarted(event.id, event.name, event.argumentsJson)
-            val prepareStart = System.nanoTime()
+            val prepareStart = PlatformClock.monotonicNanos()
             val reasoningContent = context.nextReasoningContentForHistory()
             when (val prepared = prepare(event, source, context, reasoningContent)) {
                 is PreparedToolUse.Allowed -> {
@@ -41,7 +41,7 @@ internal class NativeReadOnlyToolBatchExecutor(
                         source = source,
                         reasoningContent = reasoningContent,
                         prepareDurationMs = elapsedMs(prepareStart),
-                        readyAtNanos = System.nanoTime(),
+                        readyAtNanos = PlatformClock.monotonicNanos(),
                     )
                     allowed += async(Dispatchers.IO) { execute(call, context) }
                 }
@@ -95,9 +95,9 @@ internal class NativeReadOnlyToolBatchExecutor(
         call: AllowedReadOnlyToolCall,
         context: RoundCollectContext,
     ): ReadOnlyToolExecution {
-        val executeStart = System.nanoTime()
+        val executeStart = PlatformClock.monotonicNanos()
         val execution = toolUseController.executeWorkspaceToolWithTelemetry(call.toolUse, context.toolContext)
-        val executeEnd = System.nanoTime()
+        val executeEnd = PlatformClock.monotonicNanos()
         return ReadOnlyToolExecution(
             call = call,
             execution = execution.copy(
@@ -116,13 +116,13 @@ internal class NativeReadOnlyToolBatchExecutor(
         context: RoundCollectContext,
     ) {
         val call = result.call
-        val finishStart = System.nanoTime()
+        val finishStart = PlatformClock.monotonicNanos()
         val execution = result.execution.copy(
             telemetry = result.execution.telemetry.copy(
                 batchResultWaitDurationMs = elapsedMs(result.executeEndNanos, finishStart),
             ),
         )
-        val summaryStart = System.nanoTime()
+        val summaryStart = PlatformClock.monotonicNanos()
         context.summaryBuilder.recordToolResult(call.event.name, execution.resultJson)
         val telemetry = execution.telemetry.copy(summaryDurationMs = elapsedMs(summaryStart))
         toolUseController.finishAllowedToolUse(
@@ -143,7 +143,8 @@ internal class NativeReadOnlyToolBatchExecutor(
 
 internal fun ModelEvent.ToolCall.isBatchableReadTool(toolSet: DynamicToolSet): Boolean =
     toolSet.sourceFor(name) == DynamicToolSource.NATIVE_READ &&
-        name in BATCHABLE_READ_TOOL_NAMES
+        name in BATCHABLE_READ_TOOL_NAMES &&
+        toolSet.isParallelReadOnlySafe(name)
 
 private data class AllowedReadOnlyToolCall(
     val event: ModelEvent.ToolCall,
@@ -162,5 +163,5 @@ private data class ReadOnlyToolExecution(
 
 private val BATCHABLE_READ_TOOL_NAMES = setOf("list_dir", "read_file", "grep", "search_tools", "search_history")
 
-private fun elapsedMs(startNanos: Long, endNanos: Long = System.nanoTime()): Long =
-    TimeUnit.NANOSECONDS.toMillis((endNanos - startNanos).coerceAtLeast(0L))
+private fun elapsedMs(startNanos: Long, endNanos: Long = PlatformClock.monotonicNanos()): Long =
+    (endNanos - startNanos).coerceAtLeast(0L) / 1_000_000L

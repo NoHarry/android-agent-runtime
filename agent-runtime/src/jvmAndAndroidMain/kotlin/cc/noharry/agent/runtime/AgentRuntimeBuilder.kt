@@ -12,6 +12,7 @@ import cc.noharry.agent.spi.RuntimeEvidenceConfig
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.RuntimeHookRegistration
 import cc.noharry.agent.spi.RuntimeTurnObserver
+import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolMatcher
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.model.ModelClient
@@ -96,6 +97,7 @@ class AgentRuntimeBuilder {
     private constructor()
 
     internal val declarations = RuntimeCapabilityDeclarations.Collector()
+    internal val providerTrustLevels = linkedMapOf<String, ToolExecutionTrustLevel>()
     internal val plugins = mutableListOf<AgentPlugin>()
     internal var profile: AgentProfile? = null
     internal var configuredModel: ModelClient? = null
@@ -219,6 +221,24 @@ class AgentRuntimeBuilder {
     /** Registers a generic [ToolProvider]. Canonical capability is [cc.noharry.agent.spi.AgentCapabilities.TOOL_PROVIDER]. */
     internal fun toolProvider(provider: ToolProvider): AgentRuntimeBuilder = apply {
         declarations.toolProvider(provider)
+    }
+
+    /** Registers a [ToolProvider] with an explicit [ToolExecutionTrustLevel] for policy resolution. */
+    internal fun toolProvider(
+        provider: ToolProvider,
+        trustLevel: ToolExecutionTrustLevel,
+    ): AgentRuntimeBuilder = apply {
+        declarations.toolProvider(provider)
+        providerTrustLevels[provider.providerId] = trustLevel
+    }
+
+    /** Assigns an explicit [ToolExecutionTrustLevel] to a registered provider ID. */
+    internal fun toolProviderTrustLevel(
+        providerId: String,
+        trustLevel: ToolExecutionTrustLevel,
+    ): AgentRuntimeBuilder = apply {
+        require(providerId.isNotBlank()) { "providerId must not be blank." }
+        providerTrustLevels[providerId] = trustLevel
     }
 
     /** Registers generic [ToolProvider]s. Canonical capability is [cc.noharry.agent.spi.AgentCapabilities.TOOL_PROVIDER]. */
@@ -791,6 +811,7 @@ class AgentRuntimeBuilder {
             profile = profile ?: AgentProfile(RuntimeCompositionMessages.DEFAULT_PROFILE_ID),
             declarations = declarations.snapshot(),
             packagedPlugins = plugins.toList(),
+            providerTrustLevels = providerTrustLevels.toMap(),
         )
         return try {
             val capabilities = RuntimeProfileAdapter.resolve(compiled)

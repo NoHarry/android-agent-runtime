@@ -4,11 +4,14 @@ package cc.noharry.agent.appserver.runtime
 
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
 import cc.noharry.agent.appserver.tools.isCallFailure
+import cc.noharry.agent.mcp.McpToolProvider
 import cc.noharry.agent.runtime.RuntimeInspection
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.RuntimeHook
+import cc.noharry.agent.spi.ToolExecutionPolicyResolver
+import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.ToolSource
 import cc.noharry.agent.spi.ToolUse
@@ -79,8 +82,14 @@ internal class ActingToolGate(
             }
             val tool = tools.firstOrNull { RuntimeInspection.qualifiedToolName(provider.providerId, it.name) == name } ?: continue
             if (provider.providerId in decidedElsewhere) return false
+            val trustLevel = if (provider is McpToolProvider) {
+                ToolExecutionTrustLevel.UNTRUSTED_MCP
+            } else {
+                ToolExecutionTrustLevel.TRUSTED_FIRST_PARTY
+            }
+            val policy = ToolExecutionPolicyResolver.resolve(tool, trustLevel)
             return pluginActs(provider.providerId, tool.name, arguments)
-                ?: (tool.effectKind != RuntimeEffectKind.READ_ONLY.name)
+                ?: (policy.requiresApproval || policy.effectKind != RuntimeEffectKind.READ_ONLY)
         }
         return true
     }

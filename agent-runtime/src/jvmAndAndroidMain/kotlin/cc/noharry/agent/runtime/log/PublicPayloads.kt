@@ -45,7 +45,7 @@ internal object PublicPayloads {
         T.REQUEST_HEADER -> P.RequestHeader(
             f.str("reason"), f.objects("system").map { P.SystemPart(it.strOrNull("text"), it.intOrNull("same")) },
             f.objects("tools").map(::tool), f.objOrNull("model")?.let(::model), f.strOrNull("cacheKey"), f.strOrNull("toolChoice"),
-            f.obj("imageView").let { P.ImageView(it.bool("enabled"), it.int("keepNewest")) }, f.str("wire"),
+            f.obj("imageView").let { P.ImageView(it.bool("enabled"), it.int("keepNewest"), it.intOrNull("foldStep")) }, f.str("wire"),
         )
         T.REQUEST_TOOLS -> P.RequestTools(f.objects("added").map(::tool), f.strings("removed"), f.strings("order"))
         T.MODEL_REQUEST -> P.ModelRequest(

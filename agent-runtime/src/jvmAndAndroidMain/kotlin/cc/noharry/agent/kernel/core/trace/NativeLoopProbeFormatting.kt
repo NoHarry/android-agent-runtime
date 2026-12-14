@@ -2,7 +2,7 @@ package cc.noharry.agent.kernel.core.trace
 import cc.noharry.agent.kernel.core.loop.RoundOutcome
 import cc.noharry.agent.kernel.core.tools.backendToolCallResult
 import cc.noharry.agent.kernel.core.tools.toolUseResult
-import java.security.MessageDigest
+import cc.noharry.agent.platform.PlatformSha256
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -40,9 +40,7 @@ internal fun probeArgsDigest(argumentsJson: String?): String? =
         ?.let(::probeSha256Hex)
 
 internal fun probeSha256Hex(text: String): String =
-    MessageDigest.getInstance("SHA-256")
-        .digest(text.toByteArray(Charsets.UTF_8))
-        .joinToString(separator = "") { byte -> "%02x".format(byte) }
+    PlatformSha256.hex(text.encodeToByteArray())
 
 internal fun probeUrlHost(argumentsJson: String?): String? {
     val url = argumentsJson
