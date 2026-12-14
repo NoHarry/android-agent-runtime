@@ -66,6 +66,23 @@ class AndroidUseAccessibilityTest {
     }
 
     @Test
+    fun selectElementsKeepsScrollableCheckableAndExpandableChildrenDistinctFromLongClickableWrapper() {
+        val bounds = PixelRect(0, 100, 500, 200)
+        val wrapper = screenNode(1, "Option", bounds).copy(longClickable = true)
+        val scrollableChild = screenNode(2, "Option", bounds).copy(scrollable = true, inLongClickableContext = true)
+        val checkableChild = screenNode(3, "Option", bounds).copy(checked = false, inLongClickableContext = true)
+        val expandableChild = screenNode(4, "Option", bounds).copy(expanded = false, inLongClickableContext = true)
+        val duplicateCheckable = screenNode(5, "Option", bounds).copy(checked = false, inLongClickableContext = true)
+
+        val handles = selectElements(
+            listOf(wrapper, scrollableChild, checkableChild, expandableChild, duplicateCheckable),
+            ownPackage = "host",
+        ).map { it.handle }
+
+        assertEquals(listOf(1, 2, 3, 4), handles)
+    }
+
+    @Test
     fun elementIdsFollowUniqueViewIdsSoTheyStayStable() {
         val nodes = listOf(
             screenNode(1, "", PixelRect(0, 0, 10, 10), viewId = "com.music:id/iv_play"),

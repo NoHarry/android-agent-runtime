@@ -186,4 +186,127 @@ class AndroidUseContentAndCoverageTest {
         assertNull(elements[2]["longClickable"])
         assertEquals(listOf("Read-only status"), obs.contentItems().map { it.text("text") })
     }
+
+    @Test
+    fun longClickableWrapperDoesNotHideFullSizeEditableChildAndInputTextSucceeds() = runTest {
+        val sharedBounds = PixelRect(100, 100, 800, 180)
+        device.customNodes = listOf(
+            device.node(1, bounds = sharedBounds, viewId = "com.example.music:id/row", longClickable = true),
+            device.node(2, bounds = sharedBounds, viewId = "com.example.music:id/entry", editable = true, inLongClickableContext = true),
+        )
+        val tools = provider()
+        val obs = tools.callTool(ANDROID_OBSERVE, """{"includeScreenshot":"never"}""", TEST_CONTEXT).observation()
+        val elements = obs.elements()
+        assertEquals(listOf("row", "entry"), elements.map { it.text("id") })
+        assertEquals(true, elements[0].bool("longClickable"))
+        assertNull(elements[0]["editable"])
+        assertEquals(true, elements[1].bool("editable"))
+        assertEquals(true, elements[1].bool("longClickable"))
+
+        val input = tools.callTool(
+            ANDROID_ACTION,
+            """{"observationId":"${obs.text("observationId")}","action":"input_text","elementId":"entry","text":"hello"}""",
+            TEST_CONTEXT,
+        )
+        assertTrue(input.resultJson, input.success)
+        assertTrue("text:2:hello" in device.calls)
+    }
+
+    @Test
+    fun clickableWrapperDoesNotHideLongClickOnlyChildWithIdenticalBoundsAndLabels() = runTest {
+        val sharedBounds = PixelRect(100, 200, 700, 280)
+        device.customNodes = listOf(
+            device.node(1, text = "Message", bounds = sharedBounds, clickable = true),
+            device.node(2, text = "Message", bounds = sharedBounds, inClickableContext = true, longClickable = true),
+        )
+        val tools = provider()
+        val obs = tools.callTool(ANDROID_OBSERVE, """{"includeScreenshot":"never"}""", TEST_CONTEXT).observation()
+        val elements = obs.elements()
+        assertEquals(2, elements.size)
+        assertNull(elements[0]["longClickable"])
+        assertEquals(true, elements[1].bool("longClickable"))
+        assertEquals(true, elements[1].bool("clickable"))
+
+        val longPressId = elements[1].text("id")
+        val pressed = tools.callTool(
+            ANDROID_ACTION,
+            """{"observationId":"${obs.text("observationId")}","action":"long_press","elementId":"$longPressId"}""",
+            TEST_CONTEXT,
+        )
+        assertTrue(pressed.resultJson, pressed.success)
+        assertTrue("longClick:2" in device.calls)
+    }
+
+    @Test
+    fun longClickableWrapperDoesNotHideAdjustableSliderAndSetValueWorks() = runTest {
+        val sharedBounds = PixelRect(100, 320, 900, 400)
+        device.customNodes = listOf(
+            device.node(1, description = "Volume", bounds = sharedBounds, longClickable = true),
+            device.node(
+                2,
+                description = "Volume",
+                bounds = sharedBounds,
+                className = "SeekBar",
+                range = NodeRange(0f, 100f, 40f),
+                inLongClickableContext = true,
+            ),
+        )
+        val tools = provider()
+        val obs = tools.callTool(ANDROID_OBSERVE, """{"includeScreenshot":"never"}""", TEST_CONTEXT).observation()
+        val elements = obs.elements()
+        assertEquals(2, elements.size)
+        val slider = elements.single { it["range"] != null }
+        assertEquals("slider", slider.text("role"))
+
+        val adjusted = tools.callTool(
+            ANDROID_ACTION,
+            """{"observationId":"${obs.text("observationId")}","action":"set_value","elementId":"${slider.text("id")}","value":75}""",
+            TEST_CONTEXT,
+        )
+        assertTrue(adjusted.resultJson, adjusted.success)
+        assertTrue("progress:2:75.0" in device.calls)
+    }
+
+    @Test
+    fun trulyEquivalentDuplicateNodesStillCollapseToOneElement() = runTest {
+        val sharedBounds = PixelRect(100, 100, 400, 180)
+        device.customNodes = listOf(
+            device.node(
+                1,
+                text = "Play",
+                description = "Play song",
+                hint = "Tap to play",
+                viewId = "com.example.music:id/play",
+                bounds = sharedBounds,
+                clickable = true,
+                longClickable = true,
+            ),
+            device.node(
+                2,
+                text = "Play",
+                description = "Play song",
+                hint = "Tap to play",
+                viewId = "com.example.music:id/play",
+                bounds = sharedBounds,
+                clickable = true,
+                longClickable = true,
+            ),
+            device.node(
+                3,
+                text = "Play",
+                description = "Play song",
+                hint = "Tap to play",
+                viewId = "com.example.music:id/play",
+                bounds = sharedBounds,
+                clickable = true,
+                inClickableContext = true,
+                longClickable = true,
+                inLongClickableContext = true,
+            ),
+        )
+        val obs = provider().callTool(ANDROID_OBSERVE, """{"includeScreenshot":"never"}""", TEST_CONTEXT).observation()
+        val elements = obs.elements()
+        assertEquals(1, elements.size)
+        assertEquals("play", elements.single().text("id"))
+    }
 }

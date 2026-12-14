@@ -138,9 +138,45 @@ internal fun selectElements(nodes: List<ScreenNode>, ownPackage: String?, system
                 ((node.clickable || node.longClickable) && node.viewId.isNotBlank()) || node.isSlider() ||
                 node.checked != null || node.expanded != null
         }
-        .distinctBy { listOf(it.bounds, redactedNodeText(it), it.description, it.hint) }
+        .distinctBy(::elementDedupKey)
         .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
         .toList()
+
+private data class ElementDedupKey(
+    val bounds: PixelRect,
+    val text: String,
+    val description: String,
+    val hint: String,
+    val viewId: String,
+    val clickable: Boolean,
+    val effectiveClickable: Boolean,
+    val longClickable: Boolean,
+    val effectiveLongClickable: Boolean,
+    val editable: Boolean,
+    val scrollable: Boolean,
+    val adjustable: Boolean,
+    val slider: Boolean,
+    val checked: Boolean?,
+    val expanded: Boolean?,
+)
+
+private fun elementDedupKey(node: ScreenNode): ElementDedupKey = ElementDedupKey(
+    bounds = node.bounds,
+    text = redactedNodeText(node),
+    description = node.description,
+    hint = node.hint,
+    viewId = node.viewId,
+    clickable = node.clickable,
+    effectiveClickable = node.clickable || node.inClickableContext,
+    longClickable = node.longClickable,
+    effectiveLongClickable = node.longClickable || node.inLongClickableContext,
+    editable = node.editable,
+    scrollable = node.scrollable,
+    adjustable = node.range != null,
+    slider = node.isSlider(),
+    checked = node.checked,
+    expanded = node.expanded,
+)
 
 /**
  * Element IDs that survive from one observation to the next: a node with a view ID unique on screen is named

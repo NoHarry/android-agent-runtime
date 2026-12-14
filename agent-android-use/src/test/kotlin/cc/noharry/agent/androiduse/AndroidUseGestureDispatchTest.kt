@@ -191,6 +191,45 @@ class AndroidUseGestureDispatchTest {
         assertNull(openEl["longClickable"])
     }
 
+    @Test
+    @Suppress("DEPRECATION")
+    fun screenReaderWalkPreservesEditableLongClickAndSliderChildrenUnderIdenticalBoundsWrappers() {
+        val root = visibleNode(bounds = Rect(0, 0, 1080, 1920))
+        val editWrapper = visibleNode(bounds = Rect(20, 40, 600, 120), longClickable = true).apply {
+            viewIdResourceName = "com.example.files:id/row"
+        }
+        val editChild = visibleNode(bounds = Rect(20, 40, 600, 120)).apply {
+            viewIdResourceName = "com.example.files:id/entry"
+            isEditable = true
+        }
+        val clickWrapper = visibleNode(text = "Item", bounds = Rect(20, 160, 600, 240), clickable = true)
+        val longClickChild = visibleNode(text = "Item", bounds = Rect(20, 160, 600, 240), longClickable = true)
+        val sliderWrapper = visibleNode(bounds = Rect(20, 280, 600, 360), longClickable = true).apply {
+            contentDescription = "Brightness"
+        }
+        val sliderChild = visibleNode(bounds = Rect(20, 280, 600, 360)).apply {
+            contentDescription = "Brightness"
+            className = "android.widget.SeekBar"
+            rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, 0f, 100f, 50f)
+        }
+        Shadows.shadowOf(editWrapper).addChild(editChild)
+        Shadows.shadowOf(clickWrapper).addChild(longClickChild)
+        Shadows.shadowOf(sliderWrapper).addChild(sliderChild)
+        Shadows.shadowOf(root).addChild(editWrapper)
+        Shadows.shadowOf(root).addChild(clickWrapper)
+        Shadows.shadowOf(root).addChild(sliderWrapper)
+
+        val nodes = mutableListOf<ScreenNode>()
+        AccessibilityScreenReader(ownPackage = "com.example.host").walk(root, nodes, HashMap())
+        val selected = selectElements(nodes, ownPackage = "com.example.host")
+        val elements = elementIds(selected)
+
+        assertTrue(elements.any { it.id == "row" && it.node.longClickable && !it.node.editable })
+        assertTrue(elements.any { it.id == "entry" && it.node.editable })
+        assertTrue(elements.any { it.node.text == "Item" && it.node.longClickable })
+        assertTrue(elements.any { it.node.description == "Brightness" && it.node.range != null })
+    }
+
     @Suppress("DEPRECATION")
     private fun visibleNode(
         text: String? = null,
