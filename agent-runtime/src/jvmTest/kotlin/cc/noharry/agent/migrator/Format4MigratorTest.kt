@@ -510,6 +510,55 @@ class Format4MigratorTest {
     }
 
     @Test
+    fun corruptOrUnreadableStagingAndRootDuringRecoveryRefuseWithoutDeletingState() {
+        val base = tempDir("f4-marker-eio-")
+        val root = File(base, "store")
+        createRichV1Store(root)
+        val staging = File(base, "store.migrating-valid1234567")
+        assertEquals(Format4MigrationStatus.MIGRATED, Format4Migrator.migrate(root, staging).status)
+        val backup = File(base, "store.v1-backup-20261214T000030Z")
+        val marker = Format4SwapMarker.write(root, staging, backup, Format4Migrator::defaultSyncDirectory)
+        assertTrue(root.renameTo(backup))
+        assertTrue(root.mkdir())
+        DriverManager.getConnection("jdbc:sqlite:${File(root, LogSchema.DATABASE).absolutePath}").use { c ->
+            c.createStatement().use { st ->
+                st.execute("PRAGMA application_id = ${LogSchema.APPLICATION_ID}")
+                st.execute("PRAGMA user_version = ${LogSchema.USER_VERSION}")
+            }
+        }
+        // 1. Truncated/unreadable-header staging/log.db must STILL refuse as ambiguous (never delete staging).
+        File(staging, LogSchema.DATABASE).writeBytes("short".encodeToByteArray())
+        val corruptErr = assertThrows(Format4MigrationException::class.java) { Format4Migrator.recoverInterruptedSwap(root) }
+        assertTrue(corruptErr.message.orEmpty(), corruptErr.message.orEmpty().contains("Ambiguous"))
+        assertTrue(staging.isDirectory && backup.isDirectory && marker.isFile)
+
+        // 2. Unreadable root/log.db must propagate header I/O failure instead of returning null.
+        val rootDb = File(root, LogSchema.DATABASE)
+        if (rootDb.setReadable(false, false) && !rootDb.canRead()) {
+            try {
+                val readErr = assertThrows(Format4MigrationException::class.java) { Format4Migrator.recoverInterruptedSwap(root) }
+                assertTrue(readErr.message.orEmpty(), readErr.message.orEmpty().contains("Cannot read database header"))
+                assertTrue(staging.isDirectory && backup.isDirectory && marker.isFile)
+            } finally {
+                rootDb.setReadable(true, false)
+            }
+        }
+
+        // 3. Uninspectable staging dir must fail loudly instead of treating staging/log.db as absent.
+        if (staging.setExecutable(false, false) && staging.setReadable(false, false)) {
+            try {
+                val statErr = assertThrows(Format4MigrationException::class.java) { Format4Migrator.recoverInterruptedSwap(root) }
+                assertTrue(statErr.message.orEmpty(), statErr.message.orEmpty().contains("Cannot inspect"))
+                assertTrue(backup.isDirectory && marker.isFile)
+            } finally {
+                staging.setReadable(true, false)
+                staging.setExecutable(true, false)
+            }
+        }
+        assertTrue(staging.isDirectory)
+    }
+
+    @Test
     fun verifierRejectsUndecodableModelRequestAndRequestHeader() {
         val base = tempDir("f4-bad-req-")
         val badReqRoot = File(base, "bad-model-req")

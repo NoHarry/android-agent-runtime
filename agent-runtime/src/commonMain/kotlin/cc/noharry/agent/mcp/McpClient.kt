@@ -254,23 +254,33 @@ class StreamableMcpClient(
         onNotification = ::dispatchNotification,
     )
 
-    private val modernDialect = Modern2026Dialect(
-        executor = executor,
-        clientName = clientName,
-        clientVersion = clientVersion,
-        clientCapabilities = clientCapabilities,
-        allowLegacyNegotiation = protocolMode == McpProtocolMode.AUTO,
-        onNotification = ::dispatchNotification,
-        supportedProtocolVersions = supportedProtocolVersions,
-        baseReconnectDelayMillis = baseReconnectDelayMillis,
-        maxReconnectDelayMillis = maxReconnectDelayMillis,
-    )
+    private val supportedModernVersions: Set<String> = supportedProtocolVersions
+        .asSequence()
+        .map(String::trim)
+        .filter(McpProtocolVersions::isModern)
+        .toSet()
 
     private val supportedLegacyVersions: Set<String> = supportedProtocolVersions
         .asSequence()
         .map(String::trim)
         .filter(McpProtocolVersions::isLegacy)
         .toSet()
+
+    private val allowModernDialect: Boolean = supportedModernVersions.isNotEmpty()
+    private val allowLegacyFallback: Boolean = supportedLegacyVersions.isNotEmpty()
+
+    private val modernDialect = Modern2026Dialect(
+        executor = executor,
+        clientName = clientName,
+        clientVersion = clientVersion,
+        clientCapabilities = clientCapabilities,
+        allowLegacyNegotiation = protocolMode == McpProtocolMode.AUTO && allowLegacyFallback,
+        onNotification = ::dispatchNotification,
+        initialProtocolVersion = supportedModernVersions.maxOrNull() ?: McpProtocolVersions.MODERN_2026,
+        supportedProtocolVersions = supportedProtocolVersions,
+        baseReconnectDelayMillis = baseReconnectDelayMillis,
+        maxReconnectDelayMillis = maxReconnectDelayMillis,
+    )
 
     private val effectivePreferredLegacyVersion: String =
         if (preferredLegacyProtocolVersion in supportedLegacyVersions || supportedLegacyVersions.isEmpty()) {
@@ -422,10 +432,17 @@ class StreamableMcpClient(
                 legacyDialect.setPreferredVersion(compatibleLegacyVersion(cached.protocolVersion))
                 connectLegacyLocked(interactive)
             }
-            null -> connectModernLocked(allowFallback = true, interactive = interactive)
+            null -> when {
+                allowModernDialect -> connectModernLocked(allowFallback = allowLegacyFallback, interactive = interactive)
+                allowLegacyFallback -> connectLegacyLocked(interactive)
+                else -> McpConnectResult(McpStatus.CONNECT_ERROR, errorMessage = "No supported MCP protocol versions configured.")
+            }
         }
 
     private suspend fun connectModernLocked(allowFallback: Boolean, interactive: Boolean): McpConnectResult {
+        if (!allowModernDialect) {
+            return McpConnectResult(McpStatus.CONNECT_ERROR, errorMessage = "No modern MCP protocol versions configured.")
+        }
         modernDialect.reset()
         return when (
             val attempt = modernDialect.call(
@@ -437,10 +454,28 @@ class StreamableMcpClient(
             )
         ) {
             is ModernAttemptResult.DowngradeToLegacy -> {
-                legacyDialect.setPreferredVersion(compatibleLegacyVersion(attempt.negotiatedVersion))
-                connectLegacyLocked(interactive)
+                if (!allowFallback) {
+                    McpConnectResult(
+                        McpStatus.CONNECT_ERROR,
+                        errorMessage = "Server only supports legacy MCP version ${attempt.negotiatedVersion}.",
+                    )
+                } else {
+                    legacyDialect.setPreferredVersion(compatibleLegacyVersion(attempt.negotiatedVersion))
+                    connectLegacyLocked(interactive)
+                }
             }
-            is ModernAttemptResult.FallbackToLegacy -> connectLegacyLocked(interactive)
+            is ModernAttemptResult.FallbackToLegacy -> {
+                if (!allowFallback) {
+                    McpConnectResult(
+                        McpStatus.CONNECT_ERROR,
+                        attempt.fallbackCause.rawBody,
+                        messages.httpProblem(attempt.fallbackCause.statusCode)
+                            ?: "HTTP ${attempt.fallbackCause.statusCode}",
+                    )
+                } else {
+                    connectLegacyLocked(interactive)
+                }
+            }
             is ModernAttemptResult.Handled -> interpretConnectHandled(attempt)
         }
     }
@@ -473,6 +508,9 @@ class StreamableMcpClient(
     }
 
     private suspend fun connectLegacyLocked(interactive: Boolean): McpConnectResult {
+        if (!allowLegacyFallback) {
+            return McpConnectResult(McpStatus.CONNECT_ERROR, errorMessage = "No legacy MCP protocol versions configured.")
+        }
         val attempt = legacyDialect.ensureConnectedDetailed(interactive = interactive)
         val result = attempt.result
         if (result.ok) {
@@ -495,6 +533,9 @@ class StreamableMcpClient(
     ): McpDetailedCallResult {
         val cached = negotiatedDialect
         if (cached is McpDialectKind.Legacy2025) {
+            if (!allowLegacyFallback) {
+                return callModernOnly(method, params, options, timeoutMillis)
+            }
             legacyDialect.setPreferredVersion(compatibleLegacyVersion(cached.protocolVersion))
             return callLegacy(method, params, options, timeoutMillis)
         }
@@ -523,6 +564,13 @@ class StreamableMcpClient(
         options: McpCallOptions,
         timeoutMillis: Long,
     ): McpDetailedCallResult {
+        if (!allowModernDialect) {
+            return if (allowLegacyFallback) {
+                callLegacy(method, params, options, timeoutMillis)
+            } else {
+                McpDetailedCallResult(McpCallOutcome.TransportFailure("No supported MCP protocol versions configured.", retryable = false))
+            }
+        }
         modernDialect.reset()
         return when (
             val attempt = modernDialect.call(
@@ -530,24 +578,34 @@ class StreamableMcpClient(
                 params = params,
                 options = options.copy(idempotent = true),
                 timeoutMillis = timeoutMillis,
-                allowFallbackOnNonModernError = true,
+                allowFallbackOnNonModernError = allowLegacyFallback,
             )
         ) {
-            is ModernAttemptResult.DowngradeToLegacy -> {
-                legacyDialect.setPreferredVersion(attempt.negotiatedVersion)
-                callLegacy(method, params, options, timeoutMillis)
-            }
-            is ModernAttemptResult.FallbackToLegacy -> callLegacy(method, params, options, timeoutMillis)
-            is ModernAttemptResult.Handled -> {
-                if (attempt.detail.outcome is McpCallOutcome.Complete ||
-                    attempt.detail.outcome is McpCallOutcome.RpcFailure
-                ) {
-                    clearUnreachable()
-                    setDialect(McpDialectKind.Modern2026(attempt.activeVersion), markModernConnected = true)
+            is ModernAttemptResult.DowngradeToLegacy ->
+                if (!allowLegacyFallback) {
+                    unsupportedLegacyDetailedResult(attempt.negotiatedVersion)
+                } else {
+                    legacyDialect.setPreferredVersion(compatibleLegacyVersion(attempt.negotiatedVersion))
+                    callLegacy(method, params, options, timeoutMillis)
                 }
-                attempt.detail
-            }
+            is ModernAttemptResult.FallbackToLegacy ->
+                if (!allowLegacyFallback) {
+                    fallbackRefusedDetailedResult(attempt.fallbackCause)
+                } else {
+                    callLegacy(method, params, options, timeoutMillis)
+                }
+            is ModernAttemptResult.Handled -> recordModernHandled(attempt)
         }
+    }
+
+    private fun recordModernHandled(attempt: ModernAttemptResult.Handled): McpDetailedCallResult {
+        if (attempt.detail.outcome is McpCallOutcome.Complete ||
+            attempt.detail.outcome is McpCallOutcome.RpcFailure
+        ) {
+            clearUnreachable()
+            setDialect(McpDialectKind.Modern2026(attempt.activeVersion), markModernConnected = true)
+        }
+        return attempt.detail
     }
 
     private suspend fun callModernOnly(
@@ -556,6 +614,9 @@ class StreamableMcpClient(
         options: McpCallOptions,
         timeoutMillis: Long,
     ): McpDetailedCallResult {
+        if (!allowModernDialect) {
+            return McpDetailedCallResult(McpCallOutcome.TransportFailure("No modern MCP protocol versions configured.", retryable = false))
+        }
         modernDialect.reset()
         return when (
             val attempt = modernDialect.call(
@@ -572,24 +633,28 @@ class StreamableMcpClient(
                 }
                 attempt.detail
             }
-            is ModernAttemptResult.DowngradeToLegacy -> McpDetailedCallResult(
-                outcome = McpCallOutcome.RpcFailure(
-                    code = McpRpcErrorCodes.UNSUPPORTED_PROTOCOL_VERSION,
-                    message = "Server only supports legacy MCP version ${attempt.negotiatedVersion}.",
-                ),
-                httpStatus = 400,
-            )
-            is ModernAttemptResult.FallbackToLegacy -> McpDetailedCallResult(
-                outcome = McpCallOutcome.TransportFailure(
-                    message = messages.httpProblem(attempt.fallbackCause.statusCode) ?: "HTTP ${attempt.fallbackCause.statusCode}",
-                    statusCode = attempt.fallbackCause.statusCode,
-                    retryable = false,
-                ),
-                rawEnvelope = attempt.fallbackCause.rawBody,
-                httpStatus = attempt.fallbackCause.statusCode,
-            )
+            is ModernAttemptResult.DowngradeToLegacy -> unsupportedLegacyDetailedResult(attempt.negotiatedVersion)
+            is ModernAttemptResult.FallbackToLegacy -> fallbackRefusedDetailedResult(attempt.fallbackCause)
         }
     }
+
+    private fun unsupportedLegacyDetailedResult(version: String): McpDetailedCallResult = McpDetailedCallResult(
+        outcome = McpCallOutcome.RpcFailure(
+            code = McpRpcErrorCodes.UNSUPPORTED_PROTOCOL_VERSION,
+            message = "Server only supports legacy MCP version $version.",
+        ),
+        httpStatus = 400,
+    )
+
+    private fun fallbackRefusedDetailedResult(cause: McpHttpExchangeResult): McpDetailedCallResult = McpDetailedCallResult(
+        outcome = McpCallOutcome.TransportFailure(
+            message = messages.httpProblem(cause.statusCode) ?: "HTTP ${cause.statusCode}",
+            statusCode = cause.statusCode,
+            retryable = false,
+        ),
+        rawEnvelope = cause.rawBody,
+        httpStatus = cause.statusCode,
+    )
 
     private suspend fun callLegacy(
         method: String,
@@ -607,8 +672,14 @@ class StreamableMcpClient(
     private fun compatibleLegacyVersion(candidate: String): String =
         if (candidate in supportedLegacyVersions) candidate else effectivePreferredLegacyVersion
 
-    private fun cachedDialect(): McpDialectKind? =
-        if (protocolMode == McpProtocolMode.AUTO) dialectCache.get(dialectCacheKey) else null
+    private fun cachedDialect(): McpDialectKind? {
+        if (protocolMode != McpProtocolMode.AUTO) return null
+        val cached = dialectCache.get(dialectCacheKey) ?: return null
+        return when (cached) {
+            is McpDialectKind.Modern2026 -> if (cached.protocolVersion in supportedModernVersions) cached else null
+            is McpDialectKind.Legacy2025 -> if (allowLegacyFallback) cached else null
+        }
+    }
 
     private fun setDialect(kind: McpDialectKind, markModernConnected: Boolean) {
         stateLock.withLock {

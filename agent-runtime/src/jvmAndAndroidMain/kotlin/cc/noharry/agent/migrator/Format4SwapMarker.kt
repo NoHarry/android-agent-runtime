@@ -2,14 +2,15 @@ package cc.noharry.agent.migrator
 
 import cc.noharry.agent.runtime.log.store.LogSchema
 import java.io.File
-import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.time.Instant
 import java.util.UUID
 import kotlinx.serialization.json.Json
@@ -110,14 +111,16 @@ internal object Format4SwapMarker {
             return
         }
         val rootHeader = probeDbHeader(absRoot)
+        val stagingHasDb = hasDatabaseEntry(staging)
+        val backupExists = pathExistsStrict(backup)
         val isRootFormat4Unambiguous = rootHeader != null &&
             rootHeader.applicationId == LogSchema.APPLICATION_ID &&
             rootHeader.userVersion == LogSchema.USER_VERSION &&
-            !isFormat4Db(staging)
+            !stagingHasDb
         val isRootLegacyV1WithoutBackup = rootHeader != null &&
             rootHeader.applicationId == LogSchema.APPLICATION_ID &&
             rootHeader.userVersion == LogSchema.LEGACY_USER_VERSION &&
-            !backup.exists()
+            !backupExists
         if (isRootFormat4Unambiguous || isRootLegacyV1WithoutBackup) {
             if (staging.exists() && !staging.deleteRecursively()) {
                 throw Format4MigrationException("Cannot remove stale staging directory ${staging.path}.")
@@ -128,7 +131,7 @@ internal object Format4SwapMarker {
         throw Format4MigrationException(
             "Ambiguous Format 4 migration recovery state for ${absRoot.path}: marker ${marker.path} is active " +
                 "while root exists in an unexpected state (header=$rootHeader, stagingExists=${staging.exists()}, " +
-                "backupExists=${backup.exists()}). Preserving staging, backup, and marker untouched.",
+                "backupExists=$backupExists). Preserving staging, backup, and marker untouched.",
         )
     }
 
@@ -153,16 +156,36 @@ internal object Format4SwapMarker {
         }
     }
 
+    private fun readAttributesStrict(file: File): BasicFileAttributes? = try {
+        Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    } catch (_: NoSuchFileException) {
+        null
+    } catch (io: IOException) {
+        throw Format4MigrationException(
+            "Cannot inspect ${file.path} during migration recovery: ${io.message}",
+            io,
+        )
+    }
+
+    private fun pathExistsStrict(file: File): Boolean = readAttributesStrict(file) != null
+
+    private fun hasDatabaseEntry(dir: File): Boolean {
+        val dirAttrs = readAttributesStrict(dir) ?: return false
+        if (dirAttrs.isSymbolicLink || !dirAttrs.isDirectory) return false
+        return pathExistsStrict(File(dir, LogSchema.DATABASE))
+    }
+
     private fun isFormat4Db(dir: File): Boolean {
         val header = probeDbHeader(dir) ?: return false
         return header.applicationId == LogSchema.APPLICATION_ID && header.userVersion == LogSchema.USER_VERSION
     }
 
     private fun probeDbHeader(dir: File): DbHeader? {
-        val path = dir.toPath()
-        if (Files.isSymbolicLink(path) || !dir.isDirectory) return null
+        val dirAttrs = readAttributesStrict(dir) ?: return null
+        if (dirAttrs.isSymbolicLink || !dirAttrs.isDirectory) return null
         val dbFile = File(dir, LogSchema.DATABASE)
-        if (!dbFile.isFile || dbFile.length() < SQLITE_HEADER_BYTES) return null
+        val dbAttrs = readAttributesStrict(dbFile) ?: return null
+        if (dbAttrs.isSymbolicLink || !dbAttrs.isRegularFile) return null
         val header = readHeaderBytes(dbFile) ?: return null
         if (!hasSqliteMagic(header)) return null
         return DbHeader(
@@ -174,7 +197,7 @@ internal object Format4SwapMarker {
     private fun readHeaderBytes(dbFile: File): ByteArray? {
         val header = ByteArray(SQLITE_HEADER_BYTES)
         return try {
-            FileInputStream(dbFile).use { input ->
+            Files.newInputStream(dbFile.toPath()).use { input ->
                 var offset = 0
                 while (offset < header.size) {
                     val read = input.read(header, offset, header.size - offset)
@@ -183,8 +206,13 @@ internal object Format4SwapMarker {
                 }
             }
             header
-        } catch (_: IOException) {
+        } catch (_: NoSuchFileException) {
             null
+        } catch (io: IOException) {
+            throw Format4MigrationException(
+                "Cannot read database header ${dbFile.path} during migration recovery: ${io.message}",
+                io,
+            )
         }
     }
 

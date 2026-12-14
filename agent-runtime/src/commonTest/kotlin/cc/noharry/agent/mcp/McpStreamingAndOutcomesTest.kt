@@ -472,6 +472,99 @@ class McpStreamingAndOutcomesTest {
         assertTrue(client2.connect().ok)
         assertEquals(McpProtocolVersions.LEGACY_2025_06, seenInitVersions.last())
     }
+
+    @Test
+    fun autoModeWithModernOnlyVersionsIgnoresCachedLegacyAndNeverFallsBack() = runTest {
+        val sharedCache = McpDialectCache()
+        val methods = mutableListOf<String>()
+        val transport = RecordingStreamTransport { req ->
+            val method = req.rpcMethod() ?: req.method
+            methods += method
+            when (method) {
+                "server/discover", "tools/list" -> statusEvents(404)
+                "initialize" -> jsonEvents(
+                    """{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"2025-06-18"}}""",
+                    headers = mapOf("Mcp-Session-Id" to "s-legacy"),
+                )
+                "notifications/initialized" -> statusEvents(202)
+                else -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{}}""")
+            }
+        }
+        val legacyCapable = McpClient.http(
+            url = "https://mcp.modernonly.test/rpc",
+            http = transport,
+            clientName = "app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.AUTO,
+            dialectCache = sharedCache,
+        )
+        assertTrue(legacyCapable.connect().ok)
+        assertIs<McpDialectKind.Legacy2025>(legacyCapable.negotiatedDialect)
+        methods.clear()
+
+        val modernOnly = McpClient.http(
+            url = "https://mcp.modernonly.test/rpc",
+            http = transport,
+            clientName = "app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.AUTO,
+            supportedProtocolVersions = listOf(McpProtocolVersions.MODERN_2026),
+            dialectCache = sharedCache,
+        )
+        assertEquals(null, modernOnly.negotiatedDialect)
+        assertFalse(modernOnly.connect().ok)
+        assertEquals(listOf("server/discover"), methods)
+        assertEquals(null, modernOnly.negotiatedDialect)
+
+        val directList = assertIs<McpCallOutcome.TransportFailure>(modernOnly.listTools())
+        assertEquals(404, directList.statusCode)
+        assertEquals(listOf("server/discover", "tools/list"), methods)
+        assertEquals(null, modernOnly.negotiatedDialect)
+    }
+
+    @Test
+    fun autoModeWithLegacyOnlyVersionsIgnoresCachedModernDialect() = runTest {
+        val sharedCache = McpDialectCache()
+        val methods = mutableListOf<String>()
+        val transport = RecordingStreamTransport { req ->
+            val method = req.rpcMethod() ?: req.method
+            methods += method
+            when (method) {
+                "server/discover" -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"2026-07-28"}}""")
+                "initialize" -> jsonEvents(
+                    """{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"protocolVersion":"2025-06-18"}}""",
+                    headers = mapOf("Mcp-Session-Id" to "s-leg"),
+                )
+                "notifications/initialized" -> statusEvents(202)
+                else -> jsonEvents("""{"jsonrpc":"2.0","id":${req.rpcId()},"result":{"tools":[]}}""")
+            }
+        }
+        val modernClient = McpClient.http(
+            url = "https://mcp.legacyonly.test/rpc",
+            http = transport,
+            clientName = "app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.AUTO,
+            dialectCache = sharedCache,
+        )
+        assertTrue(modernClient.connect().ok)
+        assertIs<McpDialectKind.Modern2026>(modernClient.negotiatedDialect)
+        methods.clear()
+
+        val legacyOnly = McpClient.http(
+            url = "https://mcp.legacyonly.test/rpc",
+            http = transport,
+            clientName = "app",
+            clientVersion = "1.0",
+            protocolMode = McpProtocolMode.AUTO,
+            supportedProtocolVersions = listOf(McpProtocolVersions.LEGACY_2025_06),
+            dialectCache = sharedCache,
+        )
+        assertEquals(null, legacyOnly.negotiatedDialect)
+        assertTrue(legacyOnly.connect().ok)
+        assertEquals(McpDialectKind.Legacy2025("2025-06-18"), legacyOnly.negotiatedDialect)
+        assertEquals(listOf("initialize", "notifications/initialized"), methods)
+    }
 }
 
 private class FakeTaskStore : McpTaskStore {

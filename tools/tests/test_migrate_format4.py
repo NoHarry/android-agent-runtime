@@ -544,6 +544,53 @@ class MigrateFormat4Tests(unittest.TestCase):
                 leftovers = [p.name for p in self.base.iterdir() if p.name.startswith(f"fsync-err-{err_code}") or p.name.startswith(f".fsync-err-{err_code}")]
                 self.assertEqual([f"fsync-err-{err_code}"], leftovers)
 
+    def test_recovery_io_error_or_corrupt_staging_db_refuses_and_preserves_state(self):
+        # 1. Format 4 root + corrupt/truncated staging/log.db -> refuses as Ambiguous without deleting staging.
+        root1 = self.base / "eio-corrupt-staging"
+        _build_rich_v1_store(root1)
+        staged1 = self.base / "eio-corrupt-staging.migrating-corrupt1234"
+        migrate(root1, staged1)
+        backup1 = self.base / "eio-corrupt-staging.v1-backup-20261214T000030Z"
+        marker1 = migrate_format4._write_swap_marker(root1, staged1, backup1)
+        os.replace(root1, backup1)
+        root1.mkdir()
+        with closing(sqlite3.connect(root1 / "log.db")) as conn:
+            conn.execute(f"PRAGMA application_id = {migrate_format4.APPLICATION_ID}")
+            conn.execute(f"PRAGMA user_version = {migrate_format4.FORMAT4_USER_VERSION}")
+            conn.commit()
+        (staged1 / "log.db").write_bytes(b"short")
+        with self.assertRaisesRegex(MigrationError, "Ambiguous"):
+            recover_interrupted_swap(root1)
+        self.assertTrue(staged1.is_dir() and backup1.is_dir() and marker1.is_file())
+
+        # 2. EIO on lstat(staging/log.db) -> fails loudly without deleting staging.
+        real_lstat = os.lstat
+        resolved_staging_db = (staged1 / "log.db").resolve()
+
+        def eio_on_staging_db(path):
+            if Path(path) == resolved_staging_db:
+                raise OSError(errno.EIO, "injected EIO on staging log.db")
+            return real_lstat(path)
+
+        with mock.patch("migrate_format4.os.lstat", side_effect=eio_on_staging_db):
+            with self.assertRaisesRegex(MigrationError, "Cannot inspect"):
+                recover_interrupted_swap(root1)
+        self.assertTrue(staged1.is_dir() and backup1.is_dir() and marker1.is_file())
+
+        # 3. EIO reading root/log.db header -> fails loudly without deleting staging/backup/marker.
+        real_open = open
+        resolved_root_db = (root1 / "log.db").resolve()
+
+        def eio_on_root_open(path, *args, **kwargs):
+            if Path(path) == resolved_root_db:
+                raise OSError(errno.EIO, "injected EIO on root log.db")
+            return real_open(path, *args, **kwargs)
+
+        with mock.patch("builtins.open", side_effect=eio_on_root_open):
+            with self.assertRaisesRegex(MigrationError, "Cannot read database header"):
+                recover_interrupted_swap(root1)
+        self.assertTrue(staged1.is_dir() and backup1.is_dir() and marker1.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

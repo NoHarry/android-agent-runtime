@@ -17,6 +17,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import stat
 import sys
 import tempfile
 import time
@@ -862,20 +863,40 @@ SQLITE_MAGIC = b"SQLite format 3\x00"
 SQLITE_HEADER_BYTES = 100
 
 
+def _lstat_strict(path: Path) -> os.stat_result | None:
+    try:
+        return os.lstat(path)
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise MigrationError(f"Cannot inspect {path} during migration recovery: {exc}") from exc
+
+
+def _has_database_entry(directory: Path) -> bool:
+    dir_st = _lstat_strict(directory)
+    if dir_st is None or stat.S_ISLNK(dir_st.st_mode) or not stat.S_ISDIR(dir_st.st_mode):
+        return False
+    return _lstat_strict(directory / "log.db") is not None
+
+
 def _probe_sqlite_header(directory: Path) -> tuple[int, int] | None:
     """Strictly read-only 100-byte SQLite header probe returning (application_id, user_version) or None."""
-    if directory.is_symlink() or not directory.is_dir():
+    dir_st = _lstat_strict(directory)
+    if dir_st is None or stat.S_ISLNK(dir_st.st_mode) or not stat.S_ISDIR(dir_st.st_mode):
         return None
     db_path = directory / "log.db"
-    if not db_path.is_file():
+    db_st = _lstat_strict(db_path)
+    if db_st is None or stat.S_ISLNK(db_st.st_mode) or not stat.S_ISREG(db_st.st_mode):
         return None
     try:
-        if db_path.stat().st_size < SQLITE_HEADER_BYTES:
-            return None
         with open(db_path, "rb") as handle:
             header = handle.read(SQLITE_HEADER_BYTES)
-    except OSError:
+    except FileNotFoundError:
         return None
+    except OSError as exc:
+        raise MigrationError(
+            f"Cannot read database header {db_path} during migration recovery: {exc}"
+        ) from exc
     if len(header) < SQLITE_HEADER_BYTES or header[:16] != SQLITE_MAGIC:
         return None
     user_version = int.from_bytes(header[60:64], "big")
@@ -960,10 +981,12 @@ def _recover_existing_root(abs_root: Path, staging: Path, backup: Path, marker: 
         return
 
     root_header = _probe_sqlite_header(abs_root)
+    staging_has_db = _has_database_entry(staging)
+    backup_exists = _lstat_strict(backup) is not None
     is_root_format4_unambiguous = (
-        root_header == (APPLICATION_ID, FORMAT4_USER_VERSION) and not _is_format4_db(staging)
+        root_header == (APPLICATION_ID, FORMAT4_USER_VERSION) and not staging_has_db
     )
-    is_root_v1_without_backup = root_header == (APPLICATION_ID, LEGACY_USER_VERSION) and not backup.exists()
+    is_root_v1_without_backup = root_header == (APPLICATION_ID, LEGACY_USER_VERSION) and not backup_exists
     if is_root_format4_unambiguous or is_root_v1_without_backup:
         if staging.exists():
             shutil.rmtree(staging)
@@ -973,7 +996,7 @@ def _recover_existing_root(abs_root: Path, staging: Path, backup: Path, marker: 
     raise MigrationError(
         f"Ambiguous Format 4 migration recovery state for {abs_root}: marker {marker} is active while root exists "
         f"in an unexpected state (header={root_header}, staging_exists={staging.exists()}, "
-        f"backup_exists={backup.exists()}). Preserving staging, backup, and marker untouched."
+        f"backup_exists={backup_exists}). Preserving staging, backup, and marker untouched."
     )
 
 
