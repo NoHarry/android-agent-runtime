@@ -33,7 +33,7 @@ internal class SecretValues(
     private val executor: Executor = refresher ?: ownedPool!!
 
     @Volatile
-    private var snapshot = Snapshot(emptyList(), readAt = 0)
+    private var snapshot = Snapshot(emptyList(), readAt = 0, revision = 0)
 
     /** Adds a source of secret values, read at once; closing the handle removes it. */
     fun register(values: () -> Collection<String>): AutoCloseable {
@@ -48,7 +48,12 @@ internal class SecretValues(
     }
 
     /** The secrets read last, longest first; asks [executor] to read the sources again when they are a second old. */
-    fun current(): List<Secret> {
+    fun current(): List<Secret> = currentSnapshot().secrets
+
+    /** Store-local generation. Distinct credentials can have the same String.hashCode(). */
+    fun credentialsKey(): Int = currentSnapshot().revision
+
+    private fun currentSnapshot(): Snapshot {
         val current = snapshot
         val now = clock()
         if (sources.isNotEmpty() && now - current.readAt !in 0 until REFRESH_MILLIS) {
@@ -87,7 +92,7 @@ internal class SecretValues(
                 }
             }
         }
-        return current.secrets
+        return current
     }
 
     /** Reads every source now; tests or synchronous callers invoke this directly. */
@@ -104,11 +109,14 @@ internal class SecretValues(
     private fun publish(readAt: Long) {
         synchronized(this) {
             val values = sources.flatMap { it.last }.distinct().sortedByDescending { it.length }
-            snapshot = Snapshot(values.map(::Secret), readAt)
+            val previous = snapshot
+            snapshot = if (values == previous.secrets.map { it.value }) {
+                Snapshot(previous.secrets, readAt, previous.revision)
+            } else Snapshot(values.map(::Secret), readAt, previous.revision + 1)
         }
     }
 
-    private class Snapshot(val secrets: List<Secret>, val readAt: Long)
+    private class Snapshot(val secrets: List<Secret>, val readAt: Long, val revision: Int)
 
     private class Source(private val values: () -> Collection<String>) {
         @Volatile

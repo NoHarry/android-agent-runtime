@@ -17,7 +17,11 @@ import cc.noharry.agent.kernel.core.state.*
 import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.trace.*
 import cc.noharry.agent.runtime.log.LogFailedException
+import cc.noharry.agent.runtime.log.searchHistory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 internal class NativeToolLoop(
     private val modelClient: ModelClient?,
@@ -104,6 +108,7 @@ internal class NativeToolLoop(
         obligationLedger = obligationLedger,
         serviceAnswer = loopSettings.serviceAnswer,
         beforeToolBody = log::beforeToolBody,
+        searchHistory = turnLog::searchHistory,
         confirmedStart = log::confirmed,
     )
     private val roundRunner = NativeRoundRunner(
@@ -160,7 +165,14 @@ internal class NativeToolLoop(
         sessionRecorder.appendMessage(toolContext, input)
         // The run's requests start with the thread's history from here; its input is the first message of its own.
         log.input(input, historyLimit)
-        return endingOutsideRounds { startRun(client, request, runId, toolContext, emitPublicEvent) }
+        val timings = PreparationTimings()
+        log.calls.turnLog.preparation = timings
+        return try {
+            endingOutsideRounds { startRun(client, request, runId, toolContext, emitPublicEvent, timings) }
+        } finally {
+            // An early cancellation or a failing hook may have prevented the first request.
+            log.calls.turnLog.finishPreparation(reachedRequest = false)
+        }
     }
 
     /** [run] once its input is in the history: the rest of what it does before and around its rounds. */
@@ -170,52 +182,26 @@ internal class NativeToolLoop(
         runId: String,
         toolContext: MaterializerContext,
         emitPublicEvent: suspend (AgentEvent) -> Unit,
+        timings: PreparationTimings,
     ): NativeLoopOutcome {
-        runContextMessage(runContext, runContextAsSystem)?.let { sessionRecorder.appendMessage(toolContext, it); log.runContext(it) }
-        steeringQueue.open(toolContext, sessionRecorder)
-        val summaryBuilder = NativeLoopSummaryBuilder()
-        summaryBuilder.recordSessionInheritedTools(
-            activationStore.activated(runId)
-                .filter { it.metadata.source == SESSION_INHERITED_ACTIVATION_SOURCE }
-                .map { it.toolName },
-        )
-        retrieveMemorySelection(request.input, toolContext)?.let { selection ->
-            summaryBuilder.recordMemorySelection(selection.loopMatchSummaries(), selection.capabilityQueries)
-            activateMemoryHintTools(toolContext, summaryBuilder, selection)
-        }
-        prepareRuntimeTools(request.input, toolContext, mcpRegistry, activationStore, sessionRecorder)
-        val earlier = log.earlier()
-        when (backendToolExposure) {
-            BackendToolExposure.NATIVE_DEFERRED -> activationStore.keepLoadedToolsDeclared(runId, earlier, mcpRegistry, toolContext)
-            BackendToolExposure.CALL_TOOL -> activationStore.keepShownToolsCallable(runId, earlier, mcpRegistry, toolContext)
-            BackendToolExposure.DIRECT -> Unit
-        }
-        announceDeferredTools(runId, toolContext)
+        val summaryBuilder = prepareRun(request.input, toolContext, timings)
+        timings.measure("toolAnnouncementMs") { restoreAndAnnounceTools(toolContext) }
         val hookContext = toolContext.toHookContext()
-        hookChain.onRunStarted(hookContext)
-        // Pre-model: turn observers (explicit mutations) then context providers (data-only system suffix).
-        RuntimeContextHooks.notifyTurnInput(
-            turnObservers,
-            request,
-            runId,
-            nowEpochMillis(),
-            runtimeInstanceId = runtimeInstanceId,
-            obligationLedger = obligationLedger,
-        )
-        val contextSuffix =
-            RuntimeContextHooks.collectContextSystemSuffix(
-                contextProviders,
-                request,
-                runId,
-                nowEpochMillis(),
-                runtimeInstanceId = runtimeInstanceId,
-                timeoutMillis = loopSettings.contextTimeoutMillis,
-            )
-        persistedContextSuffix = listOfNotNull(contextSuffix, request.instructions).filter { it.isNotBlank() }.joinToString("\n\n")
+        timings.measure("runStartedHooksMs") { hookChain.onRunStarted(hookContext) }
+        val snapshot = timings.measure("hostContextMs") { collectHostContext(request, runId) }
+        persistedContextSuffix = request.instructions?.takeIf { it.isNotBlank() }.orEmpty()
         val activePromptResolver = promptResolver.withContextSuffix(persistedContextSuffix)
         val publicEvents = NativePublicEventBuffer(runId, traceRedactor, emitPublicEvent, log::loopNotice, log::network)
-        if (conversationCompactor.compactBeforeRun({ activePromptResolver.resolve(request.scene, request.sessionId).text },
-                { toolRegistry.tools(toolContext).modelTools }, toolContext, sessionRecorder, publicEvents, log.compaction(0, modelClient) { persistedContextSuffix })) announceDeferredTools(runId, toolContext)
+        val compacted = timings.measure("beforeRunCompactionMs") {
+            conversationCompactor.compactBeforeRun(
+                { activePromptResolver.resolve(request.scene, request.sessionId).text },
+                { toolRegistry.tools(toolContext).modelTools }, toolContext, sessionRecorder, publicEvents,
+                log.compaction(0, modelClient) { persistedContextSuffix },
+            )
+        }
+        if (compacted) announceDeferredTools(runId, toolContext)
+        timings.measure("hostContextAppendMs") { appendHostContext(toolContext, snapshot) }
+        if (compacted) appendTodoReminder(toolContext, "after-compaction")
         val outcome = continueLoop(
             client = client,
             runId = runId,
@@ -231,6 +217,85 @@ internal class NativeToolLoop(
             is NativeLoopOutcome.Terminal -> emitTerminalProbeEvents(outcome)
             else -> outcome // confirmation / user-input: probe finalized on eventual terminal
         }
+    }
+
+    private suspend fun prepareRun(
+        input: String, context: MaterializerContext, timings: PreparationTimings,
+    ): NativeLoopSummaryBuilder = coroutineScope {
+        timings.measure("runContextAppendMs") {
+            runContextMessage(runContext, runContextAsSystem)?.let {
+                sessionRecorder.appendMessage(context, it)
+                log.runContext(it)
+            }
+        }
+        timings.measure("steeringOpenMs") { steeringQueue.open(context, sessionRecorder) }
+        val summary = NativeLoopSummaryBuilder()
+        summary.recordSessionInheritedTools(
+            activationStore.activated(context.runId)
+                .filter { it.metadata.source == SESSION_INHERITED_ACTIVATION_SOURCE }
+                .map { it.toolName },
+        )
+        val memory = async(Dispatchers.IO) {
+            val lessons = timings.measure("memoryLessonsMs") {
+                if (memoryRetriever.policy.maxRetrievedLessons > 0) memoryLessonsFor(context.scene) else emptyList()
+            }
+            timings.measure("memorySelectionMs") {
+                if (memoryStore == null) null else memoryRetriever.retrieve(input, lessons, timings)
+            }
+        }
+        val snapshot = timings.measure("toolPreparationMs") {
+            timings.measure("catalogSnapshotMs") { mcpRegistry.snapshot(context, timings) }
+        }
+        val selection = memory.await()
+        selection?.let { summary.recordMemorySelection(it.loopMatchSummaries(), it.capabilityQueries) }
+        prepareRuntimeTools(input, context, mcpRegistry, activationStore, sessionRecorder, timings, snapshot) { catalog ->
+            if (selection != null) activateMemoryHintTools(context, summary, selection, catalog)
+        }
+        summary
+    }
+
+    private suspend fun restoreAndAnnounceTools(toolContext: MaterializerContext) {
+        val runId = toolContext.runId
+        when (backendToolExposure) {
+            BackendToolExposure.NATIVE_DEFERRED -> activationStore.keepLoadedToolsDeclared(runId, log.earlier(), mcpRegistry, toolContext)
+            BackendToolExposure.CALL_TOOL -> activationStore.keepShownToolsCallable(runId, log.earlier(), mcpRegistry, toolContext)
+            BackendToolExposure.DIRECT -> return
+        }
+        announceDeferredTools(runId, toolContext)
+    }
+
+    private suspend fun collectHostContext(request: AgentRequest, runId: String): ModelMessage? {
+        // Explicit mutations precede the data-only snapshot. Approval resumes read it from P1.
+        RuntimeContextHooks.notifyTurnInput(
+            turnObservers,
+            request,
+            runId,
+            nowEpochMillis(),
+            runtimeInstanceId = runtimeInstanceId,
+            obligationLedger = obligationLedger,
+        )
+        val rendered =
+            RuntimeContextHooks.collectHostContext(
+                contextProviders,
+                request,
+                runId,
+                nowEpochMillis(),
+                runtimeInstanceId = runtimeInstanceId,
+                timeoutMillis = loopSettings.contextTimeoutMillis,
+            )
+        val snapshot = rendered.ifEmpty {
+            if (log.latestHostContext() == null) return null
+            RuntimeContextRenderer.emptySnapshot
+        }
+        return runContextMessage(snapshot, runContextAsSystem)
+    }
+
+    private fun appendHostContext(context: MaterializerContext, snapshot: ModelMessage?) {
+        if (snapshot == null || log.hasHostContext(snapshot)) return
+        // A checkpoint may have removed a snapshot sent by a different provider.
+        val update = snapshot.copy(role = runContextRole(runContextAsSystem))
+        sessionRecorder.appendMessage(context, update)
+        log.runContext(update)
     }
 
     /**
@@ -265,6 +330,7 @@ internal class NativeToolLoop(
         promptResolverOverride: BootstrapPromptResolver = promptResolver,
     ): NativeLoopOutcome {
         var todoStateMayBeStale = hasStateAdvancingToolAfterLastTodoUpdate(log.own())
+        val hostContext = log.latestHostContext()
         steeringQueue.open(toolContext, sessionRecorder)
         var activeModelRef = modelRef
         var probeRoundIndex = 0
@@ -420,6 +486,7 @@ internal class NativeToolLoop(
                         log.compaction(budgetTracker.roundsStarted, modelClient) { persistedContextSuffix })
                     // Tools this round found are loaded (deferred mode) or, if compaction folded their schemas away, re-shown.
                     announceDeferredTools(runId, toolContext)
+                    if (compacted) appendHostContext(toolContext, hostContext)
                     if (compacted && !nextTodoStateMayBeStale) {
                         appendTodoReminder(toolContext, "after-compaction")
                     }
@@ -629,23 +696,13 @@ internal class NativeToolLoop(
         return (sceneLessons + globalLessons).distinctBy { runtimeMemoryLessonKey(it.content) }
     }
 
-    private suspend fun retrieveMemorySelection(
-        requestText: String,
-        toolContext: MaterializerContext,
-    ): RuntimeMemorySelection? {
-        if (memoryStore == null) return null
-        return memoryRetriever.retrieve(requestText, memoryLessonsFor(toolContext.scene))
-    }
-
-    private suspend fun activateMemoryHintTools(
+    private fun activateMemoryHintTools(
         toolContext: MaterializerContext,
         summaryBuilder: NativeLoopSummaryBuilder,
         selection: RuntimeMemorySelection,
+        tools: List<McpToolRef>,
     ) {
-        if (!mcpRegistry.isConfigured) return
         if (selection.capabilityQueries.isEmpty() || selection.maxPreactivatedTools <= 0) return
-        val tools = mcpRegistry.allTools(toolContext)
-        activationStore.recordCatalog(toolContext.runId, tools)
         val activated = linkedSetOf<String>()
         val available = activationStore.activated(toolContext.runId)
             .mapTo(linkedSetOf()) { it.toolName }

@@ -13,6 +13,12 @@ class LiveStorageFailuresTest {
 
     @After fun forget() = LiveStorageFailures.forget(null)
 
+    @Test fun aReplacementErrorUsesTheCredentialViewEvenBeforeAStoreOpens() {
+        LiveStorageFailures.record("th", "turn", "STORAGE_FAILED", "Basic YTpi")
+        val row = LiveStorageFailures.shown("th", listOf(ended(1, "turn"))).single() as ConversationItem.MessageItem
+        assertEquals("STORAGE_FAILED: Basic [redacted]", row.content)
+    }
+
     @Test fun aStorageFailureInOneConversationNeverRelabelsAnotherConversationsTurnOfTheSameId() {
         LiveStorageFailures.record("conv-b", "task-1", "STORAGE_FAILED", "The turn could not be logged.")
         val other = LiveStorageFailures.shown("conv-a", listOf(ended(1, "task-1")))

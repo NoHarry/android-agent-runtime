@@ -7,6 +7,8 @@ import cc.noharry.agent.appserver.protocol.*
 
 /** Compose the audited SDK item shape with record-derived metadata, never wall-clock guesses. */
 internal fun transcriptRows(state: TranscriptState, sdk: List<ThreadItem>, turns: Set<String>,
+    redactExtra: (ConversationItem) -> ConversationItem = { it.publicView(patternView) },
+    publicText: (String) -> String = patternView,
     renderFacts: (cc.noharry.agent.spi.SessionEvent, cc.noharry.agent.spi.SessionEventPayload.Fact) -> List<ConversationItem> = ::renderTranscriptFact,
 ): List<ConversationItem> {
     val byTurn = sdk.groupBy { it.turnId }
@@ -15,12 +17,31 @@ internal fun transcriptRows(state: TranscriptState, sdk: List<ThreadItem>, turns
         val items = all.filterNot { item -> item is Question && !item.async && all.any {
             it is ThreadItem.AgentMessage && it.text.trim() == item.text.trim()
         } }
-        val rows = items.mapNotNull { item -> projectTranscriptItem(item, sdkTranscriptId(item.id), turn, state) }
+        val rows = items.mapNotNull { item ->
+            projectTranscriptItem(item, sdkTranscriptId(item.id), turn, state)?.publicSdkRow(item, publicText)
+        }
         val factSeqs = state.factSeqs[turn.turnId].orEmpty().toHashSet()
         val facts = state.facts.filter { it.seq in factSeqs }
             .flatMap { renderFacts(it, it.payload as cc.noharry.agent.spi.SessionEventPayload.Fact) }
-        mergeTranscriptRows(rows, state.extraRows.filter { it.turnId == turn.turnId } + facts)
+        val extra = state.extraRows.filter { it.turnId == turn.turnId }.map(redactExtra)
+        mergeTranscriptRows(rows, extra + facts)
     }
+}
+
+/** SDK message bodies are already public. Host labels, joined inputs and constructed payloads are new text. */
+private fun ConversationItem.publicSdkRow(item: ThreadItem, view: (String) -> String): ConversationItem = when {
+    this is ConversationItem.TurnHeader && item is ThreadItem.UserMessage -> {
+        val joined = item.shown == null && item.input.count { it is InputPart.Text } > 1
+        val safe = if (joined) view(fullText) else fullText
+        copy(label = view(label), preview = view(if (joined) safe.takeWhole(TURN_PREVIEW_CHARS) else preview), fullText = safe)
+    }
+    this is ConversationItem.MessageItem && item !is ThreadItem.Error -> this
+    this is ConversationItem.ToolCallItem && item is ThreadItem.ToolCall -> copy(
+        toolName = view(toolName),
+        argumentsJson = if (argumentsJson == item.arguments) argumentsJson else argumentsJson?.let(view),
+        resultJson = if (resultJson == item.output) resultJson else resultJson?.let(view),
+    )
+    else -> publicView(view)
 }
 
 internal fun projectTranscriptItem(item: ThreadItem, id: Long, turn: SessionTurn, state: TranscriptState): ConversationItem? {

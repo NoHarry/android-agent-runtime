@@ -90,7 +90,8 @@ class OpenAiModelClient(
     override fun supportsImageInput(model: ModelRef?): Boolean {
         val selected = model?.modelId?.takeIf { it.isNotBlank() } ?: this.model
         val normalized = selected.lowercase()
-        return !isDeepSeekModel(selected) && !normalized.startsWith("gpt-3.5") &&
+        if (isDeepSeekModel(normalized)) return "deepseek-v4" in normalized || "deepseek-flash" in normalized
+        return !normalized.startsWith("gpt-3.5") &&
             normalized != "gpt-4" && !normalized.startsWith("gpt-4-0613") && !normalized.startsWith("gpt-4-0314")
     }
 
@@ -104,7 +105,7 @@ class OpenAiModelClient(
         val effectiveModel = request.modelRef?.modelId?.takeIf { it.isNotBlank() } ?: model
         return when (endpointMode) {
             OpenAiEndpointMode.RESPONSES ->
-                openAiResponsesWireProfile(effectiveModel, request, stream, serverSideSearch, searchCapability, maxOutputTokens)
+                openAiResponsesWireProfile(baseUrl, effectiveModel, request, stream, serverSideSearch, searchCapability, maxOutputTokens)
             OpenAiEndpointMode.CHAT_COMPLETIONS ->
                 openAiWireProfile(baseUrl, effectiveModel, request, stream, serverSideSearch, searchCapability, maxOutputTokens)
         }
@@ -113,76 +114,24 @@ class OpenAiModelClient(
     override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
         val apiKey = requireProviderApiKey(OPENAI_PROVIDER_NAME, apiKeyProvider)
         val effectiveModel = request.modelRef?.modelId?.takeIf { it.isNotBlank() } ?: model
-        if (endpointMode == OpenAiEndpointMode.RESPONSES && stream) {
-            openAiResponsesStreamEvents(
-                streamProviderRequest(
-                    OPENAI_PROVIDER_NAME,
-                    transport,
-                    openAiResponsesRequest(
-                        apiKey,
-                        baseUrl,
-                        effectiveModel,
-                        request,
-                        stream = true,
-                        serverSideSearch = serverSideSearch,
-                        searchCapability = searchCapability,
-                        maxOutputTokens = maxOutputTokens,
-                    ),
-                ),
-            ).collect { emit(it) }
-        } else if (endpointMode == OpenAiEndpointMode.RESPONSES) {
-            val events = openAiResponsesEvents(
-                executeProviderRequest(
-                    OPENAI_PROVIDER_NAME,
-                    transport,
-                    openAiResponsesRequest(
-                        apiKey,
-                        baseUrl,
-                        effectiveModel,
-                        request,
-                        serverSideSearch = serverSideSearch,
-                        searchCapability = searchCapability,
-                        maxOutputTokens = maxOutputTokens,
-                    ),
-                ),
+        val responses = endpointMode == OpenAiEndpointMode.RESPONSES
+        val httpRequest = if (responses) {
+            openAiResponsesRequest(
+                apiKey, baseUrl, effectiveModel, request, stream, serverSideSearch, searchCapability, maxOutputTokens,
             )
-            for (event in events) emit(event)
-        } else if (stream) {
-            openAiStreamEvents(
-                streamProviderRequest(
-                    OPENAI_PROVIDER_NAME,
-                    transport,
-                    openAiRequest(
-                        apiKey,
-                        baseUrl,
-                        effectiveModel,
-                        request,
-                        stream = true,
-                        serverSideSearch = serverSideSearch,
-                        searchCapability = searchCapability,
-                        maxOutputTokens = maxOutputTokens,
-                    ),
-                ),
-            ).collect { emit(it) }
         } else {
-            val events = openAiEvents(
-                executeProviderRequest(
-                    OPENAI_PROVIDER_NAME,
-                    transport,
-                    openAiRequest(
-                        apiKey,
-                        baseUrl,
-                        effectiveModel,
-                        request,
-                        serverSideSearch = serverSideSearch,
-                        searchCapability = searchCapability,
-                        maxOutputTokens = maxOutputTokens,
-                    ),
-                ),
+            openAiRequest(
+                apiKey, baseUrl, effectiveModel, request, stream, serverSideSearch, searchCapability, maxOutputTokens,
             )
-            for (event in events) {
-                emit(event)
-            }
+        }
+        if (stream) {
+            val source = streamProviderRequest(OPENAI_PROVIDER_NAME, transport, httpRequest)
+            val events = if (responses) openAiResponsesStreamEvents(source) else openAiStreamEvents(source)
+            events.collect { emit(it) }
+        } else {
+            val response = executeProviderRequest(OPENAI_PROVIDER_NAME, transport, httpRequest)
+            val events = if (responses) openAiResponsesEvents(response) else openAiEvents(response)
+            for (event in events) emit(event)
         }
         emit(ModelEvent.Completed)
     }

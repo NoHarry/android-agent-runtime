@@ -453,7 +453,9 @@ internal object HistoryProjection : cc.noharry.agent.runtime.log.IncrementalSnap
         }
         when (edit.op) {
             EditOp.REPLACE -> {
-                if (edit.reason == EditReason.COMPACTION) noteCheckpoint(state, record, range)
+                if (edit.reason == EditReason.COMPACTION && edit.messages.any { it.origin == MessageOrigin.SUMMARY }) {
+                    noteCheckpoint(state, record, range)
+                }
                 val kept = range.indices.filter { it in range.kept }.map { state.nodeList[it] }
                 val covered = state.nodeList.subList(range.indices.first, range.indices.last + 1)
                 covered.clear()

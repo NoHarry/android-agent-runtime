@@ -1,6 +1,7 @@
 package cc.noharry.agent.appserver.evidence
 
 import cc.noharry.agent.appserver.protocol.LessonEntry
+import cc.noharry.agent.appserver.session.takeWhole
 
 
 internal data class RunEvidence(
@@ -143,7 +144,7 @@ internal fun String.inputPreviewText(): String =
     replace("\n", " ")
         .replace(Regex("""\s+"""), " ")
         .trim()
-        .take(DEBUG_INPUT_PREVIEW_CHARS)
+        .takeWhole(DEBUG_INPUT_PREVIEW_CHARS)
 
 private fun durationOrZero(start: Long, end: Long): Long =
     if (start > 0 && end >= start) end - start else 0

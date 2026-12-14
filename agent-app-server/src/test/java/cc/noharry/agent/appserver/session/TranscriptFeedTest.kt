@@ -35,7 +35,7 @@ class TranscriptFeedTest {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         val published = MutableStateFlow(ThreadSnapshot("th", emptyList()))
         var publications = 0
-        val feed = TranscriptFeed(store, scope, publish = { _, page, _ -> publications++; published.value = page })
+        val feed = TranscriptFeed(store, scope, publish = { _, page, _ -> publications++; published.value = page.snapshot })
         try {
             store.record("th", RecordedTurn("first title", "first reply", "doubao", turnId = "one"))
             val first = feed.follow("th")

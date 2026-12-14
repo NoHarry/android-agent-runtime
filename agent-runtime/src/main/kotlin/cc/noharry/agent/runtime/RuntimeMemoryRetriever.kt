@@ -5,6 +5,7 @@ import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.kernel.core.memory.*
 
 import cc.noharry.agent.kernel.core.loop.RuntimeMemoryMatchSummary
+import cc.noharry.agent.kernel.core.trace.PreparationTimings
 /** A relevance-scored lesson selected for the current request. */
 internal data class RuntimeMemoryMatch(
     val lesson: RuntimeLesson,
@@ -37,11 +38,17 @@ class RuntimeMemoryRetriever @JvmOverloads constructor(
 ) {
     private val topics: List<MemoryTopic> = topics.toList()
 
-    internal fun retrieve(requestText: String, lessons: List<RuntimeLesson>): RuntimeMemorySelection {
+    internal fun retrieve(
+        requestText: String, lessons: List<RuntimeLesson>, timings: PreparationTimings? = null,
+    ): RuntimeMemorySelection {
+        if (policy.maxRetrievedLessons <= 0) return emptySelection()
+        val eligible = lessons.filter { it.isPrewarmEligible() }
+        if (eligible.isEmpty()) return emptySelection()
+        val started = System.nanoTime()
         val request = retrievalProfile(requestText, topics)
-        if (request.isEmpty() || policy.maxRetrievedLessons <= 0) return emptySelection()
-        val ranked = lessons.asSequence()
-            .filter { it.isPrewarmEligible() }
+        timings?.add("retrievalProfileMs", System.nanoTime() - started)
+        if (request.isEmpty()) return emptySelection()
+        val ranked = eligible.asSequence()
             .mapNotNull { lesson -> relevanceMatch(request, lesson) }
             .sortedWith(memoryMatchOrder())
             .toList()
@@ -136,7 +143,7 @@ private fun scoredCapabilityQueryOrder(): Comparator<ScoredCapabilityQuery> =
     compareByDescending<ScoredCapabilityQuery> { it.score }
         .thenByDescending { it.specificity }
 
-private data class RetrievalProfile(
+internal data class RetrievalProfile(
     val tokens: Set<String>,
     val domains: Set<MemoryTopic>,
 ) {
@@ -179,12 +186,10 @@ class MemoryTopic(
     }
 }
 
-private fun retrievalProfile(value: String, topics: List<MemoryTopic>): RetrievalProfile {
-    val normalized = normalizeRetrievalText(value)
-    val tokens = RETRIEVAL_TOKEN_PATTERN.findAll(normalized)
-        .map { it.value }
-        .filterNot { it in RETRIEVAL_STOP_WORDS }
-        .toSet()
+internal fun retrievalProfile(value: String, topics: List<MemoryTopic>): RetrievalProfile {
+    val tokens = linkedSetOf<String>()
+    val normalized = scanRetrievalText(value, tokens, normalize = topics.isNotEmpty())
+    if (topics.isEmpty()) return RetrievalProfile(tokens, emptySet())
     val domains = topics.filterTo(linkedSetOf()) { topic -> topic.matches(normalized, tokens) }
     return RetrievalProfile(tokens = tokens, domains = domains)
 }
@@ -197,22 +202,20 @@ private fun relevanceScore(
     lesson: RetrievalProfile,
     matchedDomains: Set<MemoryTopic>,
 ): Float {
-    val lexical = lexicalOverlap(request.tokens, lesson.tokens)
+    // Probe the request's index from the short lesson. Copying the request for each intersection
+    // previously made both allocation and work grow with request length times candidate count.
+    val shared = lesson.tokens.filter { it in request.tokens }
+    val denominator = minOf(request.tokens.size, lesson.tokens.size)
+    val lexical = if (denominator == 0) 0f else shared.size.toFloat() / denominator
     // A request outside the known topics: the words alone decide, and must mostly agree.
     if (request.domains.isEmpty()) {
-        val shared = (request.tokens intersect lesson.tokens) - GENERIC_WORDS
-        return if (lesson.domains.isEmpty() && shared.size >= MIN_SHARED_WORDS_WITHOUT_TOPIC) lexical else 0f
+        val specific = shared.count { it !in GENERIC_WORDS }
+        return if (lesson.domains.isEmpty() && specific >= MIN_SHARED_WORDS_WITHOUT_TOPIC) lexical else 0f
     }
     if (matchedDomains.isEmpty() || lesson.domains.isEmpty()) return 0f
     val coverage = matchedDomains.size.toFloat() / request.domains.size
     val precision = matchedDomains.size.toFloat() / lesson.domains.size
     return DOMAIN_COVERAGE_WEIGHT * coverage + DOMAIN_PRECISION_WEIGHT * precision + LEXICAL_WEIGHT * lexical
-}
-
-private fun lexicalOverlap(first: Set<String>, second: Set<String>): Float {
-    if (first.isEmpty() || second.isEmpty()) return 0f
-    val shared = first.intersect(second).size
-    return shared.toFloat() / minOf(first.size, second.size)
 }
 
 private fun String.containsDomainTerm(
@@ -230,11 +233,68 @@ private fun Set<String>.normalizedTerms(): Set<String> =
     mapNotNullTo(linkedSetOf()) { term -> normalizeRetrievalText(term).takeIf(String::isNotEmpty) }
 
 private fun normalizeRetrievalText(value: String): String =
-    CAMEL_CASE_RETRIEVAL_BOUNDARY.replace(value, "$1 $2")
-        .lowercase()
-        .replace(Regex("""[^\p{L}\p{N}]+"""), " ")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
+    scanRetrievalText(value, tokens = null, normalize = true)
+
+/** Script changes split tokens but do not insert spaces into phrases. Only topic matching needs the full text. */
+private fun scanRetrievalText(value: String, tokens: MutableSet<String>?, normalize: Boolean): String {
+    val normalized = if (normalize) StringBuilder(value.length) else null
+    val word = StringBuilder()
+    var space = false
+    var han = false
+    var hasSigma = false
+    fun flush() {
+        if (word.isEmpty()) return
+        val token = if (hasSigma) word.toString().lowercase() else word.toString()
+        if (tokens != null && token !in RETRIEVAL_STOP_WORDS) tokens.add(token)
+        if (space && normalized != null && normalized.isNotEmpty()) normalized.append(' ')
+        normalized?.append(token)
+        word.setLength(0)
+        space = false
+        hasSigma = false
+    }
+    var index = 0
+    var camelPrefix = false
+    while (index < value.length) {
+        val code = value.codePointAt(index)
+        index += Character.charCount(code)
+        val upper = code in 'A'.code..'Z'.code
+        val lowerOrDigit = code in 'a'.code..'z'.code || code in '0'.code..'9'.code
+        val separator = !upper && !lowerOrDigit && (code < ASCII_LIMIT || !isRetrievalLetterOrNumber(code))
+        val nextHan = code >= 0x3005 && isHanWordCharacter(code)
+        val camel = camelPrefix && upper
+        camelPrefix = lowerOrDigit
+        if (separator || camel || nextHan != han) flush()
+        if (separator || camel) space = true
+        if (separator) continue
+        han = nextHan
+        if (code == 'Σ'.code) {
+            // Lowercase the whole word to preserve context-sensitive final sigma.
+            hasSigma = true
+            word.append('Σ')
+        } else {
+            if (lowerOrDigit) word.append(code.toChar()) else word.appendCodePoint(Character.toLowerCase(code))
+            if (code == 'İ'.code) {
+                // Full lowercase produces i + a combining dot, which separates words.
+                flush()
+                space = true
+            }
+        }
+    }
+    flush()
+    return normalized?.toString().orEmpty()
+}
+
+private fun isRetrievalLetterOrNumber(code: Int): Boolean =
+    Character.isLetterOrDigit(code) || Character.getType(code) == Character.LETTER_NUMBER.toInt() ||
+        Character.getType(code) == Character.OTHER_NUMBER.toInt()
+
+// Han letters and numbers, including supplementary ideographs. UnicodeScript requires Android API 24.
+private fun isHanWordCharacter(code: Int): Boolean = when (code) {
+    0x3005, 0x3007, in 0x3021..0x3029, in 0x3038..0x303B, 0x16FE3,
+    in 0x3400..0x4DBF, in 0x4E00..0x9FFF, in 0xF900..0xFAFF,
+    in 0x20000..0x2EE5F, in 0x2F800..0x2FA1F, in 0x30000..0x33FFF -> true
+    else -> false
+}
 
 private fun memoryMatchOrder(): Comparator<RuntimeMemoryMatch> =
     compareByDescending<RuntimeMemoryMatch> { it.relevanceScore }
@@ -242,15 +302,11 @@ private fun memoryMatchOrder(): Comparator<RuntimeMemoryMatch> =
         .thenByDescending { it.lesson.hitCount }
         .thenByDescending { it.lesson.lastValidatedAtEpochMillis }
 
-/** A run of Han characters, or a word in any other script (the text holds letters, digits and spaces only by now). */
-private val RETRIEVAL_TOKEN_PATTERN = Regex("""\p{IsHan}+|[^\p{IsHan}\s]+""")
-
 /** Words too common in tool names and requests to tie a request to a lesson without a topic. */
 private val GENERIC_WORDS = setOf(
     "turn", "on", "off", "get", "open", "close", "list", "show", "my", "me", "is", "it", "in", "at", "what", "how",
     "please", "can", "you", "i", "new", "all", "info", "data", "status", "check", "car", "app", "do", "make",
 )
-private val CAMEL_CASE_RETRIEVAL_BOUNDARY = Regex("""([a-z0-9])([A-Z])""")
 private val RETRIEVAL_STOP_WORDS = setOf(
     "a", "an", "and", "capability", "efficient", "for", "hints", "observed", "of", "plan", "search", "set", "the", "to",
 )

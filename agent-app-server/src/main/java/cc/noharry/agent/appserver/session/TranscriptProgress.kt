@@ -9,8 +9,12 @@ internal fun retainTranscriptProgress(before: ConversationItem?, next: Conversat
     before is ConversationItem.ConfirmationItem && next is ConversationItem.ConfirmationItem && before.pendingId == next.pendingId &&
         before.status != ConfirmationStatus.PENDING && next.status == ConfirmationStatus.PENDING ->
         next.copy(status = before.status, resolvedAt = before.resolvedAt, mode = before.mode)
-    before is ConversationItem.MessageItem && next is ConversationItem.MessageItem && before.role == next.role ->
-        next.copy(content = if (before.content.startsWith(next.content)) before.content else next.content, final = before.final || next.final)
+    before is ConversationItem.MessageItem && next is ConversationItem.MessageItem && before.role == next.role -> {
+        val longer = before.content.length > next.content.length && before.content.startsWith(next.content)
+        if (longer || before.final && !next.final) next.copy(
+            content = if (longer) before.content else next.content, final = before.final || next.final,
+        ) else next
+    }
     before is ConversationItem.ToolCallItem && next is ConversationItem.ToolCallItem && before.toolCallId == next.toolCallId ->
         mergeToolProgress(before, next)
     else -> next

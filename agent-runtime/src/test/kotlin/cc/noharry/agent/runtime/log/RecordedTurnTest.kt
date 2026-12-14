@@ -27,6 +27,7 @@ import cc.noharry.agent.runtime.log.store.JdbcLogStorage
 import cc.noharry.agent.runtime.thread.DefaultThreadRuntime
 import cc.noharry.agent.spi.LogProjection
 import cc.noharry.agent.spi.SessionEvent
+import cc.noharry.agent.spi.SessionEventPayload
 import cc.noharry.agent.spi.SessionJson
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
@@ -34,12 +35,15 @@ import java.io.File
 import java.nio.file.Files
 import java.util.TimeZone
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -314,6 +318,73 @@ abstract class RecordedTurnTest {
         LogProjectionHarness.check(FactLines(), events)
         assertThrows(AssertionError::class.java) { LogProjectionHarness.check(Mutating, events) }
         assertThrows(AssertionError::class.java) { LogProjectionHarness.check(Lossy, events, snapshots = 6) }
+    }
+
+    @Test
+    fun evictionDropsHostSlotsAndRebuildsBothSnapshotAndUnsnapshottedInputs() = runBlocking {
+        val inputs = object : LogProjection<String> {
+            override val id = "full-input"
+            override val version = 1
+            override fun initial() = ""
+            override fun apply(state: String, event: SessionEvent) = (event.payload as? SessionEventPayload.UserMessage)?.text ?: state
+        }
+        val facts = FactLines()
+        val runtime = build(projections = listOf(inputs, facts))
+        val thread = runtime.startThread()
+        val words = "history ".repeat(20_000) + "🙂end"
+        thread.appendFact(FactInput("plans", "fired", SessionJson.Object(emptyMap())))
+        thread.record(RecordedTurn(words, "reply", "chat"))
+        val log = log(runtime, thread.id)
+        val expected = thread.read(facts)
+        assertEquals(words, thread.read(inputs))
+        assertEquals(2, hostSlots(log).size)
+        assertFalse(log.evictIfIdle(System.nanoTime(), Long.MAX_VALUE))
+        assertEquals(2, hostSlots(log).size)
+        withTimeout(5_000) { while (!log.evictIfIdle(System.nanoTime(), 0)) delay(10) }
+        assertTrue(log.loaded == null)
+        assertTrue("the handle retained host projection state", hostSlots(log).isEmpty())
+        assertEquals(words, thread.read(inputs))
+        assertEquals(expected, thread.read(facts))
+        assertEquals(2, hostSlots(log).size)
+    }
+
+    /** Check the resident handle directly: reloading alone resets a stale slot and could hide a retention bug. */
+    private fun hostSlots(log: ThreadLog): Map<*, *> {
+        val cache = checkNotNull(ThreadLog::class.java.getDeclaredField("hostCache").apply { isAccessible = true }.get(log))
+        return cache.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(cache) as Map<*, *>
+    }
+
+    @Test
+    fun evictionDetachesAnInFlightHostFoldWithoutWaitingForTheCallback() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        lateinit var handle: ThreadLog
+        val projection = object : LogProjection<Long> {
+            override val id = "blocked-fold"
+            override val version = 1
+            override fun initial() = -1L
+            override fun apply(state: Long, event: SessionEvent): Long {
+                check(!handle.lock.isHeldByCurrentThread)
+                if (event.payload is SessionEventPayload.RunFinished && entered.complete(Unit)) {
+                    check(release.await(10, TimeUnit.SECONDS))
+                }
+                return event.seq
+            }
+        }
+        val runtime = build(projections = listOf(projection))
+        val thread = runtime.startThread()
+        thread.record(RecordedTurn("input", "reply", "chat"))
+        handle = log(runtime, thread.id)
+        val read = async { thread.read(projection) }
+        try {
+            withTimeout(5_000) { entered.await() }
+            withTimeout(5_000) { while (!handle.evictIfIdle(System.nanoTime(), 0)) delay(10) }
+            assertTrue(hostSlots(handle).isEmpty())
+            assertFalse(read.isCompleted)
+        } finally { release.countDown() }
+        assertEquals(handle.lastSeq, read.await())
+        assertTrue("an old callback must not repopulate the handle", hostSlots(handle).isEmpty())
+        assertEquals(handle.lastSeq, thread.read(projection))
     }
 
     @Test

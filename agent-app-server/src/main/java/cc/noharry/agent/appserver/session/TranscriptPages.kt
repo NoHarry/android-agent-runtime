@@ -17,6 +17,8 @@ internal suspend fun transcriptPage(
     items: suspend (Set<String>) -> List<ThreadItem>,
     events: suspend (String) -> List<SessionEvent>,
     event: suspend (Long) -> SessionEvent?,
+    redactExtra: (ConversationItem) -> ConversationItem = { it.publicView(patternView) },
+    publicText: (String) -> String = patternView,
     renderFacts: (SessionEvent, SessionEventPayload.Fact) -> List<ConversationItem> = ::renderTranscriptFact,
 ): ThreadSnapshot {
     require(limit in 1..1000) { "Transcript page limit must be between 1 and 1000." }
@@ -28,12 +30,12 @@ internal suspend fun transcriptPage(
     while (index >= 0 && rows.size <= limit) {
         val turn = state.turns[index--]
         val metadata = turnMetadata(state, turn.turnId, events, event)
-        val current = transcriptRows(metadata, items(setOf(turn.turnId)), setOf(turn.turnId), renderFacts)
+        val current = transcriptRows(metadata, items(setOf(turn.turnId)), setOf(turn.turnId), redactExtra, publicText, renderFacts)
         rows = beforeCursor(current, beforeItemId.takeIf { turn.turnId == beforeTurn }) + rows
     }
     var unscopedRemain = false
     if (index < 0 && rows.size <= limit) {
-        val prefix = standaloneRows(state, beforeItemId.takeIf { beforeTurn == "" }, limit + 1 - rows.size, event, renderFacts)
+        val prefix = standaloneRows(state, beforeItemId.takeIf { beforeTurn == "" }, limit + 1 - rows.size, event, redactExtra, renderFacts)
         rows = prefix.first + rows
         unscopedRemain = prefix.second
     }
@@ -71,6 +73,7 @@ private fun beforeCursor(rows: List<ConversationItem>, cursor: Long?): List<Conv
 
 private suspend fun standaloneRows(state: TranscriptState, cursor: Long?, needed: Int,
     event: suspend (Long) -> SessionEvent?,
+    redactExtra: (ConversationItem) -> ConversationItem,
     renderFacts: (SessionEvent, SessionEventPayload.Fact) -> List<ConversationItem>,
 ): Pair<List<ConversationItem>, Boolean> {
     val seqs = (state.factSeqs[""].orEmpty() + state.unscopedSeqs).distinct().sorted()
@@ -83,7 +86,7 @@ private suspend fun standaloneRows(state: TranscriptState, cursor: Long?, needed
         val current = (raw.payload as? SessionEventPayload.Fact)?.let { renderFacts(raw, it) }
             ?: state.extraRows.filter { transcriptSequence(it.id) == seq }.ifEmpty {
                 TranscriptProjection.apply(TranscriptProjection.initial(), raw).extraRows
-            }
+            }.map(redactExtra)
         rows = beforeCursor(current, cursor?.takeIf { transcriptSequence(it) == seq }) + rows
     }
     return rows to (index >= 0)

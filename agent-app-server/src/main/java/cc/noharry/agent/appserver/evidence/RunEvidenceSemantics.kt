@@ -34,6 +34,7 @@ private val INTERNAL_DEBUG_TOOL_NAMES = setOf(
     "edit_file",
     "update_todo",
     "search_tools",
+    "search_history",
     "exec_js",
     "unknown",
 )

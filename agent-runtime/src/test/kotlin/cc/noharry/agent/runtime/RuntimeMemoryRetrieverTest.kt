@@ -13,6 +13,43 @@ import org.junit.Test
 
 class RuntimeMemoryRetrieverTest {
     @Test
+    fun scannerMatchesTheOriginalNormalizationAndTokenBoundaries() {
+        val samples = listOf(
+            "  Wi-Fi!! orderTracking2FA_the-Plan  ", "getURLValue_AND__aB9Dog",
+            "物流ABC订单𠀀42日本語かな。한글", "Café ½Ⅻ Καλημέρα ΟΣ İSTANBUL 😄",
+            "观察路线图 / routeMap", "!!", "the efficient capability search hints",
+        )
+        val stops = setOf("a", "and", "capability", "efficient", "hints", "plan", "search", "the")
+        for (sample in samples) {
+            val normalized = sample.replace(Regex("([a-z0-9])([A-Z])"), "$1 $2").lowercase()
+                .replace(Regex("""[^\p{L}\p{N}]+"""), " ").trim()
+            val expected = Regex("""\p{IsHan}+|[^\p{IsHan}\s]+""").findAll(normalized).map { it.value }.toSet() - stops
+            val topic = MemoryTopic("phrase", setOf(sample))
+            assertEquals(if (normalized.isEmpty()) emptySet() else setOf(normalized), topic.strongTerms)
+            assertEquals(sample, expected, retrievalProfile(sample, emptyList()).tokens)
+            assertEquals(sample, expected, retrievalProfile(sample, listOf(topic)).tokens)
+        }
+        val route = MemoryTopic("route", setOf("路线", "route map"), excludedPhrases = setOf("路线图", "routeMapDraft"))
+        assertTrue(retrievalProfile("路线图 route-map draft", listOf(route)).domains.isEmpty())
+        assertEquals(setOf(route), retrievalProfile("路线 route...Map", listOf(route)).domains)
+    }
+
+    @Test
+    fun dense128KiBInputKeepsMiddleTokensWithAndWithoutTopics() {
+        val pad = "the orderTracking! ".repeat(4000)
+        val input = (pad.take(65536) + "物流Wi-Fi " + pad).take(128 * 1024)
+        val wifi = MemoryTopic("wifi", setOf("Wi-Fi"))
+        val started = System.nanoTime()
+        val words = retrievalProfile(input, emptyList())
+        val withTopic = retrievalProfile(input, listOf(wifi))
+        val millis = (System.nanoTime() - started) / 1_000_000
+        assertEquals(words.tokens, withTopic.tokens)
+        assertTrue(words.tokens.containsAll(listOf("物流", "wi", "fi", "order", "tracking")))
+        assertEquals(setOf(wifi), withTopic.domains)
+        assertTrue("128 KiB took $millis ms", millis < 1000)
+    }
+
+    @Test
     fun unrelatedOrQueryOnlyLessonReturnsNoSelection() {
         val retriever = RuntimeMemoryRetriever()
         val lessons = listOf(

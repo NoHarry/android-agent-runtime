@@ -27,7 +27,7 @@ data class ProviderProfile(
     internal fun withModel(model: String): ProviderProfile =
         copy(model = model.trim().ifBlank { this.model })
 
-    internal fun toOption(activeProfileId: String): ProviderProfileOption =
+    internal fun toOption(activeProfileId: String, models: List<String> = emptyList(), ready: Boolean = false): ProviderProfileOption =
         ProviderProfileOption(
             id = id,
             label = displayLabel,
@@ -36,6 +36,8 @@ data class ProviderProfile(
             model = model,
             selected = id == activeProfileId,
             canDelete = id.isManualProfileId(),
+            models = models,
+            ready = ready,
         )
 }
 

@@ -43,13 +43,13 @@ internal object RuntimeSession {
         sessionCoordinator.isAdmitted(id) && !sessionCoordinator.isSessionDeleted(id)
     }
     private var status: String = "Idle"
-    private val modelOptions = ModelOptionsController(onChanged = ::notifyChanged)
+    private val modelOptions = ModelOptionsController()
     private val runner = RuntimeSessionRunner(
         scope = scope,
         transcript = transcript,
         sessionCoordinator = sessionCoordinator,
         currentConfig = { config },
-        loadConfig = { context -> ProviderConfig.load(context).also(::applyLoadedConfig) },
+        loadConfig = { context -> ProviderConfig.load(context).also { applyLoadedConfig(context, it) } },
         setProvider = { provider = it },
         setStatus = { status = it },
         streamEnabled = { streamEnabled },
@@ -70,7 +70,6 @@ internal object RuntimeSession {
         workspaceSelection = workspaceSelectionState(context.applicationContext)
         sessionCoordinator.bindFeed(context.applicationContext, scope, ::notifyChanged)
         sessionCoordinator.ensure(context.applicationContext)
-        refreshModelOptions(context.applicationContext)
         listeners += listener
         runner.refreshContextPanel(context.applicationContext)
         refreshTrajectory(context)
@@ -288,17 +287,15 @@ internal object RuntimeSession {
     }
     internal fun reloadConfig(context: Context) {
         val loaded = ProviderConfig.load(context.applicationContext)
-        applyLoadedConfig(loaded)
+        applyLoadedConfig(context, loaded)
         status = "Config reloaded"
         transcript.appendStatus(loaded.summary(loaded.activeProfile))
-        refreshModelOptions(context.applicationContext)
         notifyChanged()
     }
     /** The screens changed language: the config's worded names follow (on-device model); this session's choices stay. */
     internal fun languageChanged(context: Context) {
         if (config == null) return
-        config = ProviderConfig.load(context.applicationContext)
-        refreshModelOptions(context.applicationContext)
+        applyLoadedConfig(context, ProviderConfig.load(context.applicationContext), resetStream = false)
         notifyChanged()
     }
     internal fun selectProvider(context: Context, selected: ModelProvider) {
@@ -311,26 +308,23 @@ internal object RuntimeSession {
         provider = selected
         status = "Provider: ${selected.label}"
         transcript.appendStatus("Provider switched to ${selected.label}")
-        refreshModelOptions(context.applicationContext)
         notifyChanged()
     }
     fun selectProfile(context: Context, profileId: String) {
         val loaded = ProviderConfig.saveSelectedProfile(context.applicationContext, profileId)
         AppHost.models.selected(loaded.activeProfile)
         forceLiveBackend()
-        applyLoadedConfig(loaded)
+        applyLoadedConfig(context, loaded)
         status = "Profile: ${loaded.activeProfile.displayLabel}"
         transcript.appendStatus("Profile switched to ${loaded.activeProfile.displayLabel}")
-        refreshModelOptions(context.applicationContext)
         notifyChanged()
     }
     internal fun setManualProfileEnabled(context: Context, enabled: Boolean) {
         val loaded = ProviderConfig.saveManualProfileEnabled(context.applicationContext, enabled)
         forceLiveBackend()
-        applyLoadedConfig(loaded)
+        applyLoadedConfig(context, loaded)
         status = if (enabled) "Manual profile" else "Config default profile"
         transcript.appendStatus("Profile mode: ${status}")
-        refreshModelOptions(context.applicationContext)
         notifyChanged()
     }
     fun saveProviderOverride(
@@ -342,12 +336,11 @@ internal object RuntimeSession {
         endpoint: ProviderEndpoint,
     ) {
         val profile = activeProfile(context.applicationContext) ?: return
-        config = saveProviderOverrideChoice(context.applicationContext, profile, config, apiKey, model, baseUrl, endpoint, selectedProvider)
+        val loaded = saveProviderOverrideChoice(context.applicationContext, profile, config, apiKey, model, baseUrl, endpoint, selectedProvider)
         forceLiveBackend()
-        provider = config?.activeProfile?.provider ?: profile.provider
+        applyLoadedConfig(context, loaded, resetStream = false)
         status = "Config saved"
         transcript.appendStatus("${profile.displayLabel} config saved in app settings.")
-        refreshModelOptions(context.applicationContext)
         notifyChanged()
     }
     internal fun saveNewProviderProfile(
@@ -369,25 +362,24 @@ internal object RuntimeSession {
             baseUrl,
         )
         forceLiveBackend()
-        applyLoadedConfig(loaded)
+        applyLoadedConfig(context, loaded)
         status = "Profile added: ${loaded.activeProfile.displayLabel}"
         transcript.appendStatus("${loaded.activeProfile.displayLabel} provider saved in app settings.")
-        refreshModelOptions(context.applicationContext)
         notifyChanged()
         return loaded.activeProfile.id
     }
     internal fun saveProviderModels(context: Context, editor: ProviderEditState, models: List<String>) {
-        saveProviderModelList(context.applicationContext, editor, models)
-        refreshModelOptions(context.applicationContext)
+        val app = context.applicationContext
+        val loaded = (config ?: ProviderConfig.load(app)).saveCuratedModels(app, editor, models)
+        applyLoadedConfig(app, loaded, resetStream = false)
         notifyChanged()
     }
     internal fun deleteProviderProfile(context: Context, profileId: String) {
         val loaded = ProviderConfig.deleteSavedProfile(context.applicationContext, profileId)
         if (profileId.isManualProfileId()) deleteProviderModels(context.applicationContext, profileId)
-        applyLoadedConfig(loaded)
+        applyLoadedConfig(context, loaded)
         status = "Profile deleted"
         transcript.appendStatus("Provider profile deleted.")
-        refreshModelOptions(context.applicationContext)
         notifyChanged()
     }
     internal fun fetchProviderModels(
@@ -421,13 +413,16 @@ internal object RuntimeSession {
             notifyChanged()
         }
     }
-    internal fun selectModel(context: Context, model: String) {
-        ensureConfig(context.applicationContext)
+    internal fun selectModel(context: Context, model: String, profileId: String? = null) {
+        val app = context.applicationContext
+        ensureConfig(app)
         val activeConfig = config ?: return
-        val profile = activeConfig.activeProfile
-        config = saveSelectedModel(context.applicationContext, profile, activeConfig, model) ?: return
-        config?.activeProfile?.let(AppHost.models::selected)
-        provider = config?.activeProfile?.provider ?: profile.provider
+        val target = if (profileId == null) activeConfig.activeProfileId else profileId.matchProfileId(activeConfig.profiles)
+        val profile = activeConfig.profiles.firstOrNull { it.id == target } ?: return
+        val loaded = saveSelectedModel(app, profile, activeConfig, model) ?: return
+        if (profileId != null) forceLiveBackend()
+        applyLoadedConfig(app, loaded, resetStream = target != activeConfig.activeProfileId)
+        AppHost.models.selected(loaded.activeProfile)
         status = "Model: ${model.trim()}"
         transcript.appendStatus("Model selected: ${model.trim()}")
         notifyChanged()
@@ -436,8 +431,8 @@ internal object RuntimeSession {
         ensureConfig(context.applicationContext)
         val activeConfig = config ?: return
         val profile = activeConfig.activeProfile
-        config = saveSelectedVariant(context.applicationContext, profile, activeConfig, variant) ?: return
-        provider = config?.activeProfile?.provider ?: profile.provider
+        val loaded = saveSelectedVariant(context.applicationContext, profile, activeConfig, variant) ?: return
+        applyLoadedConfig(context, loaded, resetStream = false)
         val label = variant.trim().takeUnless { it.equals(DEFAULT_DEBUG_VARIANT_ID, ignoreCase = true) }.orEmpty().ifBlank { "Default" }
         status = "Variant: $label"
         transcript.appendStatus("Reasoning variant selected: $label")
@@ -482,18 +477,13 @@ internal object RuntimeSession {
     /** 陪聊: the latest exchanges of the selected session (agent and companion alike), oldest first, for its context. */
     suspend fun recentExchanges(context: Context, limit: Int = OUTSIDE_CONTEXT_TURNS): List<Pair<String, String>> =
         withContext(Dispatchers.IO) {
-            runCatching { sessionCoordinator.ensure(context.applicationContext).readTurns(sessionCoordinator.activeSessionId) }
-                .getOrDefault(emptyList())
-                .filter { it.userText.isNotBlank() && it.finalResponse.isNotBlank() }
-                .takeLast(limit)
-                .map { it.userText to it.finalResponse }
+            try {
+                sessionCoordinator.ensure(context.applicationContext).recentExchanges(sessionCoordinator.activeSessionId, limit)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { emptyList() }
         }
 
-    /**
-     * An external exchange becomes a turn like the agent's (shown on the card, kept in the session so the agent sees it
-     * later when [forModel] is non-null) and is announced unless [speak] is off. [label] names the source for the
-     * status line.
-     */
+    /** Records an external exchange for the card, for model history when [forModel] is set, and for speech when [speak] is on. */
     fun recordExternalTurn(
         context: Context,
         words: String,
@@ -516,6 +506,38 @@ internal object RuntimeSession {
         ensureConfig(app)
         val id = RequestIds.next(scene)
         val sessionId = threadId ?: sessionCoordinator.activeSessionId
+        return launchRecording(app, sessionId, ticket, throwOnRefusal) { admitted ->
+            if (!admitted()) return@launchRecording reportUnrecorded(sessionId, IllegalStateException("The conversation was deleted."))
+            val failure = runCatching {
+                withContext(Dispatchers.IO) {
+                    val store = AppConversationStores.forContext(app)
+                    check(admitted()) { "The conversation was deleted." }
+                    store.record(sessionId,
+                        cc.noharry.agent.RecordedTurn(words, reply, scene, forModel = forModel, turnId = id, usage = usage),
+                        mayCreate = admitted)
+                }
+                if (!admitted()) return@launchRecording
+                sessionCoordinator.refreshTranscript(app, sessionId)
+            }.exceptionOrNull()
+            if (sessionCoordinator.activeSessionId != sessionId || !admitted()) return@launchRecording reportUnrecorded(sessionId, failure)
+            if (failure != null) {
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                status = "Conversation recording failed"
+                transcript.appendError("Conversation recording", redactToolPayload(failure.message ?: failure.javaClass.simpleName))
+            } else {
+                note?.let { text -> transcript.appendMessage(TranscriptRole.NOTICE, redactToolPayload(text)) }
+                if (!runner.isRunning) runner.showOutsideRequest(id, words)
+                status = statusText ?: app.getString(R.string.runtime_status_chat, label)
+                if (speak) runner.announceReply(app, reply)
+            }
+            notifyChanged()
+        }
+    }
+
+    private fun launchRecording(
+        app: Context, sessionId: String, ticket: Long, throwOnRefusal: Boolean,
+        record: suspend (admitted: () -> Boolean) -> Unit,
+    ): Job {
         fun admitted() = recordedAdmission.accepts(ticket) && !sessionCoordinator.isSessionDeleted(sessionId)
         fun releasePendingRecord() {
             pendingRecordedThreads[sessionId]?.let { counter ->
@@ -534,34 +556,7 @@ internal object RuntimeSession {
             throw failure
         }
         return scope.launch {
-            try {
-                if (!admitted()) return@launch reportUnrecorded(sessionId, IllegalStateException("The conversation was deleted."))
-                val failure = runCatching {
-                    withContext(Dispatchers.IO) {
-                        val store = AppConversationStores.forContext(app)
-                        check(admitted()) { "The conversation was deleted." }
-                        store.record(sessionId,
-                            cc.noharry.agent.RecordedTurn(words, reply, scene, forModel = forModel, turnId = id, usage = usage),
-                            mayCreate = ::admitted)
-                    }
-                    if (!admitted()) return@launch
-                    sessionCoordinator.refreshTranscript(app, sessionId)
-                }.exceptionOrNull()
-                if (sessionCoordinator.activeSessionId != sessionId || !admitted()) return@launch reportUnrecorded(sessionId, failure)
-                if (failure != null) {
-                    if (failure is kotlinx.coroutines.CancellationException) throw failure
-                    status = "Conversation recording failed"
-                    transcript.appendError("Conversation recording", redactToolPayload(failure.message ?: failure.javaClass.simpleName))
-                } else {
-                    note?.let { text -> transcript.appendMessage(TranscriptRole.NOTICE, redactToolPayload(text)) }
-                    if (!runner.isRunning) runner.showOutsideRequest(id, words)
-                    status = statusText ?: app.getString(R.string.runtime_status_chat, label)
-                    if (speak) runner.announceReply(app, reply)
-                }
-                notifyChanged()
-            } finally {
-                releasePendingRecord()
-            }
+            try { record(::admitted) } finally { releasePendingRecord() }
         }
     }
 
@@ -604,12 +599,7 @@ internal object RuntimeSession {
             }
             // A runtime row, not a status line: the console never shows ambient status.
             val shown = AppSubagents.displayContext
-            val detail = when (change) {
-                SubagentChange.STARTED -> shown.getString(R.string.console_subagent_task, status.task)
-                SubagentChange.FINISHED -> status.result.ifEmpty { status.error }.take(SUBAGENT_DETAIL_CHARS)
-                else -> status.latest
-            }
-            transcript.appendRuntime(status.transcriptLine(change, shown), detail)
+            transcript.appendRuntime(status.transcriptLine(change, shown), status.latest)
             notifyChanged()
         }
     }
@@ -630,12 +620,12 @@ internal object RuntimeSession {
                 // Release the shared report mutex during backoff, so another target can make progress.
                 delay(30_000)
             }
-            followUpOnceSpoken(app, since)
+            runner.followUpOnceSpoken(app, since)
         }
     }
 
     private suspend fun trySubagentReport(app: Context, report: cc.noharry.agent.runtime.SubagentReport): Boolean {
-        awaitIdleDevice(holdForReading = false)
+        runner.awaitIdleDevice(holdForReading = false)
         prepareExecutionConfiguration(app)
         if (sessionCoordinator.isSessionDeleted(report.parentSessionId)) return false
         if (runner.activeRunSnapshots().any { it.sessionId == report.parentSessionId && it.isActive }) return true
@@ -668,7 +658,7 @@ internal object RuntimeSession {
         val receipt = engine.journal.enqueue(delivery.producer ?: "app", delivery)
         val since = SystemClock.elapsedRealtime()
         engine.queue.submit(receipt.key, delivery.observer ?: delivery, delivery.observerActive) {
-            if (delivery.said == null) scope.launch { followUpOnceSpoken(app, since) }
+            if (delivery.said == null) scope.launch { runner.followUpOnceSpoken(app, since) }
             delivery.delivered()
             trajectoryRepository?.releaseInactiveSoon()
         }
@@ -699,18 +689,7 @@ internal object RuntimeSession {
                 }
                 runner.announceReply(app, requireNotNull(row.said))
             })
-        DeliveryQueue(scope, journal, reportQueue, { awaitIdleDevice(); Unit }, executor)
-    }
-
-    /**
-     * Once the turn just delivered has been answered aloud (at most [DELEGATION_REPORT_WAIT_MS]), listening opens
-     * again, so a reply to it is heard without the wake word ([VoicePort.listenAfterReport]). Not before: a voice
-     * service's session open meanwhile speaks for the assistant, and the answer it never heard would go unsaid. Not at
-     * all when the card's X closed voice after [since].
-     */
-    private suspend fun followUpOnceSpoken(app: Context, since: Long) {
-        if (awaitIdleDevice(holdForReading = false) != null) runCatching { RuntimeVoice.port.listenAfterReport(app, since) }
-            .onFailure { android.util.Log.w("AppServer", "voice listenAfterReport failed", it) }
+        DeliveryQueue(scope, journal, reportQueue, { runner.awaitIdleDevice() }, executor)
     }
 
     /** The card's X: the run going on now finishes without speaking ([RunSpeech]). */
@@ -723,20 +702,6 @@ internal object RuntimeSession {
 
     /** One report at a time: the next one checks only after this one's turn has started. */
     private val reportQueue = Mutex()
-
-    /**
-     * Until no run is going and the card's result has been read (at most [DELEGATION_REPORT_WAIT_MS]; the card needs a
-     * moment after a run ends to show its result and start holding reports). A subagent's report instead waits only until the answer
-     * is spoken ([holdForReading] false): it adds to the result on the card rather than replacing it with something else,
-     * and holding it for the reading time would keep a report back long after that answer ended.
-     */
-    private suspend fun awaitIdleDevice(holdForReading: Boolean = true) = withTimeoutOrNull(DELEGATION_REPORT_WAIT_MS) {
-        val busy = { runner.isRunning || if (holdForReading) Presenter.reading() else runCatching { RuntimeVoice.port.active.value }.getOrDefault(false) }
-        do {
-            while (busy()) delay(DELEGATION_REPORT_POLL_MS)
-            delay(RESULT_SETTLE_MS)
-        } while (busy())
-    }
 
     /** Late answers to an ended run become a new turn in the selected session; the ended run never revives. */
     internal fun answerQuestion(context: Context, question: UserQuestion, text: String) =
@@ -820,7 +785,7 @@ internal object RuntimeSession {
             rawText = rawText,
             stream = stream,
             transcript = transcript,
-            applyLoadedConfig = ::applyLoadedConfig,
+            applyLoadedConfig = { applyLoadedConfig(context, it) },
             setStatus = { status = it },
             notifyChanged = ::notifyChanged,
         )
@@ -873,7 +838,7 @@ internal object RuntimeSession {
         val loaded = withContext(Dispatchers.IO) {
             (if (needModel) ProviderConfig.load(context) else null) to (if (needMcp) loadMcpProviders(context) else null)
         }
-        if (config == null) loaded.first?.let(::applyLoadedConfig)
+        if (config == null) loaded.first?.let { applyLoadedConfig(context, it) }
         if (mcpProviders.isEmpty()) loaded.second?.let { mcpProviders = it }
         AppConversationStores.forContext(context).open()
     }
@@ -926,13 +891,14 @@ internal object RuntimeSession {
     }
     private fun ensureConfig(context: Context) {
         if (config == null) {
-            applyLoadedConfig(ProviderConfig.load(context))
+            applyLoadedConfig(context, ProviderConfig.load(context))
         }
     }
-    private fun applyLoadedConfig(loaded: ProviderConfig) {
+    private fun applyLoadedConfig(context: Context, loaded: ProviderConfig, resetStream: Boolean = true) {
+        modelOptions.refresh(context.applicationContext, loaded)
         config = loaded
         provider = loaded.activeProfile.provider
-        streamEnabled = loaded.streamEnabled
+        if (resetStream) streamEnabled = loaded.streamEnabled
     }
     private fun activeProfile(context: Context): ProviderProfile? {
         ensureConfig(context)
@@ -986,9 +952,6 @@ internal object RuntimeSession {
             runStartedAtEpochMillis = runner.runStartedAtEpochMillis,
         ).withRun(status, runner.isRunning, runner.lastRunSummary)
     }
-    private fun refreshModelOptions(context: Context) {
-        config?.let { modelOptions.refresh(context, it.activeProfile, it) }
-    }
     private fun forceLiveBackend() {
         useSimulatedModel = false
     }
@@ -996,5 +959,3 @@ internal object RuntimeSession {
     private fun streamLabel(): String = if (streamEnabled) "stream" else "non-stream"
     private fun backendLabel(): String = if (useSimulatedModel) SIMULATED_MODEL_LABEL else LIVE_MODEL_LABEL
 }
-
-private const val SUBAGENT_DETAIL_CHARS = 600

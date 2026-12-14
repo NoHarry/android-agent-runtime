@@ -28,7 +28,7 @@ internal suspend fun readLoggedRunEvidence(runtime: AgentRuntime, threadId: Stri
         stream = "", backend = "", finalStatus = turn.finalStatus,
         finalCompletionOutcome = result?.completion?.outcome?.name ?: turn.completionOutcome,
         finalErrorCode = result?.errorCode, failureEventCode = null, finalResponse = turn.finalResponse,
-        tools = tools, requiresBusinessAction = turn.userText.requiresBusinessAction(), counts = RunEvidenceCounts.from(tools),
+        tools = tools, requiresBusinessAction = input.requiresBusinessAction(), counts = RunEvidenceCounts.from(tools),
         loopProbes = loggedLoopProbes(runtime.diagnostics.getRuntimeTraceEvents(threadId, turnId)),
     )
 }

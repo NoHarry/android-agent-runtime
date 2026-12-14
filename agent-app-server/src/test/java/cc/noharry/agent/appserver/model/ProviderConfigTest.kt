@@ -291,6 +291,14 @@ class ProviderConfigTest {
         assertTrue(config.isReady(profile))
         assertEquals("local", config.effectiveApiKey(profile))
         assertFalse(config.editState(profile).manualProfileEnabled)
+        assertTrue(config.editState(profile).profileOptions.single().ready)
+        val remote = profile.copy(id = "remote", apiKey = "key", baseUrl = "https://example.test")
+        val inactive = config.copy(activeProfileId = remote.id, profiles = listOf(profile, remote))
+        assertTrue(inactive.isReady(profile))
+        assertFalse(inactive.editState(remote).profileOptions.first().ready)
+        assertTrue(inactive.editState(remote).profileOptions.last().ready)
+        val keyed = inactive.copy(profiles = listOf(profile.copy(apiKey = "key"), remote))
+        assertTrue(keyed.editState(remote).profileOptions.first().ready)
     }
 
     @Test
@@ -396,5 +404,25 @@ class ProviderConfigTest {
             "AGENT_RUNTIME_PROVIDER_PROFILE_DEEPSEEK_MODEL" to "deepseek-reasoner",
             "AGENT_RUNTIME_PROVIDER_PROFILE_DEEPSEEK_API_KEY" to "deepseek-key",
         )
+
+    @Test
+    fun partialOverridePreservesResponsesEndpoint() {
+        val base = ProviderProfile(
+            id = "third_party",
+            label = "Third Party",
+            provider = ModelProvider.OPENAI,
+            apiKey = "secret",
+            model = "gpt-6.3-astra",
+            baseUrl = "https://example.test/v1",
+            endpoint = ProviderEndpoint.RESPONSES,
+            endpointGiven = true,
+        )
+        val merged = listOf(base).withSavedProfiles(
+            mapOf("third_party" to ProviderProfileOverride(model = "gpt-6.3-astra", variant = "high")),
+        ).single()
+
+        assertEquals(ProviderEndpoint.RESPONSES, merged.endpoint)
+        assertEquals("high", merged.variant)
+    }
 
 }

@@ -16,6 +16,8 @@ import cc.noharry.agent.spi.mcp.McpClientProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.put
 
 /**
@@ -60,7 +62,10 @@ class AndroidUseToolProvider internal constructor(
         if (device.isConnected()) ToolInitializeResult.connected() else ToolInitializeResult.failed(NOT_CONNECTED_MESSAGE)
 
     override suspend fun listTools(): List<ToolDescriptor> =
-        listOf(observeToolDescriptor(options.fallbackOnly), actionToolDescriptor(options.fallbackOnly))
+        listOf(
+            observeToolDescriptor(options.fallbackOnly, options.smartScreenshots),
+            actionToolDescriptor(options.fallbackOnly, options.smartScreenshots),
+        )
 
     override val remotePrefetchEnabled: Boolean get() = false
 
@@ -77,8 +82,12 @@ class AndroidUseToolProvider internal constructor(
         }
         return try {
             announce(context.runId)
+            if (options.smartScreenshots) book.beginRun(context.runId)
             when (toolName) {
-                ANDROID_OBSERVE -> successResult(observe(args.int("displayId") ?: 0))
+                ANDROID_OBSERVE -> {
+                    val include = (args["includeScreenshot"] as? JsonPrimitive)?.booleanOrNull
+                    successResult(observe(args.int("displayId") ?: 0, includeScreenshot = include))
+                }
                 ANDROID_ACTION -> act(args)
                 else -> failureResult(ARGUMENT_INVALID, "Unknown Android Use tool: $toolName")
             }
@@ -96,23 +105,25 @@ class AndroidUseToolProvider internal constructor(
             ?: return failureResult(ARGUMENT_INVALID, "Unknown action: ${args.string("action")}")
         val latest = book.latest(displayId)
         if (latest == null || args.string("observationId") != latest.id) {
-            return failureResult(STALE_OBSERVATION, "Act on the latest observation; a fresh one is attached.", observe(displayId))
+            val fresh = observe(displayId, afterAction = latest)
+            return failureResult(STALE_OBSERVATION, "Act on the latest observation. A fresh one is attached.", fresh)
         }
         val outcome = try {
             runner.perform(action, args, latest)
         } catch (_: StaleNodeException) {
-            return failureResult(STALE_OBSERVATION, STALE_NODES_MESSAGE, observe(displayId))
+            return failureResult(STALE_OBSERVATION, STALE_NODES_MESSAGE, observe(displayId, afterAction = latest))
         }
         if (outcome is ActionOutcome.Refused) return failureResult(outcome.code, outcome.message)
         val done = outcome as ActionOutcome.Done
         device.awaitSettled(SETTLE_QUIET_MILLIS, SETTLE_MAX_MILLIS)
-        var next = observe(displayId)
+        var next = observe(displayId, afterAction = latest)
         var changed = screenChanged(latest, next, done.focus)
         if (!changed && action.mayRedrawLate()) {
             // A media card or toggle redraws after a service round trip; look once more before saying "no change".
             delay(LATE_CHANGE_MILLIS)
-            next = observe(displayId)
-            changed = screenChanged(latest, next, done.focus)
+            val baseline = if (latest.capture == null) next else latest
+            next = observe(displayId, afterAction = latest)
+            changed = screenChanged(baseline, next, done.focus)
         }
         if (!done.ok) return failureResult(ACTION_FAILED, "The device did not perform ${action.wireName}.", next)
         return successResult(next) {
@@ -131,14 +142,26 @@ class AndroidUseToolProvider internal constructor(
             focus?.let { visuallyChangedNear(beforeSignature, afterSignature, it, after.state.width, after.state.height) } == true
     }
 
-    private suspend fun observe(displayId: Int): Observation {
-        val (capture, note) = captureScreen(displayId)
+    private suspend fun observe(
+        displayId: Int, includeScreenshot: Boolean? = null, afterAction: Observation? = null,
+    ): Observation {
         val state = device.readScreen(displayId).let { if (options.protectSystemBars) it else it.copy(systemAreas = emptyList()) }
-        return book.record(state, capture, device.ownPackage().takeUnless { options.observeOwnApp }, note)
+        val ownPackage = device.ownPackage().takeUnless { options.observeOwnApp }
+        val selected = selectElements(state.nodes, ownPackage, state.systemAreas)
+        val previous = afterAction ?: book.latest(displayId)
+        val (capture, note) = when {
+            !options.screenshots -> null to SCREENSHOT_TEXT_ONLY
+            includeScreenshot == false -> null to SCREENSHOT_SKIPPED
+            !options.smartScreenshots || includeScreenshot == true -> captureScreen(displayId)
+            previous?.state?.packageName != state.packageName -> captureScreen(displayId)
+            state.needsPixels(selected, ownPackage, options) -> captureScreen(displayId)
+            afterAction != null && afterAction.state.fingerprint() == state.fingerprint() -> captureScreen(displayId)
+            else -> null to SCREENSHOT_SKIPPED
+        }
+        return book.record(state, capture, selected, note)
     }
 
     private suspend fun captureScreen(displayId: Int): Pair<ScreenCapture?, String> {
-        if (!options.screenshots) return null to SCREENSHOT_TEXT_ONLY
         val capture = try {
             runner.bounded { beforeCapture() }
             device.capture(displayId, options.maxScreenshotPixels)
@@ -171,6 +194,7 @@ internal const val SYSTEM_AREA_BLOCKED = "SYSTEM_AREA_BLOCKED"
 internal const val SCREENSHOT_ATTACHED = "attached"
 internal const val SCREENSHOT_TEXT_ONLY = "disabled: model accepts text only"
 internal const val SCREENSHOT_UNAVAILABLE = "unavailable: use the elements"
+private const val SCREENSHOT_SKIPPED = "Elements only. Call android_observe(includeScreenshot=true) if you need pixels."
 private const val NOT_CONNECTED_MESSAGE = "The Android Use accessibility service is not connected."
 private const val STALE_NODES_MESSAGE = "The screen was read again since that observation; act on the fresh one attached."
 private const val SETTLE_QUIET_MILLIS = 400L

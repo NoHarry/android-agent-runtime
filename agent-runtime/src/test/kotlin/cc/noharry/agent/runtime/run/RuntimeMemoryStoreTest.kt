@@ -32,6 +32,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 class RuntimeMemoryStoreTest {
     @Test
+    fun rawCacheTracksFileReplacementDeletionAndPromotion() = runBlocking {
+        val root = Files.createTempDirectory("runtime-memory-cache-").toFile()
+        val store = RuntimeMemoryStore(root) { 1L }
+        val candidate = memoryCandidate("Track my parcel", confidence = "high")
+        repeat(3) { store.promote(candidate.copy(runId = "evidence-$it"), "orders") }
+        val lesson = store.lessonsFor("orders").single()
+        assertTrue(lesson === store.allLessons().single())
+        store.promote(candidate.copy(runId = "new"), "orders")
+        assertEquals(4, store.lessonsFor("orders").single().hitCount)
+        val file = root.resolve("lessons/${encodeFileName("orders")}/lessons.json")
+        val modified = file.lastModified()
+        val original = file.readText()
+        file.writeText(original.replace("parcel", "orders"))
+        assertTrue(file.setLastModified(modified + 5000))
+        assertEquals("Track my orders", store.lessonsFor("orders").single().content)
+        file.writeText(original.replace("parcel", "delivery"))
+        assertTrue(file.setLastModified(modified + 5000))
+        assertEquals("Track my delivery", store.lessonsFor("orders").single().content)
+        assertTrue(file.delete())
+        assertTrue(store.lessonsFor("orders").isEmpty())
+        file.writeText(original)
+        assertEquals(lesson.content, store.lessonsFor("orders").single().content)
+    }
+
+    @Test
     fun lowConfidenceCandidateRequiresRepeatedEvidenceBeforeActiveLesson() = runBlocking {
         val store = RuntimeMemoryStore(Files.createTempDirectory("runtime-memory-").toFile())
         val candidate = memoryCandidate("Efficient path: read_file->set_temperature")
@@ -88,6 +113,10 @@ class RuntimeMemoryStoreTest {
 
         assertEquals("Use VFS memory", store.lessonsFor("ac_control").single().content)
         assertTrue(memory.snapshot().keys.any { it.startsWith("lessons/") && it.endsWith("lessons.json") })
+        val key = "lessons/${encodeFileName("ac_control")}/lessons.json"
+        val edited = memory.snapshot().getValue(key).replace("Use VFS memory", "New VFS memory")
+        memory.write(key, edited, VfsWriteMode.OVERWRITE, null)
+        assertEquals("New VFS memory", store.lessonsFor("ac_control").single().content)
     }
 
     @Test

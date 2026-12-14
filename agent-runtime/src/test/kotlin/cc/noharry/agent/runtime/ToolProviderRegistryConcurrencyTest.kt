@@ -39,6 +39,25 @@ class ToolProviderRegistryConcurrencyTest {
     }
 
     @Test
+    fun oneSnapshotFetchesProvidersTogetherAndNamesThemInRegistrationOrder() = runBlocking {
+        val first = RegistryProbeProvider("shared", ProviderConcurrencyDeclaration.serialized())
+        val second = RegistryProbeProvider("shared", ProviderConcurrencyDeclaration.serialized())
+        val registry = ToolProviderRegistry(listOf(first, second))
+        first.initializeHold = second.catalogEntered
+        val snapshot = withTimeout(TEST_TIMEOUT_MS) { registry.snapshot(context()) }
+        assertEquals(listOf(first, second), snapshot.servers.map { it.provider })
+        assertEquals(listOf("shared", "shared__1"), snapshot.servers.map { it.serverId })
+        assertEquals(first, snapshot.tool("mcp__shared__echo")?.provider)
+        assertEquals(second, snapshot.tool("mcp__shared__1__echo")?.provider)
+        val times = snapshot.preparationTimingsMs
+        assertEquals(
+            listOf("provider.0.initializeMs", "provider.0.listToolsMs", "provider.1.initializeMs", "provider.1.listToolsMs"),
+            times.keys.filter { it.startsWith("provider.") },
+        )
+        assertTrue(times.getValue("catalogSnapshotMs") >= times.getValue("providerToolsMs"))
+    }
+
+    @Test
     fun objectIdentityIsolatesSameServerIdOnCatalogAndCall() = runBlocking {
         val limiter = ProviderConcurrencyLimiter()
         val first = RegistryProbeProvider(

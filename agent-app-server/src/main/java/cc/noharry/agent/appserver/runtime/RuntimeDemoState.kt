@@ -4,6 +4,7 @@ import cc.noharry.agent.*
 import cc.noharry.agent.appserver.protocol.RuntimeDemoState
 import cc.noharry.agent.appserver.protocol.RuntimeFileChange
 import cc.noharry.agent.appserver.protocol.RuntimeTokenUsage
+import cc.noharry.agent.appserver.session.takeLastWhole
 
 internal fun RuntimeDemoState.reduce(event: ThreadEvent): RuntimeDemoState = when (event) {
     is ThreadEvent.TurnStarted -> copy(runId = event.turnId, status = "Running", finalStatus = null, errorCode = "")
@@ -12,14 +13,14 @@ internal fun RuntimeDemoState.reduce(event: ThreadEvent): RuntimeDemoState = whe
     is ThreadEvent.ItemUpdated -> reduceItem(event.item, false)
     is ThreadEvent.ItemCompleted -> reduceItem(event.item, true)
     is ThreadEvent.TurnCompleted -> copy(runId = event.result.turnId, finalStatus = event.result.status.name, status = event.result.status.name,
-        assistantPreview = event.result.finalResponse.takeLast(240), errorCode = event.result.error?.code.orEmpty())
+        assistantPreview = event.result.finalResponse.takeLastWhole(240), errorCode = event.result.error?.code.orEmpty())
     is ThreadEvent.TurnFailed -> copy(runId = event.turnId, status = "Failed", finalStatus = "FAILED", errorCode = event.error.code)
     else -> this
 }
 
 private fun RuntimeDemoState.reduceItem(item: ThreadItem, completed: Boolean): RuntimeDemoState = when (item) {
-    is ThreadItem.AgentMessage -> copy(assistantPreview = item.text.takeLast(240))
-    is ThreadItem.Reasoning -> copy(thinkingPreview = item.text.takeLast(240))
+    is ThreadItem.AgentMessage -> copy(assistantPreview = item.text.takeLastWhole(240))
+    is ThreadItem.Reasoning -> copy(thinkingPreview = item.text.takeLastWhole(240))
     is Approval -> copy(pendingConfirmationIds = if (completed) pendingConfirmationIds - item.id else (pendingConfirmationIds + item.id).distinct(), status = if (completed) "Running" else "Waiting confirmation")
     is ThreadItem.ToolCall -> copy(
         runningTools = if (completed) runningTools - item.tool else (runningTools + item.tool).distinct(),

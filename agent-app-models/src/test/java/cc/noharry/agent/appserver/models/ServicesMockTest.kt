@@ -233,6 +233,11 @@ class ServicesMockTest {
                 f(503, """{"code":50505,"message":"Model service overloaded. Please try again later."}""", ModelFailureKind.SERVER),
                 f(504, """{"message":"Timeout"}""", ModelFailureKind.TIMEOUT),
             ),
+            "ollama" to listOf(
+                f(401, """{"error":{"message":"unauthorized"}}""", ModelFailureKind.AUTH),
+                f(429, """{"error":{"message":"too many requests"}}""", ModelFailureKind.RATE_LIMIT),
+                f(503, """{"error":{"message":"service unavailable"}}""", ModelFailureKind.SERVER),
+            ),
         )
     }
 }

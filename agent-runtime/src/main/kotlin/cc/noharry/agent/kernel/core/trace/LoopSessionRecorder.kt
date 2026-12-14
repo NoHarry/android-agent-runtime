@@ -52,7 +52,7 @@ internal interface LoopSessionRecorder : ModelCallRecorder {
 
     fun recordModelStreamEvent(context: MaterializerContext, event: ModelEvent) = Unit
 
-    /** Number-only diagnostics, attached to the next canonical model completion, not a second content log. */
+    /** Number-only diagnostics collected for the first turn request of the run. */
     fun recordPreparationTimings(context: MaterializerContext, timingsMs: Map<String, Long>) = Unit
 
     companion object {

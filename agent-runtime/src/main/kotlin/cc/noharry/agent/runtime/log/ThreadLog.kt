@@ -70,6 +70,7 @@ internal class ThreadLog internal constructor(
     val openSpan: SpanRef? get() = lock.withLock { use().openSpan }
 
     internal val lock = ReentrantLock()
+    @Volatile
     internal var loaded: ProjectionHost? = null
     internal var retryAt = 0L
 
@@ -768,7 +769,10 @@ internal class ThreadLog internal constructor(
         }
         return lock.withLock {
             val still = loaded === target && idle(target, System.nanoTime(), 0) && !target.foldedSince
-            if (still) loaded = null
+            if (still) {
+                hostCache.clear()
+                loaded = null
+            }
             still
         }
     }

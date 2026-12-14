@@ -4,6 +4,7 @@ package cc.noharry.agent.appserver.runtime
 
 import cc.noharry.agent.*
 import cc.noharry.agent.appserver.session.*
+import cc.noharry.agent.appserver.server.PluginAdditions
 import cc.noharry.agent.runtime.AgentRuntimeBuilder
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.model.*
@@ -16,6 +17,41 @@ import org.junit.rules.TemporaryFolder
 
 class FollowUpReplyTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun anOptionPastTheListPreviewReachesThePluginAndEvidenceAfterReopen() = runBlocking {
+        val root = temporary.newFolder()
+        fun open() = AppConversations(root, create = { AgentRuntimeBuilder.create().storage(root).projection(TranscriptProjection).buildStore() })
+        val words = "x".repeat(4095) + "🙂 select option 42"
+        val writer = open()
+        try {
+            writer.record("th", RecordedTurn(words, "which option?", "chat", turnId = "turn"))
+        } finally { writer.closeAndJoin() }
+        val previousAdditions = AppHost.additions
+        val previousCheck = AppHost.replayCheck
+        val host = open()
+        try {
+            val additions = PluginAdditions(inputs = listOf({ _, _, previous ->
+                if (previous?.userText == words) "option 42" else null
+            }))
+            AppHost.install(additions = additions, replayCheck = object : ReplayCheck {
+                override fun requiresAction(request: String) = request.endsWith("select option 42")
+            })
+            val cache = ConversationInputsCache.forTest(host)
+            cache.refresh("th")
+            assertEquals("x".repeat(4095), cache.readTurns("th").single().userText)
+            val (input, previous) = cache.prepareRunInput("th", "yes")
+            assertEquals("option 42", input)
+            assertEquals(words, previous?.userText)
+            val evidence = requireNotNull(host.runEvidence("th", "turn"))
+            assertEquals(words.length, evidence.inputLength)
+            assertTrue(evidence.requiresBusinessAction)
+            val turn = host.read("th", TranscriptProjection).turns.single()
+            assertEquals(words, AppSessionJson.decodeTurn(AppSessionJson.encodeTurn(turn))?.userText)
+        } finally {
+            AppHost.install(additions = previousAdditions, replayCheck = previousCheck)
+            host.closeAndJoin()
+        }
+    }
 
     @Test fun hostPassesTheReplyUnframedToTheSdk() = runBlocking {
         val cache = ConversationInputsCache.forTest()

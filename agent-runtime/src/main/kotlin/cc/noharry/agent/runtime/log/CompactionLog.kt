@@ -4,8 +4,12 @@ package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.runtime.log.projections.HistoryNode
 import cc.noharry.agent.runtime.log.records.CompactionRange
+import cc.noharry.agent.runtime.log.records.EditOp
 import cc.noharry.agent.runtime.log.records.EditReason
+import cc.noharry.agent.runtime.log.records.HistoryEditRecord
+import cc.noharry.agent.runtime.log.records.LoggedText
 import cc.noharry.agent.runtime.log.records.MessageOrigin
+import cc.noharry.agent.runtime.log.records.MessageRecord
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.spi.model.ModelRequest
@@ -30,6 +34,17 @@ internal class CompactionLog(
     /** The input tokens of the history's latest round taken (P1): before the run's first, the previous run's last. */
     fun lastInputTokens(): Long? = log.history { state -> state.lastInputTokens }
 
+    /** The active surface, in prompt order, without fetching images. */
+    fun nodes(): List<HistoryNode> = log.history { it.nodes }
+
+    fun originalToolSeq(node: HistoryNode): Long? = log.log.originalToolSeq(node)
+
+    /** Only the result text changes. Keep the call pairing, image references and round origin. */
+    fun clearResult(node: HistoryNode, pointer: String) {
+        val result = MessageRecord(MessageOrigin.ROUND, node.message.copy(content = LoggedText.Inline(pointer)))
+        log.append(HistoryEditRecord(EditOp.REPLACE, node.id, node.id, listOf(result), EditReason.COMPACTION))
+    }
+
     /** The history's runs before the run's own, oldest first, their messages with their images read. */
     fun earlierRuns(): List<EarlierRun> = log.history { state ->
         val own = state.chainOf(log.span.span)
@@ -53,11 +68,11 @@ internal class CompactionLog(
 
     /**
      * The conversation compactor's request over the first [count] of [nodes] (the earlier runs it summarises,
-     * template `CHECKPOINT`); a request of the client's prepared and logged. Null when there are fewer nodes.
+     * template `CHECKPOINT_V2`); a request of the client's prepared and logged. Null when there are fewer nodes.
      */
     suspend fun checkpoint(client: ModelClient, request: ModelRequest, nodes: List<HistoryNode>, count: Int): SentRequest? {
         if (count <= 0 || count > nodes.size) return null
-        val range = range(nodes.take(count), CompactionTemplate.CHECKPOINT)
+        val range = range(nodes.take(count), CompactionTemplate.CHECKPOINT_V2)
         return calls.checkpoint(client, request, request.system?.let(systemParts).orEmpty(), round, range)
     }
 

@@ -1488,6 +1488,7 @@ the day; a test keeps this table equal to it):
 | Volcengine Ark (Doubao) | `volcengine` | chat_completions `https://ark.cn-beijing.volces.com/api/v3` (cn) | `doubao-seed-2-1-pro-260915`, **`doubao-seed-2-1-lite-260915`**, `doubao-seed-2-1-turbo-260628`, `doubao-seed-evolving` (CNY) | `<base URL>/models` |
 | MiniMax | `minimax` | chat_completions `https://api.minimax.cn/v1` (cn)<br>chat_completions `https://api.minimax.io/v1` (global) | **`MiniMax-M3.1-Flash`**, `MiniMax-M3` (cn CNY; global USD) | `<base URL>/models` |
 | SiliconFlow | `siliconflow` | chat_completions `https://api.siliconflow.cn/v1` (cn)<br>chat_completions `https://api.siliconflow.com/v1` (global) | **`deepseek-ai/DeepSeek-V4-Flash`**, `zai-org/GLM-5.2`, `moonshotai/Kimi-K2.7-Code` (cn CNY; global USD) | `<base URL>/models` |
+| Ollama | `ollama` | chat_completions `https://ollama.com/v1`<br>messages `https://ollama.com/v1` | `deepseek-v4.1-flash` (USD) | `<base URL>/models` |
 <!-- services:end -->
 
 <!-- real-services:start -->

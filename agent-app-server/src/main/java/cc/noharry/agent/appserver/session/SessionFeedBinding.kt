@@ -1,6 +1,5 @@
 package cc.noharry.agent.appserver.session
 
-import cc.noharry.agent.appserver.protocol.ThreadSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -23,15 +22,15 @@ internal class SessionFeedBinding(
         }
     }
 
-    suspend fun publish(id: String, snapshot: ThreadSnapshot, state: TranscriptState) {
+    suspend fun publish(id: String, page: PublicTranscriptPage, state: TranscriptState) {
         if (!current()) return
         val cache = fields.store ?: return
         // A change in this conversation reads this one alone: the cost of a turn does not grow with the list.
         cache.refreshOne(id)
         synchronized(fields) {
             if (!current() || fields.isDeleted(id)) return
-            fields.pages[id] = snapshot
-            fields.transcripts.of(id, fields.activeSessionId)?.reconcile(snapshot, state, fields.publicText)
+            fields.pages[id] = page
+            fields.transcripts.of(id, fields.activeSessionId)?.reconcilePublic(page, state)
             fields.list = cache.list()
             fields.changed()
         }
@@ -59,6 +58,11 @@ internal class SessionFeedBinding(
         // The list fills beside the open conversation's readying, not after it (P7): the first rows do not wait for it.
         launch { loadList() }
         try {
+            val view = source.publicView()
+            synchronized(fields) {
+                if (!current()) return@coroutineScope
+                fields.publicText = view
+            }
             fields.store?.refreshOne(fields.activeSessionId)
             showList()
             // Admission checks this binding again under the coordinator lock before it can change ownership.

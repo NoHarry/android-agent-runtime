@@ -308,7 +308,7 @@ internal class NativeRoundRunner(
     private fun implicitFinishOutcome(response: String, allowRetry: Boolean, runId: String): RoundOutcome {
         // A subagent that only said what it is about to do ("我将检索…") would hand that back as its result.
         val nudge = textNeedsFinish && allowRetry
-        if (!nudge && !invalidFinishResponseText(response, narrationCheck) && !response.isEchoedData()) {
+        if (!nudge && !invalidFinishResponseText(response, narrationCheck) && !log.isEchoedData(response)) {
             return RoundOutcome.Finished(response, sealed = steeringQueue.sealIfIdle(runId))
         }
         if (!allowRetry) return RoundOutcome.Failed(
@@ -973,13 +973,6 @@ private sealed interface PreparedBackendBatchItem {
         override val event: ModelEvent.ToolCall,
         val resultJson: String,
     ) : PreparedBackendBatchItem
-}
-
-/** Text that is only JSON (a tool result the model repeated) is not an answer to show the user. */
-private fun String.isEchoedData(): Boolean {
-    val trimmed = trim()
-    if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return false
-    return runCatching { kotlinx.serialization.json.Json.parseToJsonElement(trimmed) }.isSuccess
 }
 
 /** A client's prepare broke its contract: the run fails. */

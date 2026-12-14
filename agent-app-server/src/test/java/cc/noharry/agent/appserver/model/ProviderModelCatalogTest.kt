@@ -24,8 +24,8 @@ class ProviderModelCatalogTest {
         assertTrue(config.missingMessage(context, config.activeProfile).contains("选择模型"))
         saveProviderModelList(context, editor, listOf(" fetched ", "manual", "fetched", ""))
         val restored = ProviderConfig.load(context)
-        val controller = ModelOptionsController {}
-        controller.refresh(context, restored.activeProfile, restored)
+        val controller = ModelOptionsController()
+        controller.refresh(context, restored)
         assertEquals(listOf("fetched", "manual"), controller.options(restored.activeProfile, restored.activeProfile.model))
         assertEquals("", restored.activeProfile.model)
         val selected = requireNotNull(saveSelectedModel(context, restored.activeProfile, restored, "manual"))

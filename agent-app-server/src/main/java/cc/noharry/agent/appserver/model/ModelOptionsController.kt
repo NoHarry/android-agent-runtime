@@ -2,14 +2,22 @@ package cc.noharry.agent.appserver.model
 import android.content.Context
 import cc.noharry.agent.appserver.protocol.normalizeProviderModels
 
-internal class ModelOptionsController(private val onChanged: () -> Unit) {
-    private val optionsByProfile = linkedMapOf<String, List<String>>()
+/** A complete local snapshot, replaced before the session publishes a configuration change. */
+internal class ModelOptionsController {
+    private var optionsByProfile = emptyMap<String, ProviderModelCatalog>()
 
-    fun options(profile: ProviderProfile, selectedModel: String): List<String> =
-        normalizeProviderModels(listOf(selectedModel) + optionsByProfile[profile.id].orEmpty())
+    fun hasSavedModels(profile: ProviderProfile): Boolean = optionsByProfile[profile.id]?.curated == true
 
-    fun refresh(context: Context, profile: ProviderProfile, config: ProviderConfig) {
-        optionsByProfile[profile.id] = loadProviderModels(context, config.editState(profile))
-        onChanged()
+    fun options(profile: ProviderProfile, selectedModel: String): List<String> {
+        val models = optionsByProfile[profile.id]?.models.orEmpty()
+        if (selectedModel.isBlank() || models.firstOrNull() == selectedModel) return models
+        return normalizeProviderModels(listOf(selectedModel) + models)
+    }
+
+    fun refresh(context: Context, config: ProviderConfig) {
+        optionsByProfile = config.profiles.associate { profile ->
+            val catalog = providerModelCatalog(context, config.profileEditor(profile))
+            profile.id to catalog.copy(models = normalizeProviderModels(listOf(profile.model) + catalog.models))
+        }
     }
 }

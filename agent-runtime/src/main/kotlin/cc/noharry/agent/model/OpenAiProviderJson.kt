@@ -48,9 +48,9 @@ internal fun openAiRequest(
         if (stream) {
             put("stream_options", buildJsonObject { put("include_usage", true) })
         }
-        putOpenAiVariant(options)
+        putOpenAiVariant(options, baseUrl)
         putOpenAiServerSideSearch(serverSideSearch, searchCapability)
-        putOpenAiMessages(request, model)
+        putOpenAiMessages(request, model, options)
         putOpenAiTools(request.tools)
     },
 )
@@ -138,7 +138,7 @@ internal fun openAiWireProfile(
         maxOutputTokens != null && isOpenAiApi(baseUrl) -> "max_completion_tokens=$maxOutputTokens"
         else -> "max_tokens=" + ((maxOutputTokens ?: modelOutputTokenLimit(model))?.toString() ?: "none")
     }
-    val variant = buildJsonObject { putOpenAiVariant(request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model)) }
+    val variant = buildJsonObject { putOpenAiVariant(request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model), baseUrl) }
     return "openai-chat model=$model $limit search=${wireSearch(serverSideSearch, searchCapability)} stream=$stream variant=$variant"
 }
 
@@ -146,11 +146,22 @@ internal fun openAiWireProfile(
  * What the request's variant sends, as the registry maps it for this SDK ([providerOptions]): DeepSeek's `thinking.type`
  * (enabled or disabled; extra_body in its SDK, top level in raw HTTP) and `reasoning_effort`.
  */
-private fun JsonObjectBuilder.putOpenAiVariant(options: ProviderRequestOptions) {
+private fun JsonObjectBuilder.putOpenAiVariant(options: ProviderRequestOptions, baseUrl: String) {
     options.thinkingType?.let { type ->
         put("thinking", buildJsonObject { put("type", type) })
     }
-    options.reasoningEffort?.let { put("reasoning_effort", it) }
+    options.openAiReasoningEffort(baseUrl)?.let { put("reasoning_effort", it) }
+}
+
+/** Both OpenAI endpoints on Ollama need an explicit effort to disable thinking. */
+internal fun ProviderRequestOptions.openAiReasoningEffort(baseUrl: String): String? =
+    reasoningEffort ?: "none".takeIf { thinkingType == THINKING_TYPE_DISABLED && isOllamaBaseUrl(baseUrl) }
+
+private fun isOllamaBaseUrl(baseUrl: String): Boolean {
+    val uri = runCatching { java.net.URI(baseUrl.trim()) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase() ?: return false
+    return host == "ollama.com" || host.endsWith(".ollama.com") ||
+        (uri.port == 11434 && (host == "localhost" || host == "127.0.0.1" || host == "[::1]"))
 }
 
 /** A client's server-side search setting as its wire profile states it: off, or on with the capability it uses. */
@@ -166,7 +177,7 @@ private fun JsonObjectBuilder.putOpenAiServerSideSearch(
     }
 }
 
-private fun JsonObjectBuilder.putOpenAiMessages(request: ModelRequest, model: String) {
+private fun JsonObjectBuilder.putOpenAiMessages(request: ModelRequest, model: String, options: ProviderRequestOptions) {
     putJsonArray("messages") {
         request.system?.takeIf { it.isNotBlank() }?.let {
             add(buildJsonObject {
@@ -177,31 +188,7 @@ private fun JsonObjectBuilder.putOpenAiMessages(request: ModelRequest, model: St
         for (message in request.messages.withoutToolLoads()) {
             add(buildJsonObject {
                 when {
-                    message.isAssistantToolCall() -> {
-                        val options = request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model)
-                        val reasoningContent = assistantReasoningContent(message, model, options)
-                        put("role", "assistant")
-                        // What the model told the user alongside the call; null when it said nothing.
-                        val said = message.content.ifBlank { message.assistantText }.takeIf { it.isNotBlank() }
-                        when {
-                            reasoningContent != null -> {
-                                put("content", said.orEmpty())
-                                put("reasoning_content", reasoningContent)
-                            }
-                            said != null -> put("content", said)
-                            else -> put("content", JsonNull)
-                        }
-                        putJsonArray("tool_calls") {
-                            add(buildJsonObject {
-                                put("id", message.toolCallId)
-                                put("type", "function")
-                                put("function", buildJsonObject {
-                                    put("name", message.toolName)
-                                    put("arguments", message.toolArgumentsJson ?: "{}")
-                                })
-                            })
-                        }
-                    }
+                    message.isAssistantToolCall() -> putAssistantCall(message, assistantReasoningContent(message, model, options))
                     message.isToolResult() -> {
                         put("role", "tool")
                         put("tool_call_id", message.toolCallId)
@@ -211,7 +198,6 @@ private fun JsonObjectBuilder.putOpenAiMessages(request: ModelRequest, model: St
                         put("role", message.role)
                         putOpenAiContent(message)
                         if (message.role == "assistant" && !message.reasoningContent.isNullOrBlank()) {
-                            val options = request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model)
                             assistantReasoningContent(message, model, options)?.let { put("reasoning_content", it) }
                         }
                     }
@@ -224,6 +210,30 @@ private fun JsonObjectBuilder.putOpenAiMessages(request: ModelRequest, model: St
                 })
             }
         }
+    }
+}
+
+private fun JsonObjectBuilder.putAssistantCall(message: ModelMessage, reasoningContent: String?) {
+    put("role", "assistant")
+    // What the model told the user alongside the call; null when it said nothing.
+    val said = message.content.ifBlank { message.assistantText }.takeIf { it.isNotBlank() }
+    when {
+        reasoningContent != null -> {
+            put("content", said.orEmpty())
+            put("reasoning_content", reasoningContent)
+        }
+        said != null -> put("content", said)
+        else -> put("content", JsonNull)
+    }
+    putJsonArray("tool_calls") {
+        add(buildJsonObject {
+            put("id", message.toolCallId)
+            put("type", "function")
+            put("function", buildJsonObject {
+                put("name", message.toolName)
+                put("arguments", message.toolArgumentsJson ?: "{}")
+            })
+        })
     }
 }
 

@@ -18,6 +18,7 @@ internal val TODO_NEUTRAL_TOOL_NAMES = setOf(
     "read_file",
     "grep",
     "search_tools",
+    "search_history",
     "update_todo",
     "finish",
     "ask_async",

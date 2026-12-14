@@ -3,6 +3,7 @@ package cc.noharry.agent.model
 import cc.noharry.agent.spi.model.ModelClientException
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelImage
+import cc.noharry.agent.spi.model.ModelRef
 import cc.noharry.agent.spi.model.ModelResponseMetadata
 import cc.noharry.agent.model.ServerSideSearchCapability
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
@@ -20,6 +21,18 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModelClientContractTest {
+    @Test
+    fun deepSeekV4AndFlashAcceptImagesWhileOlderModelsStayTextOnly() {
+        val client = OpenAiModelClient(::contractApiKey, model = "deepseek-chat")
+        assertFalse(client.supportsImageInput())
+        for (model in listOf("deepseek-v4", "deepseek-v4.1-flash", "deepseek-flash", "vendor/DeepSeek-V4-Pro")) {
+            assertTrue(model, client.supportsImageInput(ModelRef("openai", model)))
+        }
+        val vision = OpenAiModelClient(::contractApiKey, model = "deepseek-flash", baseUrl = "https://ollama.com/v1")
+        assertTrue(vision.supportsImageInput())
+        assertFalse(vision.supportsImageInput(ModelRef("openai", "deepseek-reasoner")))
+    }
+
     @Test
     fun openAiNonStreamingParsesThinkingTextAndToolCall() = runBlocking {
         val transport = FakeHttpTransport(

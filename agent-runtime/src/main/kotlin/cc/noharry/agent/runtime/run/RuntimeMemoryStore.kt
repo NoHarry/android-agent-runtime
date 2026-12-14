@@ -6,7 +6,6 @@ import cc.noharry.agent.runtime.RuntimeLessonMode
 import cc.noharry.agent.kernel.core.memory.RuntimeMemoryPort
 import cc.noharry.agent.kernel.core.memory.mergeRuntimeMemoryContent
 import cc.noharry.agent.kernel.core.memory.runtimeMemoryLessonsMatch
-import cc.noharry.agent.kernel.core.state.decodeOrNull
 import cc.noharry.agent.kernel.core.state.encodeFileName
 import cc.noharry.agent.kernel.core.state.writeReliabilityText
 import cc.noharry.agent.vfs.VFS_ENTRY_DIR
@@ -54,14 +53,20 @@ internal class RuntimeMemoryStore private constructor(
     constructor(workspace: VfsFileSystem, nowEpochMillis: () -> Long = { System.currentTimeMillis() }) :
         this(null, workspace, nowEpochMillis)
 
-    private val promoteMutex = Mutex()
+    private val storageMutex = Mutex()
     private val lessonsDir = memoryRoot?.let { File(it, LESSONS_DIR_NAME).apply { mkdirs() } }
+    private val cache = LinkedHashMap<String, CachedLessons>(16, 0.75f, true)
+
+    private data class FileStamp(val modified: Long, val length: Long)
+    private data class CachedLessons(
+        val stamp: FileStamp?, val vfsText: String?, val raw: List<RuntimeLesson>,
+    )
 
     suspend fun promote(
         candidate: RuntimeCandidate,
         scene: String?,
         mode: RuntimeLessonMode = RuntimeLessonMode.QUERY_ONLY,
-    ) = promoteMutex.withLock {
+    ) = storageMutex.withLock {
         val sceneKey = scene ?: GLOBAL_SCENE
         val normalized = normalizeStoredLessons(loadLessons(sceneKey))
         val lessons = normalized.active.toMutableList()
@@ -180,17 +185,15 @@ internal class RuntimeMemoryStore private constructor(
         evidenceRunKeys = evidenceRunKeys,
     )
 
-    override suspend fun lessonsFor(scene: String?): List<RuntimeLesson> {
-        val sceneKey = scene ?: GLOBAL_SCENE
-        return normalizeStoredLessons(loadLessons(sceneKey)).active
-    }
+    override suspend fun lessonsFor(scene: String?): List<RuntimeLesson> =
+        normalizeStoredLessons(storageMutex.withLock { loadLessons(scene ?: GLOBAL_SCENE) }).active
 
     suspend fun allLessons(): List<RuntimeLesson> {
         val dir = lessonsDir
         if (dir != null) {
             return dir.listFiles().orEmpty()
                 .filter { it.isDirectory }
-                .flatMap { loadLessonsFromFileDir(it) }
+                .flatMap { loadLessonsFromEncodedScene(it.name) }
         }
         val activeWorkspace = workspace ?: return emptyList()
         return when (val result = activeWorkspace.list(LESSONS_VFS_ROOT)) {
@@ -201,10 +204,24 @@ internal class RuntimeMemoryStore private constructor(
         }
     }
 
-    private suspend fun loadLessons(sceneKey: String): List<RuntimeLesson> =
-        loadStoredJson(sceneKey, LESSONS_FILE)
-            ?.let { decodeLessonsOrEmpty(it) }
-            .orEmpty()
+    private suspend fun loadLessons(sceneKey: String): List<RuntimeLesson> = rawLessons(encodeFileName(sceneKey))
+
+    /** Called under storageMutex. VFS revisions are optional, so validate against the actual returned text. */
+    private suspend fun rawLessons(key: String): List<RuntimeLesson> {
+        val file = lessonsDir?.let { File(File(it, key), LESSONS_FILE) }
+        val stamp = file?.takeIf { it.isFile }?.let { FileStamp(it.lastModified(), it.length()) }
+        val vfsText = if (file == null) loadStoredJsonByEncodedScene(key, LESSONS_FILE) else null
+        if (stamp == null && vfsText == null) {
+            cache.remove(key)
+            return emptyList()
+        }
+        val cached = cache[key]
+        if (cached != null && cached.stamp == stamp && cached.vfsText == vfsText) return cached.raw
+        val raw = decodeLessonsOrEmpty(vfsText ?: checkNotNull(file).readText())
+        cache[key] = CachedLessons(stamp, vfsText, raw)
+        if (cache.size > MAX_CACHED_SCENES) cache.remove(cache.keys.first())
+        return raw
+    }
 
     private suspend fun loadPending(sceneKey: String): List<PendingRuntimeLesson> =
         loadStoredJson(sceneKey, PENDING_FILE)
@@ -212,15 +229,7 @@ internal class RuntimeMemoryStore private constructor(
             .orEmpty()
 
     private suspend fun loadLessonsFromEncodedScene(encodedSceneKey: String): List<RuntimeLesson> =
-        loadStoredJsonByEncodedScene(encodedSceneKey, LESSONS_FILE)
-            ?.let { decodeLessonsOrEmpty(it) }
-            .orEmpty()
-            .let { normalizeStoredLessons(it).active }
-
-    private fun loadLessonsFromFileDir(sceneDir: File): List<RuntimeLesson> =
-        File(sceneDir, LESSONS_FILE).decodeOrNull(::decodeLessons)
-            .orEmpty()
-            .let { normalizeStoredLessons(it).active }
+        normalizeStoredLessons(storageMutex.withLock { rawLessons(encodedSceneKey) }).active
 
     private fun normalizeStoredLessons(lessons: List<RuntimeLesson>): NormalizedRuntimeLessons {
         val merged = mergeActiveDuplicates(lessons.map { it.decayed().failClosedPrewarmMode() })
@@ -314,6 +323,7 @@ internal class RuntimeMemoryStore private constructor(
         confidence >= CONFIDENCE_GATE && evidenceRunKeys.size >= MIN_PROMOTION_HIT_COUNT
 
     private suspend fun saveLessons(sceneKey: String, lessons: List<RuntimeLesson>) {
+        cache.remove(encodeFileName(sceneKey))
         saveStoredJson(sceneKey, LESSONS_FILE, encodeLessons(lessons))
     }
 
@@ -539,6 +549,7 @@ private fun File.readTextOrNull(): String? =
     if (isFile) readText() else null
 
 private const val LESSONS_VFS_ROOT = "/memory/lessons"
+private const val MAX_CACHED_SCENES = 16
 private const val MAX_MEMORY_JSON_BYTES = 256 * 1024
 private const val MAX_CONFIDENCE = 1.0f
 private const val MAX_EVIDENCE_RUN_KEYS = 8

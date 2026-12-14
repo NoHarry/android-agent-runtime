@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import cc.noharry.agent.appserver.model.ProviderConfig
+import cc.noharry.agent.appserver.model.defaultContextWindow
+import cc.noharry.agent.appserver.model.modelFacts
 import cc.noharry.agent.appserver.protocol.ProviderEndpoint
 import cc.noharry.agent.appserver.runtime.ProviderPresets
 import cc.noharry.agent.appserver.server.AppServerConfig
@@ -80,7 +82,34 @@ class ServiceDefaultsTest {
             val why = data.services.single { it.id == service.id }.defaultModelReason
             assertTrue(service.id, why.contains("https://"))
         }
-        assertEquals(listOf("openrouter"), ServiceCatalog.services.filter { it.defaultModel == null }.map { it.id })
+        assertEquals(listOf("openrouter", "ollama"), ServiceCatalog.services.filter { it.defaultModel == null }.map { it.id })
+    }
+
+    @Test
+    fun ollamaFlashAndItsTagsUseTheLibraryWindowAndCapabilities() {
+        AppServerTesting.install(AppServerConfig(name = "test"))
+        AppServerTesting.running(PluginAdditions(providerAdapters = ModelsPlugin.adapters()))
+        val base = "https://ollama.com/v1"
+        val model = "deepseek-v4.1-flash"
+        for (tag in listOf("", ":cloud", ":latest", ":1017-cloud")) {
+            val facts = modelFacts(base, model + tag)
+            assertEquals(1_048_576L, facts.contextWindow)
+            assertEquals(true, facts.imageInput)
+            assertEquals(true, facts.toolCalls)
+            assertEquals(true, facts.reasoning)
+            assertEquals(1_048_576L, defaultContextWindow(base, model + tag))
+        }
+    }
+
+    @Test
+    fun ollamaEndpointsShareOneKeyOnOllamasHost() {
+        val profiles = load(
+            """{"profiles":[{"id":"ollama-api","provider":"openai","baseUrl":"https://ollama.com/v1","model":"deepseek-v4.1-flash","apiKey":""},
+            {"id":"ollama-anthropic","provider":"anthropic","baseUrl":"https://ollama.com/v1","model":"deepseek-v4.1-flash","apiKey":""}]}""",
+            "AGENT_RUNTIME_PROVIDER_PROFILE_OLLAMA_API_API_KEY=sk-ollama-stand-in",
+        )
+        assertEquals("sk-ollama-stand-in", profiles.getValue("ollama-api").apiKey)
+        assertEquals("sk-ollama-stand-in", profiles.getValue("ollama-anthropic").apiKey)
     }
 
     private fun load(profiles: String, local: String = "") =

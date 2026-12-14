@@ -107,10 +107,12 @@ internal fun turnErrorText(code: String, message: String): String =
 private fun TranscriptState.toolStarted(event: SessionEvent, p: SessionEventPayload.ToolStarted): TranscriptState {
     val previous = event.turnId?.let(::turn) ?: return this
     val old = previous.tools.firstOrNull { it.toolCallId == p.callId }
-    val call = old ?: SessionToolCall(previous.tools.size + 1, p.name, (p.arguments ?: callArguments[p.callId]).orEmpty().take(65536), "", "UNKNOWN", p.callId)
+    val limit = if (p.name == "prefetch_tools") MAX_PREFETCH_PREVIEW_CHARS else 65536
+    val call = old ?: SessionToolCall(previous.tools.size + 1, p.name, (p.arguments ?: callArguments[p.callId]).orEmpty().takeWhole(limit), "", "UNKNOWN", p.callId)
     val sdkId = callItems[p.callId] ?: event.seq.toString()
     return replace(previous.copy(tools = previous.tools.filterNot { it.toolCallId == p.callId } + call))
-        .copy(tools = tools + (sdkId to ToolTiming(event.recordedAtEpochMillis)), callItems = callItems + (p.callId to sdkId))
+        .copy(tools = tools + (sdkId to ToolTiming(event.recordedAtEpochMillis)), callItems = callItems + (p.callId to sdkId),
+            callArguments = callArguments - p.callId)
 }
 
 private fun TranscriptState.toolResult(event: SessionEvent, p: SessionEventPayload.ToolResult): TranscriptState {
@@ -119,7 +121,7 @@ private fun TranscriptState.toolResult(event: SessionEvent, p: SessionEventPaylo
         ?: SessionToolCall(previous.tools.size + 1, p.name, "", "", "UNKNOWN", p.callId)
     val rejected = runCatching { kotlinx.serialization.json.Json.parseToJsonElement(p.content) as? kotlinx.serialization.json.JsonObject }
         .getOrNull()?.get("ok")?.toString() == "false"
-    val updated = old.copy(resultPreview = p.content.take(65536), status = if (p.ok && !rejected) "OK" else "FAILED")
+    val updated = old.copy(resultPreview = p.content.takeWhole(65536), status = if (p.ok && !rejected) "OK" else "FAILED")
     val sdkId = callItems[p.callId] ?: event.seq.toString()
     return replace(previous.copy(tools = previous.tools.map { if (it.toolCallId == p.callId) updated else it }
         .let { if (old in previous.tools) it else it + updated }))
@@ -168,3 +170,5 @@ private fun TranscriptState.trimMetadata(): TranscriptState {
         callArguments = callArguments.filterKeys { callItems[it]?.let(::recent) == true },
         extraRows = extraRows.takeLast(300), facts = facts.takeLast(300))
 }
+
+private const val MAX_PREFETCH_PREVIEW_CHARS = 1024

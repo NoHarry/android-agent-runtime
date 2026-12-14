@@ -19,6 +19,19 @@ internal fun providerHttpFailure(
     )
 }
 
+/** A provider can report an error inside a successful HTTP exchange, including mid-stream. */
+internal fun providerResponseFailure(provider: String, code: RuntimeErrorCode, detail: String): ModelClientException {
+    val preview = detail.toByteArray(Charsets.UTF_8).providerErrorPreview()
+    return ModelClientException(
+        code = code,
+        recoverable = when (code) {
+            RuntimeErrorCode.PROVIDER_SERVER_ERROR, RuntimeErrorCode.PROVIDER_RATE_LIMITED, RuntimeErrorCode.PROVIDER_TIMEOUT -> true
+            else -> false
+        },
+        message = "$provider provider response failed." + preview.takeIf { it.isNotBlank() }?.let { " $it" }.orEmpty(),
+    )
+}
+
 internal fun providerTransportFailure(provider: String, cause: Throwable): ModelClientException =
     ModelClientException(
         code = RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED,

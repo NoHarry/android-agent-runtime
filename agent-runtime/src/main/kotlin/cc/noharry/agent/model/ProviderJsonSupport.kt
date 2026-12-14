@@ -10,6 +10,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -185,19 +186,30 @@ internal suspend fun providerStreamText(provider: String, events: Flow<HttpEvent
         throw providerTransportFailure(provider, error)
     }
 
-internal fun providerSsePayloads(provider: String, events: Flow<HttpEvent>): Flow<String> = flow {
+internal data class ProviderSseEvent(val name: String?, val data: String)
+
+internal fun providerSsePayloads(provider: String, events: Flow<HttpEvent>): Flow<String> =
+    providerSseEvents(provider, events).map { it.data }
+
+internal fun providerSseEvents(provider: String, events: Flow<HttpEvent>): Flow<ProviderSseEvent> = flow {
     val current = mutableListOf<String>()
+    var eventName: String? = null
     val pending = ByteArrayOutputStream()
     val failureBody = ByteArrayOutputStream()
     var failureStatus: Int? = null
     suspend fun flush() {
         val payload = current.joinToString("\n").trim()
-        if (payload.isNotBlank() && payload != "[DONE]") emit(payload)
+        if (payload.isNotBlank() && payload != "[DONE]") emit(ProviderSseEvent(eventName, payload))
+        eventName = null
         current.clear()
     }
     suspend fun processLine(rawLine: String) {
         val line = rawLine.removeSuffix("\r")
-        if (line.isBlank()) flush() else if (line.startsWith("data:")) current += line.removePrefix("data:").trimStart()
+        when {
+            line.isBlank() -> flush()
+            line.startsWith("event:") -> eventName = line.removePrefix("event:").trim()
+            line.startsWith("data:") -> current += line.removePrefix("data:").trimStart()
+        }
     }
     suspend fun processPendingLine() { processLine(pending.toByteArray().toString(Charsets.UTF_8)); pending.reset() }
     try {
@@ -306,7 +318,10 @@ internal fun JsonObject.modelUsageDelta(): ModelEvent.UsageDelta? {
         ?: int("cache_read_input_tokens")
         ?: promptDetails?.int("cached_tokens")
         ?: 0
-    val cacheWrite = int("prompt_cache_miss_tokens") ?: int("cache_creation_input_tokens") ?: 0
+    val cacheWrite = int("prompt_cache_miss_tokens")
+        ?: int("cache_creation_input_tokens")
+        ?: promptDetails?.int("cache_write_tokens")
+        ?: 0
     val rawInput = int("prompt_tokens") ?: int("input_tokens") ?: 0
     // Anthropic reports input_tokens excluding cache_read/cache_creation. OpenAI-compatible
     // and DeepSeek already include cached tokens inside prompt/input_tokens.

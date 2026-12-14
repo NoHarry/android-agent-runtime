@@ -1540,6 +1540,46 @@
           ]
         }
       ]
+    },
+    {
+      "id": "ollama",
+      "label": "Ollama",
+      "source": "https://docs.ollama.com/cloud",
+      "asOf": "2026-12-12",
+      "endpoints": [
+        {
+          "endpoint": "chat_completions",
+          "baseUrl": "https://ollama.com/v1"
+        },
+        {
+          "endpoint": "messages",
+          "baseUrl": "https://ollama.com/v1"
+        }
+      ],
+      "keyHint": "Create an API key at https://ollama.com/settings/keys",
+      "keyPages": {
+        "": "https://ollama.com/settings/keys"
+      },
+      "currency": "USD",
+      "notes": [
+        "Base URLs: https://docs.ollama.com/api/openai-compatibility (OpenAI) and https://docs.ollama.com/api/anthropic-compatibility (Anthropic).",
+        "GET /v1/models lists the available cloud models. The library documents the capabilities of individual models."
+      ],
+      "models": [
+        {
+          "id": "deepseek-v4.1-flash",
+          "aliases": [
+            "deepseek-v4.1-flash:cloud",
+            "deepseek-v4.1-flash:latest",
+            "deepseek-v4.1-flash:1017-cloud"
+          ],
+          "source": "https://ollama.com/library/deepseek-v4.1-flash",
+          "contextWindow": 1048576,
+          "imageInput": true,
+          "toolCalls": true,
+          "reasoning": true
+        }
+      ]
     }
   ]
 }

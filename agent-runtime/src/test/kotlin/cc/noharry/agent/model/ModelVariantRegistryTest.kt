@@ -49,6 +49,56 @@ class ModelVariantRegistryTest {
     }
 
     @Test
+    fun gpt6VariantsRoundTripThroughResponsesAndItsWireProfile() {
+        val model = "gpt-6.3-astra"
+        val url = "https://api.openai.com/v1"
+        val client = OpenAiModelClient({ "key" }, model, url, endpoint = "responses")
+        val variants = listOf("none", "low", "medium", "high", "xhigh")
+        assertEquals(variants, ModelVariantRegistry.variants("openai", model).map { it.id })
+        assertNull(ModelVariantRegistry.defaultVariant("openai", model))
+        for (effort in variants) {
+            val ref = ModelRef("openai", model, effort)
+            assertEquals(ref, ModelVariantRegistry.resolve(explicit = ref))
+            val request = request(ref)
+            val body = openAiResponsesRequest("key", url, model, request).bodyObject()
+            val reasoning = body.getValue("reasoning").jsonObject
+            assertEquals(effort, reasoning.getValue("effort").jsonPrimitive.content)
+            assertEquals(if (effort == "none") null else "auto", reasoning["summary"]?.jsonPrimitive?.content)
+            val profile = Json.parseToJsonElement(client.wireProfile(request).substringAfter(" variant=")).jsonObject
+            assertEquals(reasoning, profile["reasoning"])
+        }
+    }
+
+    @Test
+    fun responsesSummariesFollowTheModelsReasoningOptions() {
+        fun reasoning(model: String, effort: String?) = openAiResponsesRequest(
+            "key", "https://relay.test/v1", model, request(ModelRef("openai", model, effort)),
+        ).bodyObject()["reasoning"]?.jsonObject
+        assertEquals("auto", reasoning("gpt-5", "high")?.get("summary")?.jsonPrimitive?.content)
+        assertNull(reasoning("gpt-5.2", "none")?.get("summary"))
+        assertNull(reasoning("gpt-6.3-astra", null))
+        assertNull(reasoning("other-model", "high")?.get("summary"))
+    }
+
+    @Test
+    fun disabledThinkingOnResponsesSendsNoneEffortOnlyForOllama() {
+        val model = "deepseek-v4.1-flash"
+        val disabled = request(ModelRef("openai", model, "none"))
+        for (url in listOf("https://ollama.com/v1", "http://127.0.0.1:11434/v1", "https://api.deepseek.com/v1", "https://relay.test/v1")) {
+            val body = openAiResponsesRequest("key", url, model, disabled).bodyObject()
+            val client = OpenAiModelClient({ "key" }, model, url, endpoint = "responses")
+            val profile = Json.parseToJsonElement(client.wireProfile(disabled).substringAfter(" variant=")).jsonObject
+            val expected = when (url) {
+                "https://ollama.com/v1", "http://127.0.0.1:11434/v1" -> Json.parseToJsonElement("""{"effort":"none"}""")
+                else -> null
+            }
+            assertEquals(url, expected, body["reasoning"])
+            assertEquals(url, expected, profile["reasoning"])
+            assertNull(body["reasoning_effort"])
+        }
+    }
+
+    @Test
     fun deepSeekV4OpenAiCompatibleModelHasNoneAndEffortLadder() {
         val variants = ModelVariantRegistry.variants("openai", "deepseek-v4-flash").map { it.id }
 
@@ -69,6 +119,26 @@ class ModelVariantRegistryTest {
         assertEquals("disabled", thinking?.get("type")?.jsonPrimitive?.contentOrNull)
         assertNull(body["reasoning_effort"])
         assertEquals("none", ModelVariantRegistry.defaultVariant("openai", "deepseek-v4-flash"))
+    }
+
+    @Test
+    fun disabledThinkingAddsNoneEffortOnlyAtOllamaChatEndpoints() {
+        val model = "deepseek-v4.1-flash"
+        val disabled = request(ModelRef("openai", model, "none"))
+        for (url in listOf("https://ollama.com/v1", "https://api.ollama.com/v1", "http://127.0.0.1:11434/v1", "http://localhost:11434")) {
+            val body = openAiRequest("key", url, model, disabled).bodyObject()
+            assertEquals("disabled", body["thinking"]?.jsonObject?.get("type")?.jsonPrimitive?.content)
+            assertEquals(url, "none", body["reasoning_effort"]?.jsonPrimitive?.content)
+            val client = OpenAiModelClient({ "key" }, model, url)
+            assertTrue(client.wireProfile(disabled).contains("\"reasoning_effort\":\"none\""))
+            val enabled = openAiRequest("key", url, model, request(ModelRef("openai", model, "high"))).bodyObject()
+            assertEquals("high", enabled["reasoning_effort"]?.jsonPrimitive?.content)
+        }
+        for (url in listOf("https://api.deepseek.com/v1", "https://relay.test/ollama.com", "https://otherollama.com", "http://localhost:8080")) {
+            val body = openAiRequest("key", url, model, disabled).bodyObject()
+            assertEquals("disabled", body["thinking"]?.jsonObject?.get("type")?.jsonPrimitive?.content)
+            assertNull(url, body["reasoning_effort"])
+        }
     }
 
     @Test

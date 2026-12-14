@@ -7,6 +7,7 @@ import cc.noharry.agent.spi.ToolPrefetchRequest
 import cc.noharry.agent.spi.ToolPrefetchTrace
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
+import cc.noharry.agent.kernel.core.trace.PreparationTimings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -24,16 +25,19 @@ internal suspend fun prefetchRuntimeTools(
     registry: ToolProviderRegistry,
     activations: ToolActivationStore,
     recorder: LoopSessionRecorder,
+    timings: PreparationTimings = PreparationTimings(),
+    snapshot: McpCatalogSnapshot? = null,
 ) {
-    val catalog = registry.prefetchCatalog(context)
+    val catalog = timings.measure("prefetchCatalogMs") { registry.prefetchCatalog(context, snapshot) }
     if (catalog.isEmpty()) return
+    val indices = snapshot?.servers?.mapIndexed { index, server -> server.provider to index }?.toMap()
     val start = System.nanoTime()
     var remainingTools = MAX_PREFETCH_TOOLS
     for ((provider, tools) in catalog) {
         val remainingMs = PREFETCH_BUDGET_MS - (System.nanoTime() - start) / NANOS_PER_MILLI
         if (remainingMs <= 0 || remainingTools <= 0) break
         val selector = provider as ToolPrefetchProvider
-        val local = localPrefetchTools(selector, tools, input, context, recorder, remainingTools)
+        val local = localPrefetchTools(selector, tools, input, context, recorder, remainingTools, timings, indices?.get(provider))
         activatePrefetched(local, context, activations)
         remainingTools -= local.size
         if (!selector.remotePrefetchEnabled || selector.prefetchOnSearch || remainingTools <= 0) continue
@@ -45,6 +49,7 @@ internal suspend fun prefetchRuntimeTools(
             selector, unactivated, input, context, recorder, registry,
             minOf(selector.prefetchTimeoutMillis.coerceAtLeast(1L),
                 (PREFETCH_BUDGET_MS - (System.nanoTime() - start) / NANOS_PER_MILLI).coerceAtLeast(0L)), remainingTools,
+            timings = timings,
         )
         val additional = selected.filter { remote -> local.none { it.qualifiedName == remote.qualifiedName } }
         activatePrefetched(additional, context, activations)
@@ -54,29 +59,39 @@ internal suspend fun prefetchRuntimeTools(
 
 private fun activatePrefetched(tools: List<McpToolRef>, context: MaterializerContext, activations: ToolActivationStore) {
     tools.forEach { tool ->
-        val schema = runCatching { tool.prefetchSchema() }.getOrNull() ?: return@forEach
-        activations.activate(context.runId, tool, schema, ToolActivationMetadata(source = PREFETCH_SOURCE))
+        // Selection already validated this immutable descriptor against the current catalog.
+        activations.activate(context.runId, tool, tool.descriptor.inputSchemaJson, ToolActivationMetadata(source = PREFETCH_SOURCE))
     }
 }
 
 private fun localPrefetchTools(
     selector: ToolPrefetchProvider, tools: List<McpToolRef>, input: String, context: MaterializerContext,
     recorder: LoopSessionRecorder, maxTools: Int,
+    timings: PreparationTimings, providerIndex: Int?,
 ): List<McpToolRef> {
     val request = ToolPrefetchRequest(input, tools.map { it.descriptor }, context.toMcpCallContext(), maxTools)
-    val names = try { selector.localToolNames(request).distinct() } catch (cancelled: CancellationException) {
+    val started = System.nanoTime()
+    val names = try {
+        selector.localToolNames(request).distinct()
+    } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) { return emptyList() }
+    } catch (_: Exception) {
+        return emptyList()
+    } finally {
+        val elapsed = System.nanoTime() - started
+        timings.add("localToolNamesMs", elapsed)
+        if (providerIndex != null) timings.add("provider.$providerIndex.localToolNamesMs", elapsed)
+    }
     if (names.isEmpty()) return emptyList()
     val byName = tools.associateBy { it.originalToolName }
-    val selected = names.mapNotNull(byName::get).filter { runCatching { it.prefetchSchema() }.isSuccess }.take(maxTools)
-    val trace = PrefetchRecording(context, recorder, "${tools.first().serverId}:local")
+    val selected = timings.measure("prefetchJsonMs") { selectValid(names, byName, maxTools) }
+    val trace = PrefetchRecording(context, recorder, "${tools.first().serverId}:local", timings)
     trace.request(buildJsonObject {
         put("kind", "local_tool_hints")
-        put("input", input)
+        put("inputChars", input.length)
         putJsonArray("candidateNames") { names.forEach { add(JsonPrimitive(it)) } }
-    }.toString())
-    trace.response(buildJsonObject { put("kind", "current_catalog_selection") }.toString())
+    })
+    trace.response(buildJsonObject { put("kind", "current_catalog_selection") })
     trace.finish("OK", selected)
     return selected
 }
@@ -91,8 +106,9 @@ internal suspend fun prefetchProvider(
     timeoutMs: Long,
     maxTools: Int,
     discoveryId: String = "",
+    timings: PreparationTimings? = null,
 ): List<McpToolRef> {
-    val trace = PrefetchRecording(context, recorder, tools.first().serverId + discoveryId)
+    val trace = PrefetchRecording(context, recorder, tools.first().serverId + discoveryId, timings)
     return try {
         val result = withTimeoutOrNull(timeoutMs) {
             registry.selectPrefetchedTools(
@@ -104,8 +120,7 @@ internal suspend fun prefetchProvider(
             )
         }
         val byName = tools.associateBy { it.originalToolName }
-        val selected = result.orEmpty().distinct().mapNotNull(byName::get)
-            .filter { runCatching { it.prefetchSchema() }.isSuccess }.take(maxTools)
+        val selected = trace.measureJson { selectValid(result.orEmpty().distinct(), byName, maxTools) }
         trace.finish(if (result == null) "TIMEOUT" else "OK", selected)
         selected
     } catch (cancelled: CancellationException) {
@@ -121,6 +136,7 @@ private class PrefetchRecording(
     private val context: MaterializerContext,
     private val recorder: LoopSessionRecorder,
     serverId: String,
+    private val timings: PreparationTimings?,
 ) : ToolPrefetchTrace {
     private val callIdPrefix = "${context.runId}:prefetch:$serverId"
     private var event: ModelEvent.ToolCall? = null
@@ -129,8 +145,17 @@ private class PrefetchRecording(
     private var startedAtNanos = System.nanoTime()
     private var stage = 0
 
+    inline fun <T> measureJson(action: () -> T): T =
+        if (timings == null) action() else timings.measure("prefetchJsonMs", action)
+
     override fun request(json: String) {
-        Json.parseToJsonElement(json)
+        measureJson { Json.parseToJsonElement(json) }
+        start(json)
+    }
+
+    fun request(body: JsonObject) = start(measureJson { body.toString() })
+
+    private fun start(json: String) {
         if (event != null) {
             check(response != null) { "Complete the current prefetch response before the next request." }
             finishStage("OK", emptyList())
@@ -144,17 +169,21 @@ private class PrefetchRecording(
     }
 
     override fun response(json: String) {
+        response(measureJson { Json.parseToJsonElement(json) })
+    }
+
+    fun response(body: JsonElement) {
         check(event != null && response == null) { "Prefetch response requires one request." }
-        response = Json.parseToJsonElement(json)
+        response = body
     }
 
     override fun diagnostics(json: String) {
         check(event != null && diagnostics == null) { "Diagnostics require one current prefetch request." }
-        diagnostics = Json.parseToJsonElement(json) as JsonObject
+        diagnostics = measureJson { Json.parseToJsonElement(json) as JsonObject }
     }
 
     fun finish(status: String, tools: List<McpToolRef>) {
-        if (event == null) request("{}")
+        if (event == null) start("{}")
         finishStage(status, tools)
     }
 
@@ -169,18 +198,20 @@ private class PrefetchRecording(
             diagnostics?.let { put("diagnostics", it) }
             putJsonArray("selectedTools") { tools.forEach { add(JsonPrimitive(it.qualifiedName)) } }
         }
-        recorder.recordToolFinished(context, call, DynamicToolSource.NATIVE_READ, result.toString())
+        val encoded = measureJson { result.toString() }
+        val before = System.nanoTime()
+        recorder.recordToolFinished(context, call, DynamicToolSource.NATIVE_READ, encoded)
+        timings?.add("prefetchRecordMs", System.nanoTime() - before)
         event = null
         response = null
         diagnostics = null
     }
 }
 
-/** The tool's own schema, as search activates it; its description goes to the model with the tool, not inside the schema. */
-private fun McpToolRef.prefetchSchema(): String {
-    check(Json.parseToJsonElement(descriptor.inputSchemaJson) is JsonObject) { "Tool schema must be an object." }
-    return descriptor.inputSchemaJson
-}
+private fun selectValid(names: List<String>, byName: Map<String, McpToolRef>, maxTools: Int): List<McpToolRef> =
+    names.asSequence().mapNotNull(byName::get).filter { tool ->
+        runCatching { Json.parseToJsonElement(tool.descriptor.inputSchemaJson) }.getOrNull() is JsonObject
+    }.take(maxTools).toList()
 
 private const val PREFETCH_SOURCE = "tool_prefetch"
 private const val MAX_PREFETCH_TOOLS = 24

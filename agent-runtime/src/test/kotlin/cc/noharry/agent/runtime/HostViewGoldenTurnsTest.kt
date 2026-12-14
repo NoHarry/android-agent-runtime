@@ -40,7 +40,7 @@ import cc.noharry.agent.spi.model.ModelImage
 import cc.noharry.agent.spi.model.ModelRef
 import cc.noharry.agent.spi.model.ModelRequest
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
-import cc.noharry.agent.kernel.core.context.CONVERSATION_COMPACTION_INSTRUCTION
+import cc.noharry.agent.kernel.core.context.CONVERSATION_COMPACTION_INSTRUCTION_V2
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -486,7 +486,7 @@ class HostViewGoldenTurnsTest : HostViewGoldenSupport() {
         var turnRequests = 0
         val model4 = Scripted { _, request ->
             when {
-                request.messages.lastOrNull()?.content == CONVERSATION_COMPACTION_INSTRUCTION ->
+                request.messages.lastOrNull()?.content == CONVERSATION_COMPACTION_INSTRUCTION_V2 ->
                     emitAll(ModelEvent.TextDelta("The person asked twice about the cold cabin."), ModelEvent.Completed)
                 request.system?.startsWith("You are a context compactor") == true ->
                     emitAll(ModelEvent.TextDelta("Searched and set the fan twice."), ModelEvent.Completed)

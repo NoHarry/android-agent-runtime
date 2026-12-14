@@ -3,6 +3,7 @@
 package cc.noharry.agent.appserver.trajectory
 
 import cc.noharry.agent.appserver.protocol.*
+import cc.noharry.agent.appserver.session.takeWhole
 import cc.noharry.agent.spi.*
 
 /** A verified projection of one execution of a public turn. */
@@ -19,7 +20,7 @@ internal fun SessionEvent.toTrajectoryRecord(): TrajectoryRecord {
         id = TrajectoryRecordId("event:$eventId"), sessionId = threadId, runId = logicalTurnId,
         requestId = turnId, eventId = eventId, sequence = seq, occurredAtEpochMillis = recordedAtEpochMillis,
         timeQuality = TrajectoryTimeQuality.PERSISTED_RECORDED, kind = kind, lane = kind.lane(),
-        status = fields["status"], title = type.wireName, summary = metadata.entries.joinToString(" · ") { "${it.key}=${it.value}" }.take(TRAJECTORY_SUMMARY_PREVIEW_CHARS),
+        status = fields["status"], title = type.wireName, summary = metadata.entries.joinToString(" · ") { "${it.key}=${it.value}" }.takeWhole(TRAJECTORY_SUMMARY_PREVIEW_CHARS),
         correlation = TrajectoryCorrelation(toolCallId = call, modelCallId = fields["request"], lifecyclePhase = kind.lifecyclePhase()),
         safeMetadata = metadata, sourceEventSequences = causes, sources = setOf(TrajectorySource.EVENT_LOG),
         rich = richDetails(), richAvailability = TrajectoryRichAvailability.AVAILABLE,
@@ -56,10 +57,10 @@ private fun SessionEventPayload.scalarFields(): Map<String, String> = when (this
     is SessionEventPayload.RunStarted -> mapOf("status" to "RUNNING", "scene" to scene.orEmpty(), "modelRef" to model.modelName())
     is SessionEventPayload.RunStatus -> mapOf("status" to status)
     is SessionEventPayload.RunFinished -> mapOf("status" to status, "errorCode" to error?.code.orEmpty(), "completionOutcome" to completion?.outcome.orEmpty())
-    is SessionEventPayload.UserMessage -> mapOf("role" to "user", "text" to (shown ?: text).take(SCALAR_TEXT_CHARS))
-    is SessionEventPayload.InputReceived -> mapOf("text" to (shown ?: text).take(SCALAR_TEXT_CHARS))
-    is SessionEventPayload.ModelBlock -> mapOf("kind" to kind, "text" to text.orEmpty().take(SCALAR_TEXT_CHARS), "provider" to search?.provider.orEmpty(), "queryPreview" to search?.query.orEmpty())
-    is SessionEventPayload.Message -> mapOf("role" to m.role, "text" to m.content.value.take(SCALAR_TEXT_CHARS))
+    is SessionEventPayload.UserMessage -> mapOf("role" to "user", "text" to (shown ?: text).takeWhole(SCALAR_TEXT_CHARS))
+    is SessionEventPayload.InputReceived -> mapOf("text" to (shown ?: text).takeWhole(SCALAR_TEXT_CHARS))
+    is SessionEventPayload.ModelBlock -> mapOf("kind" to kind, "text" to text.orEmpty().takeWhole(SCALAR_TEXT_CHARS), "provider" to search?.provider.orEmpty(), "queryPreview" to search?.query.orEmpty())
+    is SessionEventPayload.Message -> mapOf("role" to m.role, "text" to m.content.value.takeWhole(SCALAR_TEXT_CHARS))
     is SessionEventPayload.RequestHeader -> mapOf("modelRef" to model.modelName())
     is SessionEventPayload.ModelRequest -> mapOf("purpose" to purpose, "attempt" to attempt.toString(), "messages" to messages.toString())
     is SessionEventPayload.ModelResponse -> mapOf("request" to request.toString(), "status" to status, "durationMs" to durationMs.toString(), "inputTokens" to usage.input.toString(), "outputTokens" to usage.output.toString())

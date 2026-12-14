@@ -21,17 +21,11 @@ internal fun saveSelectedModel(
 ): ProviderConfig? {
     val selectedModel = model.trim()
     if (selectedModel.isEmpty()) return null
-    val editor = config.editState(profile)
-    if (editor.model == selectedModel) return null
-    ProviderConfig.saveProfileOverride(
-        context,
-        profile,
-        apiKey = profile.apiKey,
-        model = selectedModel,
-        baseUrl = editor.baseUrl,
-        endpoint = editor.endpoint,
-    )
-    return ProviderConfig.load(context)
+    if (profile.model == selectedModel) {
+        if (profile.id == config.activeProfileId) return null
+        return ProviderConfig.saveSelectedProfile(context, profile.id)
+    }
+    return ProviderConfig.saveProfileModel(context, profile, selectedModel, select = true)
 }
 
 internal fun saveSelectedVariant(
@@ -77,14 +71,13 @@ internal fun appConfigEditor(
     config: ProviderConfig?,
     modelOptions: ModelOptionsController,
 ): ProviderEditState {
-    val activeProfile = profile ?: config?.activeProfile
-    val editor = activeProfile?.let { config?.editState(it) } ?: ProviderEditState()
+    if (config == null) return ProviderEditState()
+    val editor = config.editState(profile ?: config.activeProfile, modelOptions)
+    val variants = ModelVariantRegistry.variants(editor.provider.wireName, editor.model).map { it.id }
     return editor.copy(
-        modelOptions = activeProfile?.let { modelOptions.options(it, editor.model) }.orEmpty(),
-        variantOptions = activeProfile
-            ?.let { ModelVariantRegistry.variants(it.provider.wireName, editor.model).map { variant -> variant.id } }
-            .orEmpty(),
-        defaultVariant = activeProfile?.let { ModelVariantRegistry.defaultVariant(it.provider.wireName, editor.model) },
+        variant = editor.variant.takeIf { it in variants }.orEmpty(),
+        variantOptions = variants,
+        defaultVariant = ModelVariantRegistry.defaultVariant(editor.provider.wireName, editor.model),
     )
 }
 

@@ -2,6 +2,7 @@ package cc.noharry.agent.runtime.thread
 
 import cc.noharry.agent.runtime.log.RecordRedactor
 import cc.noharry.agent.runtime.log.SecretValues
+import cc.noharry.agent.runtime.log.decodeEscapedFragment
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test

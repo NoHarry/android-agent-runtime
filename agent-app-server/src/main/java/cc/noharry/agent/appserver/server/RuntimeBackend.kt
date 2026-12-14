@@ -114,9 +114,14 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
 
     override fun selectModel(params: ModelSelectParams) {
         params.provider?.let { RuntimeSession.selectProvider(app, it) }
-        params.profileId?.let { RuntimeSession.selectProfile(app, it) }
-        params.manualProfileEnabled?.let { RuntimeSession.setManualProfileEnabled(app, it) }
-        params.model?.let { RuntimeSession.selectModel(app, it) }
+        val model = params.model
+        if (params.profileId != null && params.manualProfileEnabled == null && !model.isNullOrBlank()) {
+            RuntimeSession.selectModel(app, model, params.profileId)
+        } else {
+            params.profileId?.let { RuntimeSession.selectProfile(app, it) }
+            params.manualProfileEnabled?.let { RuntimeSession.setManualProfileEnabled(app, it) }
+            model?.let { RuntimeSession.selectModel(app, it) }
+        }
         params.variant?.let { RuntimeSession.selectVariant(app, it) }
     }
 

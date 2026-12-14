@@ -5,7 +5,15 @@ package cc.noharry.agent.appserver.session
 import cc.noharry.agent.*
 import cc.noharry.agent.appserver.runtime.RuntimeMultiSessionRuntimeStub
 import cc.noharry.agent.runtime.AgentRuntimeBuilder
+import cc.noharry.agent.runtime.log.store.CommitBatch
+import cc.noharry.agent.runtime.log.store.IndexRow
+import cc.noharry.agent.runtime.log.store.JdbcLogStorage
+import cc.noharry.agent.runtime.log.store.LogStorage
+import cc.noharry.agent.runtime.log.store.LogStorageFactory
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -20,6 +28,104 @@ import org.robolectric.annotation.Config
 @Config(sdk = [33], manifest = Config.NONE)
 class ConversationInputsCacheTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun aSlowReleaseSuspendsTheMainCallerAndAFailedReleaseRetriesOffThread() = runBlocking {
+        val root = temporary.newFolder()
+        val store = AppConversations(root, create = { AgentRuntimeBuilder.create().storage(root).projection(TranscriptProjection).buildStore() })
+        val gate = CountDownLatch(1)
+        val entered = CompletableDeferred<Thread>()
+        val caller = Thread.currentThread()
+        try {
+            store.record("idle", RecordedTurn("question", "answer", "chat"))
+            store.flushThread("idle")
+            assertTrue(store.isLoaded("idle"))
+            val attempt = async {
+                store.releaseIfIdle("idle") {
+                    entered.complete(Thread.currentThread())
+                    check(gate.await(5, TimeUnit.SECONDS))
+                    error("release failed")
+                }
+            }
+            assertNotSame(caller, withTimeout(5_000) { entered.await() })
+            assertFalse("the caller can run while eviction waits", attempt.isCompleted)
+            gate.countDown()
+            assertFalse(attempt.await())
+            assertTrue(store.isLoaded("idle"))
+            val calls = AtomicInteger()
+            store.releaseAfterRead("idle") {
+                if (calls.incrementAndGet() == 1) error("first attempt failed")
+                true
+            }
+            withTimeout(5_000) { while (store.isLoaded("idle")) delay(10) }
+            assertTrue(calls.get() >= 2)
+        } finally { gate.countDown(); store.closeAndJoin() }
+    }
+
+    @Test fun aColdListKeepsOnlyWholePreviewsAndReleasesTheLongLogs() = runBlocking {
+        val root = temporary.newFolder()
+        fun open() = AppConversations(root, create = { AgentRuntimeBuilder.create().storage(root).projection(TranscriptProjection).buildStore() })
+        val words = "a".repeat(4095) + "🙂" + "history ".repeat(20_000) + "option at the end"
+        val ids = listOf("first", "second", "third")
+        val writer = open()
+        try {
+            ids.forEach { writer.record(it, RecordedTurn(words, "reply", "chat", turnId = "turn")) }
+        } finally { writer.closeAndJoin() }
+        val store = open()
+        try {
+            val cache = ConversationInputsCache.forTest(store)
+            cache.refresh("selected")
+            withTimeout(5_000) { while (ids.any(store::isLoaded)) delay(10) }
+            assertEquals("a".repeat(4095), cache.readTurns("first").single().userText)
+            assertEquals(words, cache.previousExchange("first")?.userText)
+            assertEquals(listOf(words to "reply"), cache.recentExchanges("first", 1))
+            assertEquals("a".repeat(4095), cache.readTurns("first").single().userText)
+            assertFalse(store.isLoaded("second"))
+        } finally { store.closeAndJoin() }
+    }
+
+    @Test fun anAutomaticTitleIsIndexedWithoutReopeningTheLogOnTheNextList() = runBlocking {
+        val root = temporary.newFolder()
+        fun open() = AppConversations(root, create = { AgentRuntimeBuilder.create().storage(root).projection(TranscriptProjection).buildStore() })
+        val writer = open()
+        try {
+            writer.record("one", RecordedTurn("first title\n" + "history ".repeat(20_000), "reply", "chat"))
+        } finally { writer.closeAndJoin() }
+        val reader = open()
+        try {
+            assertEquals("first title", reader.listThreads().single().title)
+            assertFalse("the index must already cover the title record", reader.isLoaded("one"))
+        } finally { reader.closeAndJoin() }
+    }
+
+    @Test fun repairingMissingIndexRowsOnlyRetainsTheSelectedAndPreviouslyWarmLogs() = runBlocking {
+        val root = temporary.newFolder()
+        val writer = AppConversations(root, create = { AgentRuntimeBuilder.create().storage(root).projection(TranscriptProjection).buildStore() })
+        val input = "history ".repeat(20_000)
+        try {
+            for (id in listOf("warm", "selected", "cold")) writer.record(id, RecordedTurn(input, "reply", "chat"))
+        } finally { writer.closeAndJoin() }
+        val driver = JdbcLogStorage.Factory()
+        val missingIndex = object : LogStorageFactory by driver {
+            override fun open(database: File, readOnly: Boolean, init: () -> CommitBatch): LogStorage {
+                val real = driver.open(database, readOnly, init)
+                return object : LogStorage by real {
+                    override fun index(name: String): List<IndexRow> = emptyList()
+                }
+            }
+        }
+        val store = AppConversations(root, create = {
+            AgentRuntimeBuilder.create().storage(root).storageDriver(missingIndex).projection(TranscriptProjection).buildStore()
+        })
+        try {
+            store.read("warm", TranscriptProjection)
+            assertEquals(setOf("warm"), store.loadedThreads())
+            val cache = ConversationInputsCache.forTest(store)
+            cache.refresh("selected")
+            withTimeout(5_000) { while (store.isLoaded("cold")) delay(10) }
+            assertEquals(setOf("warm", "selected"), store.loadedThreads())
+            assertEquals(input, cache.previousExchange("cold")?.userText)
+        } finally { store.closeAndJoin() }
+    }
 
     @Test fun refreshingTheSelectedThreadAlsoRefreshesChangedAndNewBackgroundThreadsEvenWithAnUnchangedClock() = runBlocking {
         val root = temporary.newFolder()
@@ -134,7 +240,7 @@ class ConversationInputsCacheTest {
 
 /** Test-only clock injection into the real store, with no changes to its timestamp or sequence rules. */
 private fun freezeLogClock(runtime: AgentRuntime, clock: () -> Long) {
-    fun field(owner: Any, name: String): Any = owner.javaClass.getDeclaredField(name).let { it.isAccessible = true; it.get(owner) }
+    fun field(owner: Any, name: String): Any = owner.javaClass.getDeclaredField(name).let { it.isAccessible = true; checkNotNull(it.get(owner)) }
     val logs = field(field(runtime, "logs"), "logs")
     logs.javaClass.getDeclaredField("clock").apply { isAccessible = true }.set(logs, clock)
 }

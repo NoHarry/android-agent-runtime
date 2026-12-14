@@ -113,13 +113,26 @@ internal class RecordRedactor(
          */
         private fun text(primitive: JsonPrimitive, patterns: Boolean, parseJson: Boolean = true): JsonPrimitive {
             val original = wellFormed(primitive.content)
-            var out = original
+            if (parseJson && view) {
+                viewJsonText(original)?.let { tree ->
+                    val walked = runCatching { element(tree, inText = true) }.getOrNull()
+                    if (walked != null) {
+                        // The parser keeps only the last occurrence of a repeated key. Never return
+                        // unexamined earlier members, even when the surviving tree needed no masking.
+                        val unchanged = walked == tree && original.memberCount() == tree.memberCount()
+                        val out = if (unchanged) original else original.replaceJsonBody(walked)
+                        return if (out == primitive.content) primitive else JsonPrimitive(out)
+                    }
+                }
+            }
+            // A registered value can itself be a credential label. Mask the field before rewriting its name.
+            var out = if (view) redactViewFields(original) else original
+            if (view && '\\' in out) out = redactEscaped(out) { viewText(it, parseJson = false) }
             if (found.isNotEmpty()) out = replaceSecrets(out, found)
-            if (patterns) out = redactPatterns(if (view) redactViewFields(out) else out)
-            val tree = if (!parseJson) null else if (view) viewJsonText(original) else if (out != original) jsonText(original) else null
+            if (patterns) out = redactPatterns(out)
+            val tree = if (!parseJson || view || out == original) null else jsonText(original)
             if (tree != null) {
-                val walked = if (view) runCatching { element(tree, inText = true) }.getOrNull() else element(tree, inText = true)
-                if (walked != null && (out != original || walked != tree)) out = walked.toString()
+                out = element(tree, inText = true).toString()
             }
             return if (out == primitive.content) primitive else JsonPrimitive(out)
         }
@@ -128,8 +141,8 @@ internal class RecordRedactor(
         private fun textObject(obj: JsonObject): JsonObject {
             val out = LinkedHashMap<String, JsonElement>(obj.size)
             obj.forEach { (key, value) ->
-                val credential = patterns && ((CREDENTIAL_KEY.matches(key) && (view || value is JsonPrimitive)) ||
-                    (view && key.equals("set-cookie", ignoreCase = true)))
+                val credential = patterns && if (view) key.lowercase() in VIEW_CREDENTIAL_NAMES
+                    else value is JsonPrimitive && LOG_CREDENTIAL_KEY.matches(key)
                 out[unique(key(key), out)] = if (credential) JsonPrimitive(REDACTED) else element(value, inText = true)
             }
             return JsonObject(out)
@@ -143,6 +156,7 @@ internal class RecordRedactor(
 
         private fun key(key: String): String {
             val formed = wellFormed(key)
+            if (view) return viewText(formed)
             if (formed in CATALOGUE_NAMES || found.isEmpty()) return formed
             return replaceSecrets(formed, found)
         }
@@ -164,11 +178,8 @@ internal class RecordRedactor(
         private const val ERROR_OBJECT = "\"error\":{"
         private val NON_FINITE = setOf("NaN", "Infinity", "-Infinity", "+Infinity")
 
-        /** Keys whose value is a credential in a JSON body where patterns apply (a token response, a header map). */
-        private val CREDENTIAL_KEY = Regex(
-            "(?i)(proxy-authorization|authorization|x-goog-api-key|x-api-key|api-key|api_key|apikey|access_token|refresh_token|" +
-                "id_token|client_secret|token|password|secret|cookie)",
-        )
+        /** Keep the write-side vocabulary and primitive-only policy for patterned diagnostic records. */
+        private val LOG_CREDENTIAL_KEY = Regex((VIEW_CREDENTIAL_NAMES - "set-cookie").joinToString("|", "(?i)(?:", ")"))
 
         /** [text] as a JSON object or array when it is one; null otherwise. */
         private fun jsonText(text: String): JsonElement? {
@@ -200,6 +211,34 @@ internal class RecordRedactor(
             shape.fields.forEach { field -> if (names.add(field.name)) field.codec.shape?.let { collectNested(it, names) } }
         }
     }
+}
+
+/** Leading and trailing spaces can be delivered as separate deltas. */
+private fun String.replaceJsonBody(value: JsonElement): String {
+    val start = indexOfFirst { !it.isWhitespace() }
+    val end = indexOfLast { !it.isWhitespace() } + 1
+    if (start == 0 && end == length) return value.toString()
+    return replaceRange(start, end, value.toString())
+}
+
+/** In valid JSON each unquoted colon accounts for exactly one object member at some depth. */
+private fun String.memberCount(): Int {
+    var count = 0
+    var at = 0
+    while (at < length) {
+        when (this[at]) {
+            '"' -> at = credentialValueEnd(this, at) ?: return -1
+            ':' -> { count++; at++ }
+            else -> at++
+        }
+    }
+    return count
+}
+
+private fun JsonElement.memberCount(): Int = when (this) {
+    is JsonObject -> size + values.sumOf { it.memberCount() }
+    is JsonArray -> sumOf { it.memberCount() }
+    is JsonPrimitive -> 0
 }
 
 internal fun hasSurrogate(text: String): Boolean {
@@ -287,7 +326,7 @@ private val CREDENTIAL_PATTERNS: List<Pair<Regex, String>> = listOf(
     ) to "$1${RecordRedactor.REDACTED}",
     Regex(
         """(?i)("(?:access_token|refresh_token|id_token|client_secret|api_key|apikey|token|password|secret|cookie)"\s*:\s*)""" +
-            """(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?=\s*[,}])""",
+            """(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)(?=\s*[,\}])""",
     ) to "$1\"${RecordRedactor.REDACTED}\"",
     Regex(
         """(?i)(["']?\b(?:Proxy-Authorization|Authorization|X-Goog-Api-Key|X-Api-Key|Api-Key)["']?\s*[:=]\s*)(?!["']?\[redacted\])(["'\[]?)""" +
@@ -298,10 +337,36 @@ private val CREDENTIAL_PATTERNS: List<Pair<Regex, String>> = listOf(
             """(?:\\.|[^"\\])*+(")""",
     ) to "$1${RecordRedactor.REDACTED}$2",
     Regex("""sk-[A-Za-z0-9_-]{16,}""") to RecordRedactor.REDACTED,
-    Regex("""(?i)\b(Bearer|Basic)\s+(?!\[redacted\])[A-Za-z0-9._~+/=-]+""") to "$1 ${RecordRedactor.REDACTED}",
+    Regex("""(?i)\b(Bearer)\s+(?!\[redacted\])[A-Za-z0-9._~+/=-]+""") to "$1 ${RecordRedactor.REDACTED}",
     Regex("""(?i)\b(api_key|apikey|api-key|access_token|refresh_token|client_secret|token|password|secret|cookie|key)=(?!\[redacted\])[^&"\s]+""") to
         "$1=${RecordRedactor.REDACTED}",
 )
 
+internal val BASIC_TOKEN = Regex("[A-Za-z0-9+/=]+")
+private val STANDALONE_BASIC = Regex("""(?i)\b(Basic)\s+(${BASIC_TOKEN.pattern})""")
+
 internal fun redactPatterns(text: String): String =
-    CREDENTIAL_PATTERNS.fold(text) { acc, (pattern, replacement) -> pattern.replace(acc, replacement) }
+    redactStandaloneBasic(CREDENTIAL_PATTERNS.fold(text) { acc, (pattern, replacement) -> pattern.replace(acc, replacement) })
+
+/** Redacts standalone `Basic <base64>` RFC 7617 credentials without corrupting prose like `basic economy`. */
+private fun redactStandaloneBasic(text: String): String {
+    if (!text.contains("basic", ignoreCase = true)) return text
+    return STANDALONE_BASIC.replace(text) { match ->
+        if (isBasicCredentialToken(match.groupValues[2])) "${match.groupValues[1]} ${RecordRedactor.REDACTED}" else match.value
+    }
+}
+
+private fun isBasicCredentialToken(token: String): Boolean {
+    if (token.length < 4 || token.length % 4 != 0) return false
+    val decoded = try {
+        val bytes = java.util.Base64.getDecoder().decode(token)
+        if (java.util.Base64.getEncoder().encodeToString(bytes) != token) return false
+        bytes.decodeToString(throwOnInvalidSequence = true)
+    } catch (_: IllegalArgumentException) {
+        return false
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        return false
+    }
+    // RFC 7617 separates user-id and password at the first colon and excludes HTTP CTLs.
+    return ':' in decoded && decoded.none { it.code < 0x20 || it.code == 0x7f }
+}

@@ -17,7 +17,7 @@ class ServiceCatalogTest {
     private val services = ServiceCatalog.read(data)
 
     @Test
-    fun theThirteenServicesAreThereEachOnceInOrder() {
+    fun theFourteenServicesAreThereEachOnceInOrder() {
         assertEquals(EXPECTED, services.map { it.id })
         assertEquals(1, data.format)
     }
@@ -34,7 +34,8 @@ class ServiceCatalogTest {
                 val host = URI(source).host.orEmpty()
                 assertTrue("${service.id}: $source is not on ${domains.joinToString()}", source.startsWith("https://") && domains.any { host == it || host.endsWith(".$it") })
             }
-            assertEquals(service.id, "2026-11-11", LocalDate.parse(service.asOf).toString())
+            val expectedDate = EXPECTED_AS_OF[service.id] ?: "2026-11-11"
+            assertEquals(service.id, expectedDate, LocalDate.parse(service.asOf).toString())
             assertTrue(service.id, service.currency in setOf("USD", "CNY"))
             service.priceLists.forEach { list ->
                 assertTrue(service.id, list.currency in setOf("USD", "CNY") && list.region != service.pricesRegion)
@@ -130,7 +131,11 @@ class ServiceCatalogTest {
     private companion object {
         val EXPECTED = listOf(
             "deepseek", "openai", "anthropic", "gemini", "xai", "openrouter", "groq", "moonshot", "zhipu", "dashscope",
-            "volcengine", "minimax", "siliconflow",
+            "volcengine", "minimax", "siliconflow", "ollama",
+        )
+
+        val EXPECTED_AS_OF = mapOf(
+            "ollama" to "2026-12-12",
         )
 
         /** Each service's own sites, where its facts were read and its keys are made. */
@@ -148,6 +153,7 @@ class ServiceCatalogTest {
             "volcengine" to listOf("volcengine.com", "volces.com"),
             "minimax" to listOf("minimax.io", "minimax.cn"),
             "siliconflow" to listOf("siliconflow.cn", "siliconflow.com"),
+            "ollama" to listOf("ollama.com"),
         )
     }
 }

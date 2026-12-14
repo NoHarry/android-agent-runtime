@@ -23,6 +23,59 @@ import cc.noharry.agent.spi.model.ModelMessage
 
 class ModelClientFailureContractTest {
     @Test
+    fun responsesFailedEventRejectsTheStreamWithOnlyTheRedactedError() {
+        val stream = """
+            data: {"type":"response.output_item.added","item":{"type":"function_call","id":"call-1","name":"demo_tool"}}
+
+            event: response.failed
+            data: {"type":"response.failed","response":{"status":"failed","input":"private prompt","error":{"code":"server_error","message":"try later sk-secret12345"}}}
+
+            data: [DONE]
+        """.trimIndent()
+        val error = captureProviderError { responses(stream, stream = true) }
+        assertEquals(RuntimeErrorCode.PROVIDER_SERVER_ERROR, error.code)
+        assertTrue(error.recoverable)
+        assertTrue("try later" in error.message)
+        assertFalse("private prompt" in error.message)
+        assertFalse("sk-secret12345" in error.message)
+    }
+
+    @Test
+    fun responsesErrorEventPropagatesItsTopLevelCodeAndMessage() {
+        val error = captureProviderError {
+            responses("""data: {"type":"error","code":"rate_limit_exceeded","message":"slow down"}""", stream = true)
+        }
+        assertEquals(RuntimeErrorCode.PROVIDER_RATE_LIMITED, error.code)
+        assertTrue(error.recoverable)
+        assertTrue("slow down" in error.message)
+    }
+
+    @Test
+    fun responsesRecognizesAnErrorNamedOnlyInTheSseHeader() {
+        val error = captureProviderError {
+            responses("event: error\r\ndata: " + """{"error":{"status_code":401,"message":"bad key"}}""", stream = true)
+        }
+        assertEquals(RuntimeErrorCode.PROVIDER_AUTH_FAILED, error.code)
+        assertFalse(error.recoverable)
+        assertTrue("bad key" in error.message)
+    }
+
+    @Test
+    fun responsesFailedStatusInASuccessfulHttpResponseThrows() {
+        val error = captureProviderError {
+            responses("""{"status":"failed","error":{"code":"context_length_exceeded","message":"too long"},"output":[]}""")
+        }
+        assertEquals(RuntimeErrorCode.PROVIDER_CONTEXT_WINDOW_EXCEEDED, error.code)
+        assertFalse(error.recoverable)
+        assertTrue("too long" in error.message)
+    }
+
+    private fun responses(body: String, stream: Boolean = false) = OpenAiModelClient(
+        ::apiKey, MODEL, BASE_URL, stream = stream, endpoint = "responses",
+        transport = FakeHttpTransport(executeResponse = providerResponse(body), streamText = body),
+    )
+
+    @Test
     fun openAiNonStreamingClassifiesHttpFailures() {
         assertProviderCode(RuntimeErrorCode.PROVIDER_AUTH_FAILED, recoverable = false) { openAi(responseStatus = 401) }
         assertProviderCode(RuntimeErrorCode.PROVIDER_AUTH_FAILED, recoverable = false) { openAi(responseStatus = 403) }

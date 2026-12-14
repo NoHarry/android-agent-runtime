@@ -6,7 +6,6 @@ import cc.noharry.agent.*
 import cc.noharry.agent.spi.*
 import cc.noharry.agent.runtime.AppServerTranscriptAccess
 import cc.noharry.agent.appserver.runtime.RuntimeSession
-import cc.noharry.agent.appserver.protocol.SessionTurn
 import cc.noharry.agent.appserver.protocol.ThreadSnapshot
 import cc.noharry.agent.runtime.registerLogProjection
 import cc.noharry.agent.runtime.appendAppDeliveryRecord
@@ -46,6 +45,7 @@ internal class AppConversations internal constructor(
 ) {
     private val lifecycle = Mutex()
     private val creation = Mutex()
+    private val coldReads = Mutex()
     /** Draft ids whose next library write must be reconciled with the live list. */
     private val prunedDrafts = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** Held under [creation]. Each watcher may publish only for the attempt it was started for. */
@@ -111,10 +111,30 @@ internal class AppConversations internal constructor(
     /** Every stored thread's id, from one read of the store. */
     suspend fun storedThreads(): Set<String> = access { AppServerTranscriptAccess.storedThreads(it) }
 
-    /** What the conversation list needs of [id], from one load of its log: null when it has none. */
+    /** List fills and plugin scans share one cold load per store. Live reads bypass this queue. */
+    internal suspend fun <T> coldRead(read: suspend () -> T): T = coldReads.withLock { read() }
+
     /** Whether [id]'s log is in memory now; nothing is read. */
     @OptIn(InternalAgentRuntimeApi::class)
     fun isLoaded(id: String): Boolean = runtime?.let { AppServerTranscriptAccess.isLoaded(it, id) } == true
+
+    internal fun loadedThreads(): Set<String> = runtime?.let(AppServerTranscriptAccess::loadedThreads).orEmpty()
+
+    /** Snapshot commit can block a worker for up to 30 seconds, even after an otherwise cheap read. */
+    internal suspend fun releaseIfIdle(id: String, canRelease: (() -> Boolean)? = null): Boolean = withContext(Dispatchers.IO) {
+        val current = runtime ?: return@withContext true
+        tryRelease(current, id, canRelease)
+    }
+
+    /** A cancelled reader also leaves cleanup to the store, whose scope survives the reader. */
+    internal suspend fun releaseAfterRead(id: String, canRelease: (() -> Boolean)? = null) {
+        var released = false
+        try {
+            released = releaseIfIdle(id, canRelease)
+        } finally {
+            if (!released) releaseSoon(id, canRelease)
+        }
+    }
 
     /** Releases a log from a list read. Followers may retry while a snapshot from their read is queued. */
     @OptIn(InternalAgentRuntimeApi::class)
@@ -122,20 +142,24 @@ internal class AppConversations internal constructor(
         val current = runtime ?: return
         if (!accepting) return
         releasing.launch {
-            if (!tryRelease(current, id, canRelease) && canRelease != null) {
-                for (waitMillis in FOLLOWER_RELEASE_DELAYS) {
-                    delay(waitMillis)
-                    if (tryRelease(current, id, canRelease)) break
-                }
+            if (tryRelease(current, id, canRelease)) return@launch
+            for (waitMillis in RELEASE_DELAYS) {
+                delay(waitMillis)
+                if (tryRelease(current, id, canRelease)) break
             }
         }
     }
 
     private fun tryRelease(current: AgentRuntime, id: String, canRelease: (() -> Boolean)?): Boolean =
-        runCatching {
-            !accepting || canRelease?.invoke() == false || !AppServerTranscriptAccess.isLoaded(current, id) ||
-                AppServerTranscriptAccess.release(current, id)
-        }.getOrDefault(true)
+        try {
+            !AppServerTranscriptAccess.isLoaded(current, id) ||
+                (accepting && canRelease?.invoke() != false && AppServerTranscriptAccess.release(current, id))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            android.util.Log.w("AppServer", "Could not release conversation $id.", failure)
+            false
+        }
 
     private fun releaseExcessLogsSoon(current: AgentRuntime) {
         if (accepting) loadedLogSweep.request(current)
@@ -147,14 +171,14 @@ internal class AppConversations internal constructor(
         for (id in loaded) {
             if (excess <= 0 || !accepting) break
             if (RuntimeSession.currentThread() == id) continue
-            if (runCatching { AppServerTranscriptAccess.release(current, id) }.getOrDefault(false)) excess--
+            if (tryRelease(current, id, null)) excess--
         }
     }
 
     suspend fun listing(id: String): ConversationListing? = targetedAccess(id) { store ->
         val root = AppServerTranscriptAccess.rootThread(store, id) ?: return@targetedAccess null
         if (!root.visible) return@targetedAccess ConversationListing.HIDDEN
-        val turns = store.resumeThread(id).read(TranscriptProjection).turns.toList()
+        val turns = ListedTurns(store.resumeThread(id).read(TranscriptProjection).turns)
         val health = when { !root.readable -> "DEGRADED"; !root.durable -> "VOLATILE"; else -> "COMPLETE" }
         ConversationListing(true, turns, health, root.readable, root.seq, root.info)
     }
@@ -192,11 +216,18 @@ internal class AppConversations internal constructor(
         else store.listThreads().firstOrNull { it.id == id }?.status ?: ThreadStatus.IDLE
     }
 
-    @OptIn(InternalAgentRuntimeApi::class)
-    suspend fun transcript(id: String, beforeItemId: Long? = null, limit: Int = 300): ThreadSnapshot = targetedAccess(id) { store ->
-        if (!store.diagnostics.logStatus(id).exists) return@targetedAccess ThreadSnapshot(id, emptyList())
-        val state = store.resumeThread(id).read(TranscriptProjection)
+    suspend fun transcript(id: String, beforeItemId: Long? = null, limit: Int = 300): ThreadSnapshot {
+        val page = publicTranscript(id, beforeItemId, limit)
+        return page.at(page.view.copy(credentialsKey = credentialsKey()))
+    }
+
+    suspend fun publicTranscript(id: String, beforeItemId: Long? = null, limit: Int = 300): PublicTranscriptPage = targetedAccess(id) { store ->
+        if (!store.diagnostics.logStatus(id).exists) {
+            return@targetedAccess PublicTranscriptPage(ThreadSnapshot(id, emptyList()), TranscriptView(patternView, 0))
+        }
         val view = AppServerTranscriptAccess.view(store)
+        val stamp = TranscriptView(view, credentialsKey())
+        val state = store.resumeThread(id).read(TranscriptProjection)
         val render = factViews()
         val page = transcriptPage(state, beforeItemId, limit,
             items = { turns -> AppServerTranscriptAccess.items(store, id, turns) },
@@ -204,9 +235,11 @@ internal class AppConversations internal constructor(
             event = { seq -> store.diagnostics.querySessionEvents(SessionEventQuery(id, afterSeq = seq - 1, limit = 1)).singleOrNull() },
             renderFacts = { event, fact ->
                 val safe = fact.copy(body = fact.body.publicView(view))
-                render(event.copy(payload = safe), safe)
-            })
-        page.copy(items = LiveStorageFailures.shown(id, page.items).map { it.publicView(view) })
+                render(event.copy(payload = safe), safe).map { it.publicView(view) }
+            },
+            redactExtra = { it.publicView(view) },
+            publicText = view)
+        PublicTranscriptPage(page.copy(items = LiveStorageFailures.shown(id, page.items, view)), stamp)
     }
 
     @OptIn(InternalAgentRuntimeApi::class)
@@ -584,7 +617,7 @@ internal class AppConversations internal constructor(
     }
 
     private companion object {
-        val FOLLOWER_RELEASE_DELAYS = longArrayOf(25, 100, 400, 1600, 4000)
+        val RELEASE_DELAYS = longArrayOf(25, 100, 400, 1600, 4000)
         const val LOADED_LOG_LIMIT = 48
     }
 
@@ -603,7 +636,7 @@ internal class AppConversations internal constructor(
  */
 internal data class ConversationListing(
     val visible: Boolean,
-    val turns: List<SessionTurn>,
+    val turns: ListedTurns,
     val health: String,
     val readable: Boolean,
     /** The seq its log had committed when read. */
@@ -612,6 +645,6 @@ internal data class ConversationListing(
     val info: ThreadInfo? = null,
 ) {
     companion object {
-        val HIDDEN = ConversationListing(false, emptyList(), "", true)
+        val HIDDEN = ConversationListing(false, ListedTurns(emptyList()), "", true)
     }
 }

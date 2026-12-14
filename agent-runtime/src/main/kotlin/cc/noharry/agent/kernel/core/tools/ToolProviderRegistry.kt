@@ -16,10 +16,15 @@ import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.ToolProviderStatus
 import cc.noharry.agent.kernel.core.loop.failed
 import cc.noharry.agent.kernel.core.plugin.RuntimeBlueprint
+import cc.noharry.agent.kernel.core.trace.PreparationTimings
 import cc.noharry.agent.kernel.core.trace.RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_HITS
 import cc.noharry.agent.kernel.core.trace.RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_MISSES
 import cc.noharry.agent.kernel.core.trace.RuntimeVfsPerformanceCounters
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
@@ -151,9 +156,9 @@ internal class ToolProviderRegistry(
         snapshot(context).preparationTimingsMs.toMap()
 
     /** Current-catalog groups opting into advisory prefetch; ordinary providers do no extra I/O. */
-    internal suspend fun prefetchCatalog(context: MaterializerContext): Map<ToolProvider, List<McpToolRef>> {
-        if (providersFor(context).none { it is ToolPrefetchProvider }) return emptyMap()
-        return snapshot(context).tools.filter { it.provider is ToolPrefetchProvider }.groupBy { it.provider }
+    internal suspend fun prefetchCatalog(context: MaterializerContext, prepared: McpCatalogSnapshot? = null): Map<ToolProvider, List<McpToolRef>> {
+        if (prepared == null && providersFor(context).none { it is ToolPrefetchProvider }) return emptyMap()
+        return (prepared ?: snapshot(context)).tools.filter { it.provider is ToolPrefetchProvider }.groupBy { it.provider }
     }
 
     suspend fun toolRef(qualifiedName: String, context: MaterializerContext): McpToolRef? =
@@ -170,10 +175,11 @@ internal class ToolProviderRegistry(
     suspend fun serverDirectoryNames(context: MaterializerContext): List<String> =
         snapshot(context).servers.map { it.normalizedServerId }.sorted()
 
-    private suspend fun snapshot(context: MaterializerContext): McpCatalogSnapshot {
+    internal suspend fun snapshot(context: MaterializerContext, timings: PreparationTimings? = null): McpCatalogSnapshot {
         val key = context.catalogSnapshotKey()
         snapshotLock.withLock { snapshotCache[key] }?.let { return it }
         val created = buildSnapshot(context)
+        timings?.record(created.preparationTimingsMs - "catalogSnapshotMs")
         return snapshotLock.withLock {
             snapshotCache[key] ?: created.also { snapshot ->
                 snapshotCache[key] = snapshot
@@ -188,8 +194,22 @@ internal class ToolProviderRegistry(
         val timings = linkedMapOf<String, Long>()
         val qualifiedCounts = linkedMapOf<String, Int>()
         val usedServerIds = linkedMapOf<String, Int>()
-        val servers = providersFor(context).mapIndexed { index, provider ->
-            val catalog = providerCatalog(index, provider, context, timings).disambiguate(index, usedServerIds)
+        val providers = providersFor(context)
+        val providerStarted = System.nanoTime()
+        val catalogs = coroutineScope {
+            providers.mapIndexed { index, provider ->
+                async(Dispatchers.IO) {
+                    val measurements = linkedMapOf<String, Long>()
+                    providerCatalog(index, provider, context, measurements) to measurements
+                }
+            }.awaitAll()
+        }
+        val providerNanos = System.nanoTime() - providerStarted
+        // awaitAll preserves registration order even when duplicate server IDs finish out of order.
+        val servers = catalogs.mapIndexed { index, (fetched, measurements) ->
+            timings.putAll(measurements)
+            val provider = providers[index]
+            val catalog = fetched.disambiguate(index, usedServerIds)
             McpServerSnapshot(
                 provider = provider,
                 serverId = catalog.serverId,
@@ -200,8 +220,10 @@ internal class ToolProviderRegistry(
                 tools = catalog.toolRefs(provider, qualifiedCounts),
             )
         }
+        timings["providerToolsMs"] = providerNanos / NANOS_PER_MILLI
+        val snapshot = McpCatalogSnapshot(servers, timings)
         timings["catalogSnapshotMs"] = (System.nanoTime() - started) / NANOS_PER_MILLI
-        return McpCatalogSnapshot(servers, timings.toMap())
+        return snapshot
     }
 
     private suspend fun providerCatalog(

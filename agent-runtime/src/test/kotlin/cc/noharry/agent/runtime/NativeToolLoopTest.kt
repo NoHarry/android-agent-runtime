@@ -341,6 +341,27 @@ class NativeToolLoopTest {
     }
 
     @Test
+    fun explicitlyRequestedJsonFinishesWithoutCorrection() = runBlocking {
+        val answer = """{"Q1":"Monday","Q2":"Tuesday"}"""
+        val seen = mutableListOf<ModelRequest>()
+        val runtime = AgentRuntimeBuilder.create().modelClient(
+            FakeModelClient(eventsByRound = listOf(listOf(ModelEvent.TextDelta(answer), ModelEvent.Completed)), seenRequests = seen),
+        ).buildEngine()
+        val request = agentRequest().copy(input = "Use the archive. Format your response strictly as a JSON object.")
+        val result = runtime.run(request).toList().filterIsInstance<AgentEvent.ResultAvailable>().single().result
+        assertEquals(RuntimeRunStatus.COMPLETED, result.status)
+        assertEquals(answer, result.response)
+        assertEquals(1, seen.size)
+    }
+
+    @Test
+    fun mentioningJsonDoesNotRequestJsonOutput() {
+        assertFalse(requestsJsonAnswer("Read the JSON file and summarize it."))
+        assertFalse(requestsJsonAnswer("Do not return JSON."))
+        assertTrue(requestsJsonAnswer("请用 JSON 格式回答。"))
+    }
+
+    @Test
     fun echoedJsonIsNotTakenAsTheAnswer() = runBlocking {
         val seenRequests = mutableListOf<ModelRequest>()
         val runtime = AgentRuntimeBuilder.create()

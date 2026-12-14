@@ -145,7 +145,7 @@ internal object RuntimeContextHooks {
      * Collect context under one aggregate monotonic deadline.
      * Each provider only receives remaining budget; exhausted deadline skips the rest (fail-open).
      */
-    suspend fun collectContextSystemSuffix(
+    suspend fun collectHostContext(
         contextProviders: List<RuntimeContextProvider>,
         request: AgentRequest,
         runId: String,
@@ -203,6 +203,6 @@ internal object RuntimeContextHooks {
                 contributions += contribution
             }
         }
-        return RuntimeContextRenderer.renderSystemSuffix(contributions)
+        return RuntimeContextRenderer.render(contributions)
     }
 }

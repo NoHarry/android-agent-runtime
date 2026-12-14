@@ -1,6 +1,11 @@
 package cc.noharry.agent.runtime.thread
 
+import cc.noharry.agent.runtime.log.BASIC_TOKEN
 import cc.noharry.agent.runtime.log.SecretValues
+import cc.noharry.agent.runtime.log.VIEW_CREDENTIAL_NAMES
+import cc.noharry.agent.runtime.log.decodeEscapedFragment
+import cc.noharry.agent.runtime.log.isEscapedQuote
+import cc.noharry.agent.runtime.log.unescapedQuote
 
 /**
  * Releases safe text immediately; unfinished credentials, quoted fields and known-secret suffixes wait for a boundary.
@@ -11,12 +16,38 @@ internal class ViewTextStream(
     private val redact: (String) -> String,
 ) {
     private val pending = StringBuilder()
-    private val fragments = cc.noharry.agent.runtime.log.RecordRedactor(secrets ?: SecretValues())
+    private var json: JsonViewBoundary? = JsonViewBoundary()
+    private var proseBoundary = 0
 
     fun append(text: String): String {
         pending.append(text)
+        json?.let { candidate ->
+            if (candidate.waiting(pending)) return ""
+            // A later word can turn an entire JSON answer into a fragment. Defer lossy rendering until finish.
+            if (candidate.complete) {
+                // A registered secret can span the closing delimiter and the next delta.
+                if (!secrets?.current().isNullOrEmpty()) return ""
+                val raw = pending.toString()
+                if (redact(raw) != raw) return ""
+                json = null
+                pending.clear()
+                return raw
+            }
+            proseBoundary = candidate.proseBoundary
+            json = null
+        }
         val raw = pending.toString()
-        var safe = raw.length
+        val safe = safePrefix(raw)
+        // Keep the disqualifying character with the JSON prefix if it might itself start a credential.
+        if (safe == 0 || safe < proseBoundary) return ""
+        proseBoundary = 0
+        val out = shown(raw.substring(0, safe))
+        pending.delete(0, safe)
+        return out
+    }
+
+    private fun safePrefix(raw: String): Int {
+        var safe = if (raw.lastOrNull()?.isHighSurrogate() == true) raw.length - 1 else raw.length
         secrets?.current()?.forEach { secret ->
             (secret.plain + secret.base64.map { it.core }).forEach { form ->
                 for (length in 1..minOf(raw.length, form.length - 1)) {
@@ -24,7 +55,7 @@ internal class ViewTextStream(
                 }
             }
         }
-        if (raw.isNotEmpty() && (raw.last() == '"' || raw.last() == '\'') && unescapedQuotes(raw, raw.last()) % 2 != 0 && !escapedQuote(raw, raw.lastIndex)) {
+        if (raw.isNotEmpty() && (raw.last() == '"' || raw.last() == '\'') && unescapedQuotes(raw, raw.last()) % 2 != 0 && !isEscapedQuote(raw, raw.lastIndex)) {
             safe = minOf(safe, raw.length - 1)
         }
         LABEL.findAll(raw).forEach { match ->
@@ -36,21 +67,24 @@ internal class ViewTextStream(
             val suffix = raw.substring(from).lowercase()
             if (LABELS.any { it.startsWith(suffix) }) safe = minOf(safe, quotedStart(raw, from))
         }
-        safe = minOf(safe, quotedFieldBoundary(raw), escapedFieldBoundary(raw))
-        safe = minOf(safe, incompleteEscape(raw))
+        safe = minOf(safe, escapedFieldBoundary(raw), incompleteEscape(raw))
+        safe = minOf(safe, quotedFieldBoundary(raw, safe))
         safe = atomicSecretBoundary(raw, safe)
-        safe = decodedSecretBoundary(raw, secrets, safe)
-        if (safe == 0) return ""
-        val out = shown(raw.substring(0, safe))
-        pending.delete(0, safe)
-        return out
+        return decodedSecretBoundary(raw, secrets, safe)
     }
 
-    fun finish(): String = shown(pending.toString()).also { pending.clear() }
+    fun finish(): String {
+        val raw = pending.toString()
+        val complete = json?.complete == true
+        json = null
+        proseBoundary = 0
+        pending.clear()
+        return if (complete) redact(raw) else shown(raw)
+    }
 
     /** A fragment may end after a JSON string but before its surrounding object; decode that string's view too. */
-    private fun shown(text: String, fragment: Boolean = false): String {
-        val whole = redactEscaped(if (fragment) fragments.redactViewFragment(text) else redact(text))
+    private fun shown(text: String): String {
+        val whole = redact(text)
         val out = StringBuilder()
         var copied = 0
         while (copied < whole.length) {
@@ -66,12 +100,12 @@ internal class ViewTextStream(
     }
 
     /** A possibly escaped JSON field name is retained until its name and complete sensitive value are known. */
-    private fun quotedFieldBoundary(text: String): Int {
+    private fun quotedFieldBoundary(text: String, safe: Int = text.length): Int {
         var cursor = 0
         while (cursor < text.length) {
             val start = text.indexOf('"', cursor)
             if (start < 0) break
-            if (escapedQuote(text, start)) { cursor = start + 1; continue }
+            if (isEscapedQuote(text, start)) { cursor = start + 1; continue }
             val field = possibleCredentialField(text, start + 1)
             val end = cc.noharry.agent.runtime.log.credentialValueEnd(text, start)
             if (!field) {
@@ -87,6 +121,7 @@ internal class ViewTextStream(
                 var value = after + 1
                 while (value < text.length && text[value].isWhitespace()) value++
                 val valueEnd = cc.noharry.agent.runtime.log.credentialValueEnd(text, value) ?: return start
+                if (safe in (start + 1) until valueEnd) return start
                 if (valueEnd == text.length && text[value] !in QUOTED_OR_CONTAINER) return start
                 cursor = valueEnd
             } else cursor = end
@@ -110,23 +145,6 @@ internal class ViewTextStream(
         }
     }
 
-    /** A safe isolated encoded field can be masked before the surrounding quoted string has finished. */
-    private fun redactEscaped(text: String): String = buildString {
-        var cursor = 0
-        while (cursor < text.length) {
-            val end = unescapedQuote(text, cursor)
-            val part = text.substring(cursor, end)
-            val decoded = if ('\\' in part) decodeEscapedFragment(part) else null
-            val safe = decoded?.let { shown(it, fragment = true) }
-            if (safe != null && safe != decoded) {
-                val encoded = kotlinx.serialization.json.JsonPrimitive(safe).toString()
-                append(encoded, 1, encoded.length - 1)
-            } else append(part)
-            if (end < text.length) append('"')
-            cursor = end + 1
-        }
-    }
-
     private fun incompleteEscape(text: String): Int {
         val slash = text.lastIndexOf('\\')
         if (slash < 0) return text.length
@@ -138,29 +156,13 @@ internal class ViewTextStream(
         return start
     }
 
-    private fun escapedQuote(text: String, at: Int): Boolean {
-        var slash = at
-        while (slash > 0 && text[slash - 1] == '\\') slash--
-        return (at - slash) % 2 != 0
-    }
-
-    private fun unescapedQuote(text: String, from: Int): Int {
-        var escaped = false
-        for (at in from until text.length) {
-            val char = text[at]
-            if (char == '"' && !escaped) return at
-            escaped = !escaped && char == '\\'
-        }
-        return text.length
-    }
-
     /** An ordinary quote stops being a possible key as soon as its decoded spelling rules every key out. */
     private fun possibleCredentialField(text: String, from: Int): Boolean {
         val decoded = StringBuilder()
         var at = from
         while (at < text.length) {
             var char = text[at++]
-            if (char == '"') return cc.noharry.agent.runtime.log.credentialFieldName(decoded.toString())
+            if (char == '"') return decoded.toString() in VIEW_CREDENTIAL_NAMES
             if (char == '\\') {
                 if (at == text.length) return true
                 char = text[at++]
@@ -171,7 +173,7 @@ internal class ViewTextStream(
                 }
             }
             decoded.append(char.lowercaseChar())
-            if (LABELS.none { it.startsWith(decoded.toString()) }) return false
+            if (VIEW_CREDENTIAL_NAMES.none { it.startsWith(decoded.toString()) }) return false
         }
         return true
     }
@@ -204,6 +206,7 @@ internal class ViewTextStream(
             if (value.isEmpty()) return true
             if (!value.first().isWhitespace()) return false
             value = value.trimStart()
+            if (label == "basic") return value.isEmpty() || BASIC_TOKEN.matches(value)
             return value.isEmpty() || value.all { it.isLetterOrDigit() || it in "._~+/=-" }
         }
         if (value.startsWith('"') || value.startsWith('\'')) value = value.drop(1)
@@ -245,12 +248,118 @@ internal class ViewTextStream(
     private companion object {
         val ESCAPED_QUOTE = Regex("\\\\+(?:\"|u0022)", RegexOption.IGNORE_CASE)
         const val OBJECT_START = '{'
-        val LABELS = listOf("proxy-authorization", "authorization", "x-goog-api-key", "x-api-key", "api-key", "api_key", "apikey",
-            "access_token", "refresh_token", "id_token", "client_secret", "token", "password", "secret", "cookie", "set-cookie", "bearer", "basic", "key")
+        val LABELS = VIEW_CREDENTIAL_NAMES + listOf("bearer", "basic", "key")
         val QUOTED_OR_CONTAINER = setOf('"', OBJECT_START, '[')
         val HEADERS = setOf("proxy-authorization", "authorization", "x-goog-api-key", "x-api-key", "api-key", "cookie", "set-cookie")
         val MAX_LABEL = LABELS.maxOf(String::length)
         val LABEL = Regex("(?i)(?<![a-z0-9_])(?:" + LABELS.joinToString("|") + ")(?![a-z0-9_])")
         val SCHEME = Regex("(?i)^(?:Bearer|Basic|Digest|Token)\\s+")
+    }
+}
+
+/**
+ * Tracks only the grammar needed to rule out a JSON prefix. The full parser decides how to render
+ * the final value. The cursor advances across deltas, including whitespace after a closing delimiter.
+ */
+private class JsonViewBoundary {
+    private enum class Expect { ROOT, KEY, COLON, VALUE, SEPARATOR, END }
+
+    private val closing = ArrayDeque<Char>()
+    private var expect = Expect.ROOT
+    private var cursor = 0
+    private var quoted = false
+    private var escaped = false
+    private var literal = ""
+    private var number = false
+    val complete: Boolean get() = expect == Expect.END && !quoted
+    var proseBoundary = 0
+        private set
+
+    fun waiting(text: CharSequence): Boolean {
+        val wasComplete = complete
+        while (cursor < text.length) {
+            val char = text[cursor]
+            if (expect == Expect.ROOT && char == '"') {
+                if (cursor + 1 == text.length) return true
+                if (text[cursor + 1] !in ENCODED_START) return false
+            }
+            cursor++
+            if (complete && !char.isWhitespace()) {
+                proseBoundary = cursor
+                expect = Expect.ROOT
+                return false
+            }
+            if (!accept(char)) return false
+        }
+        return wasComplete || !complete
+    }
+
+    private fun accept(char: Char): Boolean {
+        if (quoted) {
+            if (char < ' ') return false
+            if (!escaped && char == '"') quoted = false
+            escaped = !escaped && char == '\\'
+            return true
+        }
+        if (literal.isNotEmpty()) {
+            if (char != literal.first()) return false
+            literal = literal.drop(1)
+            return true
+        }
+        if (number && char in NUMBER_CHARS) return true
+        number = false
+        if (char.isWhitespace()) return true
+        if (char == closing.lastOrNull() && expect != Expect.COLON) {
+            closing.removeLast()
+            expect = if (closing.isEmpty()) Expect.END else Expect.SEPARATOR
+            return true
+        }
+        return when (expect) {
+            Expect.ROOT, Expect.VALUE -> beginValue(char)
+            Expect.KEY -> {
+                if (char != '"') return false
+                quoted = true
+                expect = Expect.COLON
+                true
+            }
+            Expect.COLON -> {
+                expect = Expect.VALUE
+                char == ':'
+            }
+            Expect.SEPARATOR -> {
+                expect = if (closing.last() == OBJECT_END) Expect.KEY else Expect.VALUE
+                char == ','
+            }
+            Expect.END -> false
+        }
+    }
+
+    private fun beginValue(char: Char): Boolean {
+        when (char) {
+            '{' -> { closing.addLast(OBJECT_END); expect = Expect.KEY }
+            '[' -> { closing.addLast(']'); expect = Expect.VALUE }
+            '"' -> {
+                quoted = true
+                expect = if (closing.isEmpty()) Expect.END else Expect.SEPARATOR
+            }
+            else -> {
+                if (expect == Expect.ROOT) return false
+                when (char) {
+                    't' -> literal = "rue"
+                    'f' -> literal = "alse"
+                    'n' -> literal = "ull"
+                    '-', in '0'..'9' -> number = true
+                    else -> return false
+                }
+                expect = Expect.SEPARATOR
+            }
+        }
+        return true
+    }
+
+    private companion object {
+        const val OBJECT_END = '}'
+        const val ENCODED_START = "{[\\"
+        const val NUMBER_CHARS = "0123456789+-.eE"
     }
 }

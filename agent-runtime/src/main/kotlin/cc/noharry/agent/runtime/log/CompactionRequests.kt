@@ -1,6 +1,7 @@
 package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.kernel.core.context.CONVERSATION_COMPACTION_INSTRUCTION
+import cc.noharry.agent.kernel.core.context.CONVERSATION_COMPACTION_INSTRUCTION_V2
 import cc.noharry.agent.kernel.core.context.HistoryCompactor
 import cc.noharry.agent.runtime.log.projections.HistoryState
 import cc.noharry.agent.runtime.log.records.BlobSource
@@ -28,6 +29,8 @@ internal enum class CompactionTemplate(val id: Int) {
      * read, and the request's `model.request` carries the client's wire profile.
      */
     RUN_SUMMARY(2),
+    /** Checkpoint retaining corrections, exact identifiers and tool outcomes. */
+    CHECKPOINT_V2(3),
     ;
 
     companion object {
@@ -45,13 +48,13 @@ internal object CompactionRequests {
      */
     fun build(state: HistoryState, range: CompactionRange, blobs: BlobSource): ModelRequest {
         val nodes = state.nodesIn(range.from, range.to, range.except)
-        return when (CompactionTemplate.of(range.template)) {
-            CompactionTemplate.CHECKPOINT -> {
-                val header = checkNotNull(state.header) { "No request.header is in force." }
-                header.request(nodes.map { it.toModelMessage(blobs) } + ModelMessage(role = "user", content = CONVERSATION_COMPACTION_INSTRUCTION))
-            }
+        val instruction = when (CompactionTemplate.of(range.template)) {
+            CompactionTemplate.CHECKPOINT -> CONVERSATION_COMPACTION_INSTRUCTION
+            CompactionTemplate.CHECKPOINT_V2 -> CONVERSATION_COMPACTION_INSTRUCTION_V2
             CompactionTemplate.RUN_SUMMARY ->
-                RunSummaryTemplate.request(nodes.map { node -> node.message.copy(images = emptyList()).toModelMessage { error("no image") } })
+                return RunSummaryTemplate.request(nodes.map { it.textMessage() })
         }
+        val header = checkNotNull(state.header) { "No request.header is in force." }
+        return header.request(nodes.map { it.toModelMessage(blobs) } + ModelMessage(role = "user", content = instruction))
     }
 }

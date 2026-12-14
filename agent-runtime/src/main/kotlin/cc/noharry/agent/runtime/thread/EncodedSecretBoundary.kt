@@ -1,6 +1,7 @@
 package cc.noharry.agent.runtime.thread
 
 import cc.noharry.agent.runtime.log.SecretValues
+import cc.noharry.agent.runtime.log.escapeStep
 
 /** Decoded credential prefixes and a split surrogate pair stay at their original position through every escape layer. */
 internal fun decodedSecretBoundary(text: String, secrets: SecretValues?, wanted: Int): Int {
@@ -60,42 +61,4 @@ private fun decodeView(view: SecretDecodedView): SecretDecodedView? {
         at += step.size
     }
     return if (!changed) null else SecretDecodedView(out.toString(), starts.copyOf(out.length), ends.copyOf(out.length))
-}
-
-/** Decode complete JSON escapes in a fragment; null also means there was no escape to unwrap. */
-internal fun decodeEscapedFragment(text: String): String? {
-    val out = StringBuilder()
-    var at = 0
-    var changed = false
-    while (at < text.length) {
-        val step = escapeStep(text, at)
-        if (step.size == 0) return null
-        out.append(step.char)
-        changed = changed || step.size > 1
-        at += step.size
-    }
-    return out.toString().takeIf { changed }
-}
-
-private class SecretEscapeStep(val char: Char, val size: Int)
-
-private fun escapeStep(text: String, at: Int): SecretEscapeStep {
-    if (text[at] != '\\') return SecretEscapeStep(text[at], 1)
-    if (at + 1 == text.length) return SecretEscapeStep(' ', 0)
-    val escaped = text[at + 1]
-    if (escaped == 'u') {
-        val digits = text.substring(at + 2, minOf(at + 6, text.length))
-        if (digits.length < 4 && digits.all { it.digitToIntOrNull(16) != null }) return SecretEscapeStep(' ', 0)
-        if (digits.length == 4) digits.toIntOrNull(16)?.let { return SecretEscapeStep(it.toChar(), 6) }
-    }
-    val char = when (escaped) {
-        '"', '\\', '/' -> escaped
-        'b' -> '\b'
-        'f' -> '\u000c'
-        'n' -> '\n'
-        'r' -> '\r'
-        't' -> '\t'
-        else -> return SecretEscapeStep('\\', 1)
-    }
-    return SecretEscapeStep(char, 2)
 }

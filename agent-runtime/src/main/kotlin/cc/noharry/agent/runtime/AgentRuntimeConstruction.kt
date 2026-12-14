@@ -323,7 +323,7 @@ internal fun AgentRuntimeBuilder.readPolicyConfigPath(path: String): String {
 
 /** The native tools left out: the host's, and the file tools when the runtime has no workspace for them. */
 internal fun AgentRuntimeBuilder.offeredNativeToolsExcluded(): Set<String> =
-    if (runtimeWorkspaces.isEmpty()) disabledNativeTools + (WORKSPACE_TOOL_NAMES - "search_tools") else disabledNativeTools
+    if (runtimeWorkspaces.isEmpty()) disabledNativeTools + (WORKSPACE_TOOL_NAMES - "search_tools" - "search_history") else disabledNativeTools
 
 
 /** Under a storage root, the runtime's rebuildable caches (1.2): deleting it loses nothing but time. */

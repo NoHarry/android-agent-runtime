@@ -456,3 +456,22 @@ internal data class ModelRetryRound(
 
 internal fun RoundOutcome.Failed.isRetryableModelFailure(): Boolean =
     modelFailure && failure.recoverable && !toolResultsCommitted
+
+/** An output directive, as distinct from a mention of JSON in the data being processed. */
+private val JSON_ANSWER_DIRECTIVE = Regex(
+    """(?:^|[.!?。！？\n]\s*)(?:please\s+)?(?:return|reply|respond|answer|output|format (?:your |the )?(?:answer|response))""" +
+        """\s+(?:(?:strictly|only|with|in|as|a|an|valid|pure|raw|single)\s+){0,6}json\b""" +
+        """|(?:请|^|[。！？\n])(?:仅|只|严格)?(?:用|以|输出|返回)(?:纯|有效的?)?\s*JSON\s*(?:格式)?(?:作答|回答|输出|返回|[。！\s]|$)""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun requestsJsonAnswer(input: String): Boolean = JSON_ANSWER_DIRECTIVE.containsMatchIn(input.trimStart())
+
+internal fun NativeLoopLog.isEchoedData(text: String): Boolean {
+    val container = (text.startsWith("{") && text.endsWith("}")) || (text.startsWith("[") && text.endsWith("]"))
+    if (!container) return false
+    if (runCatching { Json.parseToJsonElement(text) }.isFailure) return false
+    // Only the current user input can request JSON, never a tool result or a correction notice.
+    val input = own().firstOrNull { it.role == "user" }?.content.orEmpty()
+    return !requestsJsonAnswer(input)
+}

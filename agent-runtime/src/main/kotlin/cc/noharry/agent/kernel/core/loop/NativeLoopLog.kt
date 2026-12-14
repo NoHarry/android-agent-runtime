@@ -1,6 +1,8 @@
 package cc.noharry.agent.kernel.core.loop
 
 import cc.noharry.agent.kernel.core.context.TodoItem
+import cc.noharry.agent.kernel.core.context.RUN_CONTEXT_HEADER
+import cc.noharry.agent.kernel.core.context.RuntimeContextRenderer
 import cc.noharry.agent.kernel.core.tools.DynamicToolSource
 import cc.noharry.agent.kernel.core.tools.cancelledToolResult
 import cc.noharry.agent.runtime.log.CompactionLog
@@ -10,6 +12,8 @@ import cc.noharry.agent.runtime.log.ModelCalls
 import cc.noharry.agent.runtime.log.RoundRequest
 import cc.noharry.agent.runtime.log.TurnLog
 import cc.noharry.agent.runtime.log.toolOutcomeUnknownResult
+import cc.noharry.agent.runtime.log.wellFormed
+import cc.noharry.agent.runtime.log.records.LoggedText
 import cc.noharry.agent.runtime.log.records.LoopNoticeKind
 import cc.noharry.agent.runtime.log.records.LoopNoticeRecord
 import cc.noharry.agent.runtime.log.records.MessageOrigin
@@ -92,6 +96,22 @@ internal class NativeLoopLog(
     }
 
     fun runContext(message: ModelMessage) = append(MessageOrigin.RUN_CONTEXT, message)
+
+    /** Only surviving runtime-authored snapshots count. A quoted snapshot in user input or a
+     * checkpoint cannot suppress the next update. P1 restores the same origins after a restart. */
+    fun latestHostContext(): ModelMessage? = log.history { state ->
+        val prefix = "$RUN_CONTEXT_HEADER\n${RuntimeContextRenderer.SNAPSHOT_HEADER}\n"
+        state.nodeList.lastOrNull { node ->
+            node.origin == MessageOrigin.RUN_CONTEXT &&
+                (node.message.content as? LoggedText.Inline)?.text?.startsWith(prefix) == true
+        }?.textMessage()
+    }
+
+    /** Compare the text P1 will actually keep, including the store's credential substitutions. */
+    fun hasHostContext(message: ModelMessage): Boolean {
+        val latest = latestHostContext() ?: return false
+        return latest.content == log.log.store.encoder.redactor.redactText(wellFormed(message.content))
+    }
 
     fun announced(message: ModelMessage) = append(MessageOrigin.TOOL_ANNOUNCE, message)
 

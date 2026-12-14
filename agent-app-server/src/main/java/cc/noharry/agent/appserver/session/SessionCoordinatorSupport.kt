@@ -23,9 +23,12 @@ internal class SessionFields(val transcript: TranscriptStore) {
     var scope: CoroutineScope? = null
     var parentScope: CoroutineScope? = null
     var changed: () -> Unit = {}
-    @OptIn(cc.noharry.agent.spi.InternalAgentRuntimeApi::class)
-    var publicText: (String) -> String = cc.noharry.agent.runtime.AppServerTranscriptAccess::patternView
-    val pages = java.util.concurrent.ConcurrentHashMap<String, ThreadSnapshot>()
+    var publicText: (String) -> String = patternView
+    val pages = java.util.concurrent.ConcurrentHashMap<String, PublicTranscriptPage>()
+    init { transcript.currentView = ::transcriptView }
+
+    fun transcriptView() = TranscriptView(publicText, conversations?.credentialsKey() ?: 0)
+    fun storedItems(id: String) = pages[id]?.at(transcriptView())?.items.orEmpty()
     val admittedSessionIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val generation = java.util.concurrent.atomic.AtomicLong()
     val deletedSessionIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
@@ -91,7 +94,7 @@ internal fun sessionInvalidate(fields: SessionFields) = synchronized(fields) {
     fields.submittingSessions.clear()
     fields.draftSession = null
     fields.activeSessionId = DEBUG_SESSION_ID
-    fields.publicText = cc.noharry.agent.runtime.AppServerTranscriptAccess::patternView
+    fields.publicText = patternView
     fields.pages.clear()
     fields.list = ConversationList()
     fields.transcripts.clear()
@@ -165,7 +168,7 @@ internal fun sessionSelect(fields: SessionFields, context: Context, sessionId: S
     fields.deletedDraftIds.remove(sessionId)
     fields.abandonedDraftIds.remove(sessionId)
     fields.activeSessionId = sessionId
-    fields.transcripts.select(previous, sessionId, fields.transcripts.keepLoaded(previous)) { fields.pages[sessionId]?.items.orEmpty() }
+    fields.transcripts.select(previous, sessionId, fields.transcripts.keepLoaded(previous)) { fields.storedItems(sessionId) }
     releasePrevious(fields, previous)
     if (abandoned != null) cleanupAbandonedDraft(fields, abandoned.sessionId)
     startSelected(fields)
@@ -274,7 +277,7 @@ internal fun sessionClearAll(fields: SessionFields, context: Context): RuntimeDa
 internal fun sessionSelectFallback(fields: SessionFields) {
     val previous = fields.activeSessionId
     fields.activeSessionId = fields.sessions.firstOrNull()?.sessionId ?: newSessionId()
-    fields.transcripts.select(previous, fields.activeSessionId, keepPrevious = false) { fields.pages[fields.activeSessionId]?.items.orEmpty() }
+    fields.transcripts.select(previous, fields.activeSessionId, keepPrevious = false) { fields.storedItems(fields.activeSessionId) }
     startSelected(fields)
 }
 

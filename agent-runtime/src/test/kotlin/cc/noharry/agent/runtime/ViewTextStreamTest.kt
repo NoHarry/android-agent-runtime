@@ -2,10 +2,110 @@ package cc.noharry.agent.runtime.thread
 
 import cc.noharry.agent.runtime.log.RecordRedactor
 import cc.noharry.agent.runtime.log.SecretValues
+import cc.noharry.agent.runtime.log.VIEW_CREDENTIAL_NAMES
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.*
 import org.junit.Test
 
 class ViewTextStreamTest {
+    @Test fun everyCredentialFieldSpellingMatchesTheFinalViewInTreesAndFragments() {
+        val redactor = RecordRedactor(SecretValues())
+        for (key in VIEW_CREDENTIAL_NAMES) {
+            val escaped = key.uppercase().map { "\\u%04x".format(it.code) }.joinToString("")
+            for (name in listOf(key, escaped)) {
+                val field = "\"$name\" : [\"hidden\", {\"nested\":true}]"
+                for (source in listOf("{ $field }", "prefix $field, next")) {
+                    val expected = redactor.redactViewText(source)
+                    assertFalse(expected, "hidden" in expected)
+                    assertTrue(expected, "[redacted]" in expected)
+                    assertAllSplits(source, expected)
+                }
+            }
+        }
+    }
+
+    @Test fun overwrittenMembersNestedStringsAndKnownSecretsAreSafeAtEverySplit() {
+        val secrets = SecretValues().apply { register { listOf("hidden-credential") } }
+        val redactor = RecordRedactor(secrets)
+        for (json in listOf(
+            """{"a":"hidden-credential","a":"ok"}""",
+            """{"a":"ok","a":"hidden-credential"}""",
+            """{"body":{"password":"hidden"},"\u0062ody":"safe"}""",
+            """{"body":"safe","body":{"pa\u0073sword":"hidden"}}""",
+            """{"cookie":"hidden","cookie":"[redacted]"}""",
+        )) {
+            val encoded = JsonPrimitive(json).toString()
+            for (source in listOf(json, encoded, """{"envelope":$encoded}""", "[$json]")) {
+                val expected = redactor.redactViewText(source)
+                assertFalse(expected, "hidden" in expected)
+                assertAllSplits(source, expected, secrets)
+            }
+        }
+    }
+
+    @Test fun aClosedJsonPrefixWithTrailingProseKeepsEveryMemberAndItsSpacing() {
+        val duplicate = """{"token":"secret","token":"ok"}"""
+        val both = """{"token":"[redacted]","token":"[redacted]"}"""
+        assertAllSplits("$duplicate done", "$both done")
+        val secrets = SecretValues().apply { register { listOf("hidden-credential") } }
+        val redactor = RecordRedactor(secrets)
+        val examples = listOf(
+            duplicate to both,
+            """{"a": "hidden-credential"}""" to """{"a": "[redacted]"}""",
+            """[{"token": "secret","token": "ok"}]""" to """[{"token": "[redacted]","token": "[redacted]"}]""",
+        )
+        for ((json, fragment) in examples) {
+            val stream = ViewTextStream(secrets, redactor::redactViewText)
+            assertEquals("", stream.append(json))
+            assertEquals("", stream.append("  "))
+            assertEquals("", stream.append("B"))
+            assertEquals("$fragment  Basic [redacted]", stream.append("asic YTpi") + stream.finish())
+            assertAllSplits("$json done", "$fragment done", secrets)
+            assertAllSplits(json, redactor.redactViewText(json), secrets)
+        }
+    }
+
+    @Test fun invalidObjectAndArrayPrefixesResumeStreamingBeforeFinish() {
+        val redactor = RecordRedactor(SecretValues())
+        for (prefix in listOf("{\n  if (ready) {\n", "[\n  first line\n", "{\n  \"step\" -> run\n", "[\n  1, 2, next step\n")) {
+            val stream = ViewTextStream(null, redactor::redactViewText)
+            val start = stream.append(prefix.substring(0, 2)) + stream.append(prefix.substring(2))
+            assertEquals("the first impossible JSON token releases the prefix", prefix, start)
+            repeat(200) { assertEquals("more text\n", stream.append("more text\n")) }
+            assertEquals("", stream.finish())
+            assertAllSplits(prefix + "\"token\":\"hidden\" done", prefix + "\"token\":\"[redacted]\" done")
+        }
+    }
+
+    @Test fun aKnownSecretCanSpanAJsonClosingDelimiterAndTheFollowingProse() {
+        val secrets = SecretValues().apply { register { listOf("]boundary-credential") } }
+        assertAllSplits("[1]boundary-credential end", "[1[redacted] end", secrets)
+    }
+
+    @Test fun basicCredentialsAndProseHaveTheSameBoundariesAtEverySplit() {
+        val international = java.util.Base64.getEncoder().encodeToString("用戶:密碼🙂".toByteArray())
+        for (token in listOf("YTpi", "Og==", "Ong=", "eDo=", international)) {
+            assertAllSplits("Basic $token", "Basic [redacted]")
+            assertAllSplits("use basic $token, done", "use basic [redacted], done")
+        }
+        assertAllSplits("Authorization: Basic invalid-value", "Authorization: [redacted]")
+        for (prose in listOf("basic economy", "Basic Analytics", "Basic Settings 🙂", "Basic Ok", "Basic Old", "Basic Os", "Basic Ok==", "Basic Onh=")) {
+            assertAllSplits(prose, prose)
+        }
+    }
+
+    private fun assertAllSplits(text: String, expected: String, secrets: SecretValues = SecretValues()) {
+        val redactor = RecordRedactor(secrets)
+        assertEquals(text, expected, redactor.redactViewText(text))
+        for (at in 0..text.length) {
+            val stream = ViewTextStream(secrets, redactor::redactViewText)
+            val joined = stream.append(text.substring(0, at)) + stream.append(text.substring(at)) + stream.finish()
+            assertEquals("split $at: $text", expected, joined)
+        }
+        val stream = ViewTextStream(secrets, redactor::redactViewText)
+        assertEquals(text, expected, text.map { stream.append(it.toString()) }.joinToString("") + stream.finish())
+    }
+
     @Test fun ordinaryChunksAreReleasedImmediately() {
         val stream = ViewTextStream(null) { it }
         repeat(400) { assertEquals("hello", stream.append("hello")) }

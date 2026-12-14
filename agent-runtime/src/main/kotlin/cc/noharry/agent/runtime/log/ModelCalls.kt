@@ -59,6 +59,7 @@ internal class ModelCalls(
      */
     suspend fun turn(client: ModelClient, wanted: ModelRequest, request: RoundRequest): SentRequest {
         val log = turnLog
+        val started = System.nanoTime()
         val formed = wanted.copy(messages = log.history { state -> state.viewedMessages(requestView, log.blobs) })
         val prepared = boundary(client, formed)
         val header = RequestHeader.of(prepared, request.systemParts, client.wireProfile(prepared), view)
@@ -68,6 +69,7 @@ internal class ModelCalls(
         // client such as the app server's knows its request by.
         val sent = log.history { state -> checkNotNull(state.header) { "No request.header is in force." }.request(prepared.messages) }
         if (debugChecks) check(sent, prepared)
+        log.preparation?.add("requestAssemblyMs", System.nanoTime() - started)
         return logged(sent, RequestPurpose.TURN, request.round, request.attempt, compaction = null, wire = null)
     }
 
@@ -148,6 +150,10 @@ internal class ModelCalls(
             // Cut while it waited to be durable: it was never sent, and it ends CANCELLED as any cut request (2.3).
             log.quietly { assembler.end(ResponseStatus.CANCELLED) }
             throw cancelled
+        }
+        if (purpose == RequestPurpose.TURN) {
+            log.preparation?.record(mapOf("requestFlushMs" to flushMs))
+            log.finishPreparation(reachedRequest = true)
         }
         assembler.sent()
         return SentRequest(sent, assembler, flushMs, log)

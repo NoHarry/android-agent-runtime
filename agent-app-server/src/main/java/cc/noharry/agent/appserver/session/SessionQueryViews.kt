@@ -101,7 +101,7 @@ private fun rawCommandName(toolName: String): String =
     toolName.substringAfterLast(MCP_QUALIFIER_SEPARATOR, toolName)
 
 private fun String.compactQueryText(): String =
-    replace("\n", " ").replace(Regex("""\s+"""), " ").trim().take(SESSION_QUERY_TEXT_CHARS)
+    replace("\n", " ").replace(Regex("""\s+"""), " ").trim().takeWhole(SESSION_QUERY_TEXT_CHARS)
 
 internal const val SESSION_QUERY_ROOT = "/$SESSIONS_DIR"
 private const val SESSION_QUERY_INDEX_FILE = "index.json"

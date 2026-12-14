@@ -8,6 +8,7 @@ import cc.noharry.agent.kernel.core.loop.LoopBudgetSnapshot
 import cc.noharry.agent.kernel.core.tools.DynamicToolSet
 import cc.noharry.agent.kernel.core.tools.DynamicToolSource
 import cc.noharry.agent.kernel.core.tools.ToolActivationRecord
+import cc.noharry.agent.kernel.core.trace.PreparationTimings
 import cc.noharry.agent.runtime.ACTING_SUBAGENT_TOOL_NAMES
 import cc.noharry.agent.runtime.log.projections.HistoryProjection
 import cc.noharry.agent.runtime.log.projections.HistoryState
@@ -69,6 +70,7 @@ import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
 import cc.noharry.agent.spi.reliability.RuntimeResult
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -143,6 +145,17 @@ internal class TurnLog(
 
     /** The diagnostics this span logged ([diagnostic]). */
     private val diagnostics = java.util.concurrent.atomic.AtomicInteger()
+
+    /** Owned by the loop until F2. A retry, resume or later tool cannot contribute another sample. */
+    private val activePreparation = AtomicReference<PreparationTimings?>()
+    var preparation: PreparationTimings?
+        get() = activePreparation.get()
+        set(value) = activePreparation.set(value)
+
+    fun finishPreparation(reachedRequest: Boolean) {
+        val sample = activePreparation.getAndSet(null) ?: return
+        diagnostic(DiagKind.TIMING, JsonObject(sample.finish(reachedRequest).mapValues { JsonPrimitive(it.value) }))
+    }
 
     /** The display-only loop notices this span logged ([loopNotice]). */
     private val loopNotices = java.util.concurrent.atomic.AtomicInteger()
@@ -403,7 +416,9 @@ internal class TurnLog(
      */
     fun replacePlaceholder(callId: String, result: ModelMessage, origin: MessageOrigin = MessageOrigin.ROUND): Boolean {
         val placeholder = synchronized(lock) { placeholders.remove(callId) } ?: return false
-        append(HistoryEditRecord(EditOp.REPLACE, NodeId(placeholder), messages = listOf(MessageRecord(origin, logged(origin, result))), reason = EditReason.APPROVAL))
+        val replacement = MessageRecord(origin, logged(origin, result))
+        val edit = append(HistoryEditRecord(EditOp.REPLACE, NodeId(placeholder), messages = listOf(replacement), reason = EditReason.APPROVAL))
+        offloadToolResult(result, NodeId(edit.seq, 0))
         return true
     }
 
@@ -443,7 +458,11 @@ internal class TurnLog(
      * A round's messages: calls and their results as `ROUND`, and the runtime's own notes in a round (a retry's nudge, an
      * empty completion's continuation) as `CORRECTION`.
      */
-    fun round(messages: List<ModelMessage>) = messages.forEach { message(if (it.toolCallId != null) MessageOrigin.ROUND else MessageOrigin.CORRECTION, it) }
+    fun round(messages: List<ModelMessage>) = messages.forEach { next ->
+        val origin = if (next.toolCallId != null || next.role == TOOL) MessageOrigin.ROUND else MessageOrigin.CORRECTION
+        val original = message(origin, next)
+        offloadToolResult(next, NodeId(original.seq))
+    }
 
     /** Appends [edits] in order. */
     fun edits(edits: List<HistoryEditRecord>) = edits.forEach { append(it) }
@@ -532,7 +551,9 @@ internal class TurnLog(
     /** Appends the waiting `tool.started` of [callId], if any; the record, when it acts on something. */
     private fun started(callId: String): LogRecord? {
         val start = synchronized(lock) { pendingStarts.remove(callId) } ?: return null
-        val record = append(start)
+        // Prefetch has no tool body. Its pending start is actually appended here, at toolFinished.
+        if (start.name == "prefetch_tools") preparation?.firstPrefetch()
+        val record = preparation?.measure("toolStartedAppendMs") { append(start) } ?: append(start)
         synchronized(lock) {
             startedAt[callId] = System.nanoTime()
             startedSeqs[callId] = record.seq

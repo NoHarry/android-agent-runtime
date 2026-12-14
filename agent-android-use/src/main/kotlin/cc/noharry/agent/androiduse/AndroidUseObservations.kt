@@ -39,10 +39,14 @@ internal class Observation(
 internal class ObservationBook(private val maxElements: Int, private val jsonDescriptionActions: Boolean = true) {
     private var counter = 0
     private val latest = mutableMapOf<Int, Observation>()
+    private var run: String? = null
 
-    /** [ownPackage]: the host's package, whose nodes are left out; null keeps them ([AndroidUseOptions.observeOwnApp]). */
-    fun record(state: ScreenState, capture: ScreenCapture?, ownPackage: String?, screenshotNote: String): Observation {
-        val selected = selectElements(state.nodes, ownPackage, state.systemAreas)
+    fun beginRun(runId: String) {
+        if (run != runId) latest.clear()
+        run = runId
+    }
+
+    fun record(state: ScreenState, capture: ScreenCapture?, selected: List<ScreenNode>, screenshotNote: String): Observation {
         val scale = capture?.let { it.width.toDouble() / state.width.coerceAtLeast(1) } ?: 1.0
         counter += 1
         val observation = Observation(
@@ -61,6 +65,23 @@ internal class ObservationBook(private val maxElements: Int, private val jsonDes
 
     fun latest(displayId: Int): Observation? = latest[displayId]
 }
+
+/** Count even click targets missing from the element list because they have neither a label nor an ID. */
+internal fun ScreenState.needsPixels(selected: List<ScreenNode>, ownPackage: String?, options: AndroidUseOptions): Boolean {
+    if (selected.size < 4 || selected.size > options.maxElements) return true
+    var clickable = 0
+    var unlabeled = 0
+    for (node in nodes) {
+        if (ownPackage != null && node.packageName == ownPackage) continue
+        if (node.className.substringAfterLast('.') in VISUAL_CLASSES) return true
+        if (!node.clickable || node.bounds.isEmpty() || inSystemArea(node.bounds.centerX, node.bounds.centerY)) continue
+        clickable++
+        if (node.text.isBlank() && readableDescription(node.description, options.jsonDescriptionActions).isBlank()) unlabeled++
+    }
+    return clickable > 0 && unlabeled * 2 >= clickable
+}
+
+private val VISUAL_CLASSES = setOf("WebView", "SurfaceView", "TextureView")
 
 /**
  * Nodes worth naming, as in "say what you see" voice control, where any visible label can be spoken to act on it: labelled nodes that can be clicked (or sit inside something clickable), editable fields and scrollable

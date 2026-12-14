@@ -2,6 +2,7 @@
 <resources>
     <string name="runtime_tool_exec_js">Runs short scripts that call tools in dependency order; a separate switch that skills never turn on.</string>
     <string name="runtime_tool_search_tools">Finds MCP tools by meaning and loads their parameter definitions.</string>
+    <string name="runtime_tool_search_history">Finds earlier messages and tool results in this conversation, including archived ones.</string>
     <string name="runtime_tool_list_dir">Lists the workspace, skill and MCP directories.</string>
     <string name="runtime_tool_read_file">Reads workspace content, skills and tool definitions.</string>
     <string name="runtime_tool_grep">Searches the contents of workspace files.</string>

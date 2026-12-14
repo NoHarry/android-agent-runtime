@@ -73,6 +73,24 @@ internal val NATIVE_READ_TOOLS = listOf(
             }
         """.trimIndent(),
     ),
+    ModelTool(
+        name = "search_history",
+        schemaJson = """
+            {
+              "type": "object",
+              "description": "Recall exact messages and cleared tool outputs in this thread, including archived history. Supply query for snippets or seq to read a message.",
+              "additionalProperties": false,
+              "properties": {
+                "query": {"type": "string", "description": "Phrase, ID or keywords to find, ignoring case."},
+                "seq": {"type": "integer", "minimum": 0, "description": "Message sequence from a match or clearedToolResult. Omit or pass 0 when searching by query."},
+                "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Start at this UTF-16 offset when reading by seq."},
+                "max_chars": {"type": "integer", "minimum": 1, "maximum": 8000, "default": 2000, "description": "Page size when reading by seq."},
+                "role": {"type": "string", "enum": ["any", "user", "assistant", "tool"], "default": "any", "description": "Filter by message role."},
+                "max_results": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5, "description": "Maximum number of matches."}
+              }
+            }
+        """.trimIndent(),
+    ),
 )
 
 internal val NATIVE_WRITE_TOOLS = listOf(

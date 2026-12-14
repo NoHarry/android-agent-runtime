@@ -16,6 +16,11 @@ internal class LoggingSessionRecorder(
     private val delegate: LoopSessionRecorder,
     private val log: TurnLog,
 ) : LoopSessionRecorder by delegate {
+    override fun recordPreparationTimings(context: MaterializerContext, timingsMs: Map<String, Long>) {
+        log.preparation?.record(timingsMs)
+        delegate.recordPreparationTimings(context, timingsMs)
+    }
+
     override fun recordToolStarted(context: MaterializerContext, event: ModelEvent.ToolCall, source: DynamicToolSource?) {
         log.toolStarted(event, source)
         delegate.recordToolStarted(context, event, source)

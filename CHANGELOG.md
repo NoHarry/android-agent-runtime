@@ -5,6 +5,10 @@ called out; a patch release does not break it.
 
 ## Unreleased
 
+- **App protocol.** `ProviderProfileOption` now carries the profile's model list and readiness for cross-provider
+  selection. Older messages decode with an empty list and `ready = false`. Recompile clients that construct or
+  copy this data class because its JVM signatures changed.
+
 ## 0.6.1 (2026-11-30)
 
 - **Android: the session log opens on Android 11 to 12L (API 30 to 32).** 0.6.0 registered its connection pragmas

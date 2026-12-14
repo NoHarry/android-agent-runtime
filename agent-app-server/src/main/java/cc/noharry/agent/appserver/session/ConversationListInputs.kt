@@ -7,12 +7,27 @@ import cc.noharry.agent.appserver.protocol.SessionTurn
 /** The list row and the committed seq a conversation was read at: when either moves, it is read again. */
 internal data class ReadMark(val info: ThreadInfo, val seq: Long)
 
+/** Only the list outlives eviction. Remember exactly which turns need a log read for business use. */
+internal class ListedTurns(turns: List<SessionTurn>, previewChars: Int = USER_PREVIEW_CHARS) {
+    private val clipped = HashSet<String>()
+    val previews = turns.map { turn ->
+        if (turn.userText.length <= previewChars) turn else {
+            clipped += turn.turnId
+            turn.copy(userText = turn.userText.takeWhole(previewChars))
+        }
+    }
+
+    fun needsInput(turn: SessionTurn): Boolean = turn.turnId in clipped
+}
+
+private const val USER_PREVIEW_CHARS = 4096
+
 /**
  * What [ConversationInputsCache] holds: [read] has when each conversation was read cleanly, and [hidden] the threads a
  * list never shows (an ACP client's, a sub-agent's).
  */
 internal data class ListInputs(
-    val turns: Map<String, List<SessionTurn>>,
+    val turns: Map<String, ListedTurns>,
     val summaries: List<SessionSummary>,
     val skills: Map<String, Set<String>> = emptyMap(),
     val read: Map<String, ReadMark> = emptyMap(),
@@ -40,26 +55,25 @@ internal sealed interface ListRead {
 
 /**
  * [info]'s conversation read for the list: one load of its log, outside any lock of the cache. With [release], a log
- * that was not in memory before is let go again right after (Q10): a start's list fill does not keep every log loaded
- * until the idle eviction minutes later.
+ * that was cold before index enumeration is let go again right after (Q10). A stale index may already have
+ * opened it by the time this read starts.
  */
 internal suspend fun AppConversations.listRead(info: ThreadInfo, release: Boolean = false): ListRead {
-    val loadedBefore = !release || isLoaded(info.id)
     return try {
-        val listing = listing(info.id)
-        when {
-            listing == null -> ListRead.Gone
-            !listing.visible -> ListRead.Hidden
-            else -> ListRead.Listed(listing, carriedSkills(info.id))
-        }
+        if (release) coldRead { readListing(info.id) } else readListing(info.id)
     } catch (cancelled: kotlinx.coroutines.CancellationException) {
         throw cancelled
     } catch (failure: Exception) {
         android.util.Log.w("AppServer", "Conversation ${info.id} could not be read for the list; kept as it was.", failure)
         ListRead.Failed
     } finally {
-        if (!loadedBefore) releaseSoon(info.id)
+        if (release) releaseAfterRead(info.id)
     }
+}
+
+private suspend fun AppConversations.readListing(id: String): ListRead {
+    val listing = listing(id) ?: return ListRead.Gone
+    return if (listing.visible) ListRead.Listed(listing, carriedSkills(id)) else ListRead.Hidden
 }
 
 /** The next [ListInputs], made from [before] by [ConversationInputsCache] under its lock. */
@@ -116,7 +130,7 @@ internal class NextListInputs(before: ListInputs) {
 internal fun NextListInputs.inputs(): ListInputs {
     val next = HashMap<String, SessionSummary>(turns.size)
     turns.keys.forEach { id ->
-        val row = rows[id].takeIf { id !in changed } ?: infos[id]?.summary(turns[id].orEmpty(), health[id] ?: "UNKNOWN")
+        val row = rows[id].takeIf { id !in changed } ?: infos[id]?.summary(turns[id]?.previews.orEmpty(), health[id] ?: "UNKNOWN")
         row?.let { next[id] = it }
     }
     val summaries = next.values.filter { it.turnCount > 0 }.sortedByDescending { it.updatedAtEpochMillis }

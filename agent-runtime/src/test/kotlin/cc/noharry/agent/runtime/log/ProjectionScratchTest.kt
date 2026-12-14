@@ -16,6 +16,8 @@ import cc.noharry.agent.runtime.log.projections.ItemsProjection
 import cc.noharry.agent.runtime.log.projections.ThreadProjection
 import cc.noharry.agent.runtime.log.projections.RunsProjection
 import cc.noharry.agent.runtime.log.projections.TodoProjection
+import cc.noharry.agent.runtime.log.records.DiagKind
+import cc.noharry.agent.runtime.log.records.DiagRecord
 import cc.noharry.agent.runtime.log.records.RunFinishedRecord
 import cc.noharry.agent.runtime.log.records.TodoJson
 import cc.noharry.agent.runtime.log.records.TodoReason
@@ -95,12 +97,12 @@ class ProjectionScratchTest {
     }
 
     /**
-     * The review's volume probe (section 11's budget): over 40 turns of two rounds and one tool each, no turn writes a
-     * `diag` record, and P7's encoded state, written with every snapshot under the thread's lock, stays far below the 88 KB
+     * The review's volume probe (section 11's budget): over 40 turns of two rounds and one tool each, each turn writes
+     * one timing sample. P7's encoded state, written with every snapshot under the thread's lock, stays far below the 88 KB
      * it reached when it held the runs' diagnostics; an older span reads back from its own range.
      */
     @Test
-    fun diagnosticsStayOutOfTheTurnsRecordsAndOfTheRunsSnapshot() = runBlocking {
+    fun oneTimingSamplePerTurnStaysOutOfTheRunsSnapshot() = runBlocking {
         val model = RecordingModel { index, _ ->
             if (index % 2 == 0) emitAll(ModelEvent.ToolCall("c$index", UNLOCK, "{}"), ModelEvent.Completed)
             else emitAll(finish("Unlocked $index."), ModelEvent.Completed)
@@ -112,7 +114,10 @@ class ProjectionScratchTest {
         val log = scenario.log(thread.id)
         val records = log.all()
 
-        assertEquals(0, records.count { it.type == "diag" })
+        val samples = records.filter { it.type == "diag" }
+        assertEquals(TURNS, samples.size)
+        assertEquals(TURNS, samples.map { it.span }.distinct().size)
+        assertTrue(samples.all { it.ignorable && (it.payload() as DiagRecord).kind == DiagKind.TIMING })
         val p7 = log.read(RunsProjection) { RunsProjection.encode(it).toString().length }
         assertTrue("P7's state is $p7 bytes", p7 < P7_BUDGET_BYTES)
         val oldest = records.first { it.recordType == cc.noharry.agent.runtime.log.RecordType.RUN_STARTED }.span!!

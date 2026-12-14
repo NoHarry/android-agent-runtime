@@ -7,6 +7,11 @@ import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -25,6 +30,23 @@ class NativeToolPrefetchTest {
     }
 
     private val context = MaterializerContext(sessionId = "s", runId = "r", requestId = "q")
+
+    @Test fun longLocalInputReachesTheSelectorButOnlyItsLengthEntersTheTrace() = runTest {
+        val input = "original ".repeat(18_000) + "🙂tail"
+        val provider = Selector { _, _ -> error("local only") }
+        provider.localNames = listOf("route", "unknown", "route")
+        val recorder = Recording()
+        prefetchRuntimeTools(input, context, ToolProviderRegistry(listOf(provider)), ToolActivationStore(), recorder)
+        assertEquals(input, provider.localInput)
+        val args = recorder.started.single().argumentsJson
+        assertEquals(buildJsonObject {
+            put("kind", "local_tool_hints")
+            put("inputChars", input.length)
+            putJsonArray("candidateNames") { add("route"); add("unknown") }
+        }, Json.parseToJsonElement(args))
+        assertTrue(args.length < 128)
+        assertTrue(recorder.finished.single().contains("current_catalog_selection"))
+    }
 
     @Test
     fun selectsOnlyCurrentProviderNamesAndRetainsDescriptionAndTrace() = runTest {
@@ -244,7 +266,11 @@ private class Selector(
     override var remotePrefetchEnabled = true
     override var prefetchOnSearch = false
     var localNames = emptyList<String>()
-    override fun localToolNames(request: ToolPrefetchRequest) = localNames
+    var localInput: String? = null
+    override fun localToolNames(request: ToolPrefetchRequest): List<String> {
+        localInput = request.input
+        return localNames
+    }
     override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
     var catalog = listOf(ToolDescriptor("route", "trusted route description", "{}"))
     override suspend fun listTools() = catalog

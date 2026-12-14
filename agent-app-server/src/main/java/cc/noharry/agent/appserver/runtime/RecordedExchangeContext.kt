@@ -1,5 +1,7 @@
 package cc.noharry.agent.appserver.runtime
 
+import cc.noharry.agent.appserver.session.takeLastWhole
+import cc.noharry.agent.appserver.session.takeWhole
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -7,8 +9,8 @@ import kotlinx.serialization.json.put
 internal fun recordedExchangeContext(scene: String, words: String, reply: String): String {
     fun body(shortened: Boolean) = buildJsonObject {
         put("scene", scene)
-        put("user", if (shortened) words.take(900) else words)
-        put("assistant", if (shortened) reply.takeLast(900) else reply)
+        put("user", if (shortened) words.takeWhole(900) else words)
+        put("assistant", if (shortened) reply.takeLastWhole(900) else reply)
         put("runStatus", "COMPLETED")
         put("completion", "SUCCEEDED")
     }.toString()

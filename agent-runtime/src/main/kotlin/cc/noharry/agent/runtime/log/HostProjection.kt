@@ -107,6 +107,7 @@ internal class HostProjectionCache(
     private val slots = ConcurrentHashMap<String, Slot>()
 
     private data class SnapshotHead(
+        val slot: Slot,
         val incarnation: Int,
         val generation: Int,
         val targetSeq: Long,
@@ -144,6 +145,8 @@ internal class HostProjectionCache(
         val head = log.lock.withLock {
             val current = log.use()
             SnapshotHead(
+                // Attach the slot to this load before eviction can detach it. Never take slot.lock here.
+                slot = slots.computeIfAbsent(projection.id) { Slot() },
                 incarnation = log.incarnation,
                 generation = log.store.generation,
                 targetSeq = log.lastSeq,
@@ -152,7 +155,11 @@ internal class HostProjectionCache(
                 viewClosers = current.viewClosers,
             )
         }
-        val slot = slots.computeIfAbsent(projection.id) { Slot() }
+        return readSlot(projection, head, block)
+    }
+
+    private fun <R> readSlot(projection: HostProjection<Any>, head: SnapshotHead, block: (HostState<Any>) -> R): R {
+        val slot = head.slot
         return slot.lock.withLock {
             val hasView = head.viewClosers.isNotEmpty()
             val needsReset = slot.state == null ||
@@ -283,6 +290,7 @@ internal class HostProjectionCache(
         slots.remove(id)
     }
 
+    /** Detach only. An in-flight fold may finish on its private slot without blocking eviction. */
     fun clear() {
         slots.clear()
     }

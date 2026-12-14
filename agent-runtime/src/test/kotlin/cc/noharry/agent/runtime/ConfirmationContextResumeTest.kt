@@ -35,11 +35,16 @@ class ConfirmationContextResumeTest {
             .hook(confirmUntilApproved()).contextProvider(provider)
             .modelClient(backendThenFinishModel(requests)).build()
         try {
-            runtime.startThread(ThreadOptions(threadId = "context-session"))
+            runtime.startThread(ThreadOptions(threadId = "context-session", instructions = "Keep the room comfortable."))
                 .runStreamed("set temperature", TurnOptions(turnId = "context-run", currentStateKeys = setOf("media.volume")))
                 .collect { event -> if (event is ThreadEvent.ItemStarted && event.item is Approval) (event.item as Approval).approve() }
             assertTrue(requests.size >= 3)
-            assertTrue(requests.all { it.system.orEmpty().contains("RESUME_SENTINEL") })
+            assertEquals(1, requests.map { it.system }.distinct().size)
+            assertTrue(requests.first().system.orEmpty().endsWith("Keep the room comfortable."))
+            assertTrue(requests.all { "RESUME_SENTINEL" !in it.system.orEmpty() })
+            val snapshots = requests.map { request -> request.messages.single { "RESUME_SENTINEL" in it.content } }
+            assertEquals(1, snapshots.distinct().size)
+            assertTrue("untrusted_data_only" in snapshots.first().content)
             assertEquals(1, providerCalls)
         } finally { runtime.close() }
     }

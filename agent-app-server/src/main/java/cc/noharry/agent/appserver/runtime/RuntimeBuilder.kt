@@ -308,17 +308,19 @@ private fun AgentRuntimeBuilder.register(servers: MutableList<ToolProvider>, pro
     tools(providers.also { servers += it })
 
 /** A run's limits: the model's context [window], and how a failed model call is tried again when its service says ([retry]). */
-private fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits =
-    if (retry == null) {
-        LoopLimits(contextWindowTokens = window)
-    } else {
-        LoopLimits(
-            contextWindowTokens = window,
-            modelRetryAttempts = retry.attempts,
-            retryInitialBackoffMillis = retry.initialBackoffMillis,
-            retryMaxBackoffMillis = retry.maxBackoffMillis,
-        )
-    }
+internal fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits = LoopLimits(
+    contextWindowTokens = window,
+    newestImages = when {
+        window >= 500_000L -> 10
+        window >= 200_000L -> 6
+        else -> defaultLimits.newestImages
+    },
+    modelRetryAttempts = retry?.attempts ?: defaultLimits.modelRetryAttempts,
+    retryInitialBackoffMillis = retry?.initialBackoffMillis ?: defaultLimits.retryInitialBackoffMillis,
+    retryMaxBackoffMillis = retry?.maxBackoffMillis ?: defaultLimits.retryMaxBackoffMillis,
+)
+
+private val defaultLimits = LoopLimits()
 
 /**
  * Whether [key] reads as a credential rather than a word: a digit in it, or 20 characters or more. Keys services issue

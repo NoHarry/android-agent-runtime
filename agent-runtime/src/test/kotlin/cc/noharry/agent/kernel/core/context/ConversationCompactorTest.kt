@@ -1,6 +1,8 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.kernel.core.context
+import cc.noharry.agent.runtime.DefaultTraceRedactor
+import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
@@ -15,10 +17,26 @@ import cc.noharry.agent.runtime.log.LogFixture
 import cc.noharry.agent.runtime.log.TurnLog
 import cc.noharry.agent.runtime.log.historyFixture
 import cc.noharry.agent.runtime.log.historyLog
+import cc.noharry.agent.runtime.log.RequestRebuild
+import cc.noharry.agent.runtime.log.all
+import cc.noharry.agent.runtime.log.records.EditOp
+import cc.noharry.agent.runtime.log.records.EditReason
+import cc.noharry.agent.runtime.log.records.HistoryEditRecord
+import cc.noharry.agent.runtime.log.records.LoggedMessage
+import cc.noharry.agent.runtime.log.records.LoggedText
+import cc.noharry.agent.runtime.log.records.MessageOrigin
+import cc.noharry.agent.runtime.log.records.MessageRecord
+import cc.noharry.agent.runtime.log.records.NodeId
+import cc.noharry.agent.runtime.log.searchHistory
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
+import cc.noharry.agent.kernel.core.trace.NativePublicEventBuffer
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -60,7 +78,7 @@ class ConversationCompactorTest {
         assertEquals("system", request.system)
         assertEquals(tools, request.tools)
         assertEquals(first + second, request.messages.dropLast(1))
-        assertEquals(CONVERSATION_COMPACTION_INSTRUCTION, request.messages.last().content)
+        assertEquals(CONVERSATION_COMPACTION_INSTRUCTION_V2, request.messages.last().content)
         // The newest run stays as it was, after the checkpoint.
         val runs = log.earlierRuns()
         assertEquals(2, runs.size)
@@ -73,6 +91,115 @@ class ConversationCompactorTest {
         assertNull(compactor(model).compactIfNeeded(log, "system", tools, 900, context, LoopSessionRecorder.noop()))
         assertEquals(1, model.requests.size)
     }
+
+    @Test
+    fun clearingEditsOnlyStaleBulkyRoundsIncludingApprovedResultsAndLeavesTheChainOpen() = runBlocking {
+        val history = historyFixture().also { fixtures += it }.historyLog()
+        history.start("earlier")
+        history.message(ModelMessage("user", "first".repeat(300)), MessageOrigin.INPUT)
+        history.message(ModelMessage("system", "host_context_data".repeat(100)), MessageOrigin.RUN_CONTEXT)
+        history.message(ModelMessage("user", CHECKPOINT_PREAMBLE), MessageOrigin.SUMMARY)
+        history.message(ModelMessage("assistant", "a".repeat(2000)))
+        val short = result("short", "x".repeat(1023))
+        history.message(short)
+        history.message(result("todo", "y".repeat(2048)).copy(toolName = "update_todo"))
+        history.message(result("pointer", """{"clearedToolResult":{"preview":"${"abc".repeat(500)}"}}"""))
+        history.message(result("expensive", "z".repeat(1024)).copy(toolName = "n".repeat(500)))
+        val direct = history.message(result("direct", "文".repeat(342)))
+        val placeholder = history.message(result("approved", "waiting"), MessageOrigin.PLACEHOLDER)
+        val output = "approved".repeat(400)
+        val approved = LoggedMessage("tool", LoggedText.Inline(output), toolCallId = "approved", toolName = "lookup")
+        val edit = history.append(HistoryEditRecord(EditOp.REPLACE, NodeId(placeholder.seq),
+            messages = listOf(MessageRecord(MessageOrigin.ROUND, approved)), reason = EditReason.APPROVAL))
+        history.finish()
+        history.start("run-3")
+        repeat(4) { history.message(result("kept-$it", "z".repeat(2000))) }
+        val model = ScriptedSummary("unneeded")
+        val log = history.log(model)
+        val before = log.nodes()
+        val changed = compactor(model).compactIfNeeded(log, "s", tools, 800, context, LoopSessionRecorder.noop())
+        assertEquals(2, changed?.compactedMessageCount)
+        assertTrue(model.requests.isEmpty())
+        assertTrue(!log.checkpointed())
+        val turn = TurnLog(history.log, history.span!!)
+        val expected = setOf(direct.seq, edit.seq)
+        before.zip(log.nodes()).forEach { (old, new) ->
+            if (old.id.seq !in expected) assertEquals(old, new)
+            else {
+                assertEquals(MessageOrigin.ROUND, new.origin)
+                val pointer = Json.parseToJsonElement(new.textMessage().content).jsonObject.getValue("clearedToolResult").jsonObject
+                val seq = pointer.getValue("seq").jsonPrimitive.long
+                assertEquals(old.id.seq, seq)
+                val recalled = Json.parseToJsonElement(turn.searchHistory("""{"seq":$seq,"max_chars":4000}""")).jsonObject
+                assertEquals(old.textMessage().content, recalled.getValue("content").jsonPrimitive.content)
+            }
+        }
+    }
+
+    @Test
+    fun anInsufficientClearingStillCheckpointsTheEditedSpanInTheSamePass() = runBlocking {
+        val model = ScriptedSummary("Updated value 42.")
+        val earlier = run("long user input", 1500) + (0..4).flatMap { index ->
+            listOf(ModelMessage("assistant", "", toolCallId = "c$index", toolName = "lookup", toolArgumentsJson = "{}"),
+                result("c$index", "result".repeat(200)))
+        }
+        val history = historyWith(earlier)
+        val log = history.log(model)
+        val events = NativePublicEventBuffer(context.runId, DefaultTraceRedactor)
+        val result = compactor(model).compactIfNeeded(log, "system", tools, 1200, context, LoopSessionRecorder.noop(), events)
+        assertEquals(earlier.size, result?.compactedMessageCount)
+        val notices = events.snapshot().filterIsInstance<AgentEvent.CompactionApplied>()
+        assertEquals(listOf(1, earlier.size), notices.map { it.droppedCount })
+        assertEquals(0, notices.first().summaryBytes)
+        val sent = model.requests.single().messages
+        assertEquals(1, sent.count { "clearedToolResult" in it.content })
+        assertEquals(earlier.takeLast(8), sent.dropLast(1).takeLast(8))
+        assertTrue(log.checkpointed())
+        val checkpoint = log.earlierRuns().single().messages.single().content
+        assertTrue("Compacted span: ${earlier.size} earlier messages, seqs " in checkpoint)
+        assertTrue("Updated value 42." in checkpoint)
+        assertTrue("search_history" !in checkpoint)
+        assertTrue(RequestRebuild.mismatches(history.log.all(), history.blobs).isEmpty())
+        assertNull(compactor(model).compactIfNeeded(log, "s", tools, 1200, context, LoopSessionRecorder.noop()))
+        assertEquals(1, model.requests.size)
+    }
+
+    @Test
+    fun aToolResultCarriedByAMultiMessageEditPointsBackToItsOriginalMessage() = runBlocking {
+        val history = historyFixture().also { fixtures += it }.historyLog()
+        history.start("old")
+        val input = history.message(ModelMessage("user", "old question"), MessageOrigin.INPUT)
+        val original = history.message(result("copied", "data".repeat(2000)))
+        val copied = history.state { it.nodes.last().message }
+        val replacement = MessageRecord(MessageOrigin.SUMMARY, LoggedMessage("user", LoggedText.Inline("Earlier context")))
+        history.append(HistoryEditRecord(EditOp.REPLACE, NodeId(input.seq), NodeId(original.seq),
+            listOf(replacement, MessageRecord(MessageOrigin.ROUND, copied)), EditReason.COMPACTION))
+        history.finish()
+        history.start("run-3")
+        repeat(4) { history.message(result("kept-$it", "ok")) }
+        val model = ScriptedSummary("unneeded")
+        val log = history.log(model)
+        compactor(model).compactIfNeeded(log, "s", tools, 800, context, LoopSessionRecorder.noop())
+        val pointer = Json.parseToJsonElement(log.nodes()[1].textMessage().content).jsonObject.getValue("clearedToolResult")
+        assertEquals(original.seq, pointer.jsonObject.getValue("seq").jsonPrimitive.long)
+        assertTrue(model.requests.isEmpty())
+    }
+
+    @Test
+    fun newCheckpointsKeepTwelveThousandCharactersAndAreRecognizedOnTheNextRun() = runBlocking {
+        val summary = "x".repeat(12_000)
+        val model = ScriptedSummary(summary + "excess")
+        val history = historyWith(run("background", 2000))
+        val log = history.log(model)
+        val result = compactor(model).compactIfNeeded(log, "system", tools, 900, context, LoopSessionRecorder.noop())
+        assertEquals(12_000, result?.summaryBytes)
+        val checkpoint = log.earlierRuns().single().messages
+        assertTrue(summary in checkpoint.single().content && "excess" !in checkpoint.single().content)
+        assertNull(compactor(model).compactIfNeeded(historyWith(checkpoint).log(model), "s", tools, 900, context, LoopSessionRecorder.noop()))
+        assertEquals(1, model.requests.size)
+    }
+
+    private fun result(id: String, content: String) = ModelMessage("tool", content, toolName = "lookup", toolCallId = id)
 
     @Test
     fun aSummaryThatIsNotSmallerOrFailsChangesNothing() = runBlocking {

@@ -21,7 +21,7 @@ import cc.noharry.agent.ThreadOptions
 import cc.noharry.agent.TurnInput
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.Usage
-import cc.noharry.agent.kernel.core.context.CONVERSATION_COMPACTION_INSTRUCTION
+import cc.noharry.agent.kernel.core.context.CONVERSATION_COMPACTION_INSTRUCTION_V2
 import cc.noharry.agent.runtime.LoopLimits
 import cc.noharry.agent.runtime.LoopSettings
 import cc.noharry.agent.runtime.RuntimeMemoryRetriever
@@ -380,7 +380,7 @@ class RequestRebuildTest {
         var turnRequests = 0
         val model = RecordingModel { _, request ->
             when {
-                request.messages.lastOrNull()?.content == CONVERSATION_COMPACTION_INSTRUCTION ->
+                request.messages.lastOrNull()?.content == CONVERSATION_COMPACTION_INSTRUCTION_V2 ->
                     emitAll(ModelEvent.TextDelta("The person asked twice about the cold cabin."), ModelEvent.Completed)
                 request.system?.startsWith("You are a context compactor") == true ->
                     emitAll(ModelEvent.TextDelta("Searched and set the fan twice."), ModelEvent.Completed)
@@ -447,7 +447,7 @@ class RequestRebuildTest {
         var turnRequests = 0
         val model = RecordingModel { _, request ->
             when {
-                request.messages.lastOrNull()?.content == CONVERSATION_COMPACTION_INSTRUCTION ->
+                request.messages.lastOrNull()?.content == CONVERSATION_COMPACTION_INSTRUCTION_V2 ->
                     emitAll(ModelEvent.TextDelta("The person was cold \uD83D twice."), ModelEvent.Completed)
                 request.system?.startsWith("You are a context compactor") == true ->
                     emitAll(ModelEvent.TextDelta("Set the fan \uDE00 twice."), ModelEvent.Completed)

@@ -5,6 +5,7 @@ package cc.noharry.agent.runtime
 import cc.noharry.agent.AgentRuntime
 import cc.noharry.agent.ThreadItem
 import cc.noharry.agent.runtime.log.LogState
+import cc.noharry.agent.runtime.log.takeWhole
 import cc.noharry.agent.runtime.log.projections.ThreadProjection
 import cc.noharry.agent.runtime.log.projections.HistoryProjection
 import cc.noharry.agent.runtime.log.records.ThreadTitleRecord
@@ -226,7 +227,7 @@ object AppServerTranscriptAccess {
      */
     fun credentialsKey(runtime: AgentRuntime): Int {
         val owner = runtime as? DefaultThreadRuntime ?: return 0
-        return owner.logs.logs.secrets.current().map { it.value }.hashCode()
+        return owner.logs.logs.secrets.credentialsKey()
     }
 
     /** Used before a store opens; persisted known credentials have already been masked at the record boundary. */
@@ -271,16 +272,20 @@ object AppServerTranscriptAccess {
     }
 
     /** The first admitted turn names a conversation once, atomically with the title check. */
-    suspend fun nameIfUntitled(runtime: AgentRuntime, threadId: String, shown: String) = withContext(Dispatchers.IO) {
+    suspend fun nameIfUntitled(runtime: AgentRuntime, threadId: String, shown: String) = withContext<Unit>(Dispatchers.IO) {
         val owner = runtime as? DefaultThreadRuntime ?: error("Not a runtime this library built.")
         owner.checkOpen()
         val log = owner.threadLogOrNull(threadId) ?: return@withContext
-        val title = shown.lineSequence().firstOrNull().orEmpty().trim().take(32).ifBlank { "Debug session" }
+        val title = shown.lineSequence().firstOrNull().orEmpty().trim().takeWhole(32).ifBlank { "Debug session" }
         val seq = log.lock.withLock {
             if (log.read(ThreadProjection) { it.title } != null) null
             else log.append(ThreadTitleRecord(title, TitleSource.AUTO)).seq
         }
-        seq?.let { log.flush(it) }
+        if (seq != null) {
+            log.flush(seq)
+            // The turn's index row predates the title. Keep a cold list from reopening every one-turn log.
+            runCatching { owner.logs.index.refresh(log) }
+        }
     }
 
     private val emptyView = cc.noharry.agent.runtime.log.RecordRedactor(cc.noharry.agent.runtime.log.SecretValues())

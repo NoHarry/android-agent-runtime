@@ -108,7 +108,11 @@ internal fun List<ProviderProfile>.withSavedProfiles(
 private fun ProviderProfile.withOverride(override: ProviderProfileOverride?): ProviderProfile {
     if (override == null) return this
     val activeProvider = override.provider ?: provider
-    val activeEndpoint = ProviderEndpoint.from(override.endpoint, activeProvider)
+    val activeEndpoint = when {
+        !override.endpoint.isNullOrBlank() -> ProviderEndpoint.from(override.endpoint, activeProvider)
+        override.provider != null && override.provider != provider -> ProviderEndpoint.from(null, activeProvider)
+        else -> endpoint
+    }
     val activeBaseUrl = override.baseUrl ?: baseUrl
     val profileShapeChanged = override.provider != null || override.endpoint != null || override.baseUrl != null
     return copy(

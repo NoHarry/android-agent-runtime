@@ -4,6 +4,7 @@ package cc.noharry.agent.appserver.evidence
 import cc.noharry.agent.appserver.http.AppServerHttpTransport
 import cc.noharry.agent.appserver.protocol.ModelProvider
 import cc.noharry.agent.appserver.runtime.AppHost
+import cc.noharry.agent.appserver.session.takeWhole
 import cc.noharry.agent.appserver.tools.LastPrompt
 import cc.noharry.agent.appserver.usage.TokenDelta
 import cc.noharry.agent.appserver.usage.parseTokenUsage
@@ -69,7 +70,7 @@ class AppDiagnostics internal constructor(
                 provider=$provider mode=$mode method=${request.method} url=${request.url}
                 $summary
                 headers=$headers
-                bodyPrefix=${body.redacted().take(MAX_BODY_PREFIX_CHARS)}
+                bodyPrefix=${body.redacted().takeWhole(MAX_BODY_PREFIX_CHARS)}
                 $logLine
             """.trimIndent(),
             uiBody = """
@@ -92,7 +93,7 @@ class AppDiagnostics internal constructor(
             body = """
                 provider=$provider mode=$mode status=${response.statusCode}
                 bodyBytes=${response.body.size} bodySha=${body.sha12()}
-                bodyPrefix=${body.redacted().take(MAX_BODY_PREFIX_CHARS)}
+                bodyPrefix=${body.redacted().takeWhole(MAX_BODY_PREFIX_CHARS)}
                 $logLine
             """.trimIndent(),
             uiBody = """
@@ -118,7 +119,7 @@ class AppDiagnostics internal constructor(
             title = "Provider stream done #$callId",
             body = """
                 provider=$provider chunks=$chunks bytes=$bytes
-                bodyPrefix=${bodyPrefix.redacted().take(MAX_BODY_PREFIX_CHARS)}
+                bodyPrefix=${bodyPrefix.redacted().takeWhole(MAX_BODY_PREFIX_CHARS)}
                 $logLine
             """.trimIndent(),
             uiBody = "provider=$provider chunks=$chunks bytes=$bytes $logLine".trimEnd(),

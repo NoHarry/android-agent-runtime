@@ -5,10 +5,12 @@ package cc.noharry.agent.model
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
+import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -49,7 +51,7 @@ internal fun openAiResponsesRequest(
         request.promptCacheKey?.trim()?.takeIf { it.isNotBlank() }?.let { key ->
             put("prompt_cache_key", key)
         }
-        putResponsesVariant(options)
+        putResponsesVariant(options, baseUrl)
         putOpenAiResponsesInput(request)
         putOpenAiResponsesTools(request.tools, serverSideSearch, searchCapability)
     },
@@ -57,6 +59,7 @@ internal fun openAiResponsesRequest(
 
 /** What [openAiResponsesRequest] sends that its request does not show, in one line (`ModelClient.wireProfile`). */
 internal fun openAiResponsesWireProfile(
+    baseUrl: String,
     model: String,
     request: ModelRequest,
     stream: Boolean,
@@ -65,21 +68,24 @@ internal fun openAiResponsesWireProfile(
     maxOutputTokens: Int?,
 ): String {
     val limit = (maxOutputTokens ?: modelOutputTokenLimit(model))?.toString() ?: "none"
-    val variant = buildJsonObject { putResponsesVariant(request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model)) }
+    val variant = buildJsonObject { putResponsesVariant(request.modelRef.providerOptions(OPENAI_PROVIDER_NAME, model), baseUrl) }
     return "openai-responses model=$model max_output_tokens=$limit search=${wireSearch(serverSideSearch, searchCapability)} " +
         "stream=$stream variant=$variant"
 }
 
-/** What the request's variant sends, as the registry maps it for this SDK: `reasoning.effort`. */
-private fun JsonObjectBuilder.putResponsesVariant(options: ProviderRequestOptions) {
-    options.reasoningEffort?.let { effort ->
-        put("reasoning", buildJsonObject { put("effort", effort) })
-    }
+private fun JsonObjectBuilder.putResponsesVariant(options: ProviderRequestOptions, baseUrl: String) {
+    val effort = options.openAiReasoningEffort(baseUrl)
+    if (effort == null && options.reasoningSummary == null) return
+    put("reasoning", buildJsonObject {
+        effort?.let { put("effort", it) }
+        options.reasoningSummary?.let { put("summary", it) }
+    })
 }
 
 internal fun openAiResponsesEvents(response: HttpResponse): List<ModelEvent> {
     requireProviderSuccess(OPENAI_PROVIDER_NAME, response)
     val root = parseProviderObject(OPENAI_PROVIDER_NAME, response.body.toString(Charsets.UTF_8))
+    root.checkResponseFailure()
     return buildList {
         root.modelResponseMetadata()?.let { add(it) }
         addUsage(root.obj("usage")?.modelUsageDelta() ?: root.modelUsageDelta())
@@ -96,8 +102,9 @@ internal fun openAiResponsesStreamEvents(events: Flow<HttpEvent>): Flow<ModelEve
     val toolCalls = linkedMapOf<String, OpenAiToolCallAccumulator>()
     val emittedSearchItems = linkedSetOf<String>()
     var lastMetadata: ModelResponseMetadata? = null
-    providerSsePayloads(OPENAI_PROVIDER_NAME, events).collect { payload ->
-        val root = parseProviderObject(OPENAI_PROVIDER_NAME, payload)
+    providerSseEvents(OPENAI_PROVIDER_NAME, events).collect { event ->
+        val root = parseProviderObject(OPENAI_PROVIDER_NAME, event.data)
+        root.checkResponseFailure(event.name)
         root.modelResponseMetadata()
             ?.takeIf { it != lastMetadata }
             ?.let {
@@ -113,6 +120,35 @@ internal fun openAiResponsesStreamEvents(events: Flow<HttpEvent>): Flow<ModelEve
     for (toolCall in toolCalls.values.mapNotNull { it.toEvent() }) {
         emit(toolCall)
     }
+}
+
+/** Some relays use only the SSE event name. Check it before emitting deltas or flushing partial calls. */
+private fun JsonObject.checkResponseFailure(eventName: String? = null) {
+    val type = string("type")
+    val failed = eventName == "response.failed" || type == "response.failed"
+    val errorEvent = eventName == "error" || type == "error"
+    val response = obj("response") ?: this
+    val error = (response["error"] ?: this["error"])?.takeUnless { it is JsonNull }
+    if (!failed && !errorEvent && (response.string("status") != "failed" || error == null)) return
+
+    val fields = error as? JsonObject ?: this
+    val code = fields.string("code") ?: fields.string("type")
+    val message = fields.string("message") ?: (error as? JsonPrimitive)?.contentOrNull
+    val detail = listOfNotNull(code, message).joinToString(" ")
+    val status = (fields.string("status_code") ?: string("status_code"))?.toIntOrNull()
+    if (status != null && status in 400..599) {
+        throw providerHttpFailure(OPENAI_PROVIDER_NAME, status, detail.toByteArray(Charsets.UTF_8))
+    }
+    val kind = when (code) {
+        "invalid_api_key", "authentication_error" -> RuntimeErrorCode.PROVIDER_AUTH_FAILED
+        "insufficient_quota" -> RuntimeErrorCode.PROVIDER_QUOTA_EXCEEDED
+        "rate_limit_exceeded", "rate_limit_error" -> RuntimeErrorCode.PROVIDER_RATE_LIMITED
+        "context_length_exceeded" -> RuntimeErrorCode.PROVIDER_CONTEXT_WINDOW_EXCEEDED
+        "invalid_request_error", "invalid_prompt" -> RuntimeErrorCode.PROVIDER_HTTP_ERROR
+        "timeout" -> RuntimeErrorCode.PROVIDER_TIMEOUT
+        else -> RuntimeErrorCode.PROVIDER_SERVER_ERROR
+    }
+    throw providerResponseFailure(OPENAI_PROVIDER_NAME, kind, detail)
 }
 
 private fun responseStreamUsage(root: JsonObject): ModelEvent.UsageDelta? =

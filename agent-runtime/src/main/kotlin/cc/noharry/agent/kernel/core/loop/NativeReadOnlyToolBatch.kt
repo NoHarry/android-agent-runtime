@@ -160,7 +160,7 @@ private data class ReadOnlyToolExecution(
     val executeEndNanos: Long,
 )
 
-private val BATCHABLE_READ_TOOL_NAMES = setOf("list_dir", "read_file", "grep", "search_tools")
+private val BATCHABLE_READ_TOOL_NAMES = setOf("list_dir", "read_file", "grep", "search_tools", "search_history")
 
 private fun elapsedMs(startNanos: Long, endNanos: Long = System.nanoTime()): Long =
     TimeUnit.NANOSECONDS.toMillis((endNanos - startNanos).coerceAtLeast(0L))

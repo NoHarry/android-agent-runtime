@@ -23,7 +23,7 @@ internal class LoadedTranscripts(
 
     /** Loads [sessionId] beside the selected one, from [stored] when it is not loaded yet. */
     fun load(sessionId: String, stored: () -> List<ConversationItem>): TranscriptStore =
-        background.getOrPut(sessionId) { TranscriptStore().apply { replaceAll(stored()) } }
+        background.getOrPut(sessionId) { TranscriptStore(focus.currentView).apply { replaceAll(stored()) } }
 
     /** Lets [sessionId] go unless it should stay loaded. */
     fun release(sessionId: String) {
@@ -51,7 +51,7 @@ internal class LoadedTranscripts(
             if (keepPrevious) background[previous] = incoming
             return
         }
-        if (keepPrevious) background[previous] = TranscriptStore().also { it.swapContents(focus) }
+        if (keepPrevious) background[previous] = TranscriptStore(focus.currentView).also { it.swapContents(focus) }
         focus.replaceAll(stored())
     }
 

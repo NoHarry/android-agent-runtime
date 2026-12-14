@@ -79,6 +79,7 @@ private fun openAiCompatibleProfile(model: String): ProviderProfile {
         model.contains("deep-research") -> listOf("medium")
         // DeepSeek thinking mode: none=disabled; low/medium map to high on the wire.
         isDeepSeekModel(model) -> listOf("none") + WIDELY_SUPPORTED_EFFORTS + "max"
+        model.contains("gpt-6") -> listOf("none") + WIDELY_SUPPORTED_EFFORTS + "xhigh"
         model.contains("gpt-5") && model.contains("codex") -> gpt5CodexEfforts(model)
         model.contains("gpt-5") && model.contains("chat") -> listOf("medium")
         model.contains("gpt-5.2") && model.contains("pro") -> listOf("medium", "high", "xhigh")
@@ -136,7 +137,7 @@ private fun variantOptions(providerId: String, modelId: String, variant: String)
     return when {
         provider.contains("anthropic") -> anthropicOptions(model, normalized)
         provider.contains("google") || provider.contains("gemini") -> googleOptions(normalized)
-        provider.contains("openai") || provider.contains("deepseek") -> openAiOptions(modelId, normalized)
+        provider.contains("openai") || provider.contains("deepseek") -> openAiOptions(model, normalized)
         else -> ProviderRequestOptions()
     }
 }
@@ -173,7 +174,7 @@ private fun openAiOptions(modelId: String, variant: String): ProviderRequestOpti
     when (variant) {
         "none", "minimal", "low", "medium", "high", "xhigh", "max" -> ProviderRequestOptions(
             reasoningEffort = variant,
-            reasoningSummary = if (modelId.lowercase().contains("gpt-5")) "auto" else null,
+            reasoningSummary = if (variant != "none" && ("gpt-5" in modelId || "gpt-6" in modelId)) "auto" else null,
             includeReasoning = true,
         )
         else -> ProviderRequestOptions()

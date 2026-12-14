@@ -27,6 +27,10 @@ data class ProviderConfig(
     val activeProfileId: String,
     val manualProfileEnabled: Boolean,
 ) {
+    // Keep the published data class constructor intact. The controller can refresh curation after load.
+    private var savedProfileIds: Set<String> = emptySet()
+    private var curatedLocalIds: Set<String> = emptySet()
+
     val activeProfile: ProviderProfile =
         profiles.firstOrNull { it.id == activeProfileId } ?: profiles.first()
 
@@ -122,7 +126,24 @@ data class ProviderConfig(
     fun summary(provider: ModelProvider): String =
         summary(profileForProvider(provider))
 
-    fun editState(profile: ProviderProfile): ProviderEditState =
+    fun editState(profile: ProviderProfile): ProviderEditState = editState(profile, null)
+
+    internal fun editState(profile: ProviderProfile, options: ModelOptionsController?): ProviderEditState =
+        profileEditor(profile).copy(
+            profileOptions = profiles.map { target ->
+                val ready = isReady(target) && configuredForPicker(target, options)
+                target.toOption(activeProfileId, options?.options(target, target.model).orEmpty(), ready)
+            },
+            modelOptions = options?.options(profile, profile.model).orEmpty(),
+        )
+
+    private fun configuredForPicker(target: ProviderProfile, options: ModelOptionsController?): Boolean {
+        if (target.id == activeProfileId || target.apiKey.isNotBlank() || !target.baseUrl.isLocalBaseUrl()) return true
+        if (target.id.preferenceKey() in savedProfileIds) return true
+        return options?.hasSavedModels(target) ?: (target.id in curatedLocalIds)
+    }
+
+    internal fun profileEditor(profile: ProviderProfile): ProviderEditState =
         ProviderEditState(
             hasApiKey = profile.apiKey.isNotBlank(),
             model = profile.model,
@@ -133,7 +154,6 @@ data class ProviderConfig(
             provider = profile.provider,
             endpoint = profile.endpoint,
             manualProfileEnabled = manualProfileEnabled,
-            profileOptions = profiles.map { it.toOption(activeProfileId) },
             service = serviceAt(profile.baseUrl)?.second?.id.orEmpty(),
         )
 
@@ -214,7 +234,12 @@ data class ProviderConfig(
                 defaultProfileId = selection.defaultProfileId,
                 activeProfileId = selection.activeProfile.id,
                 manualProfileEnabled = savedProfileState.manualProfileEnabled,
-            )
+            ).apply {
+                savedProfileIds = savedProfileState.overrides.keys.mapTo(mutableSetOf()) { it.preferenceKey() }
+                curatedLocalIds = profiles.filter {
+                    !configuredForPicker(it, null) && providerModelCatalog(context, profileEditor(it)).curated
+                }.mapTo(mutableSetOf()) { it.id }
+            }
         }
 
         fun saveProviderOverride(
@@ -330,6 +355,22 @@ data class ProviderConfig(
         internal fun saveVariantOverride(context: Context, provider: ModelProvider, model: String, variant: String) {
             val profile = load(context).profileForProvider(provider).withModel(model)
             saveVariantOverride(context, profile, variant)
+        }
+
+        /** A composer choice selects the profile and its model in one edit. Trimming a catalog only changes its own model. */
+        internal fun saveProfileModel(context: Context, profile: ProviderProfile, model: String, select: Boolean): ProviderConfig {
+            val edit = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+            if (select) {
+                edit.putBoolean(PREF_MANUAL_PROFILE_ENABLED, true)
+                    .putString(PREF_SELECTED_PROFILE_ID, profile.id)
+            }
+            // The connection identifies a host-supplied profile when it has no entry in the presets.
+            edit.putString(profilePrefName(profile.id, PROFILE_FIELD_PROVIDER), profile.provider.wireName)
+                .putString(profilePrefName(profile.id, PROFILE_FIELD_ENDPOINT), profile.endpoint.wireName)
+                .putString(profilePrefName(profile.id, PROFILE_FIELD_BASE_URL), profile.baseUrl)
+                .putString(profilePrefName(profile.id, PROFILE_FIELD_MODEL), model)
+                .apply()
+            return load(context)
         }
 
         internal fun saveSelectedProfile(context: Context, profileId: String): ProviderConfig {

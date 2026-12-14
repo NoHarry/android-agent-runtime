@@ -29,6 +29,152 @@ class AndroidUseToolProviderTest {
     private fun provider(options: AndroidUseOptions = AndroidUseOptions()) =
         AndroidUseToolProvider(device, presenter, options, lease) { now }
 
+    private fun richScreen(label: String = "Favorites") {
+        device.extraNodes = listOf(device.node(6, text = label, bounds = PixelRect(100, 500, 300, 580), clickable = true))
+    }
+
+    private val smart = AndroidUseOptions(smartScreenshots = true)
+    private val tap = """{"observationId":"obs_1","action":"tap","elementId":"e3"}"""
+
+    @Test fun smartObserveRespectsExplicitOverridesFirstReadAndPackageChanges() = runTest {
+        richScreen()
+        val tools = provider(smart)
+        val schema = Json.parseToJsonElement(tools.listTools().first().inputSchemaJson).jsonObject
+        val property = schema["properties"]!!.jsonObject["includeScreenshot"]!!.jsonObject
+        assertEquals("boolean", property.text("type"))
+        assertEquals(1, tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.size)
+        assertEquals(listOf("read", "capture"), device.calls)
+        val repeated = tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        assertTrue(repeated.images.isEmpty())
+        assertEquals("screen pixels", repeated.observation().text("coordinates"))
+        assertTrue(repeated.observation().text("screenshot")!!.contains("android_observe(includeScreenshot=true)"))
+        assertEquals(1, tools.callTool(ANDROID_OBSERVE, """{"includeScreenshot":true}""", CONTEXT).images.size)
+        device.foreground = "another.app"
+        assertEquals(1, tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.size)
+        device.foreground = "third.app"
+        assertTrue(tools.callTool(ANDROID_OBSERVE, """{"includeScreenshot":false}""", CONTEXT).images.isEmpty())
+        assertEquals(1, tools.callTool(ANDROID_OBSERVE, "{}", NEXT_TURN).images.size)
+        assertEquals(4, device.calls.count { it == "capture" })
+    }
+
+    @Test fun explicitElementsOnlyWinsEvenOnFirstSparseScreenAndTextOnlyAlwaysWins() = runTest {
+        val tools = provider(smart)
+        assertTrue(tools.callTool(ANDROID_OBSERVE, """{"includeScreenshot":false}""", CONTEXT).images.isEmpty())
+        assertEquals(1, tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.size)
+        val text = provider(smart.copy(screenshots = false)).callTool(ANDROID_OBSERVE, """{"includeScreenshot":true}""", CONTEXT)
+        assertTrue(text.images.isEmpty())
+        assertEquals(SCREENSHOT_TEXT_ONLY, text.observation().text("screenshot"))
+        assertEquals(1, device.calls.count { it == "capture" })
+        assertTrue(smart.copy(screenshots = false).smartScreenshots)
+        assertFalse(AndroidUseOptions().smartScreenshots)
+    }
+
+    @Test fun visualUnlabeledAndTruncatedScreensKeepPixelsOnRepeatedReads() = runTest {
+        richScreen()
+        val tools = provider(smart)
+        tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        val rich = device.extraNodes
+        for (type in listOf("android.webkit.WebView", "SurfaceView", "TextureView")) {
+            device.extraNodes = rich + device.node(7, bounds = PixelRect(500, 500, 800, 800)).copy(className = type)
+            assertEquals(type, 1, tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.size)
+        }
+        device.extraNodes = rich + (7..10).map {
+            device.node(it, bounds = PixelRect(100 * it, 500, 100 * it + 80, 600), clickable = true)
+        }
+        assertEquals(1, tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.size)
+        device.extraNodes = rich + rich.single().copy(handle = 7, text = "Another")
+        val limited = provider(smart.copy(maxElements = 4))
+        limited.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        val truncated = limited.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        assertEquals("true", truncated.observation().text("elementsTruncated"))
+        assertEquals(1, truncated.images.size)
+    }
+
+    @Test fun hiddenHostSurfacesAndUnlabeledOverlayButtonsDoNotTriggerCapture() = runTest {
+        richScreen()
+        val tools = provider(smart)
+        tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        val rich = device.extraNodes
+        val host = device.ownPackage()
+        val surface = device.node(7, bounds = PixelRect(500, 500, 800, 800), packageName = host).copy(className = "SurfaceView")
+        device.extraNodes = rich + surface
+        assertTrue(tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.isEmpty())
+        device.extraNodes = rich + (8..11).map {
+            device.node(it, bounds = PixelRect(it * 100, 500, it * 100 + 80, 600), clickable = true, packageName = host)
+        }
+        assertTrue(tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.isEmpty())
+        assertEquals(1, device.calls.count { it == "capture" })
+        val visible = provider(smart.copy(observeOwnApp = true))
+        visible.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        assertEquals(1, visible.callTool(ANDROID_OBSERVE, "{}", CONTEXT).images.size)
+    }
+
+    @Test fun changedRichTreeSkipsCaptureAndNextActionUsesUnscaledCoordinates() = runTest {
+        richScreen()
+        val tools = provider(smart)
+        tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        device.onSettle = { richScreen("Updated") }
+        val result = tools.callTool(ANDROID_ACTION, tap, CONTEXT)
+        assertEquals("true", result.json().text("changed"))
+        assertTrue(result.images.isEmpty())
+        assertEquals("screen pixels", result.observation().text("coordinates"))
+        assertEquals(2200, result.observation().elements()[2].bounds()[0])
+        assertTrue(result.observation().text("screenshot")!!.contains("includeScreenshot=true"))
+        assertEquals(1, device.calls.count { it == "capture" })
+        assertEquals(1, presenter.events.count { it == "before-capture" })
+        device.onSettle = { device.foreground = "other.app" }
+        val switched = tools.callTool(ANDROID_ACTION, """{"observationId":"obs_2","action":"tap","x":100,"y":50}""", CONTEXT)
+        assertEquals(Stroke(100, 50, 100, 50, 80), device.lastStroke)
+        assertEquals(1, switched.images.size)
+        assertEquals(listOf("read", "capture"), device.calls.takeLast(2))
+    }
+
+    @Test fun changedTreeStillCapturesSparseOrVisualScreens() = runTest {
+        for (type in listOf("", "WebView")) {
+            richScreen()
+            val tools = provider(smart)
+            tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+            device.onSettle = {
+                if (type.isEmpty()) device.extraNodes = emptyList()
+                else device.extraNodes = listOf(device.extraNodes.single().copy(text = "New label", className = type))
+            }
+            val result = tools.callTool(ANDROID_ACTION, tap, CONTEXT)
+            assertEquals("true", result.json().text("changed"))
+            assertEquals(1, result.images.size)
+        }
+    }
+
+    @Test fun unchangedRichTreeChecksPixelsAndRetriesLateRedraws() = runTest {
+        richScreen()
+        val tools = provider(smart)
+        tools.callTool(ANDROID_OBSERVE, "{}", CONTEXT)
+        device.onSettle = { device.signatureSeed++ }
+        val result = tools.callTool(ANDROID_ACTION, tap, CONTEXT)
+        assertEquals("true", result.json().text("changed"))
+        assertEquals(1, result.images.size)
+        assertEquals("obs_2", result.observation().text("observationId"))
+        device.onSettle = {}
+        val repeated = tools.callTool(ANDROID_ACTION, tap.replace("obs_1", "obs_2"), CONTEXT)
+        assertEquals("false", repeated.json().text("changed"))
+        assertEquals("obs_4", repeated.observation().text("observationId"))
+        assertEquals(1, repeated.images.size)
+        assertEquals(listOf("read", "capture", "read", "capture"), device.calls.takeLast(4))
+    }
+
+    @Test fun aLatePixelChangeCanBeVerifiedAfterAnElementsOnlyObservation() = runTest {
+        richScreen()
+        val tools = provider(smart)
+        tools.callTool(ANDROID_OBSERVE, """{"includeScreenshot":false}""", CONTEXT)
+        launch {
+            delay(450)
+            device.signatureSeed++
+        }
+        val result = tools.callTool(ANDROID_ACTION, tap, CONTEXT)
+        assertEquals("true", result.json().text("changed"))
+        assertEquals("obs_3", result.observation().text("observationId"))
+        assertEquals(listOf("read", "capture", "read", "capture"), device.calls.takeLast(4))
+    }
+
     @Test
     fun observeAttachesAScreenshotAndElementsInScreenshotPixels() = runTest {
         val result = provider().callTool(ANDROID_OBSERVE, "{}", CONTEXT)
@@ -403,6 +549,7 @@ private class RecordingPresenter : AndroidUsePresenter {
 }
 
 private class FakeDevice : AndroidUseDevice {
+    var foreground = "com.example.music"
     var connected = true
     var clickResult = true
     var systemAreas: List<PixelRect> = emptyList()
@@ -431,7 +578,8 @@ private class FakeDevice : AndroidUseDevice {
     override fun isConnected(): Boolean = connected
     override fun ownPackage(): String = "com.example.host"
     override suspend fun readScreen(displayId: Int): ScreenState =
-        screen.copy(nodes = screen.nodes + extraNodes, systemAreas = systemAreas).also { calls += "read" }
+        screen.copy(displayId = displayId, packageName = foreground, nodes = screen.nodes + extraNodes, systemAreas = systemAreas)
+            .also { calls += "read" }
 
     fun list(bounds: PixelRect) = node(6, bounds = bounds).copy(scrollable = true, className = "RecyclerView")
 

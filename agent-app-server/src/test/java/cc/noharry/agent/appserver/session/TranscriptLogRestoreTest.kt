@@ -15,6 +15,43 @@ import org.junit.rules.TemporaryFolder
 class TranscriptLogRestoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun previewsKeepWholeCodePointsAndTheProjectionKeepsTheShownInput() {
+        val words = "x".repeat(4095) + "🙂shown"
+        val arguments = "a".repeat(1023) + "🙂args"
+        val result = "b".repeat(65535) + "🙂result"
+        val records = listOf(
+            event(1, "t", SessionEventPayload.RunStarted("MODEL", 1, approvalPolicy = "ASK")),
+            event(2, "t", SessionEventPayload.UserMessage("model text", words, emptyList(), "USER")),
+            event(3, "t", SessionEventPayload.ToolStarted("call", "prefetch_tools", arguments, "HOST", readOnly = true)),
+            event(4, "t", SessionEventPayload.ToolResult("call", "prefetch_tools", result, ok = true, durationMs = 3)),
+        )
+        val turn = records.fold(TranscriptProjection.initial(), TranscriptProjection::apply).turns.single()
+        assertEquals(words, turn.userText)
+        assertEquals("x".repeat(4095), ListedTurns(listOf(turn)).previews.single().userText)
+        assertEquals("a".repeat(1023), turn.tools.single().argumentsPreview)
+        assertEquals("b".repeat(65535), turn.tools.single().resultPreview)
+        assertEquals("🙂", "🙂a".takeWhole(2))
+        assertEquals("a", "🙂a".takeLastWhole(2))
+        assertEquals("🙂", "a🙂".takeLastWhole(2))
+    }
+
+    @Test fun hostGeneratedLabelsJoinedInputsAndToolNamesUseThePublicView() {
+        val state = TranscriptState(threadId = "th", turns = listOf(turn("t", 1)))
+        val user = ThreadItem.UserMessage("2", "t", listOf(InputPart.Text("first"), InputPart.Text("second")))
+        val tool = ThreadItem.ToolCall("3", "t", "private-name", ToolSource.NATIVE_READ)
+        val rows = transcriptRows(state, listOf(user, tool), setOf("t"), publicText = { value ->
+            when (value) {
+                "first\nsecond", "private-name", turnLabel("first\nsecond") -> "[redacted]"
+                else -> value
+            }
+        })
+        val header = rows.filterIsInstance<ConversationItem.TurnHeader>().single()
+        assertEquals("[redacted]", header.label)
+        assertEquals("[redacted]", header.preview)
+        assertEquals("[redacted]", header.fullText)
+        assertEquals("[redacted]", rows.filterIsInstance<ConversationItem.ToolCallItem>().single().toolName)
+    }
+
     @Test fun recentWindowAndOlderPagesKeepTheirIdsAfterReopen() = runBlocking {
         val root = temporary.newFolder()
         fun open() = AppConversations(root, create = {

@@ -145,6 +145,7 @@ private val NATIVE_MEMORY_TOOL_NAMES = setOf(
     "list_dir",
     "grep",
     "search_tools",
+    "search_history",
     "update_todo",
     "write_file",
     "edit_file",

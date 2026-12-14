@@ -33,6 +33,7 @@ internal class NativeToolUseController(
     private val beforeToolBody: suspend (callId: String) -> CoroutineContext = { EmptyCoroutineContext },
     /** An approved call is about to run in the form its gate let through: the log starts it with who approved it. */
     private val confirmedStart: (ModelEvent.ToolCall, DynamicToolSource?) -> Unit = { _, _ -> },
+    private val searchHistory: suspend (String) -> String = { workspaceMissingResult() },
 ) {
     private val toolResultImages = ToolResultImageStash()
 
@@ -531,12 +532,14 @@ internal class NativeToolUseController(
         context: MaterializerContext,
         permitAlreadyHeld: Boolean = false,
     ): WorkspaceExecutionResult {
-        val configuredWorkspace = workspace ?: return WorkspaceExecutionResult(workspaceMissingResult())
-        val body = beforeToolBody(toolUse.toolCallId)
         val execute = suspend {
-            withContext(body) { configuredWorkspace.execute(toolUse.toolName, toolUse.argumentsJson, context.toWorkspaceCallContext()) }
+            if (toolUse.toolName == "search_history") WorkspaceExecutionResult(searchHistory(toolUse.argumentsJson))
+            else workspace?.execute(toolUse.toolName, toolUse.argumentsJson, context.toWorkspaceCallContext())
+                ?: WorkspaceExecutionResult(workspaceMissingResult())
         }
-        return if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
+        return withContext(beforeToolBody(toolUse.toolCallId)) {
+            if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
+        }
     }
 
     suspend fun executeNetworkToolWithTelemetry(

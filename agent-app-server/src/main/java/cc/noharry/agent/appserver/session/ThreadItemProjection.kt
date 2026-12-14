@@ -19,8 +19,8 @@ internal fun projectSdkItem(
     is ThreadItem.Reasoning -> ConversationItem.MessageItem(id, TranscriptRole.THINKING, item.text)
     is ThreadItem.UserMessage -> (steerText ?: item.input.filterIsInstance<InputPart.Text>().joinToString("\n") { it.text }).let { text ->
         // Said while the turn ran: a bubble inside that turn, not the start of a new one.
-        if (item.steer) ConversationItem.TurnHeader(id, USER_STEERING_LABEL, text.take(60), text)
-        else ConversationItem.TurnHeader(id, turnLabel(text), text.take(60), text)
+        val label = if (item.steer) USER_STEERING_LABEL else turnLabel(text)
+        ConversationItem.TurnHeader(id, label, text.takeWhole(TURN_PREVIEW_CHARS), text)
     }
     is ThreadItem.ToolCall -> projectTool(item, id, previous as? ConversationItem.ToolCallItem)
     is ThreadItem.WebSearch -> ConversationItem.ToolCallItem(id, item.id, "web_search", buildJsonObject { put("query", item.query) }.toString(), buildJsonObject { put("provider", item.provider); item.resultCount?.let { put("resultCount", it) } }.toString(), ToolCallStatus.DONE, 0, 0)

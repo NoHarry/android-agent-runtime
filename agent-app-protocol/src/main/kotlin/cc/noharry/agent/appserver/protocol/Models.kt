@@ -59,6 +59,10 @@ data class ProviderProfileOption(
     val model: String,
     val selected: Boolean,
     val canDelete: Boolean,
+    /** Models offered in the composer for this profile, including its current choice. */
+    val models: List<String> = emptyList(),
+    /** Whether this profile is configured to run its current model. */
+    val ready: Boolean = false,
 )
 
 /** A provider profile as its settings show it. Its API key stays on the server: [hasApiKey] says whether one is saved. */

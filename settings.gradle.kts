@@ -47,6 +47,7 @@ include(":agent-app-models")
 // Samples (not published).
 include(":samples:quickstart-jvm")
 include(":samples:acp-jvm")
+include(":samples:bench-jvm")
 include(":samples:minimal")
 include(":samples:extensions")
 include(":samples:quickstart-android")

@@ -129,6 +129,64 @@ class PluginFollowFirstPassTest {
         } finally { handle.close(); facts.close(); scope.coroutineContext.job.cancelAndJoin(); store.closeAndJoin() }
     }
 
+    @Test fun liveUpdatesOvertakeHistoryEvenWhileThePreviousLogIsBeingEvicted() {
+        val reads = PendingFactReads()
+        repeat(500) { reads.add("th-$it", firstPass = true) }
+        assertEquals("th-0" to true, reads.next(allowHistory = true))
+        reads.add("th-499", firstPass = false)
+        reads.add("th-499", firstPass = true)
+        reads.add("active", firstPass = false)
+        assertEquals("th-499" to false, reads.next(allowHistory = false))
+        assertEquals("active" to false, reads.next(allowHistory = false))
+        assertEquals(null, reads.next(allowHistory = false))
+        assertEquals("th-1" to true, reads.next(allowHistory = true))
+    }
+
+    @Test fun blockedListenerDoesNotHoldUpAnotherPlugin() = runBlocking {
+        val root = temporary.newFolder()
+        val ids = seeded(root, 12)
+        val store = store(root)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val slow = ServerPluginFacts("notes", scope) { store }
+        val fast = ServerPluginFacts("other", scope) { store }
+        val first = CompletableDeferred<String>()
+        val gate = CountDownLatch(1)
+        val fastSeen = CompletableDeferred<Unit>()
+        try {
+            slow.projection(Counter()).follow { id, _ ->
+                if (id != null && first.complete(id)) check(gate.await(15, TimeUnit.SECONDS))
+            }
+            val blocked = withTimeout(5_000) { first.await() }
+            fast.projection(Counter()).follow { id, _ -> if (id != null && id != blocked) fastSeen.complete(Unit) }
+            withTimeout(5_000) { fastSeen.await() }
+            assertTrue(blocked in ids)
+        } finally {
+            gate.countDown()
+            slow.close()
+            fast.close()
+            scope.coroutineContext.job.cancelAndJoin()
+            store.closeAndJoin()
+        }
+    }
+
+    @Test fun aColdReadQueuesOnlyOtherColdLoadsOfTheSameStore() = runBlocking {
+        val first = store(temporary.newFolder())
+        val other = store(temporary.newFolder())
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        try {
+            val blocked = async { first.coldRead { entered.complete(Unit); release.await() } }
+            entered.await()
+            val queued = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { first.coldRead { 2 } }
+            assertTrue(queued.isActive)
+            assertEquals(3, withTimeout(5_000) { other.coldRead { 3 } })
+            withTimeout(5_000) { first.open() }
+            release.complete(Unit)
+            blocked.await()
+            assertEquals(2, queued.await())
+        } finally { release.complete(Unit); first.closeAndJoin(); other.closeAndJoin() }
+    }
+
     @Test fun theFirstPassReleasesIdleLogsAndKeepsTheOpenAndRunningOnes() = runBlocking {
         val root = temporary.newFolder()
         val ids = seeded(root, 8)

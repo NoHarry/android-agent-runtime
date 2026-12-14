@@ -36,15 +36,31 @@ internal class ConversationInputsCache private constructor(
     private val clock = AtomicLong()
     /** Each deleted conversation, with the [clock] at its deletion. */
     private val forgotten = ConcurrentHashMap<String, Long>()
-    @Volatile private var state = ListInputs(initialTurns.groupBy { it.sessionId }, initialSummaries, complete = source == null)
+    @Volatile private var state = ListInputs(initialTurns.groupBy { it.sessionId }.mapValues { ListedTurns(it.value, Int.MAX_VALUE) },
+        initialSummaries, complete = source == null)
         set(value) { field = value; filled.value = value.complete }
     private val filled = kotlinx.coroutines.flow.MutableStateFlow(source == null)
 
     fun listSessions(): List<SessionSummary> = state.summaries
-    fun readTurns(id: String): List<SessionTurn> = state.turns[id].orEmpty()
+    /** Bounded UI rows. Prompt and plugin callers read [previousExchange] or [recentExchanges]. */
+    fun readTurns(id: String): List<SessionTurn> = state.turns[id]?.previews.orEmpty()
     fun carriedSkills(id: String): Set<String> = state.skills[id].orEmpty()
-    fun previousExchange(id: String): PreviousExchange? = readTurns(id).lastOrNull()?.let { turn ->
-        PreviousExchange(turn.sessionId, turn.turnId, turn.userText, turn.finalResponse, turn.finalStatus, turn.completionOutcome, turn.scene)
+    suspend fun previousExchange(id: String): PreviousExchange? {
+        val listed = state.turns[id] ?: return null
+        val last = listed.previews.lastOrNull() ?: return null
+        val turn = if (listed.needsInput(last)) {
+            source?.invoke()?.readOrNull(id, TranscriptProjection)?.turn(last.turnId) ?: return null
+        } else last
+        return PreviousExchange(turn.sessionId, turn.turnId, turn.userText, turn.finalResponse, turn.finalStatus, turn.completionOutcome, turn.scene)
+    }
+
+    suspend fun recentExchanges(id: String, limit: Int): List<Pair<String, String>> {
+        val listed = state.turns[id] ?: return emptyList()
+        val turns = if (listed.previews.any(listed::needsInput)) {
+            source?.invoke()?.readOrNull(id, TranscriptProjection)?.turns.orEmpty()
+        } else listed.previews
+        return turns.filter { it.userText.isNotBlank() && it.finalResponse.isNotBlank() }
+            .takeLast(limit).map { it.userText to it.finalResponse }
     }
 
     /** Whether some conversations were not read yet since the start: [listSessions] holds those read so far, newest first. */
@@ -71,7 +87,7 @@ internal class ConversationInputsCache private constructor(
 
     /** The visible conversations read cleanly with no turn, once every one was read; null while the list still fills. */
     fun emptyConversations(): Set<String>? = state.takeIf { it.complete }?.let { now ->
-        now.turns.filter { (id, turns) -> turns.isEmpty() && id in now.read }.keys
+        now.turns.filter { (id, turns) -> turns.previews.isEmpty() && id in now.read }.keys
     }
 
     /**
@@ -84,27 +100,44 @@ internal class ConversationInputsCache private constructor(
         val start = epoch.get()
         val tick = clock.incrementAndGet()
         val seen = state
-        val roots = store.listThreads().filter { it.parentThreadId == null }
-        // Nothing read yet (a start): every conversation is due anyway, so the committed seqs are not asked for (P7).
-        val committed = if (seen.read.isEmpty()) emptyMap() else store.committedSeqs()
-        val hidden = store.createdUnlisted(roots.map { it.id }.filterNot { it in seen.read || it in seen.hidden })
-        if (!fold(start, tick) { it.retain(roots, seen); it.hidden += hidden }) return
-        val tried = HashSet<String>()
-        fun current(info: ThreadInfo, now: ListInputs) = now.read[info.id]?.let { it.info == info && it.seq == committed[info.id] } == true
-        while (true) {
-            val now = state
-            val due = roots.filter { info -> info.id !in now.hidden && info.id !in tried && (info.id == id || !current(info, now)) }
-            // The first step is small, for the newest to show soon; later ones larger, as each shows the whole list again.
-            val step = due.take(if (progress == null) Int.MAX_VALUE else if (tried.isEmpty()) STEP else LATER_STEP)
-            // Each read for the list alone, not [id] (the open one), lets its log go again (Q10).
-            val reads = step.map { info -> tried += info.id; info to store.listRead(info, release = info.id != id) }
-            val left = due.size > step.size
-            if (!fold(start, tick) { next ->
-                reads.forEach { (info, read) -> next.apply(info, read, now.read[info.id]) }
-                if (!left) next.complete = true
-            }) return
-            if (!left) return
-            progress?.invoke()
+        // P5 repairs missing or stale rows by opening their logs. Capture the warm set before that happens.
+        val warm = store.loadedThreads() + id
+        val repaired = HashSet<String>()
+        try {
+            val roots = try {
+                store.listThreads().filter { it.parentThreadId == null }
+            } finally {
+                // A cancellation can arrive on the way back from the index read on IO.
+                repaired.addAll(store.loadedThreads() - warm)
+            }
+            // Nothing read yet (a start): every conversation is due anyway, so the committed seqs are not asked for (P7).
+            val committed = if (seen.read.isEmpty()) emptyMap() else store.committedSeqs()
+            val hidden = store.createdUnlisted(roots.map { it.id }.filterNot { it in seen.read || it in seen.hidden })
+            if (!fold(start, tick) { it.retain(roots, seen); it.hidden += hidden }) return
+            val tried = HashSet<String>()
+            fun current(info: ThreadInfo, now: ListInputs) = now.read[info.id]?.let { it.info == info && it.seq == committed[info.id] } == true
+            while (true) {
+                val now = state
+                val due = roots.filter { info -> info.id !in now.hidden && info.id !in tried && (info.id == id || !current(info, now)) }
+                // The first step is small, for the newest to show soon; later ones larger, as each shows the whole list again.
+                val step = due.take(if (progress == null) Int.MAX_VALUE else if (tried.isEmpty()) STEP else LATER_STEP)
+                // Each read for the list alone, not [id] (the open one), lets its log go again (Q10).
+                val reads = step.map { info ->
+                    tried += info.id
+                    repaired.remove(info.id)
+                    info to store.listRead(info, release = info.id !in warm)
+                }
+                val left = due.size > step.size
+                if (!fold(start, tick) { next ->
+                    reads.forEach { (info, read) -> next.apply(info, read, now.read[info.id]) }
+                    if (!left) next.complete = true
+                }) return
+                if (!left) return
+                progress?.invoke()
+            }
+        } finally {
+            // A hidden, skipped or cancelled row may have had its index repaired without a list read.
+            repaired.forEach { store.releaseSoon(it) }
         }
     }
 
@@ -163,13 +196,13 @@ internal class ConversationInputsCache private constructor(
     /** A fake runtime's tests seed an in-memory view; production caches can only be refreshed from the log. */
     internal fun appendForTest(turn: SessionTurn) = synchronized(mutationLock) {
         check(source == null) { "Production conversation inputs come from the log." }
-        val turns = state.turns[turn.sessionId].orEmpty().filterNot { it.turnId == turn.turnId } + turn
+        val turns = readTurns(turn.sessionId).filterNot { it.turnId == turn.turnId } + turn
         val before = state.summaries.firstOrNull { it.sessionId == turn.sessionId }
         val summary = before?.copy(updatedAtEpochMillis = turn.completedAtEpochMillis, turnCount = turns.size,
             compactedSummary = compactedConversationSummary(turns)) ?: SessionSummary(turn.sessionId,
-            turn.userText.lineSequence().firstOrNull().orEmpty().take(32).ifBlank { NEW_SESSION_TITLE },
+            turn.userText.lineSequence().firstOrNull().orEmpty().takeWhole(32).ifBlank { NEW_SESSION_TITLE },
             turn.completedAtEpochMillis, turns.size, compactedConversationSummary(turns))
-        state = state.copy(turns = state.turns + (turn.sessionId to turns), summaries = (state.summaries.filterNot { it.sessionId == turn.sessionId } + summary)
+        state = state.copy(turns = state.turns + (turn.sessionId to ListedTurns(turns, Int.MAX_VALUE)), summaries = (state.summaries.filterNot { it.sessionId == turn.sessionId } + summary)
             .sortedByDescending { it.updatedAtEpochMillis })
     }
 
@@ -203,6 +236,6 @@ internal fun compactedConversationSummary(turns: List<SessionTurn>): String = tu
     .takeLast(20).joinToString("\n") { turn ->
         val lastTool = turn.tools.lastOrNull()?.toolName ?: "none"
         "- ${turn.userText.singleLine()} -> $lastTool -> ${turn.finalResponse.singleLine()}"
-    }.take(1800)
+    }.takeWhole(1800)
 
 private fun String.singleLine(): String = replace("\n", " ").replace(Regex("""\s+"""), " ").trim()

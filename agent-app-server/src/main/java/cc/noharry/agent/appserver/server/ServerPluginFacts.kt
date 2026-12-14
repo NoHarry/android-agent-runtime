@@ -10,7 +10,9 @@ import cc.noharry.agent.spi.SessionJson
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -179,13 +181,12 @@ internal class ServerPluginFacts(
          * The host stream and each conversation: the host and the open conversation at once, the other stored ones once
          * the list was filled after a start (Q9), so a start's first rows do not wait on every follower's reads.
          */
+        @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         private suspend fun followCurrentStore(active: AtomicBoolean, listener: (String?, S) -> Unit) = coroutineScope {
-            val dirty = LinkedHashMap<String, Boolean>()
+            val dirty = PendingFactReads()
             val updates = Channel<Unit>(Channel.CONFLATED)
             fun changed(id: String, firstPass: Boolean = false) {
-                synchronized(dirty) {
-                    if (firstPass || id !in dirty) dirty[id] = firstPass
-                }
+                dirty.add(id, firstPass)
                 updates.trySend(Unit)
             }
             val storage = storage()
@@ -201,21 +202,38 @@ internal class ServerPluginFacts(
                     // Enumerate IDs without opening logs whose cached list rows are missing or behind.
                     storage.storedThreads().forEach { changed(it, firstPass = true) }
                 }
+                var release: Job? = null
                 for (update in updates) {
-                    val reads = synchronized(dirty) { dirty.toList().also { dirty.clear() } }
-                    for ((id, firstPass) in reads) {
-                        try {
+                    while (isActive && active.get()) {
+                        val (id, firstPass) = dirty.next(allowHistory = release?.isCompleted != false) ?: break
+                        if (firstPass) {
+                            val state = readHistory(storage, id)
+                            // At most one outstanding eviction per follower. Live changes can pass a slow writer.
+                            // Enter releaseAfterRead's finally even when cancellation races this launch.
+                            release = launch(start = CoroutineStart.ATOMIC) { storage.releaseAfterRead(id) { id != openThread() } }
+                            release.invokeOnCompletion { updates.trySend(Unit) }
+                            if (active.get()) listener(id, state)
+                        } else {
                             val state = if (id.isEmpty()) host() else thread(id)
                             if (active.get()) listener(id.ifEmpty { null }, state)
-                        } finally {
-                            // Other followers can read the same thread concurrently. Each first-pass read offers it for
-                            // eviction, so the final reader releases it even when a previous follower had loaded it.
-                            if (firstPass) storage.releaseSoon(id) { id != openThread() }
                         }
                     }
                 }
                 stored.cancel()
             } finally { subscription.close(); updates.close() }
+        }
+
+        private suspend fun readHistory(storage: AppConversations, id: String): S {
+            var loaded = false
+            return try {
+                storage.coldRead {
+                    loaded = true
+                    storage.readOrNull(id, projection)
+                } ?: projection.initial()
+            } catch (failure: Throwable) {
+                if (loaded) storage.releaseSoon(id) { id != openThread() }
+                throw failure
+            }
         }
 
         /** The host stream alone: its records, this plugin's facts among them, and nothing of any conversation (Q9). */
@@ -241,5 +259,31 @@ internal class ServerPluginFacts(
 
         /** How long a follower's first pass waits for the list to fill before reading the stored conversations anyway. */
         const val LIST_WAIT_MS = 30_000L
+    }
+}
+
+/** Coalesce by thread, promoting a queued history read when the thread changes. */
+internal class PendingFactReads {
+    private val live = LinkedHashSet<String>()
+    private val history = LinkedHashSet<String>()
+
+    @Synchronized
+    fun add(id: String, firstPass: Boolean) {
+        if (firstPass) {
+            if (id !in live) history.add(id)
+        } else {
+            history.remove(id)
+            live.add(id)
+        }
+    }
+
+    @Synchronized
+    fun next(allowHistory: Boolean): Pair<String, Boolean>? {
+        val firstPass = live.isEmpty()
+        if (firstPass && !allowHistory) return null
+        val queue = if (firstPass) history else live
+        val id = queue.firstOrNull() ?: return null
+        queue.remove(id)
+        return id to firstPass
     }
 }

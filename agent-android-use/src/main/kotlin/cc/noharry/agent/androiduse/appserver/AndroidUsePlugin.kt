@@ -84,7 +84,8 @@ private fun screenTools(facts: RunFacts, assistant: Assistant): List<ToolProvide
     if (!androidUseReady(facts.context)) {
         emptyList()
     } else {
-        listOf(AndroidUseToolProvider(facts.context, AppServerAndroidUsePresenter(assistant), AndroidUseOptions(screenshots = facts.imageInput)))
+        val options = AndroidUseOptions(screenshots = facts.imageInput, smartScreenshots = true)
+        listOf(AndroidUseToolProvider(facts.context, AppServerAndroidUsePresenter(assistant), options))
     }
 
 /**

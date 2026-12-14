@@ -14,7 +14,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-internal class TranscriptStore {
+internal class TranscriptStore(
+    internal var currentView: () -> TranscriptView = { TranscriptView(patternView, 0) },
+) {
+    // Private merge inputs keep the original prefixes for later deltas. Only snapshot() publishes rows.
     private val items = mutableListOf<ConversationItem>()
     private val confirmationItemsByPendingId = mutableMapOf<String, Long>()
     private val sdkItems = mutableMapOf<String, Long>()
@@ -25,13 +28,14 @@ internal class TranscriptStore {
     private var currentSdkTurnId: String? = null
     private val ephemeralAfter = mutableMapOf<Long, Long?>()
     private var metadata: TranscriptState? = null
-    private var publicText: (String) -> String = { it }
+    private var publicRows = PublicTranscriptRows()
+    private var publicPage: PublicTranscriptPage? = null
     internal var hasOlder: Boolean = false
         private set
     private var lastAssistantItemId: Long? = null
     private var lastThinkingItemId: Long? = null
 
-    fun snapshot(): List<ConversationItem> = items.toList()
+    fun snapshot(): List<ConversationItem> = publicRows.of(items, currentView(), publicPage).also { publicPage = null }
 
     /** An ephemeral cursor has no log seq; its following durable row marks the same source boundary. */
     internal fun persistentCursor(id: Long): Long? {
@@ -54,7 +58,9 @@ internal class TranscriptStore {
         hasOlder = other.hasOlder.also { other.hasOlder = hasOlder }
         swapMap(ephemeralAfter, other.ephemeralAfter)
         metadata = other.metadata.also { other.metadata = metadata }
-        publicText = other.publicText.also { other.publicText = publicText }
+        publicRows = other.publicRows.also { other.publicRows = publicRows }
+        publicPage = other.publicPage.also { other.publicPage = publicPage }
+        currentView = other.currentView.also { other.currentView = currentView }
         lastAssistantItemId = other.lastAssistantItemId.also { other.lastAssistantItemId = lastAssistantItemId }
         lastThinkingItemId = other.lastThinkingItemId.also { other.lastThinkingItemId = lastThinkingItemId }
     }
@@ -64,6 +70,9 @@ internal class TranscriptStore {
         items.any { it is ConversationItem.ConfirmationItem && it.pendingId == pendingId && it.status == ConfirmationStatus.PENDING }
 
     internal fun replaceAll(restored: List<ConversationItem>) {
+        publicRows = PublicTranscriptRows()
+        publicPage = null
+        metadata = null
         items.clear()
         items += restored
         sdkItems.clear()
@@ -79,9 +88,22 @@ internal class TranscriptStore {
     }
 
     /** Replace the rebuildable window while retaining unsaved deltas and anchored ephemeral rows. */
-    internal fun reconcile(snapshot: cc.noharry.agent.appserver.protocol.ThreadSnapshot, state: TranscriptState, view: (String) -> String = publicText) {
+    internal fun reconcile(snapshot: cc.noharry.agent.appserver.protocol.ThreadSnapshot, state: TranscriptState, view: ((String) -> String)? = null) {
+        if (view != null) currentView = { TranscriptView(view, 0) }
+        publicPage = null
+        reconcileWindow(snapshot, state)
+    }
+
+    internal fun reconcilePublic(page: PublicTranscriptPage, state: TranscriptState) {
+        publicPage = page
+        reconcileWindow(page.snapshot, state)
+    }
+
+    private fun reconcileWindow(
+        snapshot: cc.noharry.agent.appserver.protocol.ThreadSnapshot,
+        state: TranscriptState,
+    ) {
         metadata = state
-        publicText = view
         val before = items.toList()
         val previous = before.associateBy { it.id }
         val newestLogged = snapshot.items.maxOfOrNull { it.id }
@@ -113,7 +135,8 @@ internal class TranscriptStore {
                 }
             }
         }
-        items.clear(); items += joined.map { it.publicView(view) }
+        items.clear()
+        items += joined
         liveRows.keys.retainAll(items.mapTo(HashSet()) { it.id })
         hasOlder = snapshot.hasOlder
         currentTurnId = items.lastOrNull { it.isTurnStart }?.id ?: currentTurnId
@@ -153,7 +176,7 @@ internal class TranscriptStore {
         items += ConversationItem.TurnHeader(
             id = currentTurnId,
             label = turnLabel(text),
-            preview = text.take(TURN_PREVIEW_CHARS).replace("\n", " "),
+            preview = text.takeWhole(TURN_PREVIEW_CHARS).replace("\n", " "),
             fullText = text,
         )
         trimItems()
@@ -421,7 +444,7 @@ internal class TranscriptStore {
         if (item is cc.noharry.agent.ThreadItem.UserMessage && !item.steer) currentTurnId = id
         val index = items.indexOfFirst { it.id == id }
         val latest = if (previous?.turnId == null || previous.turnId == item.turnId) retainTranscriptProgress(previous, projected) else projected
-        if (index < 0) items += latest.publicView(publicText) else items[index] = latest.publicView(publicText)
+        if (index < 0) items += latest else items[index] = latest
         if (item is cc.noharry.agent.Approval) confirmationItemsByPendingId[item.id] = id
         trimItems()
     }
@@ -446,7 +469,7 @@ internal class TranscriptStore {
 }
 
 private const val MAX_TRANSCRIPT_ITEMS = 300
-private const val TURN_PREVIEW_CHARS = 60
+internal const val TURN_PREVIEW_CHARS = 60
 private val transientIds = java.util.concurrent.atomic.AtomicLong(-1L)
 
 private fun <T> swapList(a: MutableList<T>, b: MutableList<T>) {

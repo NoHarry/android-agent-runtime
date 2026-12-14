@@ -2,6 +2,7 @@
 <resources>
     <string name="runtime_tool_exec_js">执行短脚本并按依赖调用工具；独立开关，skill 不会自动开启。</string>
     <string name="runtime_tool_search_tools">按语义发现 MCP 工具并加载参数定义。</string>
+    <string name="runtime_tool_search_history">查找当前对话中的历史消息和工具结果，包括已归档的内容。</string>
     <string name="runtime_tool_list_dir">列出工作区、skill 和 MCP 目录。</string>
     <string name="runtime_tool_read_file">读取工作区内容、skill 和工具定义。</string>
     <string name="runtime_tool_grep">搜索工作区文件内容。</string>

@@ -1,27 +1,30 @@
 package cc.noharry.agent.kernel.core.context
 import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
+import cc.noharry.agent.kernel.core.tools.McpCatalogSnapshot
+import cc.noharry.agent.kernel.core.tools.McpToolRef
 import cc.noharry.agent.kernel.core.tools.ToolActivationStore
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.kernel.core.tools.prefetchRuntimeTools
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
+import cc.noharry.agent.kernel.core.trace.PreparationTimings
 
 /** Pre-model preparation on the existing catalog/activation path, measured with a monotonic clock. */
 internal suspend fun prepareRuntimeTools(
     input: String, context: MaterializerContext, registry: ToolProviderRegistry,
     activations: ToolActivationStore, recorder: LoopSessionRecorder,
+    timings: PreparationTimings, snapshot: McpCatalogSnapshot, activateHints: (List<McpToolRef>) -> Unit,
 ) {
-    val started = System.nanoTime()
-    val catalog = registry.allTools(context)
-    // Known for the run, so a call to a tool not loaded yet is told how to load it rather than that it does not exist.
-    activations.recordCatalog(context.runId, catalog)
-    activations.markUnavailableOutside(context.runId, catalog.mapTo(hashSetOf()) { it.qualifiedName })
-    val prefetchStarted = System.nanoTime()
-    prefetchRuntimeTools(input, context, registry, activations, recorder)
-    recorder.recordPreparationTimings(context, registry.preparationTimings(context) + mapOf(
-        "prefetchMs" to preparationElapsedMs(prefetchStarted),
-        "toolPreparationMs" to preparationElapsedMs(started),
-    ))
+    timings.measure("toolPreparationMs") {
+        timings.measure("catalogActivationMs") {
+            activations.recordCatalog(context.runId, snapshot.tools)
+            activations.markUnavailableOutside(context.runId, snapshot.tools.mapTo(hashSetOf()) { it.qualifiedName })
+        }
+        timings.measure("memoryHintActivationMs") { activateHints(snapshot.tools) }
+        timings.measure("prefetchTotalMs") {
+            prefetchRuntimeTools(input, context, registry, activations, recorder, timings, snapshot)
+        }
+    }
 }
 
 /**
@@ -32,8 +35,10 @@ internal suspend fun prepareRuntimeTools(
 internal fun runContextMessage(runContext: String, asSystem: Boolean = false): ModelMessage? =
     runContext.takeIf { it.isNotBlank() }?.let {
         // A provider that takes system updates in history (DeepSeek) gives the context system weight at no cache cost.
-        ModelMessage(role = if (asSystem) "system" else "user", content = "$RUN_CONTEXT_HEADER\n$it")
+        ModelMessage(role = runContextRole(asSystem), content = "$RUN_CONTEXT_HEADER\n$it")
     }
+
+internal fun runContextRole(asSystem: Boolean): String = if (asSystem) "system" else "user"
 
 internal fun preparationElapsedMs(started: Long): Long =
     ((System.nanoTime() - started) / NANOS_PER_MILLI).coerceAtLeast(0L)

@@ -140,7 +140,7 @@ class BareHostToolsTest {
 
     private companion object {
         /** What the protocol needs: finding and calling the host's tools, asking, the todo list, finishing, reading. */
-        val PROTOCOL_TOOLS = setOf("search_tools", "call_tool", "finish", "ask", "ask_async", "update_todo", "list_dir", "read_file", "grep")
+        val PROTOCOL_TOOLS = setOf("search_tools", "search_history", "call_tool", "finish", "ask", "ask_async", "update_todo", "list_dir", "read_file", "grep")
 
         /** The basic tools page of a bare host: what the protocol needs but call_tool, which has no switch. */
         val BASIC_ROWS = PROTOCOL_TOOLS - "call_tool"

@@ -5,7 +5,10 @@ import cc.noharry.agent.ThreadItem
 import cc.noharry.agent.TurnResult
 import cc.noharry.agent.Usage
 import cc.noharry.agent.runtime.TraceRedactor
+import cc.noharry.agent.runtime.log.RecordRedactor
+import cc.noharry.agent.runtime.log.SecretValues
 import cc.noharry.agent.runtime.log.ThreadLog
+import cc.noharry.agent.runtime.log.takeWhole
 import cc.noharry.agent.runtime.log.projections.ItemJson
 import cc.noharry.agent.runtime.log.projections.ItemsProjection
 import cc.noharry.agent.runtime.log.projections.ThreadProjection
@@ -24,7 +27,7 @@ import kotlinx.serialization.json.JsonObject
  */
 internal class ThreadReads(
     private val redactor: TraceRedactor,
-    private val credentials: cc.noharry.agent.runtime.log.RecordRedactor? = null,
+    private val credentials: RecordRedactor = RecordRedactor(SecretValues()),
 ) {
     /** Terminal metadata for internal model-to-model handoff, before the host's credential view. */
     fun modelOutcome(log: ThreadLog, turnId: String): StoredTurnOutcome? {
@@ -55,7 +58,7 @@ internal class ThreadReads(
     fun item(json: JsonObject, log: ThreadLog?): ThreadItem = shown(ItemJson.decode(json) { sha -> log?.readBlob(sha) })
 
     /** [item] as the run's events showed it (see [ThreadReads]). */
-    fun publicText(text: String): String = credentials?.redactViewText(text) ?: cc.noharry.agent.runtime.log.redactPatterns(text)
+    fun publicText(text: String): String = credentials.redactViewText(text)
 
     fun shown(item: ThreadItem): ThreadItem = when (item) {
         is ThreadItem.Reasoning -> item.copy(text = publicText(item.text))
@@ -63,9 +66,14 @@ internal class ThreadReads(
         is ThreadItem.FileChange -> item.copy(path = publicText(item.path))
         is ThreadItem.AgentMessage -> item.copy(text = publicText(item.text))
         is cc.noharry.agent.Question -> item.copy(text = publicText(item.text), choices = item.choices.map(::publicText))
-        is ThreadItem.UserMessage -> item.copy(input = item.input.map { part ->
-            if (part is cc.noharry.agent.InputPart.Text) part.copy(text = publicText(part.text)) else part
-        }, shown = item.shown?.let(::publicText))
+        is ThreadItem.UserMessage -> {
+            val texts = HashMap<String, String>()
+            fun shownText(raw: String): String = texts.getOrPut(raw) { publicText(raw) }
+            val parts = item.input.map { part ->
+                if (part is cc.noharry.agent.InputPart.Text) part.copy(text = shownText(part.text)) else part
+            }
+            item.copy(input = parts, shown = item.shown?.let(::shownText))
+        }
         is cc.noharry.agent.Approval -> PublicApproval(item, ::publicText)
         is ThreadItem.ToolCall -> item.copy(arguments = publicText(item.arguments), output = item.output?.let(::publicText),
             network = item.network?.let { it.copy(domain = publicText(it.domain)) })
@@ -158,7 +166,7 @@ internal class ThreadReads(
     private fun copy(entry: TurnEntry): TurnEntry = TurnEntry.decode(TurnEntry.encode(entry))
 
     /** A search's query as its event showed it: one line, at most [PREVIEW_CHARS] characters. */
-    private fun preview(text: String): String = text.replace(WHITESPACE, " ").trim().take(PREVIEW_CHARS)
+    private fun preview(text: String): String = text.replace(WHITESPACE, " ").trim().takeWhole(PREVIEW_CHARS)
 
     private companion object {
         const val PREVIEW_CHARS = 120

@@ -25,12 +25,12 @@ internal object LiveStorageFailures {
     fun forget(threadId: String?) { if (threadId == null) turns.clear() else turns.remove(threadId) }
 
     /** [threadId]'s [items], the repair's ended-turn row of a turn that failed live for the storage shown as that failure. */
-    fun shown(threadId: String, items: List<ConversationItem>): List<ConversationItem> {
+    fun shown(threadId: String, items: List<ConversationItem>, view: (String) -> String = patternView): List<ConversationItem> {
         val failed = turns[threadId]?.takeIf { it.isNotEmpty() } ?: return items
         return items.map { item ->
             val message = (item as? ConversationItem.MessageItem)?.takeIf { it.role == TranscriptRole.ERROR && it.content.startsWith(PROCESS_ENDED) }
                 ?.turnId?.let(failed::get)
-            if (message == null) item else (item as ConversationItem.MessageItem).copy(content = "$STORAGE_CODE: $message")
+            if (message == null) item else (item as ConversationItem.MessageItem).copy(content = view("$STORAGE_CODE: $message"))
         }
     }
 }

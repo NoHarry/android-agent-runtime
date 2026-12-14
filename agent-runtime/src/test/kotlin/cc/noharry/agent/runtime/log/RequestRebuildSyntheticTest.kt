@@ -199,7 +199,7 @@ class RequestRebuildSyntheticTest {
         assertTrue(compaction != null)
         val sent = client.requests.single()
         val request = history.log.all().last { it.recordType == RecordType.MODEL_REQUEST }
-        assertEquals(CompactionRange(earlier.first().id, earlier.last().id, CompactionTemplate.CHECKPOINT.id), (request.payload() as ModelRequestRecord).compaction)
+        assertEquals(CompactionRange(earlier.first().id, earlier.last().id, CompactionTemplate.CHECKPOINT_V2.id), (request.payload() as ModelRequestRecord).compaction)
         assertSameRequest(sent, RequestRebuild.rebuild(history.log.all(), request.seq, history.blobs))
         val surface = history.surface()
         assertEquals(2, surface.size)
@@ -274,12 +274,21 @@ class RequestRebuildSyntheticTest {
 
         val digests = CompactionTemplate.entries.associateWith { template ->
             val range = CompactionRange(NodeId(nodes.first().seq), NodeId(nodes.last().seq), template.id)
-            ModelRequestCodec.digest(CompactionRequests.build(state, range, BlobSource.NONE))
+            val sent = CompactionRequests.build(state, range, BlobSource.NONE)
+            val request = book.append(RequestRebuild.record(RequestPurpose.COMPACTION, 1, 1, sent, range), span)
+            assertSameRequest(sent, RequestRebuild.rebuild(book.records, request.seq, BlobSource.NONE))
+            ModelRequestCodec.digest(sent)
         }
 
+        assertEquals(CompactionTemplate.CHECKPOINT, CompactionTemplate.of(1))
+        assertEquals(CompactionTemplate.CHECKPOINT_V2, CompactionTemplate.of(3))
         assertEquals(
             "a template's text or shape changed: give it a new number and keep the old one, or logged requests stop rebuilding",
-            mapOf(CompactionTemplate.CHECKPOINT to CHECKPOINT_DIGEST, CompactionTemplate.RUN_SUMMARY to RUN_SUMMARY_DIGEST),
+            mapOf(
+                CompactionTemplate.CHECKPOINT to CHECKPOINT_DIGEST,
+                CompactionTemplate.RUN_SUMMARY to RUN_SUMMARY_DIGEST,
+                CompactionTemplate.CHECKPOINT_V2 to CHECKPOINT_V2_DIGEST,
+            ),
             digests,
         )
     }
@@ -388,6 +397,7 @@ class RequestRebuildSyntheticTest {
         val MODEL = ModelRef("openai-compatible", "model-a")
         val FALLBACK = ModelRef("openai-compatible", "model-b")
         const val CHECKPOINT_DIGEST = "sha256:b2515adf05bef6b3bf5935c6a55f95ac285330c21f42b0a8c93f80950fad43ed"
+        const val CHECKPOINT_V2_DIGEST = "sha256:325171aab607ce44054eaee544046acfb7f291c4c65713d4b9f54bc88c5b00de"
         const val RUN_SUMMARY_DIGEST = "sha256:85d5c28d95bb754a90078394b2b2a30578a4952ea72c81dcbd5a19fb6585625b"
     }
 }

@@ -195,7 +195,7 @@ internal object ItemJson {
     /** What a tool is, by its name, as the thread's items have always told it. */
     fun toolSource(tool: String): ToolSource = when (tool) {
         "exec_js" -> ToolSource.EXEC
-        "read_file", "list_files", "grep" -> ToolSource.NATIVE_READ
+        "read_file", "list_files", "grep", "search_history" -> ToolSource.NATIVE_READ
         "write_file", "edit_file" -> ToolSource.NATIVE_WRITE
         "web_fetch", "web_search" -> ToolSource.NETWORK
         "update_todo" -> ToolSource.NATIVE_TODO

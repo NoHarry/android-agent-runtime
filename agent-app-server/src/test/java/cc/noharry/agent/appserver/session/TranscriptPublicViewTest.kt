@@ -6,7 +6,9 @@ import cc.noharry.agent.*
 import cc.noharry.agent.appserver.protocol.*
 import cc.noharry.agent.runtime.AgentRuntimeBuilder
 import cc.noharry.agent.spi.*
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -14,6 +16,119 @@ import org.junit.rules.TemporaryFolder
 
 class TranscriptPublicViewTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun onlyTheExactPublicPageRowsSkipRedactionAndRotationInvalidatesThem() {
+        val calls = mutableListOf<String>()
+        var key = 1
+        val text: (String) -> String = { value ->
+            calls += value
+            if (key == 1) value else value.replace("later-secret", "[redacted]")
+        }
+        val transcript = TranscriptStore { TranscriptView(text, key) }
+        val sdk = ConversationItem.MessageItem(1, TranscriptRole.ASSISTANT, "later-secret")
+        val page = PublicTranscriptPage(ThreadSnapshot("th", listOf(sdk)), TranscriptView(text, key))
+        transcript.reconcilePublic(page, TranscriptState())
+        repeat(3) { assertSame(sdk, transcript.snapshot().single()) }
+        assertTrue(calls.isEmpty())
+        key++
+        repeat(3) { assertFalse("later-secret" in transcript.snapshot().toString()) }
+        assertEquals(listOf("later-secret"), calls)
+        transcript.reconcilePublic(page, TranscriptState())
+        assertFalse("later-secret" in transcript.snapshot().toString())
+        transcript.replaceAll(listOf(sdk.copy()))
+        assertFalse("later-secret" in transcript.snapshot().toString())
+        assertEquals(2, calls.size)
+        transcript.currentView = { TranscriptView({ "new view" }, key) }
+        assertEquals("new view", (transcript.snapshot().single() as ConversationItem.MessageItem).content)
+    }
+
+    @Test fun rotatingCredentialsRechecksDerivedPreviewsAndRetainedToolResults() {
+        val secret = "rotated-credential"
+        var key = 0
+        val view: (String) -> String = { if (key == 0) it else it.replace(secret, "[redacted]") }
+        val transcript = TranscriptStore { TranscriptView(view, key) }
+        transcript.openTurn("x".repeat(52) + secret)
+        val tool = ThreadItem.ToolCall("14", "turn", "read_file", ToolSource.NATIVE_READ)
+        val mode = ConfirmationMode.ASK_EVERY_TIME
+        transcript.recordThreadEvent(ThreadEvent.ItemStarted(tool), mode)
+        val old = transcript.snapshot().filterIsInstance<ConversationItem.ToolCallItem>().single()
+        transcript.recordThreadEvent(ThreadEvent.ItemCompleted(tool.copy(output = secret, status = ItemStatus.COMPLETED)), mode)
+        assertTrue(secret in transcript.snapshot().toString())
+        key++
+        transcript.reconcilePublic(PublicTranscriptPage(ThreadSnapshot("th", listOf(old)), transcript.currentView()), TranscriptState())
+        val shown = transcript.snapshot()
+        val header = shown.filterIsInstance<ConversationItem.TurnHeader>().single()
+        assertFalse("rotated" in header.preview)
+        assertFalse(secret in header.fullText)
+        val retained = shown.filterIsInstance<ConversationItem.ToolCallItem>().single()
+        assertEquals(ToolCallStatus.DONE, retained.status)
+        assertEquals("[redacted]", retained.resultJson)
+    }
+
+    @Test fun aPublicPageCannotExemptLiveProgressPendingRowsOrErrors() {
+        val mode = ConfirmationMode.ASK_EVERY_TIME
+        val transcript = TranscriptStore()
+        transcript.appendMessage(TranscriptRole.NOTICE, "token=hidden-note")
+        transcript.appendRuntime("Bearer hidden-title", "password=hidden-body")
+        transcript.appendError("Failure", "Basic YTpi")
+        transcript.appendAssistantDelta("Bearer hid")
+        transcript.appendAssistantDelta("den-delta")
+        val first = ThreadItem.AgentMessage("12", "turn", "first token=hidden-live")
+        transcript.recordThreadEvent(ThreadEvent.ItemStarted(first), mode)
+        transcript.recordThreadEvent(ThreadEvent.ItemStarted(first.copy(id = "13", text = "api_key=hidden-pending")), mode)
+        val prefix = ConversationItem.MessageItem(sdkTranscriptId("12"), TranscriptRole.ASSISTANT, "first ", turnId = "turn")
+        val page = PublicTranscriptPage(ThreadSnapshot("th", listOf(prefix)), transcript.currentView())
+        transcript.reconcilePublic(page, TranscriptState())
+        val shown = transcript.snapshot()
+        assertEquals(6, shown.size)
+        assertFalse(shown.toString(), "hidden" in shown.toString() || "YTpi" in shown.toString())
+        assertTrue(shown.toString(), "first token=[redacted]" in shown.toString())
+        assertTrue(shown.toString(), "api_key=[redacted]" in shown.toString())
+        transcript.replaceAll(listOf(prefix.copy(content = "cookie=hidden-restored")))
+        assertFalse("hidden-restored" in transcript.snapshot().toString())
+    }
+
+    @Test fun aFeedFailureAndStoredPageFollowTheCurrentStoreCredentialsWithoutAnotherRead() = runBlocking {
+        val store = store()
+        val secret = "fixture-rotation-value"
+        try {
+            store.record("th", RecordedTurn("hello", secret, "chat"))
+            val fields = SessionFields(TranscriptStore())
+            fields.conversations = store
+            fields.activeSessionId = "th"
+            fields.store = ConversationInputsCache.forTest(store)
+            fields.publicText = store.publicView()
+            val binding = SessionFeedBinding(fields, store, coroutineContext.job, fields.generation.get())
+            val page = store.publicTranscript("th")
+            binding.publish("th", page, store.read("th", TranscriptProjection))
+            binding.failed("th", IllegalStateException("token=hidden-error $secret"))
+            val before = fields.transcript.snapshot().toString()
+            assertTrue(secret in before)
+            assertFalse("hidden-error" in before)
+            val lease = store.registerCredentials { listOf(secret) }
+            try {
+                assertFalse(secret in fields.transcript.snapshot().toString())
+                assertFalse(secret in fields.storedItems("th").toString())
+                binding.publish("th", page, store.read("th", TranscriptProjection))
+                assertFalse(secret in fields.transcript.snapshot().toString())
+            } finally { lease.close() }
+        } finally { store.closeAndJoin() }
+    }
+
+    @Test fun duplicateAndNestedJsonRepliesMatchTheSdkPublicView() = runBlocking {
+        val store = store()
+        try {
+            val early = """{"a":{"password":"hidden-early"},"a":"safe"}"""
+            val late = """{"a":"safe","a":{"pa\u0073sword":"hidden-late"}}"""
+            val nested = JsonPrimitive(late).toString()
+            val replies = listOf(early, late, """{"note":$nested}""", "Basic YTpi")
+            replies.forEachIndexed { i, reply -> store.record("th", RecordedTurn("ask", reply, "chat", turnId = "t$i")) }
+            val rows = store.transcript("th").items.filterIsInstance<ConversationItem.MessageItem>()
+            assertEquals(replies.map(store.publicView()), rows.filter { it.role == TranscriptRole.ASSISTANT }.map { it.content })
+            assertFalse("hidden-" in rows.toString())
+            assertFalse("YTpi" in rows.toString())
+        } finally { store.closeAndJoin() }
+    }
 
     @Test fun aRegisteredPluginRendererUsesTheSameStructuredAndFinalCredentialViews() = runBlocking {
         val store = store()
@@ -74,47 +189,43 @@ class TranscriptPublicViewTest {
         } finally { store.closeAndJoin() }
     }
 
+    private fun credentialTool(executedArgs: MutableList<String>) = object : ToolProvider {
+        override val providerId = "cred"
+        override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
+        override suspend fun listTools() = listOf(
+            ToolDescriptor("call", "Cred tool", """{"type":"object","properties":{"token":{"type":"string"},"api_key":{"type":"string"}}}""", effectKind = "READ_ONLY"),
+        )
+        override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult {
+            executedArgs += argumentsJson
+            return ToolCallResult(true, """{"ok":true}""")
+        }
+    }
+
+    private fun credentialModel() = object : cc.noharry.agent.spi.model.ModelClient {
+        override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
+        private var calls = 0
+        override fun complete(request: cc.noharry.agent.spi.model.ModelRequest) = kotlinx.coroutines.flow.flow {
+            when (calls++) {
+                0 -> emit(cc.noharry.agent.spi.model.ModelEvent.ToolCall("st-1", "search_tools", """{"query":"cred"}"""))
+                1 -> {
+                    val callName = request.tools.firstOrNull { "cred" in it.name || it.name == "call" }?.name
+                        ?: error("tool not in request.tools: ${request.tools.map { it.name }}")
+                    emit(cc.noharry.agent.spi.model.ModelEvent.ToolCall("tc-1", callName, """{"token":"pretend-arg-token","api_key":"pretend-arg-key"}"""))
+                }
+                else -> emit(cc.noharry.agent.spi.model.ModelEvent.ToolCall("fin", "finish", """{"response":"cookie=pretend-cookie phone 13812345678","outcome":"success"}"""))
+            }
+            emit(cc.noharry.agent.spi.model.ModelEvent.Completed)
+        }
+    }
+
     @Test fun boardCopiesHideCredentialsButPreserveTheSource() = runBlocking {
         val root = temporary.newFolder()
         val executedArgs = mutableListOf<String>()
-        val tool = object : ToolProvider {
-            override val providerId = "cred"
-            override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
-            override suspend fun listTools() = listOf(
-                ToolDescriptor("call", "Cred tool", """{"type":"object","properties":{"token":{"type":"string"},"api_key":{"type":"string"}}}""", effectKind = "READ_ONLY"),
-            )
-            override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult {
-                executedArgs += argumentsJson
-                return ToolCallResult(true, """{"ok":true}""")
-            }
-        }
-        val model = object : cc.noharry.agent.spi.model.ModelClient {
-            override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
-            private var calls = 0
-            override fun complete(request: cc.noharry.agent.spi.model.ModelRequest) = kotlinx.coroutines.flow.flow {
-                when (calls++) {
-                    0 -> emit(cc.noharry.agent.spi.model.ModelEvent.ToolCall("st-1", "search_tools", """{"query":"cred"}"""))
-                    1 -> {
-                        val callName = request.tools.firstOrNull { "cred" in it.name || it.name == "call" }?.name
-                            ?: error("tool not in request.tools: ${request.tools.map { it.name }}")
-                        emit(cc.noharry.agent.spi.model.ModelEvent.ToolCall("tc-1", callName, """{"token":"pretend-arg-token","api_key":"pretend-arg-key"}"""))
-                    }
-                    else -> emit(cc.noharry.agent.spi.model.ModelEvent.ToolCall("fin", "finish", """{"response":"cookie=pretend-cookie phone 13812345678","outcome":"success"}"""))
-                }
-                emit(cc.noharry.agent.spi.model.ModelEvent.Completed)
-            }
-        }
-        val store = AppConversations(
-            root,
-            create = {
-                AgentRuntimeBuilder.create()
-                    .storage(root)
-                    .model(model)
-                    .tools(tool)
-                    .projection(TranscriptProjection)
-                    .build()
-            },
-        )
+        val tool = credentialTool(executedArgs)
+        val model = credentialModel()
+        val store = AppConversations(root, create = {
+            AgentRuntimeBuilder.create().storage(root).model(model).tools(tool).projection(TranscriptProjection).build()
+        })
         try {
             val runtime = AgentRuntimeBuilder.create()
                 .storage(root)

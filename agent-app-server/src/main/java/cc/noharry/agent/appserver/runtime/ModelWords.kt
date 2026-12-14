@@ -97,9 +97,41 @@ internal const val THINK_IN_CHINESE = "本轮的思考过程（thinking）全程
 @cc.noharry.agent.appserver.AppServerPluginApi
 class Cues(private val chinese: List<String>, english: List<String>) {
     private val englishWords = Regex("\\b(?:" + english.joinToString("|", transform = Regex::escape) + ")\\b", RegexOption.IGNORE_CASE)
+    private val requiresHan = chinese.all { cue -> cue.any(::isHan) }
+    private val byInitial = english.filter { it.isNotEmpty() }.groupBy { it.first().lowercaseChar() }
 
-    fun heardIn(text: String): Boolean = chinese.any { it in text } ||
-        (text.none { Character.UnicodeScript.of(it.code) == Character.UnicodeScript.HAN } && englishWords.containsMatchIn(text.replace('’', '\'')))
+    fun heardIn(text: String): Boolean {
+        // One pass can rule out every Han cue on an English history, including on Android
+        // where looking up the Unicode script of every ASCII character is expensive.
+        val hasHan = text.any(::isHan)
+        if ((hasHan || !requiresHan) && chinese.any { it in text }) return true
+        if (hasHan) return false
+        val words = text.replace('’', '\'')
+        return if (words.length <= 16 * 1024) englishWords.containsMatchIn(words) else containsLongInputCue(words)
+    }
+
+    // Preserve cues anywhere in a history batch without running an ICU alternation over the batch.
+    private fun containsLongInputCue(text: String): Boolean {
+        var previousWord = false
+        for (index in text.indices) {
+            val word = text[index].isWordCharacter()
+            if (word == previousWord) continue
+            previousWord = word
+            val candidates = byInitial[text[index].lowercaseChar()] ?: continue
+            for (cue in candidates) {
+                if (!text.regionMatches(index, cue, 0, cue.length, ignoreCase = true)) continue
+                val nextWord = text.getOrNull(index + cue.length)?.isWordCharacter() == true
+                if (cue.last().isWordCharacter() != nextWord) return true
+            }
+        }
+        return false
+    }
+
+    private fun Char.isWordCharacter(): Boolean =
+        this == '_' || isLetterOrDigit() || (code >= 128 && category == CharCategory.NON_SPACING_MARK)
+
+    private fun isHan(ch: Char): Boolean =
+        ch.code >= 128 && Character.UnicodeScript.of(ch.code) == Character.UnicodeScript.HAN
 }
 
 /**

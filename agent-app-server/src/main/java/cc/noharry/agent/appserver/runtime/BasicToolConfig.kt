@@ -62,6 +62,7 @@ private const val BASIC_TOOL_PREFS = "app_server_basic_tools"
 private val BASIC_TOOLS = listOf(
     BasicTool("exec_js", R.string.runtime_tool_exec_js, enabled = false),
     BasicTool("search_tools", R.string.runtime_tool_search_tools),
+    BasicTool("search_history", R.string.runtime_tool_search_history),
     BasicTool("list_dir", R.string.runtime_tool_list_dir),
     BasicTool("read_file", R.string.runtime_tool_read_file),
     BasicTool("grep", R.string.runtime_tool_grep),

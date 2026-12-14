@@ -232,9 +232,9 @@ internal class SessionCoordinator(
         ?: fields.transcripts.load(sessionId) { storedItems(sessionId) }
 
     /** [sessionId]'s items as its stored turns give them. */
-    internal fun storedItems(sessionId: String): List<ConversationItem> = fields.pages[sessionId]?.items.orEmpty()
+    internal fun storedItems(sessionId: String): List<ConversationItem> = fields.storedItems(sessionId)
 
-    internal fun hasOlder(): Map<String, Boolean> = fields.pages.mapValues { it.value.hasOlder }
+    internal fun hasOlder(): Map<String, Boolean> = fields.pages.mapValues { it.value.snapshot.hasOlder }
 
     internal fun releaseTranscript(sessionId: String) {
         fields.transcripts.release(sessionId)

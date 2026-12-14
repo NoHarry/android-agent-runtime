@@ -15,11 +15,27 @@ internal const val LEGACY_BACKEND_SIMULATED_ALIAS = "fixture"
 @cc.noharry.agent.appserver.AppServerPluginApi
 typealias UiState = cc.noharry.agent.appserver.protocol.client.ServerState
 
+/** Preview budgets count UTF-16 units. Move a cut between a surrogate pair to the inside of the budget. */
+internal fun String.takeWhole(limit: Int): String {
+    if (length <= limit) return this
+    if (limit <= 0) return ""
+    val split = this[limit - 1].isHighSurrogate() && this[limit].isLowSurrogate()
+    return substring(0, if (split) limit - 1 else limit)
+}
+
+internal fun String.takeLastWhole(limit: Int): String {
+    if (length <= limit) return this
+    if (limit <= 0) return ""
+    val start = length - limit
+    val split = this[start - 1].isHighSurrogate() && this[start].isLowSurrogate()
+    return substring(if (split) start + 1 else start)
+}
+
 internal fun String.trimForDisplay(): String =
     if (length <= MAX_TRANSCRIPT_CHARS) {
         this
     } else {
-        take(MAX_TRANSCRIPT_CHARS) + "\n[truncated in debug UI]"
+        takeWhole(MAX_TRANSCRIPT_CHARS) + "\n[truncated in debug UI]"
     }
 
 internal fun parseToolResultStatus(resultBody: String): ToolCallStatus {

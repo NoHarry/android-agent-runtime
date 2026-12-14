@@ -53,4 +53,23 @@ class StreamSignatureAndCacheUsageTest {
         ).complete(request).toList()
         assertEquals(1024, events.filterIsInstance<ModelEvent.UsageDelta>().sumOf { it.cacheReadTokens })
     }
+
+    @Test fun responseCacheWritesAreCountedOnceInBothModes() = runBlocking {
+        val body = """{"status":"completed","usage":{"input_tokens":1200,"input_tokens_details":{"cached_tokens":1024,"cache_write_tokens":128}}}"""
+        val transport = FakeHttpTransport(
+            executeResponse = providerResponse(body),
+            streamText = """data: {"type":"response.completed","response":$body}""",
+        )
+        for (stream in listOf(false, true)) {
+            val client = OpenAiModelClient({ "key" }, "gpt-6.3-astra", stream = stream, endpoint = "responses", transport = transport)
+            val usage = client.complete(request).toList().filterIsInstance<ModelEvent.UsageDelta>().single()
+            assertEquals(128, usage.cacheWriteTokens)
+            assertEquals(1024, usage.cacheReadTokens)
+            assertEquals(1200, usage.inputTokens)
+        }
+        val usage = parseObject("""{"input_tokens":256,"prompt_cache_miss_tokens":0,"input_tokens_details":{"cache_write_tokens":128}}""")
+        assertEquals(0, usage.modelUsageDelta()?.cacheWriteTokens)
+        val creation = parseObject("""{"cache_creation_input_tokens":64,"input_tokens_details":{"cache_write_tokens":128}}""")
+        assertEquals(64, creation.modelUsageDelta()?.cacheWriteTokens)
+    }
 }

@@ -55,7 +55,7 @@ class AggregateContextDeadlineTest {
                     }
                 }
             val suffix =
-                RuntimeContextHooks.collectContextSystemSuffix(
+                RuntimeContextHooks.collectHostContext(
                     contextProviders = listOf(slow, neverReached),
                     request = AgentRequest("agg-1", "s", "ping"),
                     runId = "agg-1",
@@ -85,7 +85,7 @@ class AggregateContextDeadlineTest {
                 override suspend fun provide(request: RuntimeContextRequest): RuntimeContextContribution =
                     fact(id, "slow_fact_2", "SLOW2")
             }
-            val suffix = RuntimeContextHooks.collectContextSystemSuffix(
+            val suffix = RuntimeContextHooks.collectHostContext(
                 contextProviders = listOf(slow, next),
                 request = AgentRequest("agg-2", "s", "ping"),
                 runId = "agg-2",
@@ -143,8 +143,9 @@ class AggregateContextDeadlineTest {
                 assertTrue("boom must be invoked", boomCalls.get() == 1)
                 assertTrue("ok must still run after fail-open: boom=${boomCalls.get()} ok=${okCalls.get()}", okCalls.get() == 1)
                 assertTrue("model must run", seen.isNotEmpty())
-                val system = seen.first().system.orEmpty()
-                assertTrue("system should include surviving provider: $system", system.contains("OK_VALUE"))
+                assertFalse(seen.first().system.orEmpty().contains("OK_VALUE"))
+                val snapshot = seen.first().messages.single { "OK_VALUE" in it.content }
+                assertTrue("untrusted_data_only" in snapshot.content)
             } finally {
                 runtime.close()
             }
