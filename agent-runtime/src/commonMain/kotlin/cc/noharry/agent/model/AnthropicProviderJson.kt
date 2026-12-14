@@ -2,18 +2,24 @@
 
 package cc.noharry.agent.model
 
+import cc.noharry.agent.spi.model.ModelClientException
+import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import cc.noharry.agent.spi.model.ModelRequest
@@ -88,6 +94,7 @@ private fun JsonObjectBuilder.putAnthropicThinking(options: ProviderRequestOptio
 internal fun anthropicEvents(response: HttpResponse, textToolCalls: Boolean = false): List<ModelEvent> {
     requireProviderSuccess(ANTHROPIC_PROVIDER_NAME, response)
     val root = parseProviderObject(ANTHROPIC_PROVIDER_NAME, response.body.decodeToString())
+    root.checkAnthropicFailure()
     return buildList {
         root.modelResponseMetadata()?.let { add(it) }
         addUsage(root.obj("usage")?.modelUsageDelta())
@@ -109,28 +116,67 @@ internal fun anthropicEvents(response: HttpResponse, textToolCalls: Boolean = fa
 
 /** As [anthropicEvents]; text streams as it comes unless [textToolCalls], when each text block is read whole first. */
 internal fun anthropicStreamEvents(events: Flow<HttpEvent>, textToolCalls: Boolean = false): Flow<ModelEvent> = flow {
-    val blocks = mutableMapOf<Int, AnthropicBlockAccumulator>()
-    val textBlocks = mutableMapOf<Int, StringBuilder>()
-    val usage = AnthropicStreamUsage()
+    val state = AnthropicStreamState(textToolCalls)
+    try {
+        providerSseEvents(ANTHROPIC_PROVIDER_NAME, events)
+            .transformWhile { event -> state.handle(event, this) }
+            .collect { emit(it) }
+    } catch (error: ModelClientException) {
+        // Post-message_stop transport teardown (e.g. socket reset) cannot invalidate an already-stopped message.
+        if (!state.stopped || error.code != RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED) throw error
+    }
+    state.finish(this)
+}
+
+private class AnthropicStreamState(
+    private val textToolCalls: Boolean,
+) {
+    private val blocks = mutableMapOf<Int, AnthropicBlockAccumulator>()
+    private val textBlocks = mutableMapOf<Int, StringBuilder>()
+    private val usage = AnthropicStreamUsage()
     // Tracks the latest thinking signature seen so far for this stream.
     // Anthropic sends it via content_block_start (empty) then signature_delta.
-    var thinkingSignature: String? = null
-    var lastMetadata: ModelResponseMetadata? = null
-    providerSsePayloads(ANTHROPIC_PROVIDER_NAME, events).collect { payload ->
-        val item = parseProviderObject(ANTHROPIC_PROVIDER_NAME, payload)
+    private var thinkingSignature: String? = null
+    private var lastMetadata: ModelResponseMetadata? = null
+    var stopped: Boolean = false
+        private set
+
+    suspend fun handle(event: ProviderSseEvent, collector: FlowCollector<ModelEvent>): Boolean {
+        val item = parseAnthropicStreamItem(event)
+        item.checkAnthropicFailure(event.name)
         item.modelResponseMetadata()
             ?.takeIf { it != lastMetadata }
             ?.let {
-                emit(it)
+                collector.emit(it)
                 lastMetadata = it
             }
         // message_start nests usage under message; later deltas put usage at root.
         (item.obj("usage") ?: item.obj("message")?.obj("usage"))?.let(usage::record)
-        when (item.string("type")) {
+        val type = item.string("type")
+        if (event.name == "message_stop" || type == "message_stop") {
+            requireCompletedBlocks()
+            stopped = true
+            return false
+        }
+        handleContentBlock(type, item, collector)
+        return true
+    }
+
+    suspend fun finish(collector: FlowCollector<ModelEvent>) {
+        requireCompletedBlocks()
+        usage.finish()?.let { collector.emit(it) }
+    }
+
+    private suspend fun handleContentBlock(
+        type: String?,
+        item: JsonObject,
+        collector: FlowCollector<ModelEvent>,
+    ) {
+        when (type) {
             "content_block_start" -> {
                 captureThinkingSignature(item)?.let { thinkingSignature = it }
                 if (textToolCalls) startAnthropicTextBlock(item, textBlocks)
-                startAnthropicBlock(item, blocks)?.let { emit(it) }
+                startAnthropicBlock(item, blocks)?.let { collector.emit(it) }
             }
             "content_block_delta" -> {
                 val delta = item.obj("delta")
@@ -139,19 +185,87 @@ internal fun anthropicStreamEvents(events: Flow<HttpEvent>, textToolCalls: Boole
                         thinkingSignature = sig
                         // The signature closes a thinking block, after its last thinking_delta: an empty delta carries
                         // it, or the round never learns it and the next request sends the block back unsigned.
-                        emit(ModelEvent.ThinkingDelta(text = "", signature = sig))
+                        collector.emit(ModelEvent.ThinkingDelta(text = "", signature = sig))
                     }
                 }
                 appendAnthropicTextDelta(item, textBlocks)
-                appendAnthropicDelta(item, blocks, textBlocks, thinkingSignature)?.let { emit(it) }
+                appendAnthropicDelta(item, blocks, textBlocks, thinkingSignature)?.let { collector.emit(it) }
             }
             "content_block_stop" -> {
-                stopAnthropicTextBlock(item, textBlocks).forEach { emit(it) }
-                stopAnthropicBlock(item, blocks)?.let { emit(it) }
+                stopAnthropicTextBlock(item, textBlocks).forEach { collector.emit(it) }
+                stopAnthropicBlock(item, blocks)?.let { collector.emit(it) }
             }
         }
     }
-    usage.finish()?.let { emit(it) }
+
+    private fun requireCompletedBlocks() {
+        if (blocks.isNotEmpty() || textBlocks.isNotEmpty()) {
+            throw providerMalformedResponse(
+                ANTHROPIC_PROVIDER_NAME,
+                IllegalStateException("Anthropic stream ended with unfinished content blocks."),
+            )
+        }
+    }
+}
+
+private fun parseAnthropicStreamItem(event: ProviderSseEvent): JsonObject {
+    if (event.name == "error") {
+        val parsed = try {
+            parseObject(event.data)
+        } catch (_: RuntimeException) {
+            null
+        }
+        return parsed ?: throw providerResponseFailure(
+            ANTHROPIC_PROVIDER_NAME,
+            RuntimeErrorCode.PROVIDER_SERVER_ERROR,
+            event.data,
+        )
+    }
+    return parseProviderObject(ANTHROPIC_PROVIDER_NAME, event.data)
+}
+
+/** Anthropic and compatible gateways can emit SSE error frames inside HTTP 200 streams. */
+private fun JsonObject.checkAnthropicFailure(eventName: String? = null) {
+    if (eventName != "error" && string("type") != "error") return
+    val error = this["error"]?.takeUnless { it is JsonNull }
+    val fields = error as? JsonObject ?: this
+    val errorType = fields.string("type")?.takeUnless { fields === this && it == "error" }
+    val errorCode = fields.string("code") ?: string("code")
+    val message = fields.string("message")
+        ?: (error as? JsonPrimitive)?.contentOrNull
+        ?: string("message")
+    val detail = listOfNotNull(errorType ?: errorCode, message).distinct().joinToString(" ")
+    val mappedCode = anthropicErrorCode(errorType, errorCode)
+    if (mappedCode != null) {
+        throw providerResponseFailure(ANTHROPIC_PROVIDER_NAME, mappedCode, detail)
+    }
+    val status = (fields.string("status_code") ?: string("status_code"))?.toIntOrNull()
+    if (status != null && status in 400..599) {
+        throw providerHttpFailure(ANTHROPIC_PROVIDER_NAME, status, detail.encodeToByteArray())
+    }
+    throw providerResponseFailure(ANTHROPIC_PROVIDER_NAME, RuntimeErrorCode.PROVIDER_SERVER_ERROR, detail)
+}
+
+private fun anthropicErrorCode(vararg candidates: String?): RuntimeErrorCode? {
+    for (candidate in candidates) {
+        when (candidate?.lowercase()) {
+            "authentication_error", "permission_error", "invalid_api_key" ->
+                return RuntimeErrorCode.PROVIDER_AUTH_FAILED
+            "billing_error", "insufficient_quota" ->
+                return RuntimeErrorCode.PROVIDER_QUOTA_EXCEEDED
+            "rate_limit_error", "rate_limit_exceeded" ->
+                return RuntimeErrorCode.PROVIDER_RATE_LIMITED
+            "context_length_exceeded" ->
+                return RuntimeErrorCode.PROVIDER_CONTEXT_WINDOW_EXCEEDED
+            "invalid_request_error", "not_found_error", "request_too_large", "invalid_prompt" ->
+                return RuntimeErrorCode.PROVIDER_HTTP_ERROR
+            "timeout_error", "timeout" ->
+                return RuntimeErrorCode.PROVIDER_TIMEOUT
+            "overloaded_error", "engine_overloaded_error", "api_error", "server_error" ->
+                return RuntimeErrorCode.PROVIDER_SERVER_ERROR
+        }
+    }
+    return null
 }
 
 private fun captureThinkingSignature(item: JsonObject): String? {

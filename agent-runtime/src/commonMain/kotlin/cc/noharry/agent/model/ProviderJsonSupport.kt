@@ -14,12 +14,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlin.io.encoding.Base64
@@ -335,48 +336,66 @@ internal fun JsonObject.string(name: String): String? =
     (this[name] as? JsonPrimitive)?.contentOrNull
 
 internal fun JsonObject.int(name: String): Int? =
-    this[name]?.jsonPrimitive?.intOrNull
+    (this[name] as? JsonPrimitive)?.intOrNull
+
+internal fun JsonElement?.nonNegativeLongOrNull(): Long? {
+    val primitive = this as? JsonPrimitive ?: return null
+    if (primitive.isString) return null
+    return primitive.longOrNull?.takeIf { it >= 0L }
+}
+
+internal fun JsonObject.nonNegativeLong(name: String): Long? =
+    this[name].nonNegativeLongOrNull()
 
 internal fun JsonObject.rawOrString(name: String): String? =
     string(name) ?: this[name]?.toString()
 
 internal fun JsonObject.modelUsageDelta(): ModelEvent.UsageDelta? {
     // Chat Completions calls it prompt_tokens_details, the Responses API input_tokens_details.
-    val promptDetails = obj("prompt_tokens_details") ?: obj("input_tokens_details")
-    val completionDetails = obj("completion_tokens_details") ?: obj("output_tokens_details")
-    val cacheRead = int("prompt_cache_hit_tokens")
-        ?: int("cache_read_input_tokens")
-        ?: promptDetails?.int("cached_tokens")
-        ?: 0
-    val cacheWrite = int("prompt_cache_miss_tokens")
-        ?: int("cache_creation_input_tokens")
-        ?: promptDetails?.int("cache_write_tokens")
-        ?: 0
-    val rawInput = int("prompt_tokens") ?: int("input_tokens") ?: 0
+    val promptDetails = obj("prompt_tokens_details")
+    val inputDetails = obj("input_tokens_details")
+    val completionDetails = obj("completion_tokens_details")
+    val outputDetails = obj("output_tokens_details")
+    val anthropicCacheRead = clampedCounter("cache_read_input_tokens")
+    val anthropicCacheWrite = clampedCounter("cache_creation_input_tokens")
+    val cacheRead = clampedCounter("prompt_cache_hit_tokens")
+        ?: anthropicCacheRead
+        ?: promptDetails?.clampedCounter("cached_tokens")
+        ?: inputDetails?.clampedCounter("cached_tokens")
+        ?: 0L
+    val cacheWrite = clampedCounter("prompt_cache_miss_tokens")
+        ?: anthropicCacheWrite
+        ?: promptDetails?.clampedCounter("cache_write_tokens")
+        ?: inputDetails?.clampedCounter("cache_write_tokens")
+        ?: 0L
+    val rawInput = clampedCounter("prompt_tokens", "input_tokens") ?: 0L
     // Anthropic reports input_tokens excluding cache_read/cache_creation. OpenAI-compatible
     // and DeepSeek already include cached tokens inside prompt/input_tokens.
-    val anthropicExclusiveCache =
-        containsKey("cache_read_input_tokens") || containsKey("cache_creation_input_tokens")
+    val anthropicExclusiveCache = anthropicCacheRead != null || anthropicCacheWrite != null
+    val cacheSubtotal = (cacheRead + cacheWrite).coerceAtMost(MAX_USAGE_TOKENS)
     val inputTokens = if (anthropicExclusiveCache) {
-        rawInput + cacheRead + cacheWrite
+        (rawInput + cacheRead + cacheWrite).coerceAtMost(MAX_USAGE_TOKENS).toInt()
     } else {
-        rawInput
+        maxOf(rawInput, cacheSubtotal).toInt()
     }
-    val delta = ModelEvent.UsageDelta(
+    val outputTokens = (clampedCounter("completion_tokens", "output_tokens") ?: 0L).toInt()
+    val reasoningTokens = (completionDetails?.clampedCounter("reasoning_tokens")
+        ?: outputDetails?.clampedCounter("reasoning_tokens")
+        ?: 0L).toInt()
+    return ModelEvent.UsageDelta(
         inputTokens = inputTokens,
-        outputTokens = int("completion_tokens") ?: int("output_tokens") ?: 0,
-        reasoningTokens = completionDetails?.int("reasoning_tokens") ?: 0,
-        cacheReadTokens = cacheRead,
-        cacheWriteTokens = cacheWrite,
-    )
-    return delta.takeIf {
-        it.inputTokens != 0 ||
-            it.outputTokens != 0 ||
-            it.reasoningTokens != 0 ||
-            it.cacheReadTokens != 0 ||
-            it.cacheWriteTokens != 0
+        outputTokens = outputTokens,
+        reasoningTokens = reasoningTokens,
+        cacheReadTokens = cacheRead.toInt(),
+        cacheWriteTokens = cacheWrite.toInt(),
+    ).takeIf {
+        it.inputTokens > 0 || it.outputTokens > 0 || it.reasoningTokens > 0 ||
+            it.cacheReadTokens > 0 || it.cacheWriteTokens > 0
     }
 }
+
+private fun JsonObject.clampedCounter(vararg names: String): Long? =
+    names.firstNotNullOfOrNull { nonNegativeLong(it)?.coerceAtMost(MAX_USAGE_TOKENS) }
 
 internal fun JsonObject.modelResponseMetadata(): ModelResponseMetadata? {
     val model = string("model")
@@ -393,3 +412,4 @@ internal fun JsonObject.modelResponseMetadata(): ModelResponseMetadata? {
 
 private const val NEWLINE_BYTE = 10.toByte()
 private const val MAX_PROVIDER_ERROR_BODY_BYTES = 4096
+private const val MAX_USAGE_TOKENS = Int.MAX_VALUE.toLong()

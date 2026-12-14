@@ -15,6 +15,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -191,5 +193,294 @@ class StreamSignatureAndCacheUsageTest {
         assertEquals(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, requireNotNull(error).code)
         assertEquals(listOf("partial"), eventSummary(observed))
         assertTrue(observed.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+    }
+
+    private fun rawSse(vararg chunks: String) = object : HttpTransport {
+        override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
+            emit(HttpEvent.Response(200))
+            chunks.forEach { emit(HttpEvent.Data(it.toByteArray())) }
+            emit(HttpEvent.Done)
+        }
+        override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+    }
+
+    private suspend fun collectAnthropicFailure(
+        transport: HttpTransport,
+        model: String = "claude-sonnet",
+    ): Pair<ModelClientException, List<ModelEvent>> {
+        val observed = mutableListOf<ModelEvent>()
+        val error = try {
+            AnthropicModelClient(
+                { "unit-test-key" }, model = model, baseUrl = "https://provider.test", stream = true,
+                transport = transport,
+            ).complete(request).collect { observed += it }
+            null
+        } catch (failure: ModelClientException) {
+            failure
+        }
+        return requireNotNull(error) to observed
+    }
+
+    @Test fun anthropicSseOverloadedErrorFailsWithoutUsageOrCompleted() = runBlocking {
+        val (error, observed) = collectAnthropicFailure(
+            rawSse(
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n",
+                "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded sk-secret12345\"}}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_SERVER_ERROR, error.code)
+        assertTrue(error.recoverable)
+        assertTrue("Overloaded" in error.message)
+        assertFalse("sk-secret12345" in error.message)
+        assertEquals(listOf("partial"), eventSummary(observed))
+        assertTrue(observed.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(observed.none { it is ModelEvent.Completed })
+    }
+
+    @Test fun anthropicSseRateLimitErrorMapsToRateLimitedWithoutUsageOrCompleted() = runBlocking {
+        val (error, observed) = collectAnthropicFailure(
+            rawSse(
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":500,\"output_tokens\":0}}}\n\n",
+                "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"Rate limit exceeded\"}}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_RATE_LIMITED, error.code)
+        assertTrue(error.recoverable)
+        assertTrue("Rate limit exceeded" in error.message)
+        assertTrue(observed.isEmpty())
+    }
+
+    @Test fun anthropicErrorIdentifiedOnlyBySseEventNameRejectsStream() = runBlocking {
+        val (overloaded, observedA) = collectAnthropicFailure(
+            rawSse(
+                "event: message_start\r\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":500,\"output_tokens\":0}}}\r\n\r\n",
+                "event: error\r\ndata: {\"error\":{\"type\":\"overloaded_error\",\"message\":\"busy\"}}\r\n\r\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_SERVER_ERROR, overloaded.code)
+        assertTrue(overloaded.recoverable)
+        assertTrue("busy" in overloaded.message)
+        assertTrue(observedA.isEmpty())
+
+        val (authError, observedB) = collectAnthropicFailure(
+            rawSse(
+                "event: error\ndata: {\"error\":{\"status_code\":401,\"message\":\"bad key\"}}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_AUTH_FAILED, authError.code)
+        assertFalse(authError.recoverable)
+        assertTrue("bad key" in authError.message)
+        assertTrue(observedB.isEmpty())
+
+        val (plainTextError, observedC) = collectAnthropicFailure(
+            rawSse(
+                "event: error\ndata: upstream overloaded\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_SERVER_ERROR, plainTextError.code)
+        assertTrue(plainTextError.recoverable)
+        assertTrue("upstream overloaded" in plainTextError.message)
+        assertTrue(observedC.isEmpty())
+    }
+
+    @Test fun anthropicErrorAfterCompletedToolUseEmitsNeitherUsageNorCompletedNorPendingTool() = runBlocking {
+        val (error, observed) = collectAnthropicFailure(
+            rawSse(
+                "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":1200,\"output_tokens\":0}}}\n\n",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"first_tool\",\"input\":{}}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"a\\\":1}\"}}\n\n",
+                "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n",
+                "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"pending_tool\",\"input\":{}}}\n\n",
+                "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"b\\\":\"}}\n\n",
+                "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_SERVER_ERROR, error.code)
+        assertTrue(error.recoverable)
+        assertEquals(listOf("first_tool"), eventSummary(observed))
+        assertTrue(observed.filterIsInstance<ModelEvent.UsageDelta>().isEmpty())
+        assertTrue(observed.none { it is ModelEvent.Completed })
+    }
+
+    @Test fun anthropicMessageStopFinalizesEvenWhenTransportResetsAfterward() = runBlocking {
+        val resetAfterStop = object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
+                emit(HttpEvent.Response(200))
+                emit(HttpEvent.Data("data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n".toByteArray()))
+                emit(HttpEvent.Data("data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"ok\"}}\n\n".toByteArray()))
+                emit(HttpEvent.Data("data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":419,\"cache_read_input_tokens\":1026,\"output_tokens\":32}}\n\n".toByteArray()))
+                emit(HttpEvent.Data("data: {\"type\":\"message_stop\"}\n\n".toByteArray()))
+                throw IOException("socket reset after message_stop")
+            }
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+        }
+        val events = AnthropicModelClient(
+            { "unit-test-key" }, model = "claude-sonnet", baseUrl = "https://provider.test", stream = true,
+            transport = resetAfterStop,
+        ).complete(request).toList()
+        assertEquals(listOf("ok", "usage", "Completed"), eventSummary(events))
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 1445, outputTokens = 32, cacheReadTokens = 1026, cacheWriteTokens = 0),
+            events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+
+        val resetOnTeardown = object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> = flow {
+                emit(HttpEvent.Response(200))
+                try {
+                    emit(HttpEvent.Data("data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":200,\"output_tokens\":15}}\n\n".toByteArray()))
+                    emit(HttpEvent.Data("data: {\"type\":\"message_stop\"}\n\n".toByteArray()))
+                } finally {
+                    throw IOException("reset on close")
+                }
+            }
+            override suspend fun execute(request: HttpRequest): HttpResponse = error("streaming only")
+        }
+        val teardownEvents = AnthropicModelClient(
+            { "unit-test-key" }, model = "claude-sonnet", baseUrl = "https://provider.test", stream = true,
+            transport = resetOnTeardown,
+        ).complete(request).toList()
+        assertEquals(listOf("usage", "Completed"), eventSummary(teardownEvents))
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 200, outputTokens = 15),
+            teardownEvents.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+    }
+
+    @Test fun anthropicMessageStopIgnoresTrailingUsageFrames() = runBlocking {
+        val separateChunks = anthropicStreamEvents(
+            """{"type":"message_start","message":{"usage":{"input_tokens":100,"cache_read_input_tokens":500,"output_tokens":0}}}""",
+            """{"type":"message_delta","usage":{"output_tokens":32}}""",
+            """{"type":"message_stop"}""",
+            """{"type":"message_delta","usage":{"input_tokens":9999,"output_tokens":999}}""",
+        )
+        assertEquals(listOf("usage", "Completed"), eventSummary(separateChunks))
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 600, outputTokens = 32, cacheReadTokens = 500, cacheWriteTokens = 0),
+            separateChunks.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+
+        val singleChunk = AnthropicModelClient(
+            { "unit-test-key" }, model = "claude-sonnet", baseUrl = "https://provider.test", stream = true,
+            transport = rawSse(
+                "data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":100,\"output_tokens\":32}}\n\n" +
+                    "data: {\"type\":\"message_stop\"}\n\n" +
+                    "data: {\"type\":\"message_delta\",\"usage\":{\"input_tokens\":9999,\"output_tokens\":999}}\n\n",
+            ),
+        ).complete(request).toList()
+        assertEquals(listOf("usage", "Completed"), eventSummary(singleChunk))
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 100, outputTokens = 32),
+            singleChunk.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+    }
+
+    @Test fun anthropicTruncatedToolUseBlockAtCleanEofThrowsWithoutUsageOrCompleted() = runBlocking {
+        val (toolError, toolObserved) = collectAnthropicFailure(
+            rawSse(
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":14313,\"output_tokens\":0}}}\n\n",
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"demo_tool\",\"input\":{}}}\n\n",
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"input_json_delta\",\"partial_json\":\"{\\\"q\\\":\"}}\n\n",
+            ),
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, toolError.code)
+        assertTrue(toolError.recoverable)
+        assertTrue(toolObserved.isEmpty())
+
+        val (dsmlError, dsmlObserved) = collectAnthropicFailure(
+            rawSse(
+                "data: {\"type\":\"message_start\",\"message\":{\"usage\":{\"input_tokens\":500,\"output_tokens\":0}}}\n\n",
+                "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n",
+                "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial dsml\"}}\n\n",
+            ),
+            model = "deepseek-v4-pro",
+        )
+        assertEquals(RuntimeErrorCode.PROVIDER_RESPONSE_MALFORMED, dsmlError.code)
+        assertTrue(dsmlError.recoverable)
+        assertTrue(dsmlObserved.isEmpty())
+    }
+
+    @Test fun negativeUsageCountersNeverProduceNegativeDeltaOrUndercountCache() = runBlocking {
+        val negativeInput = anthropicStreamEvents(
+            """{"type":"message_start","message":{"usage":{"input_tokens":-10,"cache_read_input_tokens":500,"output_tokens":0}}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 500, outputTokens = 0, cacheReadTokens = 500, cacheWriteTokens = 0),
+            negativeInput.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 500, outputTokens = 0, cacheReadTokens = 500, cacheWriteTokens = 0),
+            parseObject("""{"input_tokens":-10,"cache_read_input_tokens":500}""").modelUsageDelta(),
+        )
+
+        val negativeOutput = anthropicStreamEvents(
+            """{"type":"message_delta","usage":{"output_tokens":-3}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertEquals(listOf("Completed"), eventSummary(negativeOutput))
+        assertNull(parseObject("""{"output_tokens":-3}""").modelUsageDelta())
+    }
+
+    @Test fun overflowingUsageCountersClampToIntMaxWithoutNegativeWrap() = runBlocking {
+        val events = anthropicStreamEvents(
+            """{"type":"message_start","message":{"usage":{"input_tokens":2147483647,"cache_read_input_tokens":500,"output_tokens":10}}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = Int.MAX_VALUE, outputTokens = 10, cacheReadTokens = 500, cacheWriteTokens = 0),
+            events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = Int.MAX_VALUE, outputTokens = 0, cacheReadTokens = 500, cacheWriteTokens = 0),
+            parseObject("""{"input_tokens":2147483647,"cache_read_input_tokens":500}""").modelUsageDelta(),
+        )
+    }
+
+    @Test fun malformedUsageCountersDoNotThrowAndPreservePriorValidValues() = runBlocking {
+        assertNull(parseObject("""{"input_tokens":{}}""").int("input_tokens"))
+        assertNull(parseObject("""{"input_tokens":[]}""").int("input_tokens"))
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 0, outputTokens = 12),
+            parseObject("""{"input_tokens":{},"output_tokens":12}""").modelUsageDelta(),
+        )
+
+        val objectInput = anthropicStreamEvents(
+            """{"type":"message_start","message":{"usage":{"input_tokens":{},"output_tokens":12}}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 0, outputTokens = 12),
+            objectInput.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+
+        val badAfterValid = anthropicStreamEvents(
+            """{"type":"message_start","message":{"usage":{"input_tokens":300,"cache_read_input_tokens":200,"output_tokens":5}}}""",
+            """{"type":"message_delta","usage":{"input_tokens":"bad","cache_read_input_tokens":{},"output_tokens":20}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertEquals(
+            ModelEvent.UsageDelta(inputTokens = 500, outputTokens = 20, cacheReadTokens = 200, cacheWriteTokens = 0),
+            badAfterValid.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
+    }
+
+    @Test fun nestedTokenDetailObjectsMergeFieldByFieldAcrossStreamFrames() = runBlocking {
+        val events = anthropicStreamEvents(
+            """{"type":"message_start","message":{"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":500},"output_tokens":10,"output_tokens_details":{"reasoning_tokens":12}}}}""",
+            """{"type":"message_delta","usage":{"input_tokens_details":{"cache_write_tokens":40,"cached_tokens":null},"output_tokens":45,"output_tokens_details":{"text_tokens":33,"reasoning_tokens":"bad"}}}""",
+            """{"type":"message_stop"}""",
+        )
+        assertEquals(
+            ModelEvent.UsageDelta(
+                inputTokens = 1000,
+                outputTokens = 45,
+                reasoningTokens = 12,
+                cacheReadTokens = 500,
+                cacheWriteTokens = 40,
+            ),
+            events.filterIsInstance<ModelEvent.UsageDelta>().single(),
+        )
     }
 }
