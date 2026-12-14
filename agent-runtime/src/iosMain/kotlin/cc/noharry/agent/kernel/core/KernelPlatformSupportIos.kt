@@ -15,6 +15,8 @@ internal actual class KernelApprovalPolicyState(
 @OptIn(ExperimentalNativeApi::class)
 internal actual fun identityHashCodeOf(ref: Any): Int = ref.identityHashCode()
 
+internal actual fun strictLog(value: Double): Double = kotlin.math.ln(value)
+
 @OptIn(ExperimentalNativeApi::class)
 internal actual class PlatformWeakRef<T : Any> actual constructor(value: T) {
     private val delegate = WeakReference(value)

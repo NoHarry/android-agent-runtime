@@ -10,6 +10,8 @@ internal actual typealias KernelApprovalPolicyState = cc.noharry.agent.spi.Appro
 
 internal actual fun identityHashCodeOf(ref: Any): Int = System.identityHashCode(ref)
 
+internal actual fun strictLog(value: Double): Double = StrictMath.log(value)
+
 internal actual class PlatformWeakRef<T : Any> actual constructor(value: T) {
     private val delegate = WeakReference(value)
 

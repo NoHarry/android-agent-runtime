@@ -9,6 +9,8 @@ internal expect class KernelApprovalPolicyState
 
 internal expect fun identityHashCodeOf(ref: Any): Int
 
+internal expect fun strictLog(value: Double): Double
+
 internal expect class PlatformWeakRef<T : Any>(value: T) {
     fun get(): T?
 }

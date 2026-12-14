@@ -48,6 +48,20 @@ class ToolSearchScorerTest {
         assertTrue(rankMcpTools(tools, "", 5).isEmpty())
     }
 
+    @Test
+    fun scoresUseStrictMathLogConsistentlyAcrossArchitectures() {
+        val tools = listOf(
+            tool("read_state", "cabin state"),
+            tool("open_window", "cabin window"),
+            tool("set_seat", "cabin seat"),
+        )
+        val hits = rankMcpTools(tools, "cabin state seat window", 5)
+        val expected = StrictMath.log(1.0 + (3.0 - 3.0 + 0.5) / (3.0 + 0.5)) +
+            StrictMath.log(1.0 + (3.0 - 1.0 + 0.5) / (1.0 + 0.5)) * (2.0 * 2.5 / 3.5)
+        assertEquals(1.5347160397841317, expected, 0.0)
+        assertEquals(expected, hits.first().score, 0.0)
+    }
+
     private fun tool(name: String, description: String): McpToolRef = McpToolRef(
         provider = provider, serverId = "test", normalizedServerId = "test", originalToolName = name,
         normalizedToolName = name, qualifiedName = "mcp__test__$name",
