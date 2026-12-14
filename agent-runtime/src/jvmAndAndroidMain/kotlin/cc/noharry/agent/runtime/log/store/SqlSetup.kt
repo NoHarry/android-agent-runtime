@@ -25,7 +25,8 @@ object SqlSetup {
 
     /**
      * What a database that is not new opens as: [StorageMode.WRITER] for this schema, [StorageMode.NEWER_FORMAT] for a
-     * newer one. Throws, naming [file], for another application's database or a schema older than any migration.
+     * newer one, or [StorageMode.NEEDS_MIGRATION] for legacy schema v1 (left untouched for offline migration). Throws,
+     * naming [file], for another application's database or an unrecognized legacy schema.
      */
     fun modeOf(found: Found, file: File): StorageMode {
         check(found.applicationId == LogSchema.APPLICATION_ID.toLong()) {
@@ -34,6 +35,7 @@ object SqlSetup {
         return when {
             found.userVersion > LogSchema.USER_VERSION -> StorageMode.NEWER_FORMAT
             found.userVersion == LogSchema.USER_VERSION.toLong() -> StorageMode.WRITER
+            found.userVersion == LogSchema.LEGACY_USER_VERSION.toLong() -> StorageMode.NEEDS_MIGRATION
             else -> error("${file.path} has schema ${found.userVersion}, which no migration knows.")
         }
     }

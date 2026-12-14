@@ -39,8 +39,9 @@ interface LogStorage : AutoCloseable {
     fun records(log: Long, from: Long, to: Long): RowCursor
 
     /**
-     * The bytes of the blob [sha256] (lowercase hex), only when [log] holds it; null otherwise. Not checked against the
-     * hash; a blob held with parts missing throws [StorageCorruptException].
+     * The bytes of the blob [sha256] (lowercase hex), only when [log] holds a reference in `blob_refs`; null otherwise.
+     * Verified against byte length and SHA-256; a referenced blob whose CAS object is missing or corrupt throws
+     * [StorageCorruptException].
      */
     fun blob(log: Long, sha256: String): ByteArray?
 
@@ -78,6 +79,9 @@ interface LogStorage : AutoCloseable {
 
     /** Every entry of `meta` (salvage copies them, 1.10). */
     fun metaEntries(): Map<String, String> = emptyMap()
+
+    /** Separates SQLite database/WAL bytes from CAS blob directory bytes for maintenance metrics. */
+    fun byteStats(): StorageByteStats = StorageByteStats()
 }
 
 /** Opens the database of a storage root with one driver (`docs/design/log-as-source-detail.md` 1.2, 1.10). */
@@ -105,12 +109,16 @@ interface LogStorageFactory {
     fun onMainThread(): Boolean = false
 }
 
-/** Whether a storage writes ([WRITER]), or reads only because another process writes it or its schema is newer. */
+/**
+ * Whether a storage writes ([WRITER]), or reads only because another process writes it ([LOCKED]), its schema is newer
+ * ([NEWER_FORMAT]), or its schema is a legacy version requiring explicit offline migration ([NEEDS_MIGRATION]).
+ */
 @InternalAgentRuntimeApi
 enum class StorageMode {
     WRITER,
     LOCKED,
     NEWER_FORMAT,
+    NEEDS_MIGRATION,
 }
 
 /**
@@ -213,7 +221,17 @@ sealed class Maintenance {
     /** `PRAGMA quick_check`. */
     @InternalAgentRuntimeApi
     data object QuickCheck : Maintenance()
+
+    /** Exclusive-writer CAS garbage collection sweep (`blob_gc`, stale `.tmp`, and optional orphan CAS files). */
+    @InternalAgentRuntimeApi
+    data class GcBlobs(val sweepOrphans: Boolean = true) : Maintenance()
 }
+
+/**
+ * Physical byte accounting separating SQLite database/WAL/SHM bytes from CAS blob directory bytes.
+ */
+@InternalAgentRuntimeApi
+data class StorageByteStats(val sqliteBytes: Long = 0L, val casBlobBytes: Long = 0L)
 
 /**
  * What a [Maintenance] task left: for a checkpoint, the frames still in the WAL; for a vacuum, the free pages left;

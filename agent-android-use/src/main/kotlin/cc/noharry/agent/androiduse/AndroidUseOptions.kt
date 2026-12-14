@@ -2,9 +2,9 @@ package cc.noharry.agent.androiduse
 
 /** Android Use settings. */
 data class AndroidUseOptions(
-    /** False for a text-only model: observations then carry elements only. */
+    /** False for a text-only model: observations then carry elements and static text only. */
     val screenshots: Boolean = true,
-    /** Screenshots are scaled to at most this many pixels; 640k suits the image budgets of common vision models. */
+    /** Logical viewport and screenshot pixel budget; 640k suits the image budgets of common vision models. */
     val maxScreenshotPixels: Int = DEFAULT_MAX_SCREENSHOT_PIXELS,
     /** At most this many elements per observation, top to bottom. */
     val maxElements: Int = DEFAULT_MAX_ELEMENTS,
@@ -37,44 +37,12 @@ data class AndroidUseOptions(
     val jsonDescriptionActions: Boolean = true,
     /** How long a run must leave the screen alone before a run of another conversation may take it over. */
     val leaseIdleMillis: Long = DEFAULT_LEASE_IDLE_MILLIS,
-    /** Prefer labelled accessibility elements, capturing pixels when they add information or verify an action. */
-    val smartScreenshots: Boolean = false,
+    /**
+     * True (default in 2.0) lets `"auto"` mode attach screenshots only when semantic coverage is sparse/opaque, the
+     * app or viewport changed, or the loop detector flags stuck/oscillation. False attaches on every `"auto"` call.
+     */
+    val smartScreenshots: Boolean = true,
 ) {
-    // Preserve the original JVM constructor and copy, including their Kotlin default-argument entry points.
-    constructor(
-        screenshots: Boolean = true,
-        maxScreenshotPixels: Int = DEFAULT_MAX_SCREENSHOT_PIXELS,
-        maxElements: Int = DEFAULT_MAX_ELEMENTS,
-        presenterTimeoutMillis: Long = PRESENTER_TIMEOUT_MILLIS,
-        runStartTimeoutMillis: Long = RUN_START_TIMEOUT_MILLIS,
-        preloadTools: Boolean = true,
-        fallbackOnly: Boolean = true,
-        protectSystemBars: Boolean = true,
-        observeOwnApp: Boolean = false,
-        jsonDescriptionActions: Boolean = true,
-        leaseIdleMillis: Long = DEFAULT_LEASE_IDLE_MILLIS,
-    ) : this(
-        screenshots, maxScreenshotPixels, maxElements, presenterTimeoutMillis, runStartTimeoutMillis,
-        preloadTools, fallbackOnly, protectSystemBars, observeOwnApp, jsonDescriptionActions, leaseIdleMillis, false,
-    )
-
-    fun copy(
-        screenshots: Boolean = this.screenshots,
-        maxScreenshotPixels: Int = this.maxScreenshotPixels,
-        maxElements: Int = this.maxElements,
-        presenterTimeoutMillis: Long = this.presenterTimeoutMillis,
-        runStartTimeoutMillis: Long = this.runStartTimeoutMillis,
-        preloadTools: Boolean = this.preloadTools,
-        fallbackOnly: Boolean = this.fallbackOnly,
-        protectSystemBars: Boolean = this.protectSystemBars,
-        observeOwnApp: Boolean = this.observeOwnApp,
-        jsonDescriptionActions: Boolean = this.jsonDescriptionActions,
-        leaseIdleMillis: Long = this.leaseIdleMillis,
-    ): AndroidUseOptions = copy(
-        screenshots, maxScreenshotPixels, maxElements, presenterTimeoutMillis, runStartTimeoutMillis,
-        preloadTools, fallbackOnly, protectSystemBars, observeOwnApp, jsonDescriptionActions, leaseIdleMillis, smartScreenshots,
-    )
-
     init {
         require(maxScreenshotPixels > 0) { "maxScreenshotPixels must be positive." }
         require(leaseIdleMillis >= 0) { "leaseIdleMillis must not be negative." }

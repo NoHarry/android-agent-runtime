@@ -49,8 +49,8 @@ const val MAX_CONTEXT_TIMEOUT_MILLIS = 60_000L
  * The loop's own limits, today's values by default: after how many failures in a row a tool call with the same
  * arguments ([failuresPerCall]) or the tool itself ([failuresPerTool]) is no longer made in the run; after how many
  * identical calls the model is reminded it repeats itself ([repeatReminders]); how many of the newest images at least stay
- * in the conversation sent to the model ([newestImages]; older ones fold to a note three at a time, so up to two more
- * may stay).
+ * in the conversation sent to the model ([newestImages]; older ones fold to a note [imageFoldStep] at a time, so up to
+ * [imageFoldStep] - 1 more may stay).
  */
 class LoopLimits @JvmOverloads constructor(
     val failuresPerCall: Int = DEFAULT_MAX_CONSECUTIVE_TOOL_CALL_FAILURES,
@@ -66,6 +66,7 @@ class LoopLimits @JvmOverloads constructor(
     val retryInitialBackoffMillis: Long = 250,
     val retryMaxBackoffMillis: Long = 2_000,
     val fallbackModels: List<cc.noharry.agent.spi.model.ModelRef> = emptyList(),
+    val imageFoldStep: Int = DEFAULT_IMAGE_FOLD_STEP,
 ) {
     val repeatReminders: List<Int> = repeatReminders.sorted()
 
@@ -75,6 +76,7 @@ class LoopLimits @JvmOverloads constructor(
         }
         require(this.repeatReminders.all { it > 1 }) { "A repeat reminder comes after two calls or more." }
         require(newestImages >= 0) { "newestImages must not be negative." }
+        require(imageFoldStep > 0) { "imageFoldStep must be positive." }
     }
 }
 

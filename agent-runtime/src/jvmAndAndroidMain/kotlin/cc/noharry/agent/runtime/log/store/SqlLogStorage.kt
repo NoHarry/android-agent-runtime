@@ -1,6 +1,7 @@
 package cc.noharry.agent.runtime.log.store
 
 import cc.noharry.agent.spi.InternalAgentRuntimeApi
+import java.io.File
 
 /**
  * A [LogStorage] over SQL, the same for every SQLite driver (`docs/design/log-as-source-detail.md` 1.3, 1.7, 1.8): the
@@ -12,6 +13,8 @@ import cc.noharry.agent.spi.InternalAgentRuntimeApi
 abstract class SqlLogStorage(
     final override val mode: StorageMode,
     private val faults: StorageFaults?,
+    internal val casBlobStore: CasBlobStore? = null,
+    private val databaseFile: File? = null,
 ) : LogStorage {
     /** Runs [block] on a reading session. */
     protected abstract fun <T> reading(block: (SqlSession) -> T): T
@@ -19,11 +22,18 @@ abstract class SqlLogStorage(
     /** Runs [block] on the writing session; throws when this storage only reads. */
     protected abstract fun <T> writing(block: (SqlSession) -> T): T
 
-    override fun commit(batch: CommitBatch) {
+    private fun requireWriter() {
+        if (mode == StorageMode.NEEDS_MIGRATION) {
+            error("This log store uses legacy schema v1 and requires offline migration to v${LogSchema.USER_VERSION}.")
+        }
         check(mode == StorageMode.WRITER) { "This storage only reads ($mode)." }
+    }
+
+    override fun commit(batch: CommitBatch) {
+        requireWriter()
         // A FULL batch with nothing to write still commits its sync token (K1); only a NORMAL one is skipped.
         if (batch.isEmpty && !batch.syncFull) return
-        writing { session -> SqlCommit.commit(session, batch, faults) }
+        writing { session -> SqlCommit.commit(session, batch, faults, casBlobStore) }
     }
 
     override fun logs(): List<LogRow> = reading { session ->
@@ -58,29 +68,50 @@ abstract class SqlLogStorage(
     }
 
     /**
-     * The blob's parts, a few a query, each query asking for the log's reference in the same statement, so a purge
-     * between two queries reads as "not held", never as parts missing. Parts that do not join while the reference is
-     * still there are corruption.
+     * Strict per-thread isolated CAS read: queries `blob_refs` + `blob_objects` for `(log, sha256)` first, acquires an
+     * active read pin on `(sha256, generation)`, reads the CAS file and verifies exact byte length & SHA-256. Never
+     * falls back to raw CAS lookup across threads; missing or tampered referenced files throw [StorageCorruptException].
      */
     override fun blob(log: Long, sha256: String): ByteArray? {
-        if (!LogSchema.isSha256(sha256)) return null
-        val parts = ArrayList<Pair<Int, ByteArray>>()
-        while (true) {
-            val from = parts.size
-            val page = reading { session ->
-                val sql = "SELECT part, bytes FROM blobs WHERE sha256 = X'$sha256' AND part BETWEEN $from AND " +
-                    "${from + LogSchema.BLOB_PARTS_PER_QUERY - 1} AND EXISTS (SELECT 1 FROM blob_refs WHERE log = $log AND " +
-                    "sha256 = X'$sha256') ORDER BY part"
-                session.query(sql) { rows -> buildList { while (rows.next()) add(rows.long(0).toInt() to (rows.bytes(1) ?: ByteArray(0))) } }
-            }
-            parts += page
-            if (page.size < LogSchema.BLOB_PARTS_PER_QUERY) break
+        if (mode == StorageMode.NEEDS_MIGRATION) {
+            error("This log store uses legacy schema v1 and requires offline migration to v${LogSchema.USER_VERSION}.")
         }
-        if (parts.isEmpty()) return null
-        LogSchema.join(parts)?.let { return it }
-        val held = reading { session -> session.long("SELECT 1 FROM blob_refs WHERE log = $log AND sha256 = X'$sha256'") != null }
-        if (!held) return null
-        throw StorageCorruptException("The blob $sha256 of log $log has parts missing.")
+        if (!LogSchema.isSha256(sha256)) return null
+        val meta = readBlobRef(log, sha256) ?: return null
+        if (meta.storageFormat != LogSchema.BLOB_STORAGE_FORMAT_RAW) {
+            throw StorageCorruptException("Unsupported blob storage_format ${meta.storageFormat} for $sha256 of log $log.")
+        }
+        val cas = casBlobStore
+            ?: throw StorageCorruptException("CAS blob store is unavailable for blob $sha256 of log $log.")
+        return cas.withReadPin(sha256, meta.generation) {
+            when (val result = cas.readVerified(sha256, meta.bytes)) {
+                is CasReadResult.Ok -> result.bytes
+                is CasReadResult.Missing -> {
+                    if (!isBlobRefHeld(log, sha256)) return@withReadPin null
+                    throw StorageCorruptException("The CAS blob $sha256 (generation ${meta.generation}) of log $log is missing.")
+                }
+                is CasReadResult.Corrupt -> {
+                    throw StorageCorruptException("The CAS blob $sha256 (generation ${meta.generation}) of log $log is corrupt: ${result.reason}.")
+                }
+            }
+        }
+    }
+
+    private fun readBlobRef(log: Long, sha256: String): BlobObjectMeta? = reading { session ->
+        val sql = "SELECT o.bytes, o.generation, o.storage_format " +
+            "FROM blob_refs r LEFT JOIN blob_objects o ON o.sha256 = r.sha256 " +
+            "WHERE r.log = $log AND r.sha256 = X'$sha256'"
+        session.query(sql) { rows ->
+            if (!rows.next()) return@query null
+            if (rows.isNull(0) || rows.isNull(1) || rows.isNull(2)) {
+                throw StorageCorruptException("The blob $sha256 of log $log is missing its blob_objects entry.")
+            }
+            BlobObjectMeta(rows.long(0), rows.long(1), rows.long(2).toInt())
+        }
+    }
+
+    private fun isBlobRefHeld(log: Long, sha256: String): Boolean = reading { session ->
+        session.long("SELECT 1 FROM blob_refs WHERE log = $log AND sha256 = X'$sha256'") != null
     }
 
     override fun snapshots(log: Long): List<SnapshotRow> = reading { session ->
@@ -109,12 +140,12 @@ abstract class SqlLogStorage(
     }
 
     override fun transaction(block: (write: (CommitBatch) -> Unit) -> Unit) {
-        check(mode == StorageMode.WRITER) { "This storage only reads ($mode)." }
-        writing { session -> SqlCommit.transaction(session, faults, block) }
+        requireWriter()
+        writing { session -> SqlCommit.transaction(session, faults, casBlobStore, block) }
     }
 
     override fun purge(log: Long, maxRows: Int): Boolean {
-        check(mode == StorageMode.WRITER) { "This storage only reads ($mode)." }
+        requireWriter()
         require(maxRows > 0) { "A purge removes at least one row." }
         return writing { session ->
             try {
@@ -142,9 +173,14 @@ abstract class SqlLogStorage(
         }
         session.execute("DELETE FROM records WHERE id BETWEEN ${range.first} AND ${range.last}")
         session.execute("DELETE FROM snapshots WHERE log = $log")
+        val now = System.currentTimeMillis()
         session.execute(
-            "DELETE FROM blobs WHERE sha256 IN (SELECT sha256 FROM blob_refs WHERE log = $log) AND NOT EXISTS " +
-                "(SELECT 1 FROM blob_refs r WHERE r.sha256 = blobs.sha256 AND r.log <> $log)",
+            "INSERT OR IGNORE INTO blob_gc (sha256, generation, queued_at) " +
+                "SELECT o.sha256, o.generation, $now FROM blob_refs r " +
+                "JOIN blob_objects o ON o.sha256 = r.sha256 " +
+                "WHERE r.log = $log AND NOT EXISTS (" +
+                "SELECT 1 FROM blob_refs other WHERE other.sha256 = r.sha256 AND other.log <> $log" +
+                ")",
         )
         session.execute("DELETE FROM blob_refs WHERE log = $log")
         session.execute("DELETE FROM indexes WHERE log = $log")
@@ -157,17 +193,111 @@ abstract class SqlLogStorage(
             val lines = session.texts("PRAGMA quick_check")
             MaintenanceResult(problems = if (lines == listOf("ok")) emptyList() else lines)
         }
-        is Maintenance.Checkpoint -> writing { session ->
-            val mode = if (task.truncate) "TRUNCATE" else "PASSIVE"
-            session.query("PRAGMA wal_checkpoint($mode)") { rows ->
-                if (!rows.next()) MaintenanceResult() else MaintenanceResult(pages = maxOf(0, rows.long(1) - rows.long(2)))
+        is Maintenance.Checkpoint -> {
+            requireWriter()
+            writing { session ->
+                val mode = if (task.truncate) "TRUNCATE" else "PASSIVE"
+                session.query("PRAGMA wal_checkpoint($mode)") { rows ->
+                    if (!rows.next()) MaintenanceResult() else MaintenanceResult(pages = maxOf(0, rows.long(1) - rows.long(2)))
+                }
             }
         }
-        is Maintenance.IncrementalVacuum -> writing { session ->
-            session.execute("PRAGMA incremental_vacuum(${task.pages})")
-            MaintenanceResult(pages = session.long("PRAGMA freelist_count") ?: 0)
+        is Maintenance.IncrementalVacuum -> {
+            requireWriter()
+            writing { session ->
+                session.execute("PRAGMA incremental_vacuum(${task.pages})")
+                MaintenanceResult(pages = session.long("PRAGMA freelist_count") ?: 0)
+            }
+        }
+        is Maintenance.GcBlobs -> {
+            requireWriter()
+            writing { session -> gcBlobs(session, task.sweepOrphans) }
         }
     }
+
+    override fun byteStats(): StorageByteStats = StorageByteStats(
+        sqliteBytes = databaseFile?.let(CasBlobStore::sqliteFilesBytes) ?: 0L,
+        casBlobBytes = casBlobStore?.totalBlobBytes() ?: 0L,
+    )
+
+    private fun gcBlobs(session: SqlSession, sweepOrphans: Boolean): MaintenanceResult {
+        val cas = casBlobStore ?: return MaintenanceResult()
+        val candidates = readGcCandidates(session)
+        var deferred = 0L
+        val dirsToSync = LinkedHashSet<File>()
+        val removeGcOnly = ArrayList<GcCandidate>()
+        val removeObjectAndGc = ArrayList<GcCandidate>()
+        for (entry in candidates) {
+            if (isReferencedOrSuperseded(session, entry)) {
+                removeGcOnly += entry
+                continue
+            }
+            when (val outcome = cas.unlinkIfUnpinned(entry.sha256, entry.generation)) {
+                is CasUnlinkOutcome.Pinned -> deferred++
+                is CasUnlinkOutcome.AlreadyGone -> removeObjectAndGc += entry
+                is CasUnlinkOutcome.Deleted -> {
+                    dirsToSync += outcome.shardDir
+                    removeObjectAndGc += entry
+                }
+            }
+        }
+        dirsToSync.forEach(cas::syncDir)
+        if (removeGcOnly.isNotEmpty() || removeObjectAndGc.isNotEmpty()) {
+            commitGcDeletes(session, removeGcOnly, removeObjectAndGc)
+        }
+        if (sweepOrphans) sweepOrphanFiles(session, cas)
+        return MaintenanceResult(pages = deferred)
+    }
+
+    private fun readGcCandidates(session: SqlSession): List<GcCandidate> =
+        session.query("SELECT lower(hex(sha256)), generation FROM blob_gc ORDER BY queued_at, sha256, generation") { rows ->
+            buildList { while (rows.next()) add(GcCandidate(checkNotNull(rows.string(0)), rows.long(1))) }
+        }
+
+    private fun isReferencedOrSuperseded(session: SqlSession, entry: GcCandidate): Boolean {
+        if (session.long("SELECT 1 FROM blob_refs WHERE sha256 = X'${entry.sha256}' LIMIT 1") != null) return true
+        val currentGen = session.long("SELECT generation FROM blob_objects WHERE sha256 = X'${entry.sha256}'")
+        return currentGen != null && currentGen != entry.generation
+    }
+
+    private fun commitGcDeletes(session: SqlSession, gcOnly: List<GcCandidate>, objectAndGc: List<GcCandidate>) {
+        try {
+            session.begin()
+            session.withStatement("DELETE FROM blob_gc WHERE sha256 = ? AND generation = ?") { deleteGc ->
+                session.withStatement("DELETE FROM blob_objects WHERE sha256 = ? AND generation = ?") { deleteObj ->
+                    gcOnly.forEach { entry ->
+                        val sha = LogSchema.shaBytes(entry.sha256)
+                        deleteGc.bind(1, sha); deleteGc.bind(2, entry.generation); deleteGc.execute()
+                    }
+                    objectAndGc.forEach { entry ->
+                        val sha = LogSchema.shaBytes(entry.sha256)
+                        deleteObj.bind(1, sha); deleteObj.bind(2, entry.generation); deleteObj.execute()
+                        deleteGc.bind(1, sha); deleteGc.bind(2, entry.generation); deleteGc.execute()
+                    }
+                }
+            }
+            session.commit()
+        } catch (failure: Throwable) {
+            runCatching { session.rollback() }
+            throw failure
+        }
+    }
+
+    private fun sweepOrphanFiles(session: SqlSession, cas: CasBlobStore) {
+        cas.cleanTempFiles()
+        val dirsToSync = LinkedHashSet<File>()
+        cas.listBlobShas().forEach { sha ->
+            if (cas.isAnyGenerationPinned(sha)) return@forEach
+            val tracked = session.long("SELECT 1 FROM blob_objects WHERE sha256 = X'$sha' LIMIT 1") != null ||
+                session.long("SELECT 1 FROM blob_refs WHERE sha256 = X'$sha' LIMIT 1") != null
+            if (!tracked) cas.unlinkOrphanIfUnpinned(sha)?.let { dirsToSync += it }
+        }
+        dirsToSync.forEach(cas::syncDir)
+    }
+
+    private class BlobObjectMeta(val bytes: Long, val generation: Long, val storageFormat: Int)
+
+    private class GcCandidate(val sha256: String, val generation: Long)
 
     /** Reads [RowCursor.PAGE] rows a query, each query in a reading session of its own. */
     private inner class PagedCursor(private val log: Long, from: Long, private val to: Long) : RowCursor {

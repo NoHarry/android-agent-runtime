@@ -198,6 +198,8 @@ class HistorySearchTest {
             val explicitSeq = turn.lookup("""{"query":"ignored","seq":${stored.seq}}""")
             assertTrue(explicitSeq.getValue("ok").jsonPrimitive.boolean)
             assertEquals(stored.seq, explicitSeq.getValue("seq").jsonPrimitive.long)
+            assertFalse(explicitSeq.getValue("matched").jsonPrimitive.boolean)
+            assertEquals("ARCHIVE BATCH sprint notes", explicitSeq.getValue("content").jsonPrimitive.content)
         }
     }
 
@@ -248,6 +250,79 @@ class HistorySearchTest {
             assertEquals("文文文", last.getValue("content").jsonPrimitive.content)
             assertFalse(last.getValue("hasMore").jsonPrimitive.boolean)
             assertEquals(text.length, page(Int.MAX_VALUE, 5).getValue("offset").jsonPrimitive.int)
+        }
+    }
+
+    @Test fun seqPlusQuerySearchesWithinMessageRespectsOffsetAndFallsBackToReadablePageOnMiss() = runBlocking {
+        historyFixture().use { fixture ->
+            val history = fixture.historyLog()
+            history.start("run")
+            val text = "intro header | first ERROR alpha detail | middle gap | second error beta detail | end"
+            val seq = history.message(ModelMessage("tool", text, toolName = "build", toolCallId = "c1")).seq
+            val turn = TurnLog(history.log, history.span!!)
+
+            val hit = turn.lookup("""{"seq":$seq,"query":"error","max_chars":40}""")
+            assertTrue(hit.getValue("ok").jsonPrimitive.boolean)
+            assertTrue(hit.getValue("matched").jsonPrimitive.boolean)
+            val firstOffset = text.indexOf("ERROR")
+            assertEquals(firstOffset, hit.getValue("matchOffset").jsonPrimitive.int)
+            assertTrue("ERROR alpha" in hit.getValue("content").jsonPrimitive.content)
+            assertEquals(2, hit.matches().size)
+            assertEquals(text.indexOf("error beta"), hit.matches()[1].jsonObject.getValue("matchOffset").jsonPrimitive.int)
+
+            val nextHit = turn.lookup("""{"seq":$seq,"query":"error","offset":${firstOffset + 1},"max_chars":40}""")
+            assertTrue(nextHit.getValue("matched").jsonPrimitive.boolean)
+            assertEquals(text.indexOf("error beta"), nextHit.getValue("matchOffset").jsonPrimitive.int)
+            assertTrue("second error beta" in nextHit.getValue("content").jsonPrimitive.content)
+
+            val miss = turn.lookup("""{"seq":$seq,"query":"nonexistent-token","offset":6,"max_chars":12}""")
+            assertTrue(miss.getValue("ok").jsonPrimitive.boolean)
+            assertFalse(miss.getValue("matched").jsonPrimitive.boolean)
+            assertNull(miss["matchOffset"])
+            assertTrue(miss.matches().isEmpty())
+            assertEquals(text.substring(6, 18), miss.getValue("content").jsonPrimitive.content)
+            assertEquals(6, miss.getValue("offset").jsonPrimitive.int)
+            assertEquals(text.length, miss.getValue("totalChars").jsonPrimitive.int)
+            assertTrue(miss.getValue("hasMore").jsonPrimitive.boolean)
+        }
+    }
+
+    @Test fun seqPlusQueryStreamsLargeOffloadedToolOutputAcrossChunkBoundaries() = runBlocking {
+        historyFixture(JdbcDriver).use { fixture ->
+            val history = fixture.historyLog()
+            history.start("offload-stream")
+            val turn = TurnLog(history.log, history.span!!)
+            val boundaryNeedle = "BOUNDARY_NEEDLE_77"
+            val prefixLen = 16_384 - 6
+            val tailNeedle = "FINAL_TOKEN_🦉_99"
+            val huge = "a".repeat(prefixLen) + boundaryNeedle + "b".repeat(40_000) + tailNeedle + "z".repeat(200)
+            turn.round(listOf(ModelMessage("tool", huge, toolName = "dump", toolCallId = "big-1")))
+            turn.flush()
+
+            val shown = history.surface().single().content
+            val pointer = Json.parseToJsonElement(shown).jsonObject.getValue("offloadedToolResult").jsonObject
+            val sourceSeq = pointer.getValue("seq").jsonPrimitive.long
+            assertTrue("query=" in pointer.getValue("recall").jsonPrimitive.content)
+
+            val crossChunk = turn.lookup("""{"seq":$sourceSeq,"query":"$boundaryNeedle","max_chars":120}""")
+            assertTrue(crossChunk.getValue("ok").jsonPrimitive.boolean)
+            assertTrue(crossChunk.getValue("matched").jsonPrimitive.boolean)
+            assertTrue(crossChunk.getValue("archived").jsonPrimitive.boolean)
+            assertEquals(prefixLen, crossChunk.getValue("matchOffset").jsonPrimitive.int)
+            assertTrue(boundaryNeedle in crossChunk.getValue("content").jsonPrimitive.content)
+            assertEquals(huge.length, crossChunk.getValue("totalChars").jsonPrimitive.int)
+
+            val tailHit = turn.lookup("""{"seq":$sourceSeq,"query":"$tailNeedle","max_chars":120}""")
+            assertTrue(tailHit.getValue("matched").jsonPrimitive.boolean)
+            assertEquals(huge.indexOf(tailNeedle), tailHit.getValue("matchOffset").jsonPrimitive.int)
+            assertTrue(tailNeedle in tailHit.getValue("content").jsonPrimitive.content)
+
+            val miss = turn.lookup("""{"seq":$sourceSeq,"query":"not-present","offset":100,"max_chars":32}""")
+            assertTrue(miss.getValue("ok").jsonPrimitive.boolean)
+            assertFalse(miss.getValue("matched").jsonPrimitive.boolean)
+            assertEquals("a".repeat(32), miss.getValue("content").jsonPrimitive.content)
+            assertEquals(100, miss.getValue("offset").jsonPrimitive.int)
+            assertEquals(huge.length, miss.getValue("totalChars").jsonPrimitive.int)
         }
     }
 

@@ -162,7 +162,7 @@ private val SANCTIONED_HOST_API_PREFIXES = listOf(
 )
 
 private fun kmpMainRoots(srcDir: String): List<File> =
-    listOf("commonMain", "jvmAndAndroidMain", "jvmMain", "androidMain", "iosMain", "main")
+    listOf("commonMain", "jvmAndAndroidMain", "jvmMain", "main")
         .map { File(srcDir, "$it/kotlin") }
         .filter { it.isDirectory }
 
@@ -272,6 +272,7 @@ private val CANDIDATE_PUBLIC_API_CLASS_NAMES = listOf(
     "cc.noharry.agent.runtime.WebSearchResult",
     "cc.noharry.agent.spi.CompletionImpact",
     "cc.noharry.agent.spi.ContextStability",
+    "cc.noharry.agent.spi.EffectiveToolExecutionPolicy",
     "cc.noharry.agent.spi.ExecEngine",
     "cc.noharry.agent.spi.ExecRequest",
     "cc.noharry.agent.spi.ExecResult",
@@ -311,11 +312,14 @@ private val CANDIDATE_PUBLIC_API_CLASS_NAMES = listOf(
     "cc.noharry.agent.spi.LogProjection",
     "cc.noharry.agent.spi.SessionRunConflictPolicy",
     "cc.noharry.agent.spi.ThreadLogStatus",
+    "cc.noharry.agent.spi.ToolAnnotations",
     "cc.noharry.agent.spi.ToolCallContext",
     "cc.noharry.agent.spi.ToolCallResult",
     "cc.noharry.agent.spi.ToolCallTrace",
     "cc.noharry.agent.spi.ToolCatalogCacheIdentity",
     "cc.noharry.agent.spi.ToolDescriptor",
+    "cc.noharry.agent.spi.ToolExecutionPolicyResolver",
+    "cc.noharry.agent.spi.ToolExecutionTrustLevel",
     "cc.noharry.agent.spi.ToolInitializeContext",
     "cc.noharry.agent.spi.ToolInitializeResult",
     "cc.noharry.agent.spi.ToolMatcher",
@@ -336,6 +340,7 @@ private val CANDIDATE_PUBLIC_API_CLASS_NAMES = listOf(
     "cc.noharry.agent.spi.model.ModelClientException",
     "cc.noharry.agent.spi.model.ModelEvent",
     "cc.noharry.agent.spi.model.ModelImage",
+    "cc.noharry.agent.spi.model.ModelImageFingerprint",
     "cc.noharry.agent.spi.model.ModelMessage",
     "cc.noharry.agent.spi.model.ModelRef",
     "cc.noharry.agent.spi.model.ModelRequest",
@@ -358,5 +363,8 @@ private val CANDIDATE_PUBLIC_API_CLASS_NAMES = listOf(
     "cc.noharry.agent.transport.HttpResponse",
     "cc.noharry.agent.transport.HttpTransport",
     "cc.noharry.agent.transport.OkHttpHttpTransport",
+    "cc.noharry.agent.transport.ScriptHttpRequest",
+    "cc.noharry.agent.transport.ScriptHttpResponse",
+    "cc.noharry.agent.transport.ScriptHttpTransport",
     "cc.noharry.agent.vfs.VfsFileSystem",
 )

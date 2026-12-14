@@ -115,11 +115,34 @@ internal data class DynamicToolSet(
         BackendToolExposure.NATIVE_DEFERRED -> entries.map { if (it.source == DynamicToolSource.BACKEND) it.modelTool.copy(deferred = true) else it.modelTool }
     }
 
-    /** A name the model used for a tool: the qualified name, or a backend tool's own name without the server prefix. */
-    fun resolveToolName(name: String): String =
-        entries.firstOrNull { it.modelTool.name == name }?.modelTool?.name
-            ?: entries.firstOrNull { it.source == DynamicToolSource.BACKEND && it.action?.actionName == name }?.modelTool?.name
-            ?: name
+    /**
+     * Resolves a tool name: exact qualified match first (preferring backend tools when [preferBackend] is set for
+     * `call_tool`), then a unique backend tool's own bare name. Multiple matching backend servers return [ToolNameResolution.Ambiguous].
+     */
+    fun resolveToolNameDetailed(name: String, preferBackend: Boolean = false): ToolNameResolution {
+        val exact = if (preferBackend) {
+            entries.firstOrNull { it.source == DynamicToolSource.BACKEND && it.modelTool.name == name }
+        } else {
+            entries.firstOrNull { it.modelTool.name == name }
+        }
+        if (exact != null) return ToolNameResolution.Resolved(exact.modelTool.name)
+        val backendMatches = entries
+            .filter { it.source == DynamicToolSource.BACKEND && it.action?.actionName == name }
+            .map { it.modelTool.name }
+            .distinct()
+            .sorted()
+        return when (backendMatches.size) {
+            1 -> ToolNameResolution.Resolved(backendMatches.single())
+            0 -> ToolNameResolution.Resolved(entries.firstOrNull { it.modelTool.name == name }?.modelTool?.name ?: name)
+            else -> ToolNameResolution.Ambiguous(name, backendMatches)
+        }
+    }
+
+    /** A name the model used for a tool: the qualified name, or a unique backend tool's own name without the server prefix. */
+    fun resolveToolName(name: String): String = when (val result = resolveToolNameDetailed(name)) {
+        is ToolNameResolution.Resolved -> result.qualifiedName
+        is ToolNameResolution.Ambiguous -> name
+    }
 
     fun sourceFor(toolName: String): DynamicToolSource? =
         entries.firstOrNull { it.modelTool.name == toolName }?.source
@@ -145,6 +168,11 @@ internal data class DynamicToolSet(
 
     fun modelToolNames(): Set<String> =
         entries.mapTo(linkedSetOf()) { it.modelTool.name }
+}
+
+internal sealed interface ToolNameResolution {
+    data class Resolved(val qualifiedName: String) : ToolNameResolution
+    data class Ambiguous(val requestedName: String, val candidates: List<String>) : ToolNameResolution
 }
 
 internal data class DynamicToolEntry(

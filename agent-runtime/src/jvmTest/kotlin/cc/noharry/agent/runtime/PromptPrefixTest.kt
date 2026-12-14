@@ -6,7 +6,9 @@ import cc.noharry.agent.spi.AgentRequest
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
+import cc.noharry.agent.spi.model.ModelImage
 import cc.noharry.agent.spi.model.ModelRequest
+import cc.noharry.agent.runtime.log.records.ModelRequestCodec
 import java.nio.file.Files
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -74,6 +76,51 @@ class PromptPrefixTest {
         }
 
         assertEachStartsWithThePrevious(model.seen)
+    }
+
+    @Test
+    fun k6B7ImageFoldingKeepsPrefixStableUntilThirteenthImage() = runBlocking {
+        val seen = mutableListOf<ModelRequest>()
+        val model = object : ModelClient {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            override fun complete(request: ModelRequest): Flow<ModelEvent> {
+                seen += request
+                return flow {
+                    emit(ModelEvent.TextDelta("ok-${seen.size}"))
+                    emit(ModelEvent.Completed)
+                }
+            }
+        }
+        val runtime = AgentRuntimeBuilder.create()
+            .modelClient(model)
+            .inMemory()
+            .build()
+        val thread = runtime.startThread()
+        repeat(13) { i ->
+            val img = ModelImage(byteArrayOf(i.toByte(), 1, 2, 3), "image/png", "shot_$i.png")
+            thread.run(
+                cc.noharry.agent.TurnInput.of(
+                    cc.noharry.agent.InputPart.Text("frame $i"),
+                    cc.noharry.agent.InputPart.Image(img.bytes, img.mediaType),
+                ),
+            )
+        }
+        runtime.closeAndJoin()
+
+        assertEquals(13, seen.size)
+        for (i in 0 until 12) {
+            assertEquals("frame ${i + 1} keeps all ${i + 1} images", i + 1, seen[i].messages.sumOf { it.images.size })
+        }
+        // Requests 1..12 extend prefix monotonically without image folding.
+        for (i in 0 until 11) {
+            val before = seen[i]
+            val after = seen[i + 1]
+            val beforeCanon = String(ModelRequestCodec.canonical(before), Charsets.UTF_8)
+            val afterPrefixCanon = String(ModelRequestCodec.canonical(after.copy(messages = after.messages.take(before.messages.size))), Charsets.UTF_8)
+            assertEquals("prefix broke at request ${i + 2}", beforeCanon, afterPrefixCanon)
+        }
+        // 13th image triggers K6/B7 fold: oldest 7 fold to placeholders, newest 6 remain.
+        assertEquals(6, seen[12].messages.sumOf { it.images.size })
     }
 
     private fun assertEachStartsWithThePrevious(requests: List<ModelRequest>) {

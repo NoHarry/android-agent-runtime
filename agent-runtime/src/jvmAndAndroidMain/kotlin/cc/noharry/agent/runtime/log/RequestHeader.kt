@@ -34,7 +34,8 @@ internal data class RequestHeader(
     val system: String? get() = systemParts.takeIf { it.isNotEmpty() }?.joinToString(PART_SEPARATOR)
 
     /** The view of the images that requests under this header send. */
-    fun imageRequestView(): ModelImageRequestView = ModelImageRequestView(imageView.enabled, imageView.keepNewest)
+    fun imageRequestView(): ModelImageRequestView =
+        ModelImageRequestView(imageView.enabled, imageView.keepNewest, imageView.effectiveFoldStep)
 
     /** A request of [messages] under this header; the messages as given, the view not applied. */
     fun request(messages: List<ModelMessage>): ModelRequest = ModelRequest(
@@ -71,6 +72,9 @@ internal object RequestHeaders {
     /** The header [record] sets, its `{"same": i}` parts read from [inForce]; an image view keeps no fewer than 0. */
     fun fold(inForce: RequestHeader?, record: RequestHeaderRecord): RequestHeader {
         if (record.imageView.keepNewest < 0) throw RecordFormatException("an image view keeps ${record.imageView.keepNewest} images")
+        if (record.imageView.effectiveFoldStep <= 0) {
+            throw RecordFormatException("an image view folds ${record.imageView.effectiveFoldStep} images at a time")
+        }
         val parts = record.system.map { part ->
             when (part) {
                 is SystemPart.Text -> part.text

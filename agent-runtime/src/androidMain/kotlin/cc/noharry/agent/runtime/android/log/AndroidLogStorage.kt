@@ -9,6 +9,7 @@ import android.os.Build
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import cc.noharry.agent.runtime.log.store.CasBlobStore
 import cc.noharry.agent.runtime.log.store.CommitBatch
 import cc.noharry.agent.runtime.log.store.LogSchema
 import cc.noharry.agent.runtime.log.store.LogStorage
@@ -40,8 +41,10 @@ internal class AndroidLogStorage private constructor(
     database: SQLiteDatabase,
     private val opened: Map<String, String>,
     faults: StorageFaults?,
+    cas: CasBlobStore,
+    databaseFile: File,
     private val reopen: () -> SQLiteDatabase,
-) : SqlLogStorage(mode, faults) {
+) : SqlLogStorage(mode, faults, cas, databaseFile) {
     private val writeLock = ReentrantLock()
 
     @Volatile
@@ -86,17 +89,45 @@ internal class AndroidLogStorage private constructor(
 
         override fun open(database: File, readOnly: Boolean, init: () -> CommitBatch): LogStorage {
             if (readOnly && !database.isFile) throw FileNotFoundException("${database.path} does not exist yet.")
+            val cas = CasBlobStore(LogSchema.blobsDirForDatabase(database), ::syncDirectory)
+            if (!readOnly && database.isFile) {
+                probeNonWriter(database, cas)?.let { return it }
+            }
             val db = corruptOr { openDatabase(database, readOnly) }
             try {
                 val session = AndroidSession(db)
-                val mode = if (readOnly) readMode(session, database) else openWriter(db, session, database, init)
+                val mode = if (readOnly) readMode(session, database) else openWriter(db, session, database, init, cas)
                 val settings = if (mode == StorageMode.WRITER) readBack(session) else emptyMap()
                 val reopen = {
                     openDatabase(database, readOnly).also { again -> if (!readOnly) applySettings(again, AndroidSession(again)) }
                 }
-                return AndroidLogStorage(mode, db, settings, faults, reopen)
+                return AndroidLogStorage(mode, db, settings, faults, cas, database, reopen)
             } catch (failure: Throwable) {
                 runCatching { db.close() }
+                throw failure
+            }
+        }
+
+        /**
+         * Inspects an existing database read-only before opening read-write so a legacy v1 (`NEEDS_MIGRATION`) or
+         * newer-format database is never modified by WAL initialization.
+         */
+        private fun probeNonWriter(database: File, cas: CasBlobStore): LogStorage? {
+            val probe = corruptOr { openDatabase(database, readOnly = true) }
+            try {
+                val found = SqlSetup.inspect(AndroidSession(probe))
+                if (found.isNew) {
+                    probe.close()
+                    return null
+                }
+                val mode = SqlSetup.modeOf(found, database)
+                if (mode == StorageMode.WRITER) {
+                    probe.close()
+                    return null
+                }
+                return AndroidLogStorage(mode, probe, emptyMap(), faults, cas, database) { openDatabase(database, readOnly = true) }
+            } catch (failure: Throwable) {
+                runCatching { probe.close() }
                 throw failure
             }
         }
@@ -121,7 +152,13 @@ internal class AndroidLogStorage private constructor(
         }
 
         /** The writing database's settings (1.8) and, when it is new, its creation; what it opens as. */
-        private fun openWriter(db: SQLiteDatabase, session: AndroidSession, database: File, init: () -> CommitBatch): StorageMode {
+        private fun openWriter(
+            db: SQLiteDatabase,
+            session: AndroidSession,
+            database: File,
+            init: () -> CommitBatch,
+            cas: CasBlobStore,
+        ): StorageMode {
             val found = SqlSetup.inspect(session)
             if (found.isNew) {
                 // The WAL flag wrote the header on open; only VACUUM of the empty file makes auto-vacuum incremental.
@@ -130,7 +167,7 @@ internal class AndroidLogStorage private constructor(
             }
             applySettings(db, session)
             if (!found.isNew) return SqlSetup.modeOf(found, database)
-            SqlCommit.create(session, init())
+            SqlCommit.create(session, init(), cas)
             return StorageMode.WRITER
         }
 
@@ -152,7 +189,10 @@ internal class AndroidLogStorage private constructor(
         private fun readMode(session: AndroidSession, database: File): StorageMode {
             val found = SqlSetup.inspect(session)
             if (found.isNew) throw FileNotFoundException("${database.path} has not been created yet.")
-            return if (SqlSetup.modeOf(found, database) == StorageMode.NEWER_FORMAT) StorageMode.NEWER_FORMAT else StorageMode.LOCKED
+            return when (val mode = SqlSetup.modeOf(found, database)) {
+                StorageMode.NEWER_FORMAT, StorageMode.NEEDS_MIGRATION -> mode
+                else -> StorageMode.LOCKED
+            }
         }
 
         /** The settings as the primary connection has them: read inside a transaction, which runs on it. */

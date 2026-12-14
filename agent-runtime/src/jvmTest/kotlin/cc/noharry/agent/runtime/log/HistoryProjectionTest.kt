@@ -129,8 +129,14 @@ class HistoryProjectionTest {
 
     @Test
     fun theHeadersImageViewIsAppliedToTheWholeSurface() {
-        for (view in listOf(ImageViewJson(enabled = true, keepNewest = 1), ImageViewJson(enabled = true, keepNewest = 3), ImageViewJson(enabled = false, keepNewest = 3))) {
-            val history = fixture.historyLog("thread-${view.enabled}-${view.keepNewest}")
+        val views = listOf(
+            ImageViewJson(enabled = true, keepNewest = 1),
+            ImageViewJson(enabled = true, keepNewest = 3),
+            ImageViewJson(enabled = true, keepNewest = 6, foldStep = 7),
+            ImageViewJson(enabled = false, keepNewest = 6, foldStep = 7),
+        )
+        for (view in views) {
+            val history = fixture.historyLog("thread-${view.enabled}-${view.keepNewest}-${view.foldStep}")
             history.header(header(imageView = view))
             history.start("s1")
             val messages = listOf(
@@ -141,8 +147,46 @@ class HistoryProjectionTest {
             messages.forEach { history.message(it) }
 
             val request = history.state { it.turnRequest(history.blobs) }
-            assertSameRequest(header(imageView = view).request(ModelImageRequestView(view.enabled, view.keepNewest).apply(messages)), request)
+            val expectedView = ModelImageRequestView(view.enabled, view.keepNewest, view.effectiveFoldStep)
+            assertSameRequest(header(imageView = view).request(expectedView.apply(messages)), request)
             assertSameMessages(messages, history.surface())
+        }
+    }
+
+    @Test
+    fun imageViewJsonDefaultsLegacyFormat3FoldStepToThreeAndValidates() {
+        val legacyJson = kotlinx.serialization.json.Json.parseToJsonElement("""{"enabled":true,"keepNewest":3}""") as kotlinx.serialization.json.JsonObject
+        val legacy = ImageViewJson.decode(legacyJson)
+        assertNull(legacy.foldStep)
+        assertEquals(3, legacy.effectiveFoldStep)
+        assertEquals(3, header(imageView = legacy).imageRequestView().foldStep)
+        assertEquals(legacyJson, ImageViewJson.encode(legacy))
+
+        val explicit = ImageViewJson(enabled = true, keepNewest = 6, foldStep = 7)
+        val encoded = ImageViewJson.encode(explicit)
+        assertEquals(explicit, ImageViewJson.decode(encoded))
+        assertEquals(7, header(imageView = explicit).imageRequestView().foldStep)
+
+        val invalidHeader = RequestHeaders.header(null, header(imageView = ImageViewJson(true, 6, foldStep = 0)), HeaderReason.INITIAL)
+        assertThrows(RecordFormatException::class.java) { RequestHeaders.fold(null, invalidHeader) }
+    }
+
+    @Test
+    fun agh7SnapshotPersistsFoldStepAndRejectsLegacyAgh6Manifest() {
+        assertEquals(7, HistoryProjection.version)
+        for (view in listOf(ImageViewJson(true, 6, foldStep = 7), ImageViewJson(true, 3, foldStep = null))) {
+            val state = HistoryState().apply { header = header(imageView = view) }
+            val encoded = HistoryProjection.encodeIncremental(state, null)
+            val manifest = encoded.parts.single { it.first == 0 }.second
+            assertEquals("AGH7", String(manifest, 0, 4, Charsets.US_ASCII))
+            val (decoded, _) = HistoryProjection.decodeIncremental(encoded.parts.toMap())
+            assertEquals(view, decoded.header?.imageView)
+            assertEquals(view.effectiveFoldStep, decoded.header?.imageRequestView()?.foldStep)
+
+            val legacyAgh6 = manifest.copyOf().also { it[3] = '6'.code.toByte() }
+            assertThrows(RecordFormatException::class.java) {
+                HistoryProjection.decodeIncremental(mapOf(0 to legacyAgh6))
+            }
         }
     }
 

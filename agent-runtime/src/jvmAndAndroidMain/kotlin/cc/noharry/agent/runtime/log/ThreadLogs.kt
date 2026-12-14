@@ -229,7 +229,7 @@ internal class ThreadLogs(
         handles[threadId]?.let { return it to false }
         if (deletionPending(threadId)) return null
         val current = storage()
-        if (current.mode != StorageMode.WRITER) throw LogFailedException(readOnlyCode(current), "The store is read-only.")
+        if (current.mode != StorageMode.WRITER) throw LogFailedException(readOnlyCode(current), readOnlyMessage(current))
         if (corrupt) throw LogFailedException(LogErrorCodes.LOG_CORRUPT, "The database is corrupt.")
         knownThreads?.get(threadId)?.let { existingLogId ->
             return ThreadLog(this, threadId, existingLogId).also { handles[threadId] = it; publishHandles() } to false
@@ -378,7 +378,7 @@ internal class ThreadLogs(
     /** Writes a store `meta` entry through the writer and waits until it commits. */
     internal fun setMeta(key: String, value: String?) {
         val current = storage()
-        if (current.mode != StorageMode.WRITER) throw LogFailedException(readOnlyCode(current), "The store is read-only.")
+        if (current.mode != StorageMode.WRITER) throw LogFailedException(readOnlyCode(current), readOnlyMessage(current))
         val done = Completion()
         writer.enqueue(WriteItem.Barrier(CommitBatch(meta = mapOf(key to value)), done))
         if (!done.await(settings.deleteWaitMillis)) {
@@ -435,7 +435,7 @@ internal class ThreadLogs(
      */
     fun delete(threadId: String): Boolean {
         val current = storage()
-        if (current.mode != StorageMode.WRITER) throw LogFailedException(readOnlyCode(current), "The store is read-only.")
+        if (current.mode != StorageMode.WRITER) throw LogFailedException(readOnlyCode(current), readOnlyMessage(current))
         val log = handleOf(threadId) ?: return false
         val marked = Completion()
         storeLock.withLock {
@@ -886,8 +886,17 @@ internal class ThreadLogs(
         if (closed) throw LogFailedException(LogErrorCodes.STORAGE_FAILED, "The log store is closed.")
     }
 
-    private fun readOnlyCode(current: LogStorage): String =
-        if (current.mode == StorageMode.NEWER_FORMAT) LogErrorCodes.LOG_NEWER_FORMAT else LogErrorCodes.LOG_LOCKED
+    private fun readOnlyCode(current: LogStorage): String = when (current.mode) {
+        StorageMode.NEWER_FORMAT -> LogErrorCodes.LOG_NEWER_FORMAT
+        StorageMode.NEEDS_MIGRATION -> LogErrorCodes.LOG_NEEDS_MIGRATION
+        else -> LogErrorCodes.LOG_LOCKED
+    }
+
+    private fun readOnlyMessage(current: LogStorage): String = when (current.mode) {
+        StorageMode.NEEDS_MIGRATION -> "The log store uses legacy schema v1 and requires offline migration."
+        StorageMode.NEWER_FORMAT -> "The log store has a newer format."
+        else -> "The store is read-only."
+    }
 
     companion object {
         const val HOST_LOG = 0L

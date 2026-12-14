@@ -16,17 +16,14 @@ import cc.noharry.agent.spi.mcp.McpClientProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.put
 
 /**
  * Android Use tools over [AndroidUseAccessibilityService]: `android_observe` and `android_action`.
  *
- * An action must name the latest observation of its display, then returns the next observation, so one
- * step costs one model round. Coordinates are screenshot pixels when a screenshot is attached.
- * With [AndroidUseOptions.preloadTools] both tools are offered from the first round instead of only
- * after `search_tools` finds them.
+ * All coordinates share a single canonical logical [AndroidUseViewport] whether or not a screenshot is attached.
+ * Both tools accept 3-state `includeScreenshot` (`"auto"` / `"always"` / `"never"`). Internal visual change
+ * verification is decoupled from JPEG attachment.
  */
 @OptIn(ExperimentalAgentRuntimeApi::class)
 class AndroidUseToolProvider internal constructor(
@@ -54,7 +51,8 @@ class AndroidUseToolProvider internal constructor(
 
     override val providerConcurrency: ProviderConcurrencyDeclaration = ProviderConcurrencyDeclaration.serialized()
 
-    private val book = ObservationBook(options.maxElements, options.jsonDescriptionActions)
+    private val book = ObservationBook(options.jsonDescriptionActions)
+    private val loopDetector = GuiLoopDetector()
     private val runner = AndroidUseActionRunner(device, presenter, options.presenterTimeoutMillis)
     private val announcedRuns = mutableSetOf<String>()
 
@@ -82,13 +80,9 @@ class AndroidUseToolProvider internal constructor(
         }
         return try {
             announce(context.runId)
-            if (options.smartScreenshots) book.beginRun(context.runId)
             when (toolName) {
-                ANDROID_OBSERVE -> {
-                    val include = (args["includeScreenshot"] as? JsonPrimitive)?.booleanOrNull
-                    successResult(observe(args.int("displayId") ?: 0, includeScreenshot = include))
-                }
-                ANDROID_ACTION -> act(args)
+                ANDROID_OBSERVE -> handleObserve(args, context)
+                ANDROID_ACTION -> handleAction(args, context)
                 else -> failureResult(ARGUMENT_INVALID, "Unknown Android Use tool: $toolName")
             }
         } catch (error: Exception) {
@@ -99,77 +93,245 @@ class AndroidUseToolProvider internal constructor(
         }
     }
 
-    private suspend fun act(args: JsonObject): ToolCallResult {
-        val displayId = args.int("displayId") ?: 0
+    private suspend fun handleObserve(args: JsonObject, context: ToolCallContext): ToolCallResult {
+        val mode = parseScreenshotMode(args) ?: return invalidScreenshotMode()
+        val displayId = parseDisplayId(args) ?: return invalidDisplayId()
+        val previous = book.latest(context.runId, displayId)
+        val draft = readDraft(displayId)
+        val observation = finalizeObservation(context.runId, draft, mode, previous, progressHint = null, existingSig = null)
+        loopDetector.recordObserve(context.runId, displayId, observation.fingerprint)
+        return successResult(observation)
+    }
+
+    private suspend fun handleAction(args: JsonObject, context: ToolCallContext): ToolCallResult {
+        val mode = parseScreenshotMode(args) ?: return invalidScreenshotMode()
+        val displayId = parseDisplayId(args) ?: return invalidDisplayId()
         val action = AndroidUseAction.fromWire(args.string("action"))
             ?: return failureResult(ARGUMENT_INVALID, "Unknown action: ${args.string("action")}")
-        val latest = book.latest(displayId)
+        val latest = book.latest(context.runId, displayId)
         if (latest == null || args.string("observationId") != latest.id) {
-            val fresh = observe(displayId, afterAction = latest)
+            val fresh = freshStaleObservation(context.runId, displayId, mode, latest)
             return failureResult(STALE_OBSERVATION, "Act on the latest observation. A fresh one is attached.", fresh)
         }
         val outcome = try {
             runner.perform(action, args, latest)
         } catch (_: StaleNodeException) {
-            return failureResult(STALE_OBSERVATION, STALE_NODES_MESSAGE, observe(displayId, afterAction = latest))
+            val fresh = freshStaleObservation(context.runId, displayId, mode, latest)
+            return failureResult(STALE_OBSERVATION, STALE_NODES_MESSAGE, fresh)
         }
         if (outcome is ActionOutcome.Refused) return failureResult(outcome.code, outcome.message)
-        val done = outcome as ActionOutcome.Done
+        return finishAction(context.runId, displayId, action, outcome as ActionOutcome.Done, latest, mode)
+    }
+
+    private suspend fun finishAction(
+        runId: String,
+        displayId: Int,
+        action: AndroidUseAction,
+        done: ActionOutcome.Done,
+        latest: Observation,
+        mode: ScreenshotMode,
+    ): ToolCallResult {
         device.awaitSettled(SETTLE_QUIET_MILLIS, SETTLE_MAX_MILLIS)
-        var next = observe(displayId, afterAction = latest)
-        var changed = screenChanged(latest, next, done.focus)
-        if (!changed && action.mayRedrawLate()) {
-            // A media card or toggle redraws after a service round trip; look once more before saying "no change".
-            delay(LATE_CHANGE_MILLIS)
-            val baseline = if (latest.capture == null) next else latest
-            next = observe(displayId, afterAction = latest)
-            changed = screenChanged(baseline, next, done.focus)
+        val read = verifyPostAction(latest, action, done, displayId)
+        val progressHint = loopDetector.recordAction(runId, displayId, read.draft.fingerprint, read.changed)
+        val next = finalizeObservation(runId, read.draft, mode, previous = latest, progressHint = progressHint, existingSig = read.visualSig)
+        if (!done.ok) {
+            return failureResult(ACTION_FAILED, "The device did not perform ${action.wireName}.", next) {
+                progressHint?.let { put("progressHint", it.wireName) }
+            }
         }
-        if (!done.ok) return failureResult(ACTION_FAILED, "The device did not perform ${action.wireName}.", next)
         return successResult(next) {
             put("action", action.wireName)
             done.target?.let { put("target", it) }
-            put("changed", changed)
+            put("changed", read.changed)
+            if (read.visualChange != VisualChange.NOT_CHECKED) put("visualChange", read.visualChange.wireName)
+            progressHint?.let { put("progressHint", it.wireName) }
         }
     }
 
-    /** Nodes or pixels changed, on the whole screen or right where the action landed (a play/pause icon). */
-    private fun screenChanged(before: Observation, after: Observation, focus: PixelRect?): Boolean {
-        val beforeSignature = before.capture?.signature
-        val afterSignature = after.capture?.signature
-        return before.state.fingerprint() != after.state.fingerprint() ||
-            visuallyChanged(beforeSignature, afterSignature) == true ||
-            focus?.let { visuallyChangedNear(beforeSignature, afterSignature, it, after.state.width, after.state.height) } == true
-    }
-
-    private suspend fun observe(
-        displayId: Int, includeScreenshot: Boolean? = null, afterAction: Observation? = null,
+    private suspend fun freshStaleObservation(
+        runId: String,
+        displayId: Int,
+        mode: ScreenshotMode,
+        previous: Observation?,
     ): Observation {
-        val state = device.readScreen(displayId).let { if (options.protectSystemBars) it else it.copy(systemAreas = emptyList()) }
-        val ownPackage = device.ownPackage().takeUnless { options.observeOwnApp }
-        val selected = selectElements(state.nodes, ownPackage, state.systemAreas)
-        val previous = afterAction ?: book.latest(displayId)
-        val (capture, note) = when {
-            !options.screenshots -> null to SCREENSHOT_TEXT_ONLY
-            includeScreenshot == false -> null to SCREENSHOT_SKIPPED
-            !options.smartScreenshots || includeScreenshot == true -> captureScreen(displayId)
-            previous?.state?.packageName != state.packageName -> captureScreen(displayId)
-            state.needsPixels(selected, ownPackage, options) -> captureScreen(displayId)
-            afterAction != null && afterAction.state.fingerprint() == state.fingerprint() -> captureScreen(displayId)
-            else -> null to SCREENSHOT_SKIPPED
-        }
-        return book.record(state, capture, selected, note)
+        val draft = readDraft(displayId)
+        val observation = finalizeObservation(runId, draft, mode, previous, progressHint = null, existingSig = null)
+        loopDetector.recordObserve(runId, displayId, observation.fingerprint)
+        return observation
     }
 
-    private suspend fun captureScreen(displayId: Int): Pair<ScreenCapture?, String> {
-        val capture = try {
+    private suspend fun verifyPostAction(
+        latest: Observation,
+        action: AndroidUseAction,
+        done: ActionOutcome.Done,
+        displayId: Int,
+    ): PostActionRead {
+        val first = readDraft(displayId)
+        if (treeOrViewportChanged(latest, first)) {
+            return PostActionRead(first, visualSig = null, changed = true, visualChange = VisualChange.NOT_CHECKED)
+        }
+        if (!options.screenshots) {
+            return PostActionRead(first, visualSig = null, changed = false, visualChange = VisualChange.NOT_CHECKED)
+        }
+        val firstSig = captureVisualSignature(displayId)
+        val firstVisual = compareVisual(latest.visualSignature, firstSig, done.focus, first.state)
+        if (firstVisual == VisualChange.CHANGED || !done.ok || !action.mayRedrawLate()) {
+            return PostActionRead(first, firstSig, firstVisual == VisualChange.CHANGED, firstVisual)
+        }
+        // A media card or toggle redraws after a service round trip; check once more before reporting no change.
+        delay(LATE_CHANGE_MILLIS)
+        val retry = readDraft(displayId)
+        if (treeOrViewportChanged(latest, retry)) {
+            return PostActionRead(retry, visualSig = null, changed = true, visualChange = VisualChange.NOT_CHECKED)
+        }
+        val retrySig = captureVisualSignature(displayId)
+        val baseline = latest.visualSignature ?: firstSig
+        val retryVisual = compareVisual(baseline, retrySig, done.focus, retry.state)
+        val reported = if (retryVisual == VisualChange.CHANGED) {
+            VisualChange.CHANGED
+        } else if (latest.visualSignature == null) {
+            VisualChange.NO_BASELINE
+        } else {
+            retryVisual
+        }
+        return PostActionRead(retry, retrySig ?: firstSig, retryVisual == VisualChange.CHANGED, reported)
+    }
+
+    private fun treeOrViewportChanged(before: Observation, after: ObservationDraft): Boolean =
+        before.fingerprint != after.fingerprint || before.viewport != after.viewport || before.state.fingerprint() != after.state.fingerprint()
+
+    private fun compareVisual(
+        before: ByteArray?,
+        after: ByteArray?,
+        focus: PixelRect?,
+        state: ScreenState,
+    ): VisualChange {
+        val whole = visuallyChanged(before, after)
+        val near = focus?.let { visuallyChangedNear(before, after, it, state.width, state.height) }
+        return when {
+            whole == true || near == true -> VisualChange.CHANGED
+            whole == null && near == null -> VisualChange.NO_BASELINE
+            else -> VisualChange.UNCHANGED
+        }
+    }
+
+    private suspend fun readDraft(displayId: Int): ObservationDraft {
+        val raw = device.readScreen(displayId)
+        val state = if (options.protectSystemBars) raw else raw.copy(systemAreas = emptyList())
+        val ownPackage = device.ownPackage().takeUnless { options.observeOwnApp }
+        val viewport = AndroidUseViewport.forDisplay(
+            physicalWidth = state.width,
+            physicalHeight = state.height,
+            rotation = state.rotation,
+            displayId = state.displayId,
+            maxLogicalPixels = options.maxScreenshotPixels,
+        )
+        val selected = selectElements(state.nodes, ownPackage, state.systemAreas)
+        val elements = elementIds(selected.take(options.maxElements))
+        val content = selectContent(
+            nodes = state.nodes,
+            emittedElements = elements,
+            ownPackage = ownPackage,
+            systemAreas = state.systemAreas,
+            jsonDescriptionActions = options.jsonDescriptionActions,
+        )
+        val coverage = state.evaluateSemanticCoverage(selected, content, ownPackage, options)
+        val fingerprint = computeObservationFingerprint(state, viewport, elements, content.items, options.jsonDescriptionActions)
+        return ObservationDraft(
+            state = state,
+            viewport = viewport,
+            elements = elements,
+            elementsTruncated = selected.size > options.maxElements,
+            content = content.items,
+            contentTruncated = content.truncated,
+            coverage = coverage,
+            fingerprint = fingerprint,
+        )
+    }
+
+    private suspend fun finalizeObservation(
+        runId: String,
+        draft: ObservationDraft,
+        mode: ScreenshotMode,
+        previous: Observation?,
+        progressHint: ProgressHint?,
+        existingSig: ByteArray?,
+    ): Observation {
+        val decision = decideScreenshot(mode, draft, previous, progressHint)
+        if (!decision.attach) {
+            return book.record(runId, draft, capture = null, visualSignature = existingSig, decision.note, decision.reason)
+        }
+        val outcome = captureScreen(draft.viewport.displayId, draft.viewport)
+        return book.record(
+            runId = runId,
+            draft = draft,
+            capture = outcome.capture,
+            visualSignature = outcome.capture?.signature ?: existingSig,
+            screenshotNote = outcome.note,
+            screenshotReason = decision.reason,
+            screenshotError = outcome.error,
+        )
+    }
+
+    private fun decideScreenshot(
+        mode: ScreenshotMode,
+        draft: ObservationDraft,
+        previous: Observation?,
+        progressHint: ProgressHint?,
+    ): ScreenshotDecision = when {
+        !options.screenshots -> ScreenshotDecision(false, SCREENSHOT_TEXT_ONLY, REASON_TEXT_ONLY)
+        mode == ScreenshotMode.NEVER -> ScreenshotDecision(false, SCREENSHOT_SKIPPED, REASON_EXPLICIT_NEVER)
+        mode == ScreenshotMode.ALWAYS -> ScreenshotDecision(true, SCREENSHOT_ATTACHED, REASON_EXPLICIT_ALWAYS)
+        !options.smartScreenshots -> ScreenshotDecision(true, SCREENSHOT_ATTACHED, REASON_ALWAYS_BY_OPTION)
+        previous == null -> ScreenshotDecision(true, SCREENSHOT_ATTACHED, REASON_FIRST_OBSERVATION)
+        previous.state.packageName != draft.state.packageName -> ScreenshotDecision(true, SCREENSHOT_ATTACHED, REASON_PACKAGE_CHANGED)
+        previous.viewport != draft.viewport -> ScreenshotDecision(true, SCREENSHOT_ATTACHED, REASON_VIEWPORT_CHANGED)
+        progressHint != null -> ScreenshotDecision(true, SCREENSHOT_ATTACHED, progressHint.wireName)
+        draft.coverage.needsVisual -> ScreenshotDecision(true, SCREENSHOT_ATTACHED, draft.coverage.reason ?: REASON_SPARSE_SEMANTICS)
+        else -> ScreenshotDecision(false, SCREENSHOT_SKIPPED, REASON_SEMANTIC_SUFFICIENT)
+    }
+
+    private suspend fun captureScreen(displayId: Int, viewport: AndroidUseViewport): CaptureOutcome {
+        return try {
             runner.bounded { beforeCapture() }
-            device.capture(displayId, options.maxScreenshotPixels)
+            val capture = device.capture(displayId, viewport)
+            if (capture != null) {
+                CaptureOutcome(capture, SCREENSHOT_ATTACHED, error = null)
+            } else {
+                CaptureOutcome(null, SCREENSHOT_UNAVAILABLE, error = null)
+            }
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+            CaptureOutcome(null, "$SCREENSHOT_FAILED_PREFIX$detail", error = detail)
         } finally {
             runner.boundedOnExit { afterCapture() }
         }
-        return capture to if (capture != null) SCREENSHOT_ATTACHED else SCREENSHOT_UNAVAILABLE
     }
+
+    private suspend fun captureVisualSignature(displayId: Int): ByteArray? =
+        try {
+            runner.bounded { beforeCapture() }
+            device.captureSignature(displayId)
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            null
+        } finally {
+            runner.boundedOnExit { afterCapture() }
+        }
+
+    private fun parseDisplayId(args: JsonObject): Int? {
+        val raw = args["displayId"] ?: return DEFAULT_DISPLAY_ID
+        val value = args.int("displayId") ?: return null
+        return value.takeIf { it >= 0 }
+    }
+
+    private fun invalidScreenshotMode(): ToolCallResult =
+        failureResult(ARGUMENT_INVALID, "includeScreenshot must be 'auto', 'always', or 'never'.")
+
+    private fun invalidDisplayId(): ToolCallResult =
+        failureResult(ARGUMENT_INVALID, "displayId must be a non-negative integer.")
 
     private suspend fun announce(runId: String) {
         if (runId in announcedRuns) return
@@ -177,6 +339,17 @@ class AndroidUseToolProvider internal constructor(
         announcedRuns += runId
         runner.bounded(options.runStartTimeoutMillis) { onRunStarted(runId) }
     }
+
+    private class PostActionRead(
+        val draft: ObservationDraft,
+        val visualSig: ByteArray?,
+        val changed: Boolean,
+        val visualChange: VisualChange,
+    )
+
+    private class ScreenshotDecision(val attach: Boolean, val note: String, val reason: String)
+
+    private class CaptureOutcome(val capture: ScreenCapture?, val note: String, val error: String?)
 }
 
 internal const val ARGUMENT_INVALID = "ARGUMENT_INVALID"
@@ -194,7 +367,18 @@ internal const val SYSTEM_AREA_BLOCKED = "SYSTEM_AREA_BLOCKED"
 internal const val SCREENSHOT_ATTACHED = "attached"
 internal const val SCREENSHOT_TEXT_ONLY = "disabled: model accepts text only"
 internal const val SCREENSHOT_UNAVAILABLE = "unavailable: use the elements"
-private const val SCREENSHOT_SKIPPED = "Elements only. Call android_observe(includeScreenshot=true) if you need pixels."
+internal const val SCREENSHOT_FAILED_PREFIX = "failed: "
+internal const val SCREENSHOT_SKIPPED = "Elements and content only. Pass includeScreenshot=\"always\" on android_observe or android_action if you need pixels."
+
+internal const val REASON_TEXT_ONLY = "text_only"
+internal const val REASON_EXPLICIT_NEVER = "explicit_never"
+internal const val REASON_EXPLICIT_ALWAYS = "explicit_always"
+internal const val REASON_ALWAYS_BY_OPTION = "always_by_option"
+internal const val REASON_FIRST_OBSERVATION = "first_observation"
+internal const val REASON_PACKAGE_CHANGED = "package_changed"
+internal const val REASON_VIEWPORT_CHANGED = "viewport_changed"
+internal const val REASON_SEMANTIC_SUFFICIENT = "semantic_sufficient"
+
 private const val NOT_CONNECTED_MESSAGE = "The Android Use accessibility service is not connected."
 private const val STALE_NODES_MESSAGE = "The screen was read again since that observation; act on the fresh one attached."
 private const val SETTLE_QUIET_MILLIS = 400L

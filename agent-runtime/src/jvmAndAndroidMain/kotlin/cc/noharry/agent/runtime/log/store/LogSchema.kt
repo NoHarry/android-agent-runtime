@@ -1,6 +1,8 @@
 package cc.noharry.agent.runtime.log.store
 
 import cc.noharry.agent.spi.InternalAgentRuntimeApi
+import java.io.File
+import java.security.MessageDigest
 
 /**
  * The database of a storage root (`docs/design/log-as-source-detail.md` 1.3, 1.8): its schema, as every driver creates
@@ -9,7 +11,10 @@ import cc.noharry.agent.spi.InternalAgentRuntimeApi
 @InternalAgentRuntimeApi
 object LogSchema {
     /** The schema's version (`PRAGMA user_version`); each additive change is a step with a migration (1.10). */
-    const val USER_VERSION = 1
+    const val USER_VERSION = 2
+
+    /** Legacy 0.6.x inline-blob schema version requiring explicit offline migration. */
+    const val LEGACY_USER_VERSION = 1
 
     /** `PRAGMA application_id`: 'AGLG'. */
     const val APPLICATION_ID = 0x41474C47
@@ -33,7 +38,16 @@ object LogSchema {
 
     /** The database file of a root, and its WAL and shared-memory files beside it. */
     const val DATABASE = "log.db"
+    const val SALVAGE_DATABASE = "log.db.salvage"
     val DATABASE_FILES = listOf(DATABASE, "$DATABASE-wal", "$DATABASE-shm")
+
+    /** Directory layout for the content-addressed blob store beside [DATABASE]. */
+    const val BLOBS_DIR = "blobs"
+    const val SALVAGE_BLOBS_DIR = "blobs.salvage"
+    const val BLOBS_TMP_DIR = ".tmp"
+
+    /** `blob_objects.storage_format` value for raw uncompressed CAS files. */
+    const val BLOB_STORAGE_FORMAT_RAW = 1
 
     /** Each table and index, in creation order, by name. */
     val TABLES: List<Pair<String, String>> = listOf(
@@ -41,11 +55,13 @@ object LogSchema {
             "created INTEGER NOT NULL, deleting INTEGER NOT NULL DEFAULT 0)",
         "records" to "CREATE TABLE records (id INTEGER PRIMARY KEY, t INTEGER NOT NULL, type TEXT NOT NULL, span TEXT, " +
             "turn TEXT, cause TEXT, ign INTEGER NOT NULL, data TEXT NOT NULL)",
-        "blobs" to "CREATE TABLE blobs (sha256 BLOB NOT NULL, part INTEGER NOT NULL, bytes BLOB NOT NULL, " +
-            "PRIMARY KEY (sha256, part)) WITHOUT ROWID",
+        "blob_objects" to "CREATE TABLE blob_objects (sha256 BLOB PRIMARY KEY, bytes INTEGER NOT NULL, " +
+            "generation INTEGER NOT NULL, storage_format INTEGER NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID",
         "blob_refs" to "CREATE TABLE blob_refs (log INTEGER NOT NULL, sha256 BLOB NOT NULL, PRIMARY KEY (log, sha256)) " +
             "WITHOUT ROWID",
-        "blob_refs_sha256" to "CREATE INDEX blob_refs_sha256 ON blob_refs (sha256)",
+        "idx_blob_refs_sha" to "CREATE INDEX IF NOT EXISTS idx_blob_refs_sha ON blob_refs (sha256, log)",
+        "blob_gc" to "CREATE TABLE blob_gc (sha256 BLOB NOT NULL, generation INTEGER NOT NULL, queued_at INTEGER NOT NULL, " +
+            "PRIMARY KEY (sha256, generation)) WITHOUT ROWID",
         "snapshots" to "CREATE TABLE snapshots (log INTEGER NOT NULL, projection TEXT NOT NULL, part INTEGER NOT NULL, " +
             "version INTEGER NOT NULL, seq INTEGER NOT NULL, from_seq INTEGER NOT NULL, state BLOB NOT NULL, " +
             "PRIMARY KEY (log, projection, part)) WITHOUT ROWID",
@@ -121,6 +137,19 @@ object LogSchema {
 
     fun isSha256(value: String): Boolean = SHA256.matches(value)
 
+    /** The 32-byte SHA-256 digest of [bytes]. */
+    fun sha256Bytes(bytes: ByteArray): ByteArray = MessageDigest.getInstance("SHA-256").digest(bytes)
+
+    /** Lowercase hex SHA-256 of [bytes]. */
+    fun sha256Hex(bytes: ByteArray): String = hex(sha256Bytes(bytes))
+
+    /** The CAS blobs directory paired with [database] (`blobs.salvage` while building a salvage DB, `blobs` otherwise). */
+    fun blobsDirForDatabase(database: File): File {
+        val root = database.absoluteFile.parentFile ?: File(".")
+        val name = if (database.name == SALVAGE_DATABASE) SALVAGE_BLOBS_DIR else BLOBS_DIR
+        return File(root, name)
+    }
+
     /** The key of the `meta` entry that names the first seq of [log] a salvage lost (1.10). */
     fun salvagedKey(log: Long): String = "salvaged-$log"
 
@@ -132,6 +161,9 @@ object LogSchema {
 
     /** The highest log id the database it was salvaged from had given: ids are never reused (1.3, 1.10). */
     const val META_LOG_ID_FLOOR = "log-id-floor"
+
+    /** Monotonically increasing generation counter for `blob_objects` so reused hashes always get a fresh generation. */
+    const val META_BLOB_GENERATION = "blob-generation"
 
     /** A page of rows read in one query holds at most this many bytes of payload, or [RowCursor.PAGE] rows. */
     const val PAGE_READ_BYTES = 4 * 1024 * 1024

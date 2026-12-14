@@ -130,9 +130,8 @@ class JdbcStoreFailureTest {
         val fixture = fixture()
         val writer = fixture.logs
         val a = writer.create("a", obj("id" to "a"))
-        val record = a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(4_000)))
+        a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(400)))
         a.flushNow()
-        val sha = ((record.data["text"] as JsonObject)["\$blob"] as JsonPrimitive).content
         val b = writer.create("b", obj("id" to "b"))
         b.appendMessages(2)
         writer.storage().maintain(Maintenance.Checkpoint(truncate = true))
@@ -140,7 +139,7 @@ class JdbcStoreFailureTest {
 
         val reader = fixture.store()
         assertEquals(StorageMode.LOCKED, reader.mode)
-        assertNull(reader.open("a")!!.readBlob(sha))
+        assertEquals(ReadOnlyReason.CORRUPT, reader.open("a")!!.readOnlyReason)
         assertFalse("a reader moved the live database aside", eventually(2_000) { asides(fixture.root).isNotEmpty() })
         val after = b.append(RecordType.MESSAGE, obj("after" to true))
         b.flushNow()
@@ -167,9 +166,12 @@ class JdbcStoreFailureTest {
 
     @Test
     fun aDeathAtEachStepOfASalvagesReplacementLosesNoConversation() {
-        for (crashAt in -1..4) {
+        for (crashAt in -1..6) {
             val fixture = fixture()
-            fixture.create("a").appendMessages(3)
+            val a = fixture.create("a")
+            val sha = a.putBlob("survive salvage $crashAt".toByteArray(), "text/plain")
+            a.append(RecordType.TOOL_RESULT, obj("blob" to sha))
+            a.appendMessages(3)
             fixture.logs.close()
             var step = 0
             val salvage = Salvage(fixture.logs, fixture.root, fixture.factory) { from, to ->
@@ -181,9 +183,12 @@ class JdbcStoreFailureTest {
             if (crashAt >= 0) runCatching { salvage.replace() }
             val store = fixture.store()
             assertEquals("crash at move $crashAt", listOf("a"), store.threads())
-            assertEquals(3L, store.open("a")!!.lastSeq)
+            val reopened = store.open("a")!!
+            assertEquals(4L, reopened.lastSeq)
+            assertEquals("survive salvage $crashAt", reopened.readBlob(sha)!!.decodeToString())
             assertFalse(File(fixture.root, Salvage.MARKER).exists())
             assertFalse(File(fixture.root, Salvage.SALVAGE_DATABASE).exists())
+            assertFalse(File(fixture.root, Salvage.SALVAGE_BLOBS).exists())
             store.close()
         }
     }
@@ -219,13 +224,15 @@ class JdbcStoreFailureTest {
         }
         val logs = fixture.store(factory = faulty)
         val a = logs.create("a", obj("id" to "a"))
-        val record = a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(4_000)))
+        repeat(100) { n -> a.append(RecordType.MESSAGE, obj("text" to "a-pad-$n " + "p".repeat(200))) }
+        a.append(RecordType.MESSAGE, obj("text" to "SALVAGEPROBE".repeat(400)))
+        repeat(100) { n -> a.append(RecordType.MESSAGE, obj("text" to "a-tail-$n " + "p".repeat(200))) }
         a.flushNow()
-        val sha = ((record.data["text"] as JsonObject)["\$blob"] as JsonPrimitive).content
+        assertTrue(a.evictIfIdle(System.nanoTime(), 0))
         logs.create("b", obj("id" to "b")).appendMessages(2)
         logs.storage().maintain(Maintenance.Checkpoint(truncate = true))
         damagePageHolding(fixture.root, "SALVAGEPROBESALVAGEPROBE")
-        assertNull(a.readBlob(sha))
+        assertEquals(ReadOnlyReason.CORRUPT, logs.open("a")!!.readOnlyReason)
         assertTrue("the salvage met the fault", eventually(10_000) { !failAside.get() })
 
         assertTrue("a thread is made again", eventually(5_000) { runCatching { logs.create("after", obj("id" to "after")) }.isSuccess })

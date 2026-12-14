@@ -1,102 +1,142 @@
 package cc.noharry.agent.androiduse
 
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /** An element the model may name, with its node. [id] is stable only within one observation. */
 internal data class ObservedElement(val id: String, val node: ScreenNode)
 
+/** Pre-capture screen projection used for change verification, semantic coverage, and loop detection. */
+internal class ObservationDraft(
+    val state: ScreenState,
+    val viewport: AndroidUseViewport,
+    val elements: List<ObservedElement>,
+    val elementsTruncated: Boolean,
+    val content: List<ContentItem>,
+    val contentTruncated: Boolean,
+    val coverage: SemanticCoverage,
+    val fingerprint: ObservationFingerprint,
+)
+
 /**
- * What the model saw. [scale] maps display pixels to the coordinates the model uses: screenshot pixels
- * when a screenshot is attached, display pixels (1.0) otherwise.
+ * What the model saw. Every coordinate uses the single canonical logical [viewport], whether or not [capture]
+ * is attached. [visualSignature] may exist independently of [capture] for internal visual-diff verification.
  */
 internal class Observation(
     val id: String,
     val state: ScreenState,
+    val viewport: AndroidUseViewport,
     val capture: ScreenCapture?,
-    val scale: Double,
+    val visualSignature: ByteArray?,
     val elements: List<ObservedElement>,
     val elementsTruncated: Boolean,
+    val content: List<ContentItem>,
+    val contentTruncated: Boolean,
+    val coverage: SemanticCoverage,
+    val fingerprint: ObservationFingerprint,
     val screenshotNote: String,
+    val screenshotReason: String,
+    val screenshotError: String? = null,
     /** A JSON contentDescription is read for its `action` label ([AndroidUseOptions.jsonDescriptionActions]). */
     val jsonDescriptionActions: Boolean = true,
 ) {
+    val logicalSystemAreas: List<PixelRect> = state.systemAreas.map { viewport.toLogicalRect(it) }
+
     fun element(id: String?): ObservedElement? = id?.let { wanted -> elements.firstOrNull { it.id == wanted } }
 
     /** The caption a slider sits under (中控屏, 仪表), so two sliders both named seekbar stay apart. */
     fun labelFor(node: ScreenNode): String = sliderLabel(node, state.nodes)
 
-    /** Model coordinates to display pixels, clamped to the display. */
-    fun toDisplay(x: Int, y: Int): Pair<Int, Int> =
-        (x / scale).roundToInt().coerceIn(0, state.width - 1) to (y / scale).roundToInt().coerceIn(0, state.height - 1)
-
-    /** Display pixels to model coordinates. */
-    fun toModel(x: Int, y: Int): Pair<Int, Int> = (x * scale).roundToInt() to (y * scale).roundToInt()
-}
-
-/** Latest observation per display. Actions must name the latest one; anything older is stale. */
-internal class ObservationBook(private val maxElements: Int, private val jsonDescriptionActions: Boolean = true) {
-    private var counter = 0
-    private val latest = mutableMapOf<Int, Observation>()
-    private var run: String? = null
-
-    fun beginRun(runId: String) {
-        if (run != runId) latest.clear()
-        run = runId
+    /** True when logical `(x, y)` lies inside a protected system bar in either logical or physical coordinates. */
+    fun isBlockedPoint(logicalX: Int, logicalY: Int): Boolean {
+        val (px, py) = viewport.toPhysical(logicalX, logicalY)
+        return state.inSystemArea(px, py) || logicalSystemAreas.any { it.contains(logicalX, logicalY) }
     }
 
-    fun record(state: ScreenState, capture: ScreenCapture?, selected: List<ScreenNode>, screenshotNote: String): Observation {
-        val scale = capture?.let { it.width.toDouble() / state.width.coerceAtLeast(1) } ?: 1.0
+    /** True when any point or segment of [logicalPath] touches or crosses a protected system area. */
+    fun isBlockedPath(logicalPath: GesturePath): Boolean {
+        val physicalPath = viewport.toPhysicalPath(logicalPath)
+        for (i in logicalPath.points.indices) {
+            val lp = logicalPath.points[i]
+            val pp = physicalPath.points[i]
+            if (state.inSystemArea(pp.x, pp.y) || logicalSystemAreas.any { it.contains(lp.x, lp.y) }) return true
+            if (i > 0) {
+                val prevL = logicalPath.points[i - 1]
+                val prevP = physicalPath.points[i - 1]
+                if (state.systemAreas.any { segmentIntersectsRect(prevP.x, prevP.y, pp.x, pp.y, it) } ||
+                    logicalSystemAreas.any { segmentIntersectsRect(prevL.x, prevL.y, lp.x, lp.y, it) }
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+}
+
+/** Latest observation per `(runId, displayId)` in a bounded LRU map. Actions must name the latest one. */
+internal class ObservationBook(
+    private val jsonDescriptionActions: Boolean = true,
+    private val maxEntries: Int = DEFAULT_MAX_OBSERVATION_SCOPES,
+) {
+    private var counter = 0
+    private val latest = LinkedHashMap<LoopScopeKey, Observation>(16, 0.75f, true)
+
+    @Synchronized
+    fun record(
+        runId: String,
+        draft: ObservationDraft,
+        capture: ScreenCapture?,
+        visualSignature: ByteArray?,
+        screenshotNote: String,
+        screenshotReason: String,
+        screenshotError: String? = null,
+    ): Observation {
         counter += 1
         val observation = Observation(
             id = "$OBSERVATION_ID_PREFIX$counter",
-            state = state,
+            state = draft.state,
+            viewport = draft.viewport,
             capture = capture,
-            scale = scale,
-            elements = elementIds(selected.take(maxElements)),
-            elementsTruncated = selected.size > maxElements,
+            visualSignature = capture?.signature ?: visualSignature,
+            elements = draft.elements,
+            elementsTruncated = draft.elementsTruncated,
+            content = draft.content,
+            contentTruncated = draft.contentTruncated,
+            coverage = draft.coverage,
+            fingerprint = draft.fingerprint,
             screenshotNote = screenshotNote,
+            screenshotReason = screenshotReason,
+            screenshotError = screenshotError,
             jsonDescriptionActions = jsonDescriptionActions,
         )
-        latest[state.displayId] = observation
+        latest[LoopScopeKey(runId, draft.state.displayId)] = observation
+        while (latest.size > maxEntries) {
+            val eldest = latest.entries.iterator().next().key
+            latest.remove(eldest)
+        }
         return observation
     }
 
-    fun latest(displayId: Int): Observation? = latest[displayId]
+    @Synchronized
+    fun latest(runId: String, displayId: Int): Observation? = latest[LoopScopeKey(runId, displayId)]
 }
-
-/** Count even click targets missing from the element list because they have neither a label nor an ID. */
-internal fun ScreenState.needsPixels(selected: List<ScreenNode>, ownPackage: String?, options: AndroidUseOptions): Boolean {
-    if (selected.size < 4 || selected.size > options.maxElements) return true
-    var clickable = 0
-    var unlabeled = 0
-    for (node in nodes) {
-        if (ownPackage != null && node.packageName == ownPackage) continue
-        if (node.className.substringAfterLast('.') in VISUAL_CLASSES) return true
-        if (!node.clickable || node.bounds.isEmpty() || inSystemArea(node.bounds.centerX, node.bounds.centerY)) continue
-        clickable++
-        if (node.text.isBlank() && readableDescription(node.description, options.jsonDescriptionActions).isBlank()) unlabeled++
-    }
-    return clickable > 0 && unlabeled * 2 >= clickable
-}
-
-private val VISUAL_CLASSES = setOf("WebView", "SurfaceView", "TextureView")
 
 /**
- * Nodes worth naming, as in "say what you see" voice control, where any visible label can be spoken to act on it: labelled nodes that can be clicked (or sit inside something clickable), editable fields and scrollable
- * containers. The host's own windows never count.
+ * Nodes worth naming, as in "say what you see" voice control: labelled nodes that can be clicked (or sit inside
+ * something clickable), editable fields, checkable/expandable controls, scrollable containers, and sliders.
  */
 internal fun selectElements(nodes: List<ScreenNode>, ownPackage: String?, systemAreas: List<PixelRect> = emptyList()): List<ScreenNode> =
     nodes.asSequence()
         .filter { (ownPackage == null || it.packageName != ownPackage) && !it.bounds.isEmpty() }
         .filter { node -> systemAreas.none { it.contains(node.bounds.centerX, node.bounds.centerY) } }
         .filter { node ->
-            val labelled = node.text.isNotBlank() || node.description.isNotBlank()
+            val labelled = node.text.isNotBlank() || node.description.isNotBlank() || node.hint.isNotBlank()
             (labelled && (node.clickable || node.inClickableContext)) || node.editable || node.scrollable ||
-                (node.clickable && node.viewId.isNotBlank()) || node.isSlider()
+                (node.clickable && node.viewId.isNotBlank()) || node.isSlider() ||
+                node.checked != null || node.expanded != null
         }
-        .distinctBy { listOf(it.bounds, it.text, it.description) }
+        .distinctBy { listOf(it.bounds, redactedNodeText(it), it.description, it.hint) }
         .sortedWith(compareBy({ it.bounds.top }, { it.bounds.left }))
         .toList()
 
@@ -127,10 +167,10 @@ internal fun readableDescription(description: String, jsonActions: Boolean = tru
 
 internal fun ScreenNode.isSlider(): Boolean = range != null || SLIDER_CLASSES.any { className.contains(it) }
 
-/** The nearest text above [slider] that overlaps it horizontally, within a few slider heights. */
+/** The nearest non-password text above [slider] that overlaps it horizontally, within a few slider heights. */
 internal fun sliderLabel(slider: ScreenNode, nodes: List<ScreenNode>): String =
     nodes.asSequence()
-        .filter { it.text.isNotBlank() && it.bounds.bottom <= slider.bounds.top + LABEL_OVERLAP_PX }
+        .filter { !it.password && it.text.isNotBlank() && it.bounds.bottom <= slider.bounds.top + LABEL_OVERLAP_PX }
         .filter { slider.bounds.top - it.bounds.bottom <= slider.bounds.height * LABEL_REACH + LABEL_OVERLAP_PX }
         .filter { it.bounds.left < slider.bounds.right && it.bounds.right > slider.bounds.left }
         .minByOrNull { slider.bounds.top - it.bounds.bottom }
@@ -145,6 +185,7 @@ internal fun screenshotScale(width: Int, height: Int, maxPixels: Int): Double {
 
 internal const val OBSERVATION_ID_PREFIX = "obs_"
 internal const val VIEW_ID_SEPARATOR = ":id/"
+private const val DEFAULT_MAX_OBSERVATION_SCOPES = 64
 private val SLIDER_CLASSES = listOf("SeekBar", "Slider")
 private const val LABEL_REACH = 4
 private const val LABEL_OVERLAP_PX = 4

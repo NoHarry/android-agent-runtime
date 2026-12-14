@@ -230,6 +230,56 @@ public final class cc/noharry/agent/model/ServerSideSearchCapability$Companion {
 	public final fun fromWireName (Ljava/lang/String;)Lcc/noharry/agent/model/ServerSideSearchCapability;
 }
 
+public final class cc/noharry/agent/platform/DurableFileOps {
+	public static final field INSTANCE Lcc/noharry/agent/platform/DurableFileOps;
+	public final fun deleteIfExists (Ljava/lang/String;)Z
+	public final fun exists (Ljava/lang/String;)Z
+	public final fun listFileNames (Ljava/lang/String;)Ljava/util/List;
+	public final fun mkdirs (Ljava/lang/String;)V
+	public final fun readBytesOrNull (Ljava/lang/String;)[B
+	public final fun syncDirectory (Ljava/lang/String;)V
+	public final fun writeAtomically (Ljava/lang/String;Ljava/lang/String;[B)V
+}
+
+public final class cc/noharry/agent/platform/PlatformClock {
+	public static final field INSTANCE Lcc/noharry/agent/platform/PlatformClock;
+	public final fun currentTimeMillis ()J
+	public final fun elapsedSince-5sfh64U (Lkotlin/time/TimeMark;)J
+	public final fun markNow ()Lkotlin/time/TimeMark;
+	public final fun monotonicMillis ()J
+	public final fun monotonicNanos ()J
+}
+
+public final class cc/noharry/agent/platform/PlatformReentrantLock {
+	public fun <init> ()V
+	public final fun lock ()V
+	public final fun unlock ()V
+	public final fun withLock (Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/platform/PlatformSha256 {
+	public static final field INSTANCE Lcc/noharry/agent/platform/PlatformSha256;
+	public final fun digest ([B)[B
+	public final fun hex ([B)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/platform/PlatformStoreLocks {
+	public static final field INSTANCE Lcc/noharry/agent/platform/PlatformStoreLocks;
+	public final fun tryAcquire (Ljava/lang/String;)Lcc/noharry/agent/platform/StoreLock;
+}
+
+public abstract interface class cc/noharry/agent/platform/StoreLock : java/lang/AutoCloseable {
+}
+
+public abstract interface class cc/noharry/agent/platform/WriterExecution : java/lang/AutoCloseable {
+	public abstract fun isWriterThread ()Z
+	public abstract fun submit (Lkotlin/jvm/functions/Function0;)V
+}
+
+public final class cc/noharry/agent/platform/WriterExecutionJvmKt {
+	public static final fun createSingleThreadWriterExecution (Ljava/lang/String;)Lcc/noharry/agent/platform/WriterExecution;
+}
+
 public abstract interface class cc/noharry/agent/policy/PolicyAction {
 }
 
@@ -432,12 +482,14 @@ public final class cc/noharry/agent/runtime/LoopLimits {
 	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJ)V
 	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJ)V
 	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;)V
-	public synthetic fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;I)V
+	public synthetic fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCompactionThresholdRatio ()D
 	public final fun getContextWindowTokens ()Ljava/lang/Long;
 	public final fun getFailuresPerCall ()I
 	public final fun getFailuresPerTool ()I
 	public final fun getFallbackModels ()Ljava/util/List;
+	public final fun getImageFoldStep ()I
 	public final fun getMaxModelRounds ()I
 	public final fun getMaxToolCallsPerTurn ()I
 	public final fun getMaxWallClockMillis ()Ljava/lang/Long;
@@ -979,6 +1031,48 @@ public final class cc/noharry/agent/transport/OkHttpHttpTransport : cc/noharry/a
 	public synthetic fun <init> (JJLjava/net/Proxy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun execute (Lcc/noharry/agent/transport/HttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun stream (Lcc/noharry/agent/transport/HttpRequest;)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class cc/noharry/agent/transport/ScriptHttpRequest {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;[BIJ)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;[BIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()[B
+	public final fun component5 ()I
+	public final fun component6 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;[BIJ)Lcc/noharry/agent/transport/ScriptHttpRequest;
+	public static synthetic fun copy$default (Lcc/noharry/agent/transport/ScriptHttpRequest;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;[BIJILjava/lang/Object;)Lcc/noharry/agent/transport/ScriptHttpRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()[B
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getMaxResponseBytes ()I
+	public final fun getMethod ()Ljava/lang/String;
+	public final fun getTimeoutMillis ()J
+	public final fun getUrl ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/transport/ScriptHttpResponse {
+	public fun <init> (ILjava/util/Map;[B)V
+	public synthetic fun <init> (ILjava/util/Map;[BILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()[B
+	public final fun copy (ILjava/util/Map;[B)Lcc/noharry/agent/transport/ScriptHttpResponse;
+	public static synthetic fun copy$default (Lcc/noharry/agent/transport/ScriptHttpResponse;ILjava/util/Map;[BILjava/lang/Object;)Lcc/noharry/agent/transport/ScriptHttpResponse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()[B
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getStatusCode ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/transport/ScriptHttpTransport {
+	public abstract fun execute (Lcc/noharry/agent/transport/ScriptHttpRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/vfs/VfsEntry {

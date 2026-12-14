@@ -37,6 +37,26 @@ class ApiPackageImportBoundaryTest {
     }
 
     @Test
+    fun commonMainSourcesHaveZeroJavaImports() {
+        val commonRoot = File("src/commonMain/kotlin")
+        assertTrue("commonMain production root must exist", commonRoot.isDirectory)
+        val kotlinFiles = commonRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .toList()
+        assertTrue("commonMain must contain production Kotlin sources", kotlinFiles.isNotEmpty())
+
+        val hits = kotlinFiles.flatMap { file ->
+            matchingLines(file) { line ->
+                val trimmed = line.trim()
+                trimmed.startsWith("import java.") ||
+                    trimmed.startsWith("import javax.") ||
+                    (!trimmed.startsWith("//") && !trimmed.startsWith("*") && ("java." in trimmed || "javax." in trimmed))
+            }
+        }
+        assertEquals(emptyList<String>(), hits)
+    }
+
+    @Test
     fun contractsModuleHasZeroProjectDependencies() {
         val buildFile = File("build.gradle.kts")
         assertTrue(buildFile.isFile)

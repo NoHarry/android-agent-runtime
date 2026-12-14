@@ -1,9 +1,21 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime.workspace
+
+import cc.noharry.agent.kernel.core.tools.MaterializerContext
+import cc.noharry.agent.kernel.core.tools.ToolActivationMetadata
+import cc.noharry.agent.kernel.core.tools.ToolActivationStore
+import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
+import cc.noharry.agent.runtime.functionTools
+import cc.noharry.agent.vfs.VfsFileSystem
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -225,6 +237,87 @@ class VirtualWorkspaceTest {
 
         assertFalse(result.contains("outside secret"))
         assertTrue(result.contains(""""matches":[]"""))
+    }
+
+    @Test
+    fun notFoundOnExternalPathHintsExactActiveExternalFilesystemToolsWithoutAutoForwarding() = runBlocking {
+        var backendCalls = 0
+        val fsProvider = functionTools("filesystem") {
+            tool("read_file", "Read host file", readOnly = true) { backendCalls++; """{"ok":true}""" }
+            tool("list_directory", "List host directory", readOnly = true) { backendCalls++; """{"ok":true}""" }
+            tool("edit_file", "Edit host file") { backendCalls++; """{"ok":true}""" }
+            tool("search_files", "Search host files", readOnly = true) { backendCalls++; """{"ok":true}""" }
+        }
+        val registry = ToolProviderRegistry(listOf(fsProvider))
+        val store = ToolActivationStore()
+        val ctx = MaterializerContext(runId = "run-ext")
+        registry.allTools(ctx).forEach { tool ->
+            store.activate(ctx.runId, tool, tool.descriptor.inputSchemaJson, ToolActivationMetadata())
+        }
+        val workspace = VirtualWorkspace(
+            fileSystem = VfsFileSystem.singleFileRoot(createWorkspace()),
+            mcpRegistry = registry,
+            activationStore = store,
+            runId = ctx.runId,
+        )
+
+        val readRes = Json.parseToJsonElement(workspace.executeJson("read_file", """{"path":"/Users/alice/notes.md"}""", ctx)).jsonObject
+        assertFalse(readRes.getValue("ok").jsonPrimitive.boolean)
+        assertEquals("NOT_FOUND", readRes.getValue("code").jsonPrimitive.content)
+        val readHint = readRes.getValue("hint").jsonPrimitive.content
+        assertTrue(readHint, "mcp__filesystem__read_file" in readHint)
+
+        val listRes = Json.parseToJsonElement(workspace.executeJson("list_dir", """{"path":"/etc/nginx"}""", ctx)).jsonObject
+        assertEquals("NOT_FOUND", listRes.getValue("code").jsonPrimitive.content)
+        assertTrue("mcp__filesystem__list_directory" in listRes.getValue("hint").jsonPrimitive.content)
+
+        val grepRes = Json.parseToJsonElement(workspace.executeJson("grep", """{"path":"/home/dev/repo","pattern":"TODO"}""", ctx)).jsonObject
+        assertEquals("NOT_FOUND", grepRes.getValue("code").jsonPrimitive.content)
+        assertTrue("mcp__filesystem__search_files" in grepRes.getValue("hint").jsonPrimitive.content)
+
+        val editRes = Json.parseToJsonElement(
+            workspace.executeJson("edit_file", """{"path":"/Users/alice/app.kt","old_string":"a","new_string":"b"}""", ctx),
+        ).jsonObject
+        assertFalse(editRes.getValue("ok").jsonPrimitive.boolean)
+        assertTrue("mcp__filesystem__edit_file" in editRes.getValue("hint").jsonPrimitive.content)
+
+        assertEquals("Native workspace errors must never auto-forward to MCP.", 0, backendCalls)
+    }
+
+    @Test
+    fun notFoundOnVirtualWorkspacePathsOrWithoutExternalFsCatalogEmitsNoExternalHint() = runBlocking {
+        val fsProvider = functionTools("filesystem") {
+            tool("read_file", "Read host file", readOnly = true) { """{"ok":true}""" }
+        }
+        val nonFsProvider = functionTools("car") {
+            tool("get_climate", "Read AC", readOnly = true) { """{"temp":24}""" }
+        }
+        val ctx = MaterializerContext(runId = "run-no-hint")
+        val withFs = VirtualWorkspace(
+            fileSystem = VfsFileSystem.singleFileRoot(createWorkspace()),
+            mcpRegistry = ToolProviderRegistry(listOf(fsProvider)),
+            activationStore = ToolActivationStore(),
+            runId = ctx.runId,
+        )
+        for (virtualPath in listOf("/workspace/missing.txt", "/skills/missing/SKILL.md", "/scratch/missing.txt")) {
+            val res = Json.parseToJsonElement(withFs.executeJson("read_file", """{"path":"$virtualPath"}""", ctx)).jsonObject
+            assertEquals("NOT_FOUND", res.getValue("code").jsonPrimitive.content)
+            assertNull("Expected no external hint for $virtualPath", res["hint"])
+        }
+
+        val catalogOnly = Json.parseToJsonElement(withFs.executeJson("read_file", """{"path":"/etc/hosts"}""", ctx)).jsonObject
+        val catalogHint = catalogOnly.getValue("hint").jsonPrimitive.content
+        assertTrue(catalogHint, "mcp__filesystem__read_file" in catalogHint && "search_tools" in catalogHint)
+
+        val withoutFs = VirtualWorkspace(
+            fileSystem = VfsFileSystem.singleFileRoot(createWorkspace()),
+            mcpRegistry = ToolProviderRegistry(listOf(nonFsProvider)),
+            activationStore = ToolActivationStore(),
+            runId = ctx.runId,
+        )
+        val noFsRes = Json.parseToJsonElement(withoutFs.executeJson("read_file", """{"path":"/etc/hosts"}""", ctx)).jsonObject
+        assertEquals("NOT_FOUND", noFsRes.getValue("code").jsonPrimitive.content)
+        assertNull(noFsRes["hint"])
     }
 
     private fun createWorkspace(): File =

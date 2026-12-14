@@ -46,6 +46,10 @@ internal class LogLoader(
             StorageMode.WRITER -> if (store.corrupt) Problem(ReadOnlyReason.CORRUPT, "the database is corrupt") else null
             StorageMode.LOCKED -> Problem(ReadOnlyReason.LOCKED, "another process writes the store")
             StorageMode.NEWER_FORMAT -> Problem(ReadOnlyReason.NEWER_FORMAT, "the database's schema is newer")
+            StorageMode.NEEDS_MIGRATION -> Problem(
+                ReadOnlyReason.NEEDS_MIGRATION,
+                "the database uses legacy schema v1 and requires offline migration",
+            )
         } ?: rejected?.let { Problem(it.reason, it.detail) }
         if (problem == null) return repair(storage, read.loaded)
         log.state = LogState.ReadOnly(problem.reason, problem.detail)

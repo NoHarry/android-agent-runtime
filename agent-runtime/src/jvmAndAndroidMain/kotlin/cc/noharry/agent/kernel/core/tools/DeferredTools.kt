@@ -4,6 +4,7 @@ import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.spi.model.ModelTool
 import cc.noharry.agent.kernel.core.loop.RoundOutcome
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -38,20 +39,35 @@ internal val CALL_TOOL = ModelTool(
     """.trimIndent(),
 )
 
-/** [call] as a call of the tool it names, or null when it is not a well-formed call_tool call. */
-internal fun DynamicToolSet.unwrapCallTool(call: ModelEvent.ToolCall): ModelEvent.ToolCall? {
-    if (!defersBackendTools || call.name != CALL_TOOL_NAME) return null
-    val args = runCatching { Json.parseToJsonElement(call.argumentsJson) as? JsonObject }.getOrNull() ?: return null
+internal sealed interface CallToolUnwrapResult {
+    data class Unwrapped(val call: ModelEvent.ToolCall) : CallToolUnwrapResult
+    data class Ambiguous(val requestedName: String, val candidates: List<String>) : CallToolUnwrapResult
+    data object Invalid : CallToolUnwrapResult
+}
+
+/** Unwraps a `call_tool` invocation, preferring exact qualified backend names and reporting ambiguous bare names. */
+internal fun DynamicToolSet.unwrapCallToolDetailed(call: ModelEvent.ToolCall): CallToolUnwrapResult {
+    if (!defersBackendTools || call.name != CALL_TOOL_NAME) return CallToolUnwrapResult.Invalid
+    val args = runCatching { Json.parseToJsonElement(call.argumentsJson) as? JsonObject }.getOrNull()
+        ?: return CallToolUnwrapResult.Invalid
     val name = (args["name"] as? JsonPrimitive)?.takeIf { it.isString }?.content?.trim()?.takeIf { it.isNotEmpty() }
-        ?: return null
+        ?: return CallToolUnwrapResult.Invalid
     val arguments = when (val value = args["arguments"]) {
         null -> "{}"
         is JsonObject -> value.toString()
-        is JsonPrimitive -> value.content.takeIf { value.isString && it.trimStart().startsWith("{") } ?: return null
-        else -> return null
+        is JsonPrimitive -> value.content.takeIf { value.isString && it.trimStart().startsWith("{") }
+            ?: return CallToolUnwrapResult.Invalid
+        else -> return CallToolUnwrapResult.Invalid
     }
-    return call.copy(name = resolveToolName(name), argumentsJson = arguments)
+    return when (val resolved = resolveToolNameDetailed(name, preferBackend = true)) {
+        is ToolNameResolution.Resolved -> CallToolUnwrapResult.Unwrapped(call.copy(name = resolved.qualifiedName, argumentsJson = arguments))
+        is ToolNameResolution.Ambiguous -> CallToolUnwrapResult.Ambiguous(resolved.requestedName, resolved.candidates)
+    }
 }
+
+/** [call] as a call of the tool it names, or null when it is malformed or names an ambiguous bare backend tool. */
+internal fun DynamicToolSet.unwrapCallTool(call: ModelEvent.ToolCall): ModelEvent.ToolCall? =
+    (unwrapCallToolDetailed(call) as? CallToolUnwrapResult.Unwrapped)?.call
 
 /**
  * Puts the calls in [wireCalls] (by call id) back to the form the model sent (call_tool, and fields their tools do not
@@ -78,6 +94,24 @@ internal fun RoundOutcome.withWireCalls(wireCalls: Map<String, ModelEvent.ToolCa
     )
     is RoundOutcome.Failed -> copy(messages = messages.withWireCalls(wireCalls))
 }
+
+internal fun DynamicToolSet.invalidCallToolResult(call: ModelEvent.ToolCall): String =
+    when (val unwrapped = unwrapCallToolDetailed(call)) {
+        is CallToolUnwrapResult.Ambiguous -> ambiguousCallToolResult(unwrapped.requestedName, unwrapped.candidates)
+        else -> invalidCallToolResult()
+    }
+
+internal fun ambiguousCallToolResult(requestedName: String, candidates: List<String>): String = buildJsonObject {
+    put("ok", false)
+    put("error", buildJsonObject {
+        put("code", "AMBIGUOUS_TOOL_NAME")
+        put(
+            "message",
+            "Tool name \"$requestedName\" matches multiple MCP servers. Re-call using one of the exact qualified names: ${candidates.joinToString(", ")}.",
+        )
+        put("candidates", JsonArray(candidates.map(::JsonPrimitive)))
+    })
+}.toString()
 
 internal fun invalidCallToolResult(): String = buildJsonObject {
     put("ok", false)

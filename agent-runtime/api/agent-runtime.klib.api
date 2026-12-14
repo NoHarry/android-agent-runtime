@@ -6,3 +6,787 @@
 // - Show declarations: true
 
 // Library unique name: <cc.noharry:agent-runtime>
+final enum class cc.noharry.agent.vfs/VfsMountMode : kotlin/Enum<cc.noharry.agent.vfs/VfsMountMode> { // cc.noharry.agent.vfs/VfsMountMode|null[0]
+    enum entry READ_ONLY // cc.noharry.agent.vfs/VfsMountMode.READ_ONLY|null[0]
+    enum entry READ_WRITE // cc.noharry.agent.vfs/VfsMountMode.READ_WRITE|null[0]
+
+    final val entries // cc.noharry.agent.vfs/VfsMountMode.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.vfs/VfsMountMode> // cc.noharry.agent.vfs/VfsMountMode.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val wireName // cc.noharry.agent.vfs/VfsMountMode.wireName|{}wireName[0]
+        final fun <get-wireName>(): kotlin/String // cc.noharry.agent.vfs/VfsMountMode.wireName.<get-wireName>|<get-wireName>(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.vfs/VfsMountMode // cc.noharry.agent.vfs/VfsMountMode.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.vfs/VfsMountMode> // cc.noharry.agent.vfs/VfsMountMode.values|values#static(){}[0]
+
+    final object Companion { // cc.noharry.agent.vfs/VfsMountMode.Companion|null[0]
+        final fun fromWire(kotlin/String): cc.noharry.agent.vfs/VfsMountMode // cc.noharry.agent.vfs/VfsMountMode.Companion.fromWire|fromWire(kotlin.String){}[0]
+    }
+}
+
+final enum class cc.noharry.agent.vfs/VfsWriteMode : kotlin/Enum<cc.noharry.agent.vfs/VfsWriteMode> { // cc.noharry.agent.vfs/VfsWriteMode|null[0]
+    enum entry APPEND // cc.noharry.agent.vfs/VfsWriteMode.APPEND|null[0]
+    enum entry ATOMIC_REPLACE // cc.noharry.agent.vfs/VfsWriteMode.ATOMIC_REPLACE|null[0]
+    enum entry CREATE // cc.noharry.agent.vfs/VfsWriteMode.CREATE|null[0]
+    enum entry OVERWRITE // cc.noharry.agent.vfs/VfsWriteMode.OVERWRITE|null[0]
+
+    final val entries // cc.noharry.agent.vfs/VfsWriteMode.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.vfs/VfsWriteMode> // cc.noharry.agent.vfs/VfsWriteMode.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.vfs/VfsWriteMode // cc.noharry.agent.vfs/VfsWriteMode.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.vfs/VfsWriteMode> // cc.noharry.agent.vfs/VfsWriteMode.values|values#static(){}[0]
+}
+
+abstract fun interface cc.noharry.agent.vfs/VfsSourceResolver { // cc.noharry.agent.vfs/VfsSourceResolver|null[0]
+    abstract fun resolve(kotlin/String): cc.noharry.agent.vfs/VfsSource? // cc.noharry.agent.vfs/VfsSourceResolver.resolve|resolve(kotlin.String){}[0]
+}
+
+abstract interface cc.noharry.agent.platform/StoreLock : kotlin/AutoCloseable // cc.noharry.agent.platform/StoreLock|null[0]
+
+abstract interface cc.noharry.agent.platform/WriterExecution : kotlin/AutoCloseable { // cc.noharry.agent.platform/WriterExecution|null[0]
+    abstract fun isWriterThread(): kotlin/Boolean // cc.noharry.agent.platform/WriterExecution.isWriterThread|isWriterThread(){}[0]
+    abstract fun submit(kotlin/Function0<kotlin/Unit>) // cc.noharry.agent.platform/WriterExecution.submit|submit(kotlin.Function0<kotlin.Unit>){}[0]
+}
+
+abstract interface cc.noharry.agent.transport/HttpTransport { // cc.noharry.agent.transport/HttpTransport|null[0]
+    abstract fun stream(cc.noharry.agent.transport/HttpRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.transport/HttpEvent> // cc.noharry.agent.transport/HttpTransport.stream|stream(cc.noharry.agent.transport.HttpRequest){}[0]
+    abstract suspend fun execute(cc.noharry.agent.transport/HttpRequest): cc.noharry.agent.transport/HttpResponse // cc.noharry.agent.transport/HttpTransport.execute|execute(cc.noharry.agent.transport.HttpRequest){}[0]
+}
+
+abstract interface cc.noharry.agent.transport/ScriptHttpTransport { // cc.noharry.agent.transport/ScriptHttpTransport|null[0]
+    abstract suspend fun execute(cc.noharry.agent.transport/ScriptHttpRequest): cc.noharry.agent.transport/ScriptHttpResponse // cc.noharry.agent.transport/ScriptHttpTransport.execute|execute(cc.noharry.agent.transport.ScriptHttpRequest){}[0]
+}
+
+abstract interface cc.noharry.agent.vfs/VfsRoomResourceAdapter { // cc.noharry.agent.vfs/VfsRoomResourceAdapter|null[0]
+    abstract fun readResource(kotlin/String): kotlin/String? // cc.noharry.agent.vfs/VfsRoomResourceAdapter.readResource|readResource(kotlin.String){}[0]
+    abstract fun resources(): kotlin.collections/List<cc.noharry.agent.vfs/VfsRoomResource> // cc.noharry.agent.vfs/VfsRoomResourceAdapter.resources|resources(){}[0]
+    abstract fun schemaJson(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResourceAdapter.schemaJson|schemaJson(){}[0]
+    abstract fun updateRow(cc.noharry.agent.vfs/VfsRoomUpdateRow): kotlin/Boolean // cc.noharry.agent.vfs/VfsRoomResourceAdapter.updateRow|updateRow(cc.noharry.agent.vfs.VfsRoomUpdateRow){}[0]
+    open fun queryNames(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.vfs/VfsRoomResourceAdapter.queryNames|queryNames(){}[0]
+    open fun readQuery(kotlin/String): kotlin/String? // cc.noharry.agent.vfs/VfsRoomResourceAdapter.readQuery|readQuery(kotlin.String){}[0]
+}
+
+abstract interface cc.noharry.agent.vfs/VfsSource { // cc.noharry.agent.vfs/VfsSource|null[0]
+    abstract suspend fun list(kotlin/String): cc.noharry.agent.vfs/VfsListResult // cc.noharry.agent.vfs/VfsSource.list|list(kotlin.String){}[0]
+    abstract suspend fun read(kotlin/String, kotlin/Long, kotlin/Int): cc.noharry.agent.vfs/VfsReadResult // cc.noharry.agent.vfs/VfsSource.read|read(kotlin.String;kotlin.Long;kotlin.Int){}[0]
+    abstract suspend fun search(kotlin/String, kotlin/String, kotlin/Int, kotlin/Long): cc.noharry.agent.vfs/VfsSearchResult // cc.noharry.agent.vfs/VfsSource.search|search(kotlin.String;kotlin.String;kotlin.Int;kotlin.Long){}[0]
+    open suspend fun deleteTree(kotlin/String): kotlin/Boolean // cc.noharry.agent.vfs/VfsSource.deleteTree|deleteTree(kotlin.String){}[0]
+    open suspend fun stat(kotlin/String): cc.noharry.agent.vfs/VfsStatResult // cc.noharry.agent.vfs/VfsSource.stat|stat(kotlin.String){}[0]
+    open suspend fun write(kotlin/String, kotlin/String, cc.noharry.agent.vfs/VfsWriteMode, kotlin/String? = ...): cc.noharry.agent.vfs/VfsWriteResult // cc.noharry.agent.vfs/VfsSource.write|write(kotlin.String;kotlin.String;cc.noharry.agent.vfs.VfsWriteMode;kotlin.String?){}[0]
+}
+
+sealed interface cc.noharry.agent.transport/HttpEvent { // cc.noharry.agent.transport/HttpEvent|null[0]
+    final class Data : cc.noharry.agent.transport/HttpEvent { // cc.noharry.agent.transport/HttpEvent.Data|null[0]
+        constructor <init>(kotlin/ByteArray) // cc.noharry.agent.transport/HttpEvent.Data.<init>|<init>(kotlin.ByteArray){}[0]
+
+        final val bytes // cc.noharry.agent.transport/HttpEvent.Data.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/ByteArray // cc.noharry.agent.transport/HttpEvent.Data.bytes.<get-bytes>|<get-bytes>(){}[0]
+
+        final fun component1(): kotlin/ByteArray // cc.noharry.agent.transport/HttpEvent.Data.component1|component1(){}[0]
+        final fun copy(kotlin/ByteArray = ...): cc.noharry.agent.transport/HttpEvent.Data // cc.noharry.agent.transport/HttpEvent.Data.copy|copy(kotlin.ByteArray){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/HttpEvent.Data.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/HttpEvent.Data.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.transport/HttpEvent.Data.toString|toString(){}[0]
+    }
+
+    final class Response : cc.noharry.agent.transport/HttpEvent { // cc.noharry.agent.transport/HttpEvent.Response|null[0]
+        constructor <init>(kotlin/Int, kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> = ...) // cc.noharry.agent.transport/HttpEvent.Response.<init>|<init>(kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.String>>){}[0]
+
+        final val headers // cc.noharry.agent.transport/HttpEvent.Response.headers|{}headers[0]
+            final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> // cc.noharry.agent.transport/HttpEvent.Response.headers.<get-headers>|<get-headers>(){}[0]
+        final val statusCode // cc.noharry.agent.transport/HttpEvent.Response.statusCode|{}statusCode[0]
+            final fun <get-statusCode>(): kotlin/Int // cc.noharry.agent.transport/HttpEvent.Response.statusCode.<get-statusCode>|<get-statusCode>(){}[0]
+
+        final fun component1(): kotlin/Int // cc.noharry.agent.transport/HttpEvent.Response.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> // cc.noharry.agent.transport/HttpEvent.Response.component2|component2(){}[0]
+        final fun copy(kotlin/Int = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> = ...): cc.noharry.agent.transport/HttpEvent.Response // cc.noharry.agent.transport/HttpEvent.Response.copy|copy(kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.String>>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/HttpEvent.Response.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/HttpEvent.Response.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.transport/HttpEvent.Response.toString|toString(){}[0]
+    }
+
+    final object Done : cc.noharry.agent.transport/HttpEvent { // cc.noharry.agent.transport/HttpEvent.Done|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/HttpEvent.Done.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/HttpEvent.Done.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.transport/HttpEvent.Done.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.vfs/VfsListResult { // cc.noharry.agent.vfs/VfsListResult|null[0]
+    final class Entries : cc.noharry.agent.vfs/VfsListResult { // cc.noharry.agent.vfs/VfsListResult.Entries|null[0]
+        constructor <init>(kotlin.collections/List<cc.noharry.agent.vfs/VfsEntry>) // cc.noharry.agent.vfs/VfsListResult.Entries.<init>|<init>(kotlin.collections.List<cc.noharry.agent.vfs.VfsEntry>){}[0]
+
+        final val entries // cc.noharry.agent.vfs/VfsListResult.Entries.entries|{}entries[0]
+            final fun <get-entries>(): kotlin.collections/List<cc.noharry.agent.vfs/VfsEntry> // cc.noharry.agent.vfs/VfsListResult.Entries.entries.<get-entries>|<get-entries>(){}[0]
+
+        final fun component1(): kotlin.collections/List<cc.noharry.agent.vfs/VfsEntry> // cc.noharry.agent.vfs/VfsListResult.Entries.component1|component1(){}[0]
+        final fun copy(kotlin.collections/List<cc.noharry.agent.vfs/VfsEntry> = ...): cc.noharry.agent.vfs/VfsListResult.Entries // cc.noharry.agent.vfs/VfsListResult.Entries.copy|copy(kotlin.collections.List<cc.noharry.agent.vfs.VfsEntry>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsListResult.Entries.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsListResult.Entries.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.Entries.toString|toString(){}[0]
+    }
+
+    final class Error : cc.noharry.agent.vfs/VfsListResult { // cc.noharry.agent.vfs/VfsListResult.Error|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean = ...) // cc.noharry.agent.vfs/VfsListResult.Error.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+
+        final val code // cc.noharry.agent.vfs/VfsListResult.Error.code|{}code[0]
+            final fun <get-code>(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.Error.code.<get-code>|<get-code>(){}[0]
+        final val message // cc.noharry.agent.vfs/VfsListResult.Error.message|{}message[0]
+            final fun <get-message>(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.Error.message.<get-message>|<get-message>(){}[0]
+        final val retryable // cc.noharry.agent.vfs/VfsListResult.Error.retryable|{}retryable[0]
+            final fun <get-retryable>(): kotlin/Boolean // cc.noharry.agent.vfs/VfsListResult.Error.retryable.<get-retryable>|<get-retryable>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.Error.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.Error.component2|component2(){}[0]
+        final fun component3(): kotlin/Boolean // cc.noharry.agent.vfs/VfsListResult.Error.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): cc.noharry.agent.vfs/VfsListResult.Error // cc.noharry.agent.vfs/VfsListResult.Error.copy|copy(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsListResult.Error.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsListResult.Error.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.Error.toString|toString(){}[0]
+    }
+
+    final object InvalidPath : cc.noharry.agent.vfs/VfsListResult { // cc.noharry.agent.vfs/VfsListResult.InvalidPath|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsListResult.InvalidPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsListResult.InvalidPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.InvalidPath.toString|toString(){}[0]
+    }
+
+    final object NotFound : cc.noharry.agent.vfs/VfsListResult { // cc.noharry.agent.vfs/VfsListResult.NotFound|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsListResult.NotFound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsListResult.NotFound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsListResult.NotFound.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.vfs/VfsReadResult { // cc.noharry.agent.vfs/VfsReadResult|null[0]
+    final class Error : cc.noharry.agent.vfs/VfsReadResult { // cc.noharry.agent.vfs/VfsReadResult.Error|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean = ...) // cc.noharry.agent.vfs/VfsReadResult.Error.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+
+        final val code // cc.noharry.agent.vfs/VfsReadResult.Error.code|{}code[0]
+            final fun <get-code>(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Error.code.<get-code>|<get-code>(){}[0]
+        final val message // cc.noharry.agent.vfs/VfsReadResult.Error.message|{}message[0]
+            final fun <get-message>(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Error.message.<get-message>|<get-message>(){}[0]
+        final val retryable // cc.noharry.agent.vfs/VfsReadResult.Error.retryable|{}retryable[0]
+            final fun <get-retryable>(): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.Error.retryable.<get-retryable>|<get-retryable>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Error.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Error.component2|component2(){}[0]
+        final fun component3(): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.Error.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): cc.noharry.agent.vfs/VfsReadResult.Error // cc.noharry.agent.vfs/VfsReadResult.Error.copy|copy(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.Error.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.Error.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Error.toString|toString(){}[0]
+    }
+
+    final class Found : cc.noharry.agent.vfs/VfsReadResult { // cc.noharry.agent.vfs/VfsReadResult.Found|null[0]
+        constructor <init>(kotlin/String, kotlin/Int, kotlin/Long, kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ..., cc.noharry.agent.vfs/VfsReadAttributes = ...) // cc.noharry.agent.vfs/VfsReadResult.Found.<init>|<init>(kotlin.String;kotlin.Int;kotlin.Long;kotlin.String?;kotlin.Long?;kotlin.Long?;cc.noharry.agent.vfs.VfsReadAttributes){}[0]
+
+        final val attributes // cc.noharry.agent.vfs/VfsReadResult.Found.attributes|{}attributes[0]
+            final fun <get-attributes>(): cc.noharry.agent.vfs/VfsReadAttributes // cc.noharry.agent.vfs/VfsReadResult.Found.attributes.<get-attributes>|<get-attributes>(){}[0]
+        final val bytesRead // cc.noharry.agent.vfs/VfsReadResult.Found.bytesRead|{}bytesRead[0]
+            final fun <get-bytesRead>(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.Found.bytesRead.<get-bytesRead>|<get-bytesRead>(){}[0]
+        final val modifiedAtMillis // cc.noharry.agent.vfs/VfsReadResult.Found.modifiedAtMillis|{}modifiedAtMillis[0]
+            final fun <get-modifiedAtMillis>(): kotlin/Long? // cc.noharry.agent.vfs/VfsReadResult.Found.modifiedAtMillis.<get-modifiedAtMillis>|<get-modifiedAtMillis>(){}[0]
+        final val revision // cc.noharry.agent.vfs/VfsReadResult.Found.revision|{}revision[0]
+            final fun <get-revision>(): kotlin/String? // cc.noharry.agent.vfs/VfsReadResult.Found.revision.<get-revision>|<get-revision>(){}[0]
+        final val sizeBytes // cc.noharry.agent.vfs/VfsReadResult.Found.sizeBytes|{}sizeBytes[0]
+            final fun <get-sizeBytes>(): kotlin/Long? // cc.noharry.agent.vfs/VfsReadResult.Found.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
+        final val text // cc.noharry.agent.vfs/VfsReadResult.Found.text|{}text[0]
+            final fun <get-text>(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Found.text.<get-text>|<get-text>(){}[0]
+        final val totalBytes // cc.noharry.agent.vfs/VfsReadResult.Found.totalBytes|{}totalBytes[0]
+            final fun <get-totalBytes>(): kotlin/Long // cc.noharry.agent.vfs/VfsReadResult.Found.totalBytes.<get-totalBytes>|<get-totalBytes>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Found.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.Found.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // cc.noharry.agent.vfs/VfsReadResult.Found.component3|component3(){}[0]
+        final fun component4(): kotlin/String? // cc.noharry.agent.vfs/VfsReadResult.Found.component4|component4(){}[0]
+        final fun component5(): kotlin/Long? // cc.noharry.agent.vfs/VfsReadResult.Found.component5|component5(){}[0]
+        final fun component6(): kotlin/Long? // cc.noharry.agent.vfs/VfsReadResult.Found.component6|component6(){}[0]
+        final fun component7(): cc.noharry.agent.vfs/VfsReadAttributes // cc.noharry.agent.vfs/VfsReadResult.Found.component7|component7(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ..., cc.noharry.agent.vfs/VfsReadAttributes = ...): cc.noharry.agent.vfs/VfsReadResult.Found // cc.noharry.agent.vfs/VfsReadResult.Found.copy|copy(kotlin.String;kotlin.Int;kotlin.Long;kotlin.String?;kotlin.Long?;kotlin.Long?;cc.noharry.agent.vfs.VfsReadAttributes){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.Found.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.Found.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.Found.toString|toString(){}[0]
+    }
+
+    final object BinaryUnsupported : cc.noharry.agent.vfs/VfsReadResult { // cc.noharry.agent.vfs/VfsReadResult.BinaryUnsupported|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.BinaryUnsupported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.BinaryUnsupported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.BinaryUnsupported.toString|toString(){}[0]
+    }
+
+    final object InvalidPath : cc.noharry.agent.vfs/VfsReadResult { // cc.noharry.agent.vfs/VfsReadResult.InvalidPath|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.InvalidPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.InvalidPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.InvalidPath.toString|toString(){}[0]
+    }
+
+    final object NotFound : cc.noharry.agent.vfs/VfsReadResult { // cc.noharry.agent.vfs/VfsReadResult.NotFound|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.NotFound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.NotFound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.NotFound.toString|toString(){}[0]
+    }
+
+    final object ReadDenied : cc.noharry.agent.vfs/VfsReadResult { // cc.noharry.agent.vfs/VfsReadResult.ReadDenied|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadResult.ReadDenied.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsReadResult.ReadDenied.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsReadResult.ReadDenied.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.vfs/VfsSearchResult { // cc.noharry.agent.vfs/VfsSearchResult|null[0]
+    final class Error : cc.noharry.agent.vfs/VfsSearchResult { // cc.noharry.agent.vfs/VfsSearchResult.Error|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean = ...) // cc.noharry.agent.vfs/VfsSearchResult.Error.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+
+        final val code // cc.noharry.agent.vfs/VfsSearchResult.Error.code|{}code[0]
+            final fun <get-code>(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.Error.code.<get-code>|<get-code>(){}[0]
+        final val message // cc.noharry.agent.vfs/VfsSearchResult.Error.message|{}message[0]
+            final fun <get-message>(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.Error.message.<get-message>|<get-message>(){}[0]
+        final val retryable // cc.noharry.agent.vfs/VfsSearchResult.Error.retryable|{}retryable[0]
+            final fun <get-retryable>(): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.Error.retryable.<get-retryable>|<get-retryable>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.Error.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.Error.component2|component2(){}[0]
+        final fun component3(): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.Error.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): cc.noharry.agent.vfs/VfsSearchResult.Error // cc.noharry.agent.vfs/VfsSearchResult.Error.copy|copy(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.Error.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchResult.Error.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.Error.toString|toString(){}[0]
+    }
+
+    final class Matches : cc.noharry.agent.vfs/VfsSearchResult { // cc.noharry.agent.vfs/VfsSearchResult.Matches|null[0]
+        constructor <init>(kotlin.collections/List<cc.noharry.agent.vfs/VfsSearchMatch>, kotlin/Long = ...) // cc.noharry.agent.vfs/VfsSearchResult.Matches.<init>|<init>(kotlin.collections.List<cc.noharry.agent.vfs.VfsSearchMatch>;kotlin.Long){}[0]
+
+        final val matches // cc.noharry.agent.vfs/VfsSearchResult.Matches.matches|{}matches[0]
+            final fun <get-matches>(): kotlin.collections/List<cc.noharry.agent.vfs/VfsSearchMatch> // cc.noharry.agent.vfs/VfsSearchResult.Matches.matches.<get-matches>|<get-matches>(){}[0]
+        final val scannedBytes // cc.noharry.agent.vfs/VfsSearchResult.Matches.scannedBytes|{}scannedBytes[0]
+            final fun <get-scannedBytes>(): kotlin/Long // cc.noharry.agent.vfs/VfsSearchResult.Matches.scannedBytes.<get-scannedBytes>|<get-scannedBytes>(){}[0]
+
+        final fun component1(): kotlin.collections/List<cc.noharry.agent.vfs/VfsSearchMatch> // cc.noharry.agent.vfs/VfsSearchResult.Matches.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // cc.noharry.agent.vfs/VfsSearchResult.Matches.component2|component2(){}[0]
+        final fun copy(kotlin.collections/List<cc.noharry.agent.vfs/VfsSearchMatch> = ..., kotlin/Long = ...): cc.noharry.agent.vfs/VfsSearchResult.Matches // cc.noharry.agent.vfs/VfsSearchResult.Matches.copy|copy(kotlin.collections.List<cc.noharry.agent.vfs.VfsSearchMatch>;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.Matches.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchResult.Matches.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.Matches.toString|toString(){}[0]
+    }
+
+    final object BudgetExceeded : cc.noharry.agent.vfs/VfsSearchResult { // cc.noharry.agent.vfs/VfsSearchResult.BudgetExceeded|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.BudgetExceeded.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchResult.BudgetExceeded.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.BudgetExceeded.toString|toString(){}[0]
+    }
+
+    final object InvalidPath : cc.noharry.agent.vfs/VfsSearchResult { // cc.noharry.agent.vfs/VfsSearchResult.InvalidPath|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.InvalidPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchResult.InvalidPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.InvalidPath.toString|toString(){}[0]
+    }
+
+    final object InvalidPattern : cc.noharry.agent.vfs/VfsSearchResult { // cc.noharry.agent.vfs/VfsSearchResult.InvalidPattern|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.InvalidPattern.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchResult.InvalidPattern.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.InvalidPattern.toString|toString(){}[0]
+    }
+
+    final object NotFound : cc.noharry.agent.vfs/VfsSearchResult { // cc.noharry.agent.vfs/VfsSearchResult.NotFound|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchResult.NotFound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchResult.NotFound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsSearchResult.NotFound.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.vfs/VfsStatResult { // cc.noharry.agent.vfs/VfsStatResult|null[0]
+    final class Error : cc.noharry.agent.vfs/VfsStatResult { // cc.noharry.agent.vfs/VfsStatResult.Error|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean = ...) // cc.noharry.agent.vfs/VfsStatResult.Error.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+
+        final val code // cc.noharry.agent.vfs/VfsStatResult.Error.code|{}code[0]
+            final fun <get-code>(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.Error.code.<get-code>|<get-code>(){}[0]
+        final val message // cc.noharry.agent.vfs/VfsStatResult.Error.message|{}message[0]
+            final fun <get-message>(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.Error.message.<get-message>|<get-message>(){}[0]
+        final val retryable // cc.noharry.agent.vfs/VfsStatResult.Error.retryable|{}retryable[0]
+            final fun <get-retryable>(): kotlin/Boolean // cc.noharry.agent.vfs/VfsStatResult.Error.retryable.<get-retryable>|<get-retryable>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.Error.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.Error.component2|component2(){}[0]
+        final fun component3(): kotlin/Boolean // cc.noharry.agent.vfs/VfsStatResult.Error.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): cc.noharry.agent.vfs/VfsStatResult.Error // cc.noharry.agent.vfs/VfsStatResult.Error.copy|copy(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsStatResult.Error.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsStatResult.Error.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.Error.toString|toString(){}[0]
+    }
+
+    final class Found : cc.noharry.agent.vfs/VfsStatResult { // cc.noharry.agent.vfs/VfsStatResult.Found|null[0]
+        constructor <init>(cc.noharry.agent.vfs/VfsStat) // cc.noharry.agent.vfs/VfsStatResult.Found.<init>|<init>(cc.noharry.agent.vfs.VfsStat){}[0]
+
+        final val stat // cc.noharry.agent.vfs/VfsStatResult.Found.stat|{}stat[0]
+            final fun <get-stat>(): cc.noharry.agent.vfs/VfsStat // cc.noharry.agent.vfs/VfsStatResult.Found.stat.<get-stat>|<get-stat>(){}[0]
+
+        final fun component1(): cc.noharry.agent.vfs/VfsStat // cc.noharry.agent.vfs/VfsStatResult.Found.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.vfs/VfsStat = ...): cc.noharry.agent.vfs/VfsStatResult.Found // cc.noharry.agent.vfs/VfsStatResult.Found.copy|copy(cc.noharry.agent.vfs.VfsStat){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsStatResult.Found.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsStatResult.Found.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.Found.toString|toString(){}[0]
+    }
+
+    final object InvalidPath : cc.noharry.agent.vfs/VfsStatResult { // cc.noharry.agent.vfs/VfsStatResult.InvalidPath|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsStatResult.InvalidPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsStatResult.InvalidPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.InvalidPath.toString|toString(){}[0]
+    }
+
+    final object NotFound : cc.noharry.agent.vfs/VfsStatResult { // cc.noharry.agent.vfs/VfsStatResult.NotFound|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsStatResult.NotFound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsStatResult.NotFound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.NotFound.toString|toString(){}[0]
+    }
+
+    final object ReadDenied : cc.noharry.agent.vfs/VfsStatResult { // cc.noharry.agent.vfs/VfsStatResult.ReadDenied|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsStatResult.ReadDenied.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsStatResult.ReadDenied.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsStatResult.ReadDenied.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult|null[0]
+    final class Error : cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult.Error|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/Boolean = ...) // cc.noharry.agent.vfs/VfsWriteResult.Error.<init>|<init>(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+
+        final val code // cc.noharry.agent.vfs/VfsWriteResult.Error.code|{}code[0]
+            final fun <get-code>(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.Error.code.<get-code>|<get-code>(){}[0]
+        final val message // cc.noharry.agent.vfs/VfsWriteResult.Error.message|{}message[0]
+            final fun <get-message>(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.Error.message.<get-message>|<get-message>(){}[0]
+        final val retryable // cc.noharry.agent.vfs/VfsWriteResult.Error.retryable|{}retryable[0]
+            final fun <get-retryable>(): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.Error.retryable.<get-retryable>|<get-retryable>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.Error.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.Error.component2|component2(){}[0]
+        final fun component3(): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.Error.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): cc.noharry.agent.vfs/VfsWriteResult.Error // cc.noharry.agent.vfs/VfsWriteResult.Error.copy|copy(kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.Error.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWriteResult.Error.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.Error.toString|toString(){}[0]
+    }
+
+    final class Written : cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult.Written|null[0]
+        constructor <init>(kotlin/Long, kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ...) // cc.noharry.agent.vfs/VfsWriteResult.Written.<init>|<init>(kotlin.Long;kotlin.String?;kotlin.Long?;kotlin.Long?){}[0]
+
+        final val bytes // cc.noharry.agent.vfs/VfsWriteResult.Written.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/Long // cc.noharry.agent.vfs/VfsWriteResult.Written.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final val modifiedAtMillis // cc.noharry.agent.vfs/VfsWriteResult.Written.modifiedAtMillis|{}modifiedAtMillis[0]
+            final fun <get-modifiedAtMillis>(): kotlin/Long? // cc.noharry.agent.vfs/VfsWriteResult.Written.modifiedAtMillis.<get-modifiedAtMillis>|<get-modifiedAtMillis>(){}[0]
+        final val revision // cc.noharry.agent.vfs/VfsWriteResult.Written.revision|{}revision[0]
+            final fun <get-revision>(): kotlin/String? // cc.noharry.agent.vfs/VfsWriteResult.Written.revision.<get-revision>|<get-revision>(){}[0]
+        final val sizeBytes // cc.noharry.agent.vfs/VfsWriteResult.Written.sizeBytes|{}sizeBytes[0]
+            final fun <get-sizeBytes>(): kotlin/Long? // cc.noharry.agent.vfs/VfsWriteResult.Written.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
+
+        final fun component1(): kotlin/Long // cc.noharry.agent.vfs/VfsWriteResult.Written.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // cc.noharry.agent.vfs/VfsWriteResult.Written.component2|component2(){}[0]
+        final fun component3(): kotlin/Long? // cc.noharry.agent.vfs/VfsWriteResult.Written.component3|component3(){}[0]
+        final fun component4(): kotlin/Long? // cc.noharry.agent.vfs/VfsWriteResult.Written.component4|component4(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ...): cc.noharry.agent.vfs/VfsWriteResult.Written // cc.noharry.agent.vfs/VfsWriteResult.Written.copy|copy(kotlin.Long;kotlin.String?;kotlin.Long?;kotlin.Long?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.Written.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWriteResult.Written.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.Written.toString|toString(){}[0]
+    }
+
+    final object BinaryUnsupported : cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult.BinaryUnsupported|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.BinaryUnsupported.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWriteResult.BinaryUnsupported.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.BinaryUnsupported.toString|toString(){}[0]
+    }
+
+    final object Conflict : cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult.Conflict|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.Conflict.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWriteResult.Conflict.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.Conflict.toString|toString(){}[0]
+    }
+
+    final object InvalidPath : cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult.InvalidPath|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.InvalidPath.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWriteResult.InvalidPath.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.InvalidPath.toString|toString(){}[0]
+    }
+
+    final object NotFound : cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult.NotFound|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.NotFound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWriteResult.NotFound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.NotFound.toString|toString(){}[0]
+    }
+
+    final object WriteDenied : cc.noharry.agent.vfs/VfsWriteResult { // cc.noharry.agent.vfs/VfsWriteResult.WriteDenied|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWriteResult.WriteDenied.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWriteResult.WriteDenied.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWriteResult.WriteDenied.toString|toString(){}[0]
+    }
+}
+
+final class cc.noharry.agent.platform/PlatformReentrantLock { // cc.noharry.agent.platform/PlatformReentrantLock|null[0]
+    constructor <init>() // cc.noharry.agent.platform/PlatformReentrantLock.<init>|<init>(){}[0]
+
+    final fun lock() // cc.noharry.agent.platform/PlatformReentrantLock.lock|lock(){}[0]
+    final fun unlock() // cc.noharry.agent.platform/PlatformReentrantLock.unlock|unlock(){}[0]
+    final inline fun <#A1: kotlin/Any?> withLock(kotlin/Function0<#A1>): #A1 // cc.noharry.agent.platform/PlatformReentrantLock.withLock|withLock(kotlin.Function0<0:0>){0§<kotlin.Any?>}[0]
+}
+
+final class cc.noharry.agent.transport/DarwinHttpTransport : cc.noharry.agent.transport/HttpTransport { // cc.noharry.agent.transport/DarwinHttpTransport|null[0]
+    constructor <init>(kotlin/Long = ..., kotlin/Long = ...) // cc.noharry.agent.transport/DarwinHttpTransport.<init>|<init>(kotlin.Long;kotlin.Long){}[0]
+
+    final val connectTimeoutMillis // cc.noharry.agent.transport/DarwinHttpTransport.connectTimeoutMillis|{}connectTimeoutMillis[0]
+        final fun <get-connectTimeoutMillis>(): kotlin/Long // cc.noharry.agent.transport/DarwinHttpTransport.connectTimeoutMillis.<get-connectTimeoutMillis>|<get-connectTimeoutMillis>(){}[0]
+    final val readTimeoutMillis // cc.noharry.agent.transport/DarwinHttpTransport.readTimeoutMillis|{}readTimeoutMillis[0]
+        final fun <get-readTimeoutMillis>(): kotlin/Long // cc.noharry.agent.transport/DarwinHttpTransport.readTimeoutMillis.<get-readTimeoutMillis>|<get-readTimeoutMillis>(){}[0]
+
+    final fun stream(cc.noharry.agent.transport/HttpRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.transport/HttpEvent> // cc.noharry.agent.transport/DarwinHttpTransport.stream|stream(cc.noharry.agent.transport.HttpRequest){}[0]
+    final suspend fun execute(cc.noharry.agent.transport/HttpRequest): cc.noharry.agent.transport/HttpResponse // cc.noharry.agent.transport/DarwinHttpTransport.execute|execute(cc.noharry.agent.transport.HttpRequest){}[0]
+}
+
+final class cc.noharry.agent.transport/HttpRequest { // cc.noharry.agent.transport/HttpRequest|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ...) // cc.noharry.agent.transport/HttpRequest.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?){}[0]
+
+    final val body // cc.noharry.agent.transport/HttpRequest.body|{}body[0]
+        final fun <get-body>(): kotlin/ByteArray? // cc.noharry.agent.transport/HttpRequest.body.<get-body>|<get-body>(){}[0]
+    final val headers // cc.noharry.agent.transport/HttpRequest.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.transport/HttpRequest.headers.<get-headers>|<get-headers>(){}[0]
+    final val method // cc.noharry.agent.transport/HttpRequest.method|{}method[0]
+        final fun <get-method>(): kotlin/String // cc.noharry.agent.transport/HttpRequest.method.<get-method>|<get-method>(){}[0]
+    final val url // cc.noharry.agent.transport/HttpRequest.url|{}url[0]
+        final fun <get-url>(): kotlin/String // cc.noharry.agent.transport/HttpRequest.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.transport/HttpRequest.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.transport/HttpRequest.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.transport/HttpRequest.component3|component3(){}[0]
+    final fun component4(): kotlin/ByteArray? // cc.noharry.agent.transport/HttpRequest.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ...): cc.noharry.agent.transport/HttpRequest // cc.noharry.agent.transport/HttpRequest.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/HttpRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/HttpRequest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.transport/HttpRequest.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.transport/HttpResponse { // cc.noharry.agent.transport/HttpResponse|null[0]
+    constructor <init>(kotlin/Int, kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> = ..., kotlin/ByteArray = ...) // cc.noharry.agent.transport/HttpResponse.<init>|<init>(kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.String>>;kotlin.ByteArray){}[0]
+
+    final val body // cc.noharry.agent.transport/HttpResponse.body|{}body[0]
+        final fun <get-body>(): kotlin/ByteArray // cc.noharry.agent.transport/HttpResponse.body.<get-body>|<get-body>(){}[0]
+    final val headers // cc.noharry.agent.transport/HttpResponse.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> // cc.noharry.agent.transport/HttpResponse.headers.<get-headers>|<get-headers>(){}[0]
+    final val statusCode // cc.noharry.agent.transport/HttpResponse.statusCode|{}statusCode[0]
+        final fun <get-statusCode>(): kotlin/Int // cc.noharry.agent.transport/HttpResponse.statusCode.<get-statusCode>|<get-statusCode>(){}[0]
+
+    final fun component1(): kotlin/Int // cc.noharry.agent.transport/HttpResponse.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> // cc.noharry.agent.transport/HttpResponse.component2|component2(){}[0]
+    final fun component3(): kotlin/ByteArray // cc.noharry.agent.transport/HttpResponse.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> = ..., kotlin/ByteArray = ...): cc.noharry.agent.transport/HttpResponse // cc.noharry.agent.transport/HttpResponse.copy|copy(kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.String>>;kotlin.ByteArray){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/HttpResponse.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/HttpResponse.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.transport/HttpResponse.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.transport/ScriptHttpRequest { // cc.noharry.agent.transport/ScriptHttpRequest|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ..., kotlin/Int, kotlin/Long) // cc.noharry.agent.transport/ScriptHttpRequest.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?;kotlin.Int;kotlin.Long){}[0]
+
+    final val body // cc.noharry.agent.transport/ScriptHttpRequest.body|{}body[0]
+        final fun <get-body>(): kotlin/ByteArray? // cc.noharry.agent.transport/ScriptHttpRequest.body.<get-body>|<get-body>(){}[0]
+    final val headers // cc.noharry.agent.transport/ScriptHttpRequest.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.transport/ScriptHttpRequest.headers.<get-headers>|<get-headers>(){}[0]
+    final val maxResponseBytes // cc.noharry.agent.transport/ScriptHttpRequest.maxResponseBytes|{}maxResponseBytes[0]
+        final fun <get-maxResponseBytes>(): kotlin/Int // cc.noharry.agent.transport/ScriptHttpRequest.maxResponseBytes.<get-maxResponseBytes>|<get-maxResponseBytes>(){}[0]
+    final val method // cc.noharry.agent.transport/ScriptHttpRequest.method|{}method[0]
+        final fun <get-method>(): kotlin/String // cc.noharry.agent.transport/ScriptHttpRequest.method.<get-method>|<get-method>(){}[0]
+    final val timeoutMillis // cc.noharry.agent.transport/ScriptHttpRequest.timeoutMillis|{}timeoutMillis[0]
+        final fun <get-timeoutMillis>(): kotlin/Long // cc.noharry.agent.transport/ScriptHttpRequest.timeoutMillis.<get-timeoutMillis>|<get-timeoutMillis>(){}[0]
+    final val url // cc.noharry.agent.transport/ScriptHttpRequest.url|{}url[0]
+        final fun <get-url>(): kotlin/String // cc.noharry.agent.transport/ScriptHttpRequest.url.<get-url>|<get-url>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.transport/ScriptHttpRequest.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.transport/ScriptHttpRequest.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.transport/ScriptHttpRequest.component3|component3(){}[0]
+    final fun component4(): kotlin/ByteArray? // cc.noharry.agent.transport/ScriptHttpRequest.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // cc.noharry.agent.transport/ScriptHttpRequest.component5|component5(){}[0]
+    final fun component6(): kotlin/Long // cc.noharry.agent.transport/ScriptHttpRequest.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/ByteArray? = ..., kotlin/Int = ..., kotlin/Long = ...): cc.noharry.agent.transport/ScriptHttpRequest // cc.noharry.agent.transport/ScriptHttpRequest.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.ByteArray?;kotlin.Int;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/ScriptHttpRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/ScriptHttpRequest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.transport/ScriptHttpRequest.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.transport/ScriptHttpResponse { // cc.noharry.agent.transport/ScriptHttpResponse|null[0]
+    constructor <init>(kotlin/Int, kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> = ..., kotlin/ByteArray = ...) // cc.noharry.agent.transport/ScriptHttpResponse.<init>|<init>(kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.String>>;kotlin.ByteArray){}[0]
+
+    final val body // cc.noharry.agent.transport/ScriptHttpResponse.body|{}body[0]
+        final fun <get-body>(): kotlin/ByteArray // cc.noharry.agent.transport/ScriptHttpResponse.body.<get-body>|<get-body>(){}[0]
+    final val headers // cc.noharry.agent.transport/ScriptHttpResponse.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> // cc.noharry.agent.transport/ScriptHttpResponse.headers.<get-headers>|<get-headers>(){}[0]
+    final val statusCode // cc.noharry.agent.transport/ScriptHttpResponse.statusCode|{}statusCode[0]
+        final fun <get-statusCode>(): kotlin/Int // cc.noharry.agent.transport/ScriptHttpResponse.statusCode.<get-statusCode>|<get-statusCode>(){}[0]
+
+    final fun component1(): kotlin/Int // cc.noharry.agent.transport/ScriptHttpResponse.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> // cc.noharry.agent.transport/ScriptHttpResponse.component2|component2(){}[0]
+    final fun component3(): kotlin/ByteArray // cc.noharry.agent.transport/ScriptHttpResponse.component3|component3(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin.collections/Map<kotlin/String, kotlin.collections/List<kotlin/String>> = ..., kotlin/ByteArray = ...): cc.noharry.agent.transport/ScriptHttpResponse // cc.noharry.agent.transport/ScriptHttpResponse.copy|copy(kotlin.Int;kotlin.collections.Map<kotlin.String,kotlin.collections.List<kotlin.String>>;kotlin.ByteArray){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.transport/ScriptHttpResponse.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.transport/ScriptHttpResponse.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.transport/ScriptHttpResponse.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsEntry { // cc.noharry.agent.vfs/VfsEntry|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ...) // cc.noharry.agent.vfs/VfsEntry.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.Long?;kotlin.Long?){}[0]
+
+    final val modifiedAtMillis // cc.noharry.agent.vfs/VfsEntry.modifiedAtMillis|{}modifiedAtMillis[0]
+        final fun <get-modifiedAtMillis>(): kotlin/Long? // cc.noharry.agent.vfs/VfsEntry.modifiedAtMillis.<get-modifiedAtMillis>|<get-modifiedAtMillis>(){}[0]
+    final val name // cc.noharry.agent.vfs/VfsEntry.name|{}name[0]
+        final fun <get-name>(): kotlin/String // cc.noharry.agent.vfs/VfsEntry.name.<get-name>|<get-name>(){}[0]
+    final val revision // cc.noharry.agent.vfs/VfsEntry.revision|{}revision[0]
+        final fun <get-revision>(): kotlin/String? // cc.noharry.agent.vfs/VfsEntry.revision.<get-revision>|<get-revision>(){}[0]
+    final val sizeBytes // cc.noharry.agent.vfs/VfsEntry.sizeBytes|{}sizeBytes[0]
+        final fun <get-sizeBytes>(): kotlin/Long? // cc.noharry.agent.vfs/VfsEntry.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
+    final val type // cc.noharry.agent.vfs/VfsEntry.type|{}type[0]
+        final fun <get-type>(): kotlin/String // cc.noharry.agent.vfs/VfsEntry.type.<get-type>|<get-type>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsEntry.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsEntry.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.vfs/VfsEntry.component3|component3(){}[0]
+    final fun component4(): kotlin/Long? // cc.noharry.agent.vfs/VfsEntry.component4|component4(){}[0]
+    final fun component5(): kotlin/Long? // cc.noharry.agent.vfs/VfsEntry.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ...): cc.noharry.agent.vfs/VfsEntry // cc.noharry.agent.vfs/VfsEntry.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.Long?;kotlin.Long?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsEntry.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsEntry.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsEntry.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsFileSystem { // cc.noharry.agent.vfs/VfsFileSystem|null[0]
+    constructor <init>(cc.noharry.agent.vfs/VfsWorkspaceManifest, cc.noharry.agent.vfs/VfsSourceResolver) // cc.noharry.agent.vfs/VfsFileSystem.<init>|<init>(cc.noharry.agent.vfs.VfsWorkspaceManifest;cc.noharry.agent.vfs.VfsSourceResolver){}[0]
+
+    final fun mounts(): kotlin.collections/List<cc.noharry.agent.vfs/VfsMount> // cc.noharry.agent.vfs/VfsFileSystem.mounts|mounts(){}[0]
+    final fun withOverlay(kotlin.collections/List<cc.noharry.agent.vfs/VfsMount>, kotlin.collections/Map<kotlin/String, cc.noharry.agent.vfs/VfsSource>): cc.noharry.agent.vfs/VfsFileSystem // cc.noharry.agent.vfs/VfsFileSystem.withOverlay|withOverlay(kotlin.collections.List<cc.noharry.agent.vfs.VfsMount>;kotlin.collections.Map<kotlin.String,cc.noharry.agent.vfs.VfsSource>){}[0]
+    final suspend fun deleteTree(kotlin/String): kotlin/Boolean // cc.noharry.agent.vfs/VfsFileSystem.deleteTree|deleteTree(kotlin.String){}[0]
+    final suspend fun list(kotlin/String): cc.noharry.agent.vfs/VfsListResult // cc.noharry.agent.vfs/VfsFileSystem.list|list(kotlin.String){}[0]
+    final suspend fun read(kotlin/String, kotlin/Long, kotlin/Int): cc.noharry.agent.vfs/VfsReadResult // cc.noharry.agent.vfs/VfsFileSystem.read|read(kotlin.String;kotlin.Long;kotlin.Int){}[0]
+    final suspend fun search(kotlin/String, kotlin/String, kotlin/Int, kotlin/Long): cc.noharry.agent.vfs/VfsSearchResult // cc.noharry.agent.vfs/VfsFileSystem.search|search(kotlin.String;kotlin.String;kotlin.Int;kotlin.Long){}[0]
+    final suspend fun stat(kotlin/String): cc.noharry.agent.vfs/VfsStatResult // cc.noharry.agent.vfs/VfsFileSystem.stat|stat(kotlin.String){}[0]
+    final suspend fun write(kotlin/String, kotlin/String, cc.noharry.agent.vfs/VfsWriteMode, kotlin/String? = ...): cc.noharry.agent.vfs/VfsWriteResult // cc.noharry.agent.vfs/VfsFileSystem.write|write(kotlin.String;kotlin.String;cc.noharry.agent.vfs.VfsWriteMode;kotlin.String?){}[0]
+
+    final object Companion { // cc.noharry.agent.vfs/VfsFileSystem.Companion|null[0]
+        final fun fromJson(kotlin/String, cc.noharry.agent.vfs/VfsSourceResolver): cc.noharry.agent.vfs/VfsFileSystem // cc.noharry.agent.vfs/VfsFileSystem.Companion.fromJson|fromJson(kotlin.String;cc.noharry.agent.vfs.VfsSourceResolver){}[0]
+    }
+}
+
+final class cc.noharry.agent.vfs/VfsMemorySource : cc.noharry.agent.vfs/VfsSource { // cc.noharry.agent.vfs/VfsMemorySource|null[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Long = ...) // cc.noharry.agent.vfs/VfsMemorySource.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Long){}[0]
+
+    final fun snapshot(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.vfs/VfsMemorySource.snapshot|snapshot(){}[0]
+    final suspend fun deleteTree(kotlin/String): kotlin/Boolean // cc.noharry.agent.vfs/VfsMemorySource.deleteTree|deleteTree(kotlin.String){}[0]
+    final suspend fun list(kotlin/String): cc.noharry.agent.vfs/VfsListResult // cc.noharry.agent.vfs/VfsMemorySource.list|list(kotlin.String){}[0]
+    final suspend fun read(kotlin/String, kotlin/Long, kotlin/Int): cc.noharry.agent.vfs/VfsReadResult // cc.noharry.agent.vfs/VfsMemorySource.read|read(kotlin.String;kotlin.Long;kotlin.Int){}[0]
+    final suspend fun search(kotlin/String, kotlin/String, kotlin/Int, kotlin/Long): cc.noharry.agent.vfs/VfsSearchResult // cc.noharry.agent.vfs/VfsMemorySource.search|search(kotlin.String;kotlin.String;kotlin.Int;kotlin.Long){}[0]
+    final suspend fun stat(kotlin/String): cc.noharry.agent.vfs/VfsStatResult // cc.noharry.agent.vfs/VfsMemorySource.stat|stat(kotlin.String){}[0]
+    final suspend fun write(kotlin/String, kotlin/String, cc.noharry.agent.vfs/VfsWriteMode, kotlin/String?): cc.noharry.agent.vfs/VfsWriteResult // cc.noharry.agent.vfs/VfsMemorySource.write|write(kotlin.String;kotlin.String;cc.noharry.agent.vfs.VfsWriteMode;kotlin.String?){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsMount { // cc.noharry.agent.vfs/VfsMount|null[0]
+    constructor <init>(kotlin/String, kotlin/String, cc.noharry.agent.vfs/VfsPath, cc.noharry.agent.vfs/VfsMountMode, kotlin/Int) // cc.noharry.agent.vfs/VfsMount.<init>|<init>(kotlin.String;kotlin.String;cc.noharry.agent.vfs.VfsPath;cc.noharry.agent.vfs.VfsMountMode;kotlin.Int){}[0]
+
+    final val id // cc.noharry.agent.vfs/VfsMount.id|{}id[0]
+        final fun <get-id>(): kotlin/String // cc.noharry.agent.vfs/VfsMount.id.<get-id>|<get-id>(){}[0]
+    final val mode // cc.noharry.agent.vfs/VfsMount.mode|{}mode[0]
+        final fun <get-mode>(): cc.noharry.agent.vfs/VfsMountMode // cc.noharry.agent.vfs/VfsMount.mode.<get-mode>|<get-mode>(){}[0]
+    final val priority // cc.noharry.agent.vfs/VfsMount.priority|{}priority[0]
+        final fun <get-priority>(): kotlin/Int // cc.noharry.agent.vfs/VfsMount.priority.<get-priority>|<get-priority>(){}[0]
+    final val source // cc.noharry.agent.vfs/VfsMount.source|{}source[0]
+        final fun <get-source>(): kotlin/String // cc.noharry.agent.vfs/VfsMount.source.<get-source>|<get-source>(){}[0]
+    final val target // cc.noharry.agent.vfs/VfsMount.target|{}target[0]
+        final fun <get-target>(): cc.noharry.agent.vfs/VfsPath // cc.noharry.agent.vfs/VfsMount.target.<get-target>|<get-target>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsMount.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsMount.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.vfs/VfsPath // cc.noharry.agent.vfs/VfsMount.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.vfs/VfsMountMode // cc.noharry.agent.vfs/VfsMount.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // cc.noharry.agent.vfs/VfsMount.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.vfs/VfsPath = ..., cc.noharry.agent.vfs/VfsMountMode = ..., kotlin/Int = ...): cc.noharry.agent.vfs/VfsMount // cc.noharry.agent.vfs/VfsMount.copy|copy(kotlin.String;kotlin.String;cc.noharry.agent.vfs.VfsPath;cc.noharry.agent.vfs.VfsMountMode;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsMount.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsMount.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsMount.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsPath { // cc.noharry.agent.vfs/VfsPath|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.vfs/VfsPath.<init>|<init>(kotlin.String){}[0]
+
+    final val segments // cc.noharry.agent.vfs/VfsPath.segments|{}segments[0]
+        final fun <get-segments>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.vfs/VfsPath.segments.<get-segments>|<get-segments>(){}[0]
+    final val value // cc.noharry.agent.vfs/VfsPath.value|{}value[0]
+        final fun <get-value>(): kotlin/String // cc.noharry.agent.vfs/VfsPath.value.<get-value>|<get-value>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsPath.component1|component1(){}[0]
+    final fun copy(kotlin/String = ...): cc.noharry.agent.vfs/VfsPath // cc.noharry.agent.vfs/VfsPath.copy|copy(kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsPath.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsPath.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsPath.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsReadAttributes { // cc.noharry.agent.vfs/VfsReadAttributes|null[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/Boolean> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Long> = ...) // cc.noharry.agent.vfs/VfsReadAttributes.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.Boolean>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Long>){}[0]
+
+    final val booleans // cc.noharry.agent.vfs/VfsReadAttributes.booleans|{}booleans[0]
+        final fun <get-booleans>(): kotlin.collections/Map<kotlin/String, kotlin/Boolean> // cc.noharry.agent.vfs/VfsReadAttributes.booleans.<get-booleans>|<get-booleans>(){}[0]
+    final val longs // cc.noharry.agent.vfs/VfsReadAttributes.longs|{}longs[0]
+        final fun <get-longs>(): kotlin.collections/Map<kotlin/String, kotlin/Long> // cc.noharry.agent.vfs/VfsReadAttributes.longs.<get-longs>|<get-longs>(){}[0]
+    final val strings // cc.noharry.agent.vfs/VfsReadAttributes.strings|{}strings[0]
+        final fun <get-strings>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.vfs/VfsReadAttributes.strings.<get-strings>|<get-strings>(){}[0]
+
+    final fun component1(): kotlin.collections/Map<kotlin/String, kotlin/Boolean> // cc.noharry.agent.vfs/VfsReadAttributes.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.vfs/VfsReadAttributes.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/Long> // cc.noharry.agent.vfs/VfsReadAttributes.component3|component3(){}[0]
+    final fun copy(kotlin.collections/Map<kotlin/String, kotlin/Boolean> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/Long> = ...): cc.noharry.agent.vfs/VfsReadAttributes // cc.noharry.agent.vfs/VfsReadAttributes.copy|copy(kotlin.collections.Map<kotlin.String,kotlin.Boolean>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.Long>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsReadAttributes.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsReadAttributes.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsReadAttributes.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsRoomResource { // cc.noharry.agent.vfs/VfsRoomResource|null[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., kotlin/String = ...) // cc.noharry.agent.vfs/VfsRoomResource.<init>|<init>(kotlin.String;kotlin.String;kotlin.String){}[0]
+
+    final val displayPath // cc.noharry.agent.vfs/VfsRoomResource.displayPath|{}displayPath[0]
+        final fun <get-displayPath>(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResource.displayPath.<get-displayPath>|<get-displayPath>(){}[0]
+    final val name // cc.noharry.agent.vfs/VfsRoomResource.name|{}name[0]
+        final fun <get-name>(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResource.name.<get-name>|<get-name>(){}[0]
+    final val searchableText // cc.noharry.agent.vfs/VfsRoomResource.searchableText|{}searchableText[0]
+        final fun <get-searchableText>(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResource.searchableText.<get-searchableText>|<get-searchableText>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResource.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResource.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResource.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.vfs/VfsRoomResource // cc.noharry.agent.vfs/VfsRoomResource.copy|copy(kotlin.String;kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsRoomResource.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsRoomResource.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsRoomResource.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsRoomSource : cc.noharry.agent.vfs/VfsSource { // cc.noharry.agent.vfs/VfsRoomSource|null[0]
+    constructor <init>(cc.noharry.agent.vfs/VfsRoomResourceAdapter, kotlin.collections/Set<kotlin/String> = ...) // cc.noharry.agent.vfs/VfsRoomSource.<init>|<init>(cc.noharry.agent.vfs.VfsRoomResourceAdapter;kotlin.collections.Set<kotlin.String>){}[0]
+
+    final suspend fun list(kotlin/String): cc.noharry.agent.vfs/VfsListResult // cc.noharry.agent.vfs/VfsRoomSource.list|list(kotlin.String){}[0]
+    final suspend fun read(kotlin/String, kotlin/Long, kotlin/Int): cc.noharry.agent.vfs/VfsReadResult // cc.noharry.agent.vfs/VfsRoomSource.read|read(kotlin.String;kotlin.Long;kotlin.Int){}[0]
+    final suspend fun search(kotlin/String, kotlin/String, kotlin/Int, kotlin/Long): cc.noharry.agent.vfs/VfsSearchResult // cc.noharry.agent.vfs/VfsRoomSource.search|search(kotlin.String;kotlin.String;kotlin.Int;kotlin.Long){}[0]
+    final suspend fun stat(kotlin/String): cc.noharry.agent.vfs/VfsStatResult // cc.noharry.agent.vfs/VfsRoomSource.stat|stat(kotlin.String){}[0]
+    final suspend fun write(kotlin/String, kotlin/String, cc.noharry.agent.vfs/VfsWriteMode, kotlin/String?): cc.noharry.agent.vfs/VfsWriteResult // cc.noharry.agent.vfs/VfsRoomSource.write|write(kotlin.String;kotlin.String;cc.noharry.agent.vfs.VfsWriteMode;kotlin.String?){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsRoomUpdateRow { // cc.noharry.agent.vfs/VfsRoomUpdateRow|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin/String? = ...) // cc.noharry.agent.vfs/VfsRoomUpdateRow.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String?){}[0]
+
+    final val expectedVersion // cc.noharry.agent.vfs/VfsRoomUpdateRow.expectedVersion|{}expectedVersion[0]
+        final fun <get-expectedVersion>(): kotlin/String? // cc.noharry.agent.vfs/VfsRoomUpdateRow.expectedVersion.<get-expectedVersion>|<get-expectedVersion>(){}[0]
+    final val fields // cc.noharry.agent.vfs/VfsRoomUpdateRow.fields|{}fields[0]
+        final fun <get-fields>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.vfs/VfsRoomUpdateRow.fields.<get-fields>|<get-fields>(){}[0]
+    final val key // cc.noharry.agent.vfs/VfsRoomUpdateRow.key|{}key[0]
+        final fun <get-key>(): kotlin/String // cc.noharry.agent.vfs/VfsRoomUpdateRow.key.<get-key>|<get-key>(){}[0]
+    final val resource // cc.noharry.agent.vfs/VfsRoomUpdateRow.resource|{}resource[0]
+        final fun <get-resource>(): kotlin/String // cc.noharry.agent.vfs/VfsRoomUpdateRow.resource.<get-resource>|<get-resource>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsRoomUpdateRow.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsRoomUpdateRow.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.vfs/VfsRoomUpdateRow.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.vfs/VfsRoomUpdateRow.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/String? = ...): cc.noharry.agent.vfs/VfsRoomUpdateRow // cc.noharry.agent.vfs/VfsRoomUpdateRow.copy|copy(kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsRoomUpdateRow.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsRoomUpdateRow.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsRoomUpdateRow.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsSearchMatch { // cc.noharry.agent.vfs/VfsSearchMatch|null[0]
+    constructor <init>(kotlin/String, kotlin/Int, kotlin/String) // cc.noharry.agent.vfs/VfsSearchMatch.<init>|<init>(kotlin.String;kotlin.Int;kotlin.String){}[0]
+
+    final val line // cc.noharry.agent.vfs/VfsSearchMatch.line|{}line[0]
+        final fun <get-line>(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchMatch.line.<get-line>|<get-line>(){}[0]
+    final val path // cc.noharry.agent.vfs/VfsSearchMatch.path|{}path[0]
+        final fun <get-path>(): kotlin/String // cc.noharry.agent.vfs/VfsSearchMatch.path.<get-path>|<get-path>(){}[0]
+    final val preview // cc.noharry.agent.vfs/VfsSearchMatch.preview|{}preview[0]
+        final fun <get-preview>(): kotlin/String // cc.noharry.agent.vfs/VfsSearchMatch.preview.<get-preview>|<get-preview>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsSearchMatch.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchMatch.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.vfs/VfsSearchMatch.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Int = ..., kotlin/String = ...): cc.noharry.agent.vfs/VfsSearchMatch // cc.noharry.agent.vfs/VfsSearchMatch.copy|copy(kotlin.String;kotlin.Int;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsSearchMatch.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsSearchMatch.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsSearchMatch.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsStat { // cc.noharry.agent.vfs/VfsStat|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ...) // cc.noharry.agent.vfs/VfsStat.<init>|<init>(kotlin.String;kotlin.String?;kotlin.Long?;kotlin.Long?){}[0]
+
+    final val modifiedAtMillis // cc.noharry.agent.vfs/VfsStat.modifiedAtMillis|{}modifiedAtMillis[0]
+        final fun <get-modifiedAtMillis>(): kotlin/Long? // cc.noharry.agent.vfs/VfsStat.modifiedAtMillis.<get-modifiedAtMillis>|<get-modifiedAtMillis>(){}[0]
+    final val revision // cc.noharry.agent.vfs/VfsStat.revision|{}revision[0]
+        final fun <get-revision>(): kotlin/String? // cc.noharry.agent.vfs/VfsStat.revision.<get-revision>|<get-revision>(){}[0]
+    final val sizeBytes // cc.noharry.agent.vfs/VfsStat.sizeBytes|{}sizeBytes[0]
+        final fun <get-sizeBytes>(): kotlin/Long? // cc.noharry.agent.vfs/VfsStat.sizeBytes.<get-sizeBytes>|<get-sizeBytes>(){}[0]
+    final val type // cc.noharry.agent.vfs/VfsStat.type|{}type[0]
+        final fun <get-type>(): kotlin/String // cc.noharry.agent.vfs/VfsStat.type.<get-type>|<get-type>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.vfs/VfsStat.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // cc.noharry.agent.vfs/VfsStat.component2|component2(){}[0]
+    final fun component3(): kotlin/Long? // cc.noharry.agent.vfs/VfsStat.component3|component3(){}[0]
+    final fun component4(): kotlin/Long? // cc.noharry.agent.vfs/VfsStat.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ..., kotlin/Long? = ..., kotlin/Long? = ...): cc.noharry.agent.vfs/VfsStat // cc.noharry.agent.vfs/VfsStat.copy|copy(kotlin.String;kotlin.String?;kotlin.Long?;kotlin.Long?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsStat.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsStat.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsStat.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.vfs/VfsWorkspaceManifest { // cc.noharry.agent.vfs/VfsWorkspaceManifest|null[0]
+    constructor <init>(kotlin/Int, kotlin/String, kotlin/String?, cc.noharry.agent.vfs/VfsPath, kotlin.collections/List<cc.noharry.agent.vfs/VfsMount>) // cc.noharry.agent.vfs/VfsWorkspaceManifest.<init>|<init>(kotlin.Int;kotlin.String;kotlin.String?;cc.noharry.agent.vfs.VfsPath;kotlin.collections.List<cc.noharry.agent.vfs.VfsMount>){}[0]
+
+    final val bundleVersion // cc.noharry.agent.vfs/VfsWorkspaceManifest.bundleVersion|{}bundleVersion[0]
+        final fun <get-bundleVersion>(): kotlin/String? // cc.noharry.agent.vfs/VfsWorkspaceManifest.bundleVersion.<get-bundleVersion>|<get-bundleVersion>(){}[0]
+    final val mounts // cc.noharry.agent.vfs/VfsWorkspaceManifest.mounts|{}mounts[0]
+        final fun <get-mounts>(): kotlin.collections/List<cc.noharry.agent.vfs/VfsMount> // cc.noharry.agent.vfs/VfsWorkspaceManifest.mounts.<get-mounts>|<get-mounts>(){}[0]
+    final val schemaVersion // cc.noharry.agent.vfs/VfsWorkspaceManifest.schemaVersion|{}schemaVersion[0]
+        final fun <get-schemaVersion>(): kotlin/Int // cc.noharry.agent.vfs/VfsWorkspaceManifest.schemaVersion.<get-schemaVersion>|<get-schemaVersion>(){}[0]
+    final val vfsContractVersion // cc.noharry.agent.vfs/VfsWorkspaceManifest.vfsContractVersion|{}vfsContractVersion[0]
+        final fun <get-vfsContractVersion>(): kotlin/String // cc.noharry.agent.vfs/VfsWorkspaceManifest.vfsContractVersion.<get-vfsContractVersion>|<get-vfsContractVersion>(){}[0]
+    final val workspaceRoot // cc.noharry.agent.vfs/VfsWorkspaceManifest.workspaceRoot|{}workspaceRoot[0]
+        final fun <get-workspaceRoot>(): cc.noharry.agent.vfs/VfsPath // cc.noharry.agent.vfs/VfsWorkspaceManifest.workspaceRoot.<get-workspaceRoot>|<get-workspaceRoot>(){}[0]
+
+    final fun component1(): kotlin/Int // cc.noharry.agent.vfs/VfsWorkspaceManifest.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.vfs/VfsWorkspaceManifest.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.vfs/VfsWorkspaceManifest.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.vfs/VfsPath // cc.noharry.agent.vfs/VfsWorkspaceManifest.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<cc.noharry.agent.vfs/VfsMount> // cc.noharry.agent.vfs/VfsWorkspaceManifest.component5|component5(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.vfs/VfsPath = ..., kotlin.collections/List<cc.noharry.agent.vfs/VfsMount> = ...): cc.noharry.agent.vfs/VfsWorkspaceManifest // cc.noharry.agent.vfs/VfsWorkspaceManifest.copy|copy(kotlin.Int;kotlin.String;kotlin.String?;cc.noharry.agent.vfs.VfsPath;kotlin.collections.List<cc.noharry.agent.vfs.VfsMount>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.vfs/VfsWorkspaceManifest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.vfs/VfsWorkspaceManifest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.vfs/VfsWorkspaceManifest.toString|toString(){}[0]
+}
+
+final object cc.noharry.agent.platform/DurableFileOps { // cc.noharry.agent.platform/DurableFileOps|null[0]
+    final fun deleteIfExists(kotlin/String): kotlin/Boolean // cc.noharry.agent.platform/DurableFileOps.deleteIfExists|deleteIfExists(kotlin.String){}[0]
+    final fun exists(kotlin/String): kotlin/Boolean // cc.noharry.agent.platform/DurableFileOps.exists|exists(kotlin.String){}[0]
+    final fun listFileNames(kotlin/String): kotlin.collections/List<kotlin/String> // cc.noharry.agent.platform/DurableFileOps.listFileNames|listFileNames(kotlin.String){}[0]
+    final fun mkdirs(kotlin/String) // cc.noharry.agent.platform/DurableFileOps.mkdirs|mkdirs(kotlin.String){}[0]
+    final fun readBytesOrNull(kotlin/String): kotlin/ByteArray? // cc.noharry.agent.platform/DurableFileOps.readBytesOrNull|readBytesOrNull(kotlin.String){}[0]
+    final fun syncDirectory(kotlin/String) // cc.noharry.agent.platform/DurableFileOps.syncDirectory|syncDirectory(kotlin.String){}[0]
+    final fun writeAtomically(kotlin/String, kotlin/String, kotlin/ByteArray) // cc.noharry.agent.platform/DurableFileOps.writeAtomically|writeAtomically(kotlin.String;kotlin.String;kotlin.ByteArray){}[0]
+}
+
+final object cc.noharry.agent.platform/PlatformClock { // cc.noharry.agent.platform/PlatformClock|null[0]
+    final fun currentTimeMillis(): kotlin/Long // cc.noharry.agent.platform/PlatformClock.currentTimeMillis|currentTimeMillis(){}[0]
+    final fun elapsedSince(kotlin.time/TimeMark): kotlin.time/Duration // cc.noharry.agent.platform/PlatformClock.elapsedSince|elapsedSince(kotlin.time.TimeMark){}[0]
+    final fun markNow(): kotlin.time/TimeMark // cc.noharry.agent.platform/PlatformClock.markNow|markNow(){}[0]
+    final fun monotonicMillis(): kotlin/Long // cc.noharry.agent.platform/PlatformClock.monotonicMillis|monotonicMillis(){}[0]
+    final fun monotonicNanos(): kotlin/Long // cc.noharry.agent.platform/PlatformClock.monotonicNanos|monotonicNanos(){}[0]
+}
+
+final object cc.noharry.agent.platform/PlatformSha256 { // cc.noharry.agent.platform/PlatformSha256|null[0]
+    final fun digest(kotlin/ByteArray): kotlin/ByteArray // cc.noharry.agent.platform/PlatformSha256.digest|digest(kotlin.ByteArray){}[0]
+    final fun hex(kotlin/ByteArray): kotlin/String // cc.noharry.agent.platform/PlatformSha256.hex|hex(kotlin.ByteArray){}[0]
+}
+
+final object cc.noharry.agent.platform/PlatformStoreLocks { // cc.noharry.agent.platform/PlatformStoreLocks|null[0]
+    final fun tryAcquire(kotlin/String): cc.noharry.agent.platform/StoreLock? // cc.noharry.agent.platform/PlatformStoreLocks.tryAcquire|tryAcquire(kotlin.String){}[0]
+}
+
+final const val cc.noharry.agent.vfs/VFS_ENTRY_DIR // cc.noharry.agent.vfs/VFS_ENTRY_DIR|{}VFS_ENTRY_DIR[0]
+    final fun <get-VFS_ENTRY_DIR>(): kotlin/String // cc.noharry.agent.vfs/VFS_ENTRY_DIR.<get-VFS_ENTRY_DIR>|<get-VFS_ENTRY_DIR>(){}[0]
+final const val cc.noharry.agent.vfs/VFS_ENTRY_FILE // cc.noharry.agent.vfs/VFS_ENTRY_FILE|{}VFS_ENTRY_FILE[0]
+    final fun <get-VFS_ENTRY_FILE>(): kotlin/String // cc.noharry.agent.vfs/VFS_ENTRY_FILE.<get-VFS_ENTRY_FILE>|<get-VFS_ENTRY_FILE>(){}[0]
+
+final fun cc.noharry.agent.platform/createSingleThreadWriterExecution(kotlin/String): cc.noharry.agent.platform/WriterExecution // cc.noharry.agent.platform/createSingleThreadWriterExecution|createSingleThreadWriterExecution(kotlin.String){}[0]

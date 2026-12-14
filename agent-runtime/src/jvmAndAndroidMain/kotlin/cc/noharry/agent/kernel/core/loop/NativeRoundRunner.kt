@@ -583,7 +583,7 @@ internal class NativeRoundRunner(
         if (event.name == CALL_TOOL_NAME && context.toolSet.defersBackendTools) {
             context.summaryBuilder.recordToolCall(event.name, event.argumentsJson)
             sessionRecorder.recordToolStarted(context.toolContext, event, source = null)
-            val result = invalidCallToolResult()
+            val result = context.toolSet.invalidCallToolResult(event)
             sessionRecorder.recordToolFinished(context.toolContext, event, source = null, resultJson = result)
             context.toolResults.appendToolResult(event, result, context.nextReasoningContentForHistory(), context.thinkingSignature)
             return null

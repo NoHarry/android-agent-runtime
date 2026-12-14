@@ -1,7 +1,5 @@
 package cc.noharry.agent.androiduse
 
-import kotlin.math.roundToInt
-
 /**
  * What the provider needs from the device. The accessibility service implements it; tests use a fake,
  * so observation, validation and coordinate rules stay plain JVM code.
@@ -17,13 +15,20 @@ internal interface AndroidUseDevice {
 
     suspend fun readScreen(displayId: Int): ScreenState
 
-    /** A screenshot scaled to at most [maxPixels], or null when this device cannot take one. */
-    suspend fun capture(displayId: Int, maxPixels: Int): ScreenCapture?
+    /** A screenshot scaled to [viewport]'s logical dimensions, or null when this device cannot take one. */
+    suspend fun capture(displayId: Int, viewport: AndroidUseViewport): ScreenCapture?
+
+    /**
+     * Lightweight visual signature capture for internal change verification, decoupled from JPEG encoding and
+     * model image attachment. Returns null when visual capture is unavailable.
+     */
+    suspend fun captureSignature(displayId: Int): ByteArray? = null
 
     /** Clicks the live node behind [handle] or its nearest clickable ancestor; false lets the caller tap. */
     suspend fun click(handle: Int): Boolean
 
-    suspend fun stroke(displayId: Int, stroke: Stroke): Boolean
+    /** Dispatches a single continuous gesture path (tap, swipe, or multi-point draw_path) in physical display pixels. */
+    suspend fun stroke(displayId: Int, path: GesturePath): Boolean
 
     /** Sets text on [handle], or on the focused editable node when [handle] is null. */
     suspend fun setText(handle: Int?, text: String): Boolean
@@ -40,7 +45,10 @@ internal interface AndroidUseDevice {
     suspend fun awaitSettled(quietMillis: Long, maxMillis: Long)
 }
 
-/** A rectangle in display pixels. */
+/** Raised when the device attempted a screenshot on a capable API level and the capture call failed. */
+internal class ScreenshotCaptureException(message: String, cause: Throwable? = null) : RuntimeException(message, cause)
+
+/** A rectangle in display pixels (or projected logical pixels when passed through [AndroidUseViewport.toLogicalRect]). */
 internal data class PixelRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
     val centerX: Int get() = (left + right) / 2
     val centerY: Int get() = (top + bottom) / 2
@@ -50,9 +58,6 @@ internal data class PixelRect(val left: Int, val top: Int, val right: Int, val b
     fun isEmpty(): Boolean = right <= left || bottom <= top
 
     fun contains(x: Int, y: Int): Boolean = x in left until right && y in top until bottom
-
-    fun scaled(scale: Double): PixelRect =
-        PixelRect((left * scale).roundToInt(), (top * scale).roundToInt(), (right * scale).roundToInt(), (bottom * scale).roundToInt())
 }
 
 /** One visible accessibility node, flattened. [handle] names the live node until its display is read again. */
@@ -71,6 +76,16 @@ internal data class ScreenNode(
     val className: String = "",
     /** Present on sliders and progress bars that report their value. */
     val range: NodeRange? = null,
+    /** Non-null for checkable widgets (CheckBox, Switch, RadioButton, ToggleButton). */
+    val checked: Boolean? = null,
+    val selected: Boolean = false,
+    val focused: Boolean = false,
+    val enabled: Boolean = true,
+    /** Non-null when the node exposes expand/collapse accessibility actions. */
+    val expanded: Boolean? = null,
+    val hint: String = "",
+    val password: Boolean = false,
+    val heading: Boolean = false,
 )
 
 internal data class NodeRange(val min: Float, val max: Float, val current: Float)
@@ -98,11 +113,37 @@ internal data class ScreenState(
     val nodes: List<ScreenNode>,
     /** Status bar, dock and other system windows: their system controls are off limits to Android Use. */
     val systemAreas: List<PixelRect> = emptyList(),
+    /** Display rotation in degrees (0, 90, 180, 270). */
+    val rotation: Int = 0,
+    /** Best-effort foreground activity or window class name for loop detection scoping. */
+    val activityName: String = "",
 ) {
     fun inSystemArea(x: Int, y: Int): Boolean = systemAreas.any { it.contains(x, y) }
 
-    /** Changes when the visible package or any node's text, place or role changes. */
-    fun fingerprint(): Int = listOf(packageName, nodes.map { listOf(it.text, it.description, it.bounds, it.editable) }).hashCode()
+    /** Changes when the visible package, activity, viewport geometry, or any node's visible state changes. */
+    fun fingerprint(): Int = listOf(
+        packageName,
+        activityName,
+        width,
+        height,
+        rotation,
+        nodes.map {
+            listOf(
+                redactedNodeText(it),
+                redactedNodeDescription(it),
+                redactedNodeHint(it),
+                it.bounds,
+                it.editable,
+                it.checked,
+                it.selected,
+                it.focused,
+                it.enabled,
+                it.expanded,
+                it.password,
+                it.range,
+            )
+        },
+    ).hashCode()
 }
 
 /**
@@ -127,7 +168,13 @@ internal fun visuallyChanged(before: ByteArray?, after: ByteArray?): Boolean? {
  * True when any cell around [focus] (display pixels) changed: a play/pause icon flipping under the finger is a
  * few cells, too small for the whole-screen test. Null when the signatures cannot be compared.
  */
-internal fun visuallyChangedNear(before: ByteArray?, after: ByteArray?, focus: PixelRect, displayWidth: Int, displayHeight: Int): Boolean? {
+internal fun visuallyChangedNear(
+    before: ByteArray?,
+    after: ByteArray?,
+    focus: PixelRect,
+    displayWidth: Int,
+    displayHeight: Int,
+): Boolean? {
     if (before == null || after == null || before.size != SIGNATURE_WIDTH * SIGNATURE_HEIGHT || after.size != before.size) return null
     if (displayWidth <= 0 || displayHeight <= 0) return null
     val columns = (focus.left * SIGNATURE_WIDTH / displayWidth).coerceIn(0, SIGNATURE_WIDTH - 1)..
@@ -155,9 +202,6 @@ internal sealed interface LaunchOutcome {
 
     data object NotFound : LaunchOutcome
 }
-
-/** A gesture from one point to another in display pixels; a tap starts and ends in the same place. */
-internal data class Stroke(val fromX: Int, val fromY: Int, val toX: Int, val toY: Int, val durationMs: Long)
 
 internal enum class GlobalKey(val wireName: String) {
     BACK("back"),

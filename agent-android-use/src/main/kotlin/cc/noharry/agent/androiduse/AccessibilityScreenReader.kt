@@ -5,6 +5,7 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.view.Surface
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 
@@ -31,8 +32,19 @@ internal class AccessibilityScreenReader(
         val liveNodes = HashMap<Int, AccessibilityNodeInfo>()
         windows.forEach { window -> window.root?.let { root -> walk(root, nodes, liveNodes) } }
         live.publish(displayId, liveNodes)
-        val size = displaySize(service, displayId)
-        return ScreenState(displayId, size.x, size.y, foregroundPackage(windows), nodes, systemAreas(windows, size))
+        val (size, rotation) = displayMetrics(service, displayId, nodes)
+        val pkg = foregroundPackage(windows)
+        val activity = AndroidUseServiceHolder.activityFor(pkg)
+        return ScreenState(
+            displayId = displayId,
+            width = size.x,
+            height = size.y,
+            packageName = pkg,
+            nodes = nodes,
+            systemAreas = systemAreas(windows, size),
+            rotation = rotation,
+            activityName = activity,
+        )
     }
 
     /** Status bar and dock windows; the device puts climate and seat controls there. */
@@ -60,10 +72,16 @@ internal class AccessibilityScreenReader(
 
     private fun AccessibilityNodeInfo.toScreenNode(handle: Int, ancestorClickable: Boolean): ScreenNode {
         val rect = Rect().also(::getBoundsInScreen)
+        val rawText = text?.toString()?.trim().orEmpty()
+        val rawDesc = contentDescription?.toString()?.trim().orEmpty()
+        val rawHint = hintText?.toString()?.trim().orEmpty()
+        val safeText = if (isPassword) (if (rawText.isNotEmpty()) REDACTED_PASSWORD else "") else rawText
+        val safeDesc = if (isPassword && rawText.isNotEmpty() && rawDesc.contains(rawText)) REDACTED_PASSWORD else rawDesc
+        val safeHint = if (isPassword && rawText.isNotEmpty() && rawHint.contains(rawText)) "" else rawHint
         return ScreenNode(
             handle = handle,
-            text = text?.toString()?.trim().orEmpty(),
-            description = contentDescription?.toString()?.trim().orEmpty(),
+            text = safeText,
+            description = safeDesc,
             viewId = viewIdResourceName.orEmpty(),
             packageName = packageName?.toString().orEmpty(),
             bounds = PixelRect(rect.left, rect.top, rect.right, rect.bottom),
@@ -73,7 +91,24 @@ internal class AccessibilityScreenReader(
             scrollable = isScrollable,
             className = className?.toString()?.substringAfterLast('.').orEmpty(),
             range = rangeInfo?.let { NodeRange(it.min, it.max, it.current) },
+            checked = if (isCheckable || isChecked) isChecked else null,
+            selected = isSelected,
+            focused = isFocused,
+            enabled = isEnabled,
+            expanded = expandedState(),
+            hint = safeHint,
+            password = isPassword,
+            heading = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isHeading else false,
         )
+    }
+
+    private fun AccessibilityNodeInfo.expandedState(): Boolean? {
+        val actions = actionList ?: return null
+        return when {
+            actions.any { it.id == AccessibilityNodeInfo.ACTION_COLLAPSE } -> true
+            actions.any { it.id == AccessibilityNodeInfo.ACTION_EXPAND } -> false
+            else -> null
+        }
     }
 
     private fun windowsOf(service: AccessibilityService, displayId: Int): List<AccessibilityWindowInfo> =
@@ -92,9 +127,20 @@ internal class AccessibilityScreenReader(
             .orEmpty()
 
     @Suppress("DEPRECATION")
-    private fun displaySize(service: AccessibilityService, displayId: Int): Point {
+    private fun displayMetrics(service: AccessibilityService, displayId: Int, nodes: List<ScreenNode>): Pair<Point, Int> {
         val display = service.getSystemService(DisplayManager::class.java)?.getDisplay(displayId)
-        return Point().also { size -> display?.getRealSize(size) }
+        val size = Point().also { display?.getRealSize(it) }
+        if (size.x <= 0 || size.y <= 0) {
+            size.x = nodes.maxOfOrNull { it.bounds.right }?.coerceAtLeast(1) ?: 1
+            size.y = nodes.maxOfOrNull { it.bounds.bottom }?.coerceAtLeast(1) ?: 1
+        }
+        val rotation = when (display?.rotation) {
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 0
+        }
+        return size to rotation
     }
 }
 

@@ -40,12 +40,17 @@ internal class Salvage(
 ) {
     private val failures = ArrayList<FactRecord>()
     private val target = File(root, SALVAGE_DATABASE)
+    private val targetBlobs = File(root, SALVAGE_BLOBS)
 
     /** Copies what [old] (the store's open storage, or null to open the root's file read-only) still reads. */
     fun build(cause: Throwable, old: LogStorage?) {
         filesOf(target).forEach { it.delete() }
+        targetBlobs.deleteRecursively()
         val source = old ?: runCatching { factory.open(File(root, LogSchema.DATABASE), readOnly = true) { CommitBatch() } }.getOrNull()
         try {
+            if (!targetBlobs.mkdirs() && !targetBlobs.isDirectory) {
+                throw IOException("Cannot create salvage CAS directory ${targetBlobs.path}.")
+            }
             val fresh = factory.open(target, readOnly = false) { CommitBatch() }
             try {
                 copyAll(source, fresh, cause)
@@ -57,6 +62,7 @@ internal class Salvage(
             checkWalEmpty()
         } catch (failure: Throwable) {
             filesOf(target).forEach { it.delete() }
+            targetBlobs.deleteRecursively()
             throw failure
         } finally {
             if (old == null) runCatching { source?.close() }
@@ -84,7 +90,14 @@ internal class Salvage(
         val kept = runCatching { source?.metaEntries().orEmpty() }.getOrDefault(emptyMap())
             .filterKeys { !it.startsWith(SALVAGED_PREFIX) && it != LogSchema.META_EPOCH }
         val floor = runCatching { source?.lastLogId() }.getOrNull() ?: logs.maxOfOrNull { it.log } ?: -1
-        val meta = kept + mapOf(LogSchema.META_LOG_ID_FLOOR to maxOf(floor, kept[LogSchema.META_LOG_ID_FLOOR]?.toLongOrNull() ?: -1).toString(), LogSchema.META_EPOCH to UUID.randomUUID().toString())
+        val oldBlobGen = kept[LogSchema.META_BLOB_GENERATION]?.toLongOrNull() ?: 0L
+        val freshBlobGen = runCatching { fresh.meta(LogSchema.META_BLOB_GENERATION)?.toLongOrNull() }.getOrNull() ?: 0L
+        val blobGenMeta = maxOf(oldBlobGen, freshBlobGen).takeIf { it > 0L }
+            ?.let { mapOf(LogSchema.META_BLOB_GENERATION to it.toString()) }.orEmpty()
+        val meta = kept + blobGenMeta + mapOf(
+            LogSchema.META_LOG_ID_FLOOR to maxOf(floor, kept[LogSchema.META_LOG_ID_FLOOR]?.toLongOrNull() ?: -1).toString(),
+            LogSchema.META_EPOCH to UUID.randomUUID().toString(),
+        )
         fresh.commit(CommitBatch(meta = meta))
     }
 
@@ -182,7 +195,8 @@ internal class Salvage(
     }
 
     companion object {
-        const val SALVAGE_DATABASE = "log.db.salvage"
+        const val SALVAGE_DATABASE = LogSchema.SALVAGE_DATABASE
+        const val SALVAGE_BLOBS = LogSchema.SALVAGE_BLOBS_DIR
 
         /** The marker of a salvage whose database is complete and is being put in place; it names the folder. */
         const val MARKER = "log.db.salvage-complete"
@@ -195,7 +209,7 @@ internal class Salvage(
 
         /**
          * At an open by the process holding `writer.lock` (1.10, step 2): finishes a replacement the marker says was
-         * under way, or removes a salvage file without a marker. True when it changed anything.
+         * under way, or removes a salvage file and staged CAS directory without a marker. True when it changed anything.
          */
         fun rollForward(root: File, factory: LogStorageFactory, move: (File, File) -> Unit = ::rename): Boolean {
             val marker = File(root, MARKER)
@@ -207,7 +221,10 @@ internal class Salvage(
             // No marker: a salvage that never finished, possibly cut short. It is never put in place.
             val leftovers = filesOf(File(root, SALVAGE_DATABASE)).filter { it.exists() }
             leftovers.forEach { it.delete() }
-            return leftovers.isNotEmpty()
+            val leftoverBlobs = File(root, SALVAGE_BLOBS)
+            val hadBlobs = leftoverBlobs.exists()
+            if (hadBlobs) leftoverBlobs.deleteRecursively()
+            return leftovers.isNotEmpty() || hadBlobs
         }
 
         private fun writeMarker(root: File, aside: String, factory: LogStorageFactory) {
@@ -221,16 +238,29 @@ internal class Salvage(
         }
 
         /**
-         * The moves of a replacement, each skipped when done already: the old WAL and shared memory, then the old
-         * database, aside; the salvaged database in; the root synced; the marker removed.
+         * The moves of a replacement, each skipped when done already: the old WAL, shared memory, database, and CAS
+         * `blobs/` directory move aside into [aside]; `blobs.salvage` moves into `blobs/`; the salvaged database moves
+         * into `log.db`; the root is synced; the marker is removed.
          */
         private fun finish(root: File, aside: File, factory: LogStorageFactory, move: (File, File) -> Unit) {
             val salvaged = File(root, SALVAGE_DATABASE)
             val database = File(root, LogSchema.DATABASE)
+            val salvagedBlobs = File(root, SALVAGE_BLOBS)
+            val liveBlobs = File(root, LogSchema.BLOBS_DIR)
+            val asideBlobs = File(aside, LogSchema.BLOBS_DIR)
+            if ((salvaged.isFile || salvagedBlobs.exists()) && !aside.isDirectory && !aside.mkdir()) {
+                throw IOException("Cannot create ${aside.path}.")
+            }
             if (salvaged.isFile) {
-                if (!aside.isDirectory && !aside.mkdir()) throw IOException("Cannot create ${aside.path}.")
                 listOf("-wal", "-shm", "").map { File(root, LogSchema.DATABASE + it) }.filter { it.exists() }
                     .forEach { file -> move(file, File(aside, file.name)) }
+            }
+            if (salvagedBlobs.exists()) {
+                if (liveBlobs.exists() && !asideBlobs.exists()) move(liveBlobs, asideBlobs)
+                factory.syncDirectory(aside)
+                move(salvagedBlobs, liveBlobs)
+            }
+            if (salvaged.isFile) {
                 factory.syncDirectory(aside)
                 // The salvaged database was checkpointed and closed before the marker was written: its WAL is empty.
                 listOf("-wal", "-shm").map { File(root, SALVAGE_DATABASE + it) }.forEach { it.delete() }

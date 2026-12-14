@@ -102,7 +102,7 @@ internal abstract class StoreFailureTest {
         val bytes = "picture bytes".toByteArray()
         val sha = log.putBlob(bytes, "image/png")
         val failNext = AtomicBoolean(true)
-        fixture.faults.hook = { table, _ -> if (table == "blobs" && failNext.getAndSet(false)) throw IllegalStateException("disk full") }
+        fixture.faults.hook = { table, _ -> if (table == "blob_objects" && failNext.getAndSet(false)) throw IllegalStateException("disk full") }
         val other = log.append(RecordType.MESSAGE, obj("by" to "another caller"))
         assertThrows(LogFailedException::class.java) { log.flushNow(other.seq) }
 

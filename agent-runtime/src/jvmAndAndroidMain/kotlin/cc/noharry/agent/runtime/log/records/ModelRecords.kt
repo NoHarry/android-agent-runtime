@@ -1,6 +1,7 @@
 package cc.noharry.agent.runtime.log.records
 
 import cc.noharry.agent.TurnError
+import cc.noharry.agent.kernel.core.loop.LEGACY_IMAGE_FOLD_STEP
 import cc.noharry.agent.runtime.log.RecordType
 import cc.noharry.agent.spi.model.ModelRef
 import kotlinx.serialization.json.JsonElement
@@ -10,17 +11,26 @@ import kotlinx.serialization.json.JsonElement
 internal enum class HeaderReason { INITIAL, CHANGE, FALLBACK }
 
 /** How a request views the history's images (`ModelImageRequestView`'s settings). */
-internal data class ImageViewJson(val enabled: Boolean, val keepNewest: Int) {
+internal data class ImageViewJson(
+    val enabled: Boolean,
+    val keepNewest: Int,
+    val foldStep: Int? = null,
+) {
+    /** Effective fold step: absent in legacy Format 3 records, which always folded 3 at a time. */
+    val effectiveFoldStep: Int get() = foldStep ?: LEGACY_IMAGE_FOLD_STEP
+
     companion object : Shape<ImageViewJson>() {
         private val enabled = required("enabled", Values.BOOLEAN)
         private val keepNewest = required("keepNewest", Values.INT)
+        private val foldStep = optional("foldStep", Values.INT)
 
         override fun write(value: ImageViewJson, out: FieldWriter) {
             out[enabled] = value.enabled
             out[keepNewest] = value.keepNewest
+            out[foldStep] = value.foldStep
         }
 
-        override fun read(fields: FieldReader) = ImageViewJson(fields[enabled], fields[keepNewest])
+        override fun read(fields: FieldReader) = ImageViewJson(fields[enabled], fields[keepNewest], fields[foldStep])
     }
 }
 

@@ -26,7 +26,9 @@ internal class JdbcLogStorage private constructor(
     private val readers: ArrayBlockingQueue<Connection>,
     private val opened: Map<String, String>,
     faults: StorageFaults?,
-) : SqlLogStorage(mode, faults) {
+    cas: CasBlobStore,
+    database: File,
+) : SqlLogStorage(mode, faults, cas, database) {
     private val writeLock = ReentrantLock()
     private val all = listOfNotNull(writer) + readers.toList()
 
@@ -66,13 +68,14 @@ internal class JdbcLogStorage private constructor(
 
         private fun openAll(database: File, readOnly: Boolean, init: () -> CommitBatch, opened: MutableList<Connection>): LogStorage {
             if (readOnly && !database.isFile) throw FileNotFoundException("${database.path} does not exist yet.")
+            val cas = CasBlobStore(LogSchema.blobsDirForDatabase(database), ::syncDirectory)
             val url = "jdbc:sqlite:${database.path}"
             var mode = StorageMode.LOCKED
             var settings = emptyMap<String, String>()
             val writer = if (readOnly) null else connect(url, opened).also { connection ->
                 val session = JdbcSession(connection)
-                mode = openWriter(session, database, init)
-                settings = SqlSetup.settings(session)
+                mode = openWriter(session, database, init, cas)
+                if (mode == StorageMode.WRITER) settings = SqlSetup.settings(session)
             }
             val readers = ArrayBlockingQueue<Connection>(READERS)
             repeat(READERS) { readers.put(connect(url, opened).also(::configureReader)) }
@@ -81,29 +84,36 @@ internal class JdbcLogStorage private constructor(
                 opened.remove(writer)
                 writer.close()
             }
-            return JdbcLogStorage(mode, writer.takeIf { mode == StorageMode.WRITER }, readers, settings, faults)
+            return JdbcLogStorage(mode, writer.takeIf { mode == StorageMode.WRITER }, readers, settings, faults, cas, database)
         }
 
         /** Sets the writing connection up (1.8) and creates the database when it is new; returns what it opens as. */
-        private fun openWriter(session: JdbcSession, database: File, init: () -> CommitBatch): StorageMode {
+        private fun openWriter(session: JdbcSession, database: File, init: () -> CommitBatch, cas: CasBlobStore): StorageMode {
             session.execute("PRAGMA busy_timeout = ${LogSchema.BUSY_TIMEOUT_MILLIS}")
             val found = SqlSetup.inspect(session)
-            if (found.isNew) SqlSetup.prepareNew(session)
+            if (!found.isNew) {
+                val mode = SqlSetup.modeOf(found, database)
+                if (mode != StorageMode.WRITER) return mode
+            } else {
+                SqlSetup.prepareNew(session)
+            }
             val journal = session.text("PRAGMA journal_mode = WAL")
             check(journal.equals("wal", ignoreCase = true)) { "${database.path} could not enter WAL mode ($journal)." }
             WRITER_SETTINGS.forEach(session::execute)
             if (found.isNew) {
                 SqlSetup.ensureIncrementalVacuum(session)
-                SqlCommit.create(session, init())
-                return StorageMode.WRITER
+                SqlCommit.create(session, init(), cas)
             }
-            return SqlSetup.modeOf(found, database)
+            return StorageMode.WRITER
         }
 
         private fun readMode(session: JdbcSession, database: File): StorageMode {
             val found = SqlSetup.inspect(session)
             if (found.isNew) throw FileNotFoundException("${database.path} has not been created yet.")
-            return if (SqlSetup.modeOf(found, database) == StorageMode.NEWER_FORMAT) StorageMode.NEWER_FORMAT else StorageMode.LOCKED
+            return when (val mode = SqlSetup.modeOf(found, database)) {
+                StorageMode.NEWER_FORMAT, StorageMode.NEEDS_MIGRATION -> mode
+                else -> StorageMode.LOCKED
+            }
         }
 
         private fun configureReader(connection: Connection) {

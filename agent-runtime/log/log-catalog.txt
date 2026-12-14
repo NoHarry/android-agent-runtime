@@ -150,6 +150,7 @@ request.header
   imageView object
   imageView.enabled boolean
   imageView.keepNewest int
+  imageView.foldStep int?
   wire string
 
 request.tools
@@ -499,15 +500,16 @@ canonical-request
   messages[].additions string[]?
 
 schema
-  user_version 1
+  user_version 2
   application_id 0x41474C47
   page_size 4096
   auto_vacuum INCREMENTAL
   logs CREATE TABLE logs (log INTEGER PRIMARY KEY AUTOINCREMENT, thread TEXT UNIQUE, created INTEGER NOT NULL, deleting INTEGER NOT NULL DEFAULT 0)
   records CREATE TABLE records (id INTEGER PRIMARY KEY, t INTEGER NOT NULL, type TEXT NOT NULL, span TEXT, turn TEXT, cause TEXT, ign INTEGER NOT NULL, data TEXT NOT NULL)
-  blobs CREATE TABLE blobs (sha256 BLOB NOT NULL, part INTEGER NOT NULL, bytes BLOB NOT NULL, PRIMARY KEY (sha256, part)) WITHOUT ROWID
+  blob_objects CREATE TABLE blob_objects (sha256 BLOB PRIMARY KEY, bytes INTEGER NOT NULL, generation INTEGER NOT NULL, storage_format INTEGER NOT NULL, created INTEGER NOT NULL) WITHOUT ROWID
   blob_refs CREATE TABLE blob_refs (log INTEGER NOT NULL, sha256 BLOB NOT NULL, PRIMARY KEY (log, sha256)) WITHOUT ROWID
-  blob_refs_sha256 CREATE INDEX blob_refs_sha256 ON blob_refs (sha256)
+  idx_blob_refs_sha CREATE INDEX IF NOT EXISTS idx_blob_refs_sha ON blob_refs (sha256, log)
+  blob_gc CREATE TABLE blob_gc (sha256 BLOB NOT NULL, generation INTEGER NOT NULL, queued_at INTEGER NOT NULL, PRIMARY KEY (sha256, generation)) WITHOUT ROWID
   snapshots CREATE TABLE snapshots (log INTEGER NOT NULL, projection TEXT NOT NULL, part INTEGER NOT NULL, version INTEGER NOT NULL, seq INTEGER NOT NULL, from_seq INTEGER NOT NULL, state BLOB NOT NULL, PRIMARY KEY (log, projection, part)) WITHOUT ROWID
   indexes CREATE TABLE indexes (name TEXT NOT NULL, log INTEGER NOT NULL, seq INTEGER NOT NULL, state BLOB NOT NULL, PRIMARY KEY (name, log)) WITHOUT ROWID
   meta CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID

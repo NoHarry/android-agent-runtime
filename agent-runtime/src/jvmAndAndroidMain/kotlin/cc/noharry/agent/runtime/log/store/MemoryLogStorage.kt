@@ -12,14 +12,31 @@ import kotlin.concurrent.withLock
  * commit applies its changes; [writeLock] keeps one commit at a time and is held through a whole commit, test hooks
  * included, so reads never wait for a commit to be written, as SQLite's readers in WAL mode do not.
  */
+internal class MemoryBlobObject(
+    val sha256: String,
+    val bytes: ByteArray,
+    val generation: Long,
+    val storageFormat: Int,
+    val created: Long,
+)
+
+internal data class MemoryBlobGcEntry(
+    val sha256: String,
+    val generation: Long,
+    val queuedAt: Long,
+)
+
 internal class MemoryDatabase {
     val lock = ReentrantLock()
     val writeLock = ReentrantLock()
     val logs = TreeMap<Long, LogRow>()
     var lastLogId = -1L
     val records = TreeMap<Long, RecordRow>()
-    val blobs = HashMap<String, ByteArray>()
+    val blobObjects = HashMap<String, MemoryBlobObject>()
     val blobRefs = HashMap<Long, LinkedHashSet<String>>()
+    val blobGc = LinkedHashSet<MemoryBlobGcEntry>()
+    val activeBlobPins = HashMap<BlobPinKey, Int>()
+    var blobGeneration = 0L
     val snapshots = TreeMap<SnapshotKey, List<SnapshotRow>>(compareBy<SnapshotKey>({ it.log }, { it.projection }))
     val indexes = TreeMap<Pair<String, Long>, IndexRow>(compareBy<Pair<String, Long>>({ it.first }, { it.second }))
     val meta = TreeMap<String, String>()
@@ -47,12 +64,19 @@ internal class MemoryLogStorage(
 
     override fun transaction(block: (write: (CommitBatch) -> Unit) -> Unit) {
         open()
-        check(mode == StorageMode.WRITER) { "This storage only reads ($mode)." }
+        requireWriter()
         database.writeLock.withLock {
             val commit = MemoryCommit(database, faults)
             block { batch -> commit.stage(batch) }
             commit.applyAll()
         }
+    }
+
+    private fun requireWriter() {
+        if (mode == StorageMode.NEEDS_MIGRATION) {
+            error("This log store uses legacy schema v1 and requires offline migration to v${LogSchema.USER_VERSION}.")
+        }
+        check(mode == StorageMode.WRITER) { "This storage only reads ($mode)." }
     }
 
     override fun logs(): List<LogRow> = read { database.logs.values.toList() }
@@ -64,7 +88,7 @@ internal class MemoryLogStorage(
         database.logs.values.filter { it.thread != null && !it.deleting }.map { row ->
             val records = database.records.subMap(LogSchema.recordId(row.log, 0), true, LogSchema.recordId(row.log, LogSchema.MAX_SEQ), true).values
             val text = records.sumOf { it.data.length.toLong() * 2 }
-            val blobs = database.blobRefs[row.log].orEmpty().sumOf { database.blobs[it]?.size?.toLong() ?: 0 }
+            val blobs = database.blobRefs[row.log].orEmpty().sumOf { database.blobObjects[it]?.bytes?.size?.toLong() ?: 0 }
             MemoryLogUsage(checkNotNull(row.thread), text + blobs, records.lastOrNull()?.t ?: row.created)
         }
     }
@@ -92,8 +116,49 @@ internal class MemoryLogStorage(
         }
     }
 
-    override fun blob(log: Long, sha256: String): ByteArray? = read {
-        if (database.blobRefs[log]?.contains(sha256) != true) null else database.blobs[sha256]?.copyOf()
+    override fun blob(log: Long, sha256: String): ByteArray? {
+        open()
+        if (mode == StorageMode.NEEDS_MIGRATION) {
+            error("This log store uses legacy schema v1 and requires offline migration to v${LogSchema.USER_VERSION}.")
+        }
+        if (!LogSchema.isSha256(sha256)) return null
+        val snapshot = read {
+            if (database.blobRefs[log]?.contains(sha256) != true) return@read null
+            val obj = database.blobObjects[sha256]
+                ?: throw StorageCorruptException("The blob $sha256 of log $log is missing its blob_objects entry.")
+            if (obj.storageFormat != LogSchema.BLOB_STORAGE_FORMAT_RAW) {
+                throw StorageCorruptException("Unsupported blob storage_format ${obj.storageFormat} for $sha256.")
+            }
+            val key = BlobPinKey(sha256, obj.generation)
+            database.activeBlobPins[key] = database.activeBlobPins.getOrDefault(key, 0) + 1
+            key to obj.bytes.copyOf()
+        } ?: return null
+        val (key, bytes) = snapshot
+        try {
+            val actual = LogSchema.sha256Hex(bytes)
+            if (actual != sha256) {
+                throw StorageCorruptException("The CAS blob $sha256 (generation ${key.generation}) of log $log is corrupt.")
+            }
+            return bytes
+        } finally {
+            database.lock.withLock {
+                val left = (database.activeBlobPins[key] ?: 0) - 1
+                if (left <= 0) database.activeBlobPins.remove(key) else database.activeBlobPins[key] = left
+            }
+        }
+    }
+
+    /** Acquires an active read pin in memory (used by tests to verify GC pin protection). */
+    fun pinBlob(sha256: String, generation: Long) = database.lock.withLock {
+        val key = BlobPinKey(sha256, generation)
+        database.activeBlobPins[key] = database.activeBlobPins.getOrDefault(key, 0) + 1
+    }
+
+    /** Releases a previously acquired active read pin in memory. */
+    fun unpinBlob(sha256: String, generation: Long) = database.lock.withLock {
+        val key = BlobPinKey(sha256, generation)
+        val left = (database.activeBlobPins[key] ?: 0) - 1
+        if (left <= 0) database.activeBlobPins.remove(key) else database.activeBlobPins[key] = left
     }
 
     override fun blobHashes(log: Long): List<String> = read { database.blobRefs[log].orEmpty().sorted() }
@@ -104,7 +169,7 @@ internal class MemoryLogStorage(
 
     override fun purge(log: Long, maxRows: Int): Boolean {
         open()
-        check(mode == StorageMode.WRITER) { "This storage only reads ($mode)." }
+        requireWriter()
         require(maxRows > 0) { "A purge removes at least one row." }
         return database.writeLock.withLock {
             database.lock.withLock {
@@ -114,8 +179,11 @@ internal class MemoryLogStorage(
                 range.keys.take(maxRows).forEach(database.records::remove)
                 if (range.isNotEmpty()) return@withLock false
                 database.snapshots.keys.removeAll { it.log == log }
+                val now = System.currentTimeMillis()
                 val held = database.blobRefs.remove(log).orEmpty()
-                held.filter { sha -> database.blobRefs.values.none { sha in it } }.forEach(database.blobs::remove)
+                held.filter { sha -> database.blobRefs.values.none { sha in it } }.forEach { sha ->
+                    database.blobObjects[sha]?.let { obj -> database.blobGc += MemoryBlobGcEntry(sha, obj.generation, now) }
+                }
                 database.indexes.keys.removeAll { it.second == log }
                 database.logs.remove(log)
                 true
@@ -125,7 +193,40 @@ internal class MemoryLogStorage(
 
     override fun maintain(task: Maintenance): MaintenanceResult {
         open()
+        if (task is Maintenance.GcBlobs) {
+            requireWriter()
+            return database.writeLock.withLock { database.lock.withLock { gcBlobsLocked() } }
+        }
         return MaintenanceResult()
+    }
+
+    private fun gcBlobsLocked(): MaintenanceResult {
+        var deferred = 0L
+        val iterator = database.blobGc.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val hasRef = database.blobRefs.values.any { entry.sha256 in it }
+            val current = database.blobObjects[entry.sha256]
+            if (hasRef || (current != null && current.generation != entry.generation)) {
+                iterator.remove()
+                continue
+            }
+            if (database.activeBlobPins.getOrDefault(BlobPinKey(entry.sha256, entry.generation), 0) > 0) {
+                deferred++
+                continue
+            }
+            if (current != null && current.generation == entry.generation) database.blobObjects.remove(entry.sha256)
+            iterator.remove()
+        }
+        return MaintenanceResult(pages = deferred)
+    }
+
+    override fun byteStats(): StorageByteStats = read {
+        val sqlBytes = database.records.values.sumOf { it.data.length.toLong() } +
+            database.snapshots.values.sumOf { rows -> rows.sumOf { it.state.size.toLong() } } +
+            database.indexes.values.sumOf { it.state.size.toLong() }
+        val blobBytes = database.blobObjects.values.sumOf { it.bytes.size.toLong() }
+        StorageByteStats(sqliteBytes = sqlBytes, casBlobBytes = blobBytes)
     }
 
     override fun meta(key: String): String? = read { database.meta[key] }
@@ -167,6 +268,8 @@ internal class MemoryLogStorage(
             }
             val mode = when {
                 stored.userVersion > LogSchema.USER_VERSION -> StorageMode.NEWER_FORMAT
+                stored.userVersion == LogSchema.LEGACY_USER_VERSION -> StorageMode.NEEDS_MIGRATION
+                stored.userVersion < LogSchema.USER_VERSION -> error("${database.path} has schema ${stored.userVersion}, which no migration knows.")
                 readOnly -> StorageMode.LOCKED
                 else -> StorageMode.WRITER
             }
@@ -201,6 +304,7 @@ private class MemoryCommit(
     private val changes = ArrayList<() -> Unit>()
     private val next = HashMap<Long, Long>()
     private val newLogs = HashMap<Long, LogRow>()
+    private val stagedBlobs = HashSet<String>()
     private var written = 0
 
     fun stage(batch: CommitBatch) {
@@ -215,15 +319,40 @@ private class MemoryCommit(
                 database.lastLogId = maxOf(database.lastLogId, row.log)
             }
         }
-        batch.blobs.forEach { blob ->
-            val bytes = blob.bytes.copyOf()
-            change("blobs") {
-                database.blobs.putIfAbsent(blob.sha256, bytes)
-                database.blobRefs.getOrPut(blob.log) { LinkedHashSet() } += blob.sha256
-            }
-        }
+        batch.blobs.forEach(::stageBlob)
         batch.rows.forEach(::stageRow)
         stageRest(batch)
+    }
+
+    private fun stageBlob(blob: BlobPut) {
+        val actual = LogSchema.sha256Hex(blob.bytes)
+        require(actual == blob.sha256) { "Blob SHA-256 mismatch: expected ${blob.sha256}, got $actual." }
+        val bytes = blob.bytes.copyOf()
+        val now = System.currentTimeMillis()
+        val needsObject = blob.sha256 !in stagedBlobs && database.lock.withLock {
+            blob.sha256 !in database.blobObjects || database.blobGc.any { it.sha256 == blob.sha256 }
+        }
+        if (needsObject) {
+            stagedBlobs += blob.sha256
+            change("blob_objects") {
+                val base = maxOf(
+                    database.blobGeneration,
+                    database.meta[LogSchema.META_BLOB_GENERATION]?.toLongOrNull() ?: 0L,
+                    database.blobObjects.values.maxOfOrNull { it.generation } ?: 0L,
+                    database.blobGc.maxOfOrNull { it.generation } ?: 0L,
+                )
+                val gen = base + 1L
+                database.blobGeneration = gen
+                database.meta[LogSchema.META_BLOB_GENERATION] = gen.toString()
+                database.blobObjects[blob.sha256] = MemoryBlobObject(
+                    blob.sha256, bytes, gen, LogSchema.BLOB_STORAGE_FORMAT_RAW, now,
+                )
+                database.blobGc.removeAll { it.sha256 == blob.sha256 }
+            }
+        }
+        change("blob_refs") {
+            database.blobRefs.getOrPut(blob.log) { LinkedHashSet() } += blob.sha256
+        }
     }
 
     private fun stageRow(row: RecordRow) {

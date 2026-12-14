@@ -12,8 +12,8 @@ import cc.noharry.agent.appserver.server.Assistant
 
 /**
  * Shows operating the screen on the [assistant] on screen, over the protocol: the card folds, the screen edges glow, and
- * the assistant points at each tap and drags along each swipe. Without an assistant up every call returns at once; the
- * provider bounds each call anyway.
+ * the assistant points at each tap and drags along each swipe or drawn path. Logical preview coordinates are mapped to
+ * physical display pixels via [AndroidUseGesturePreview.viewport] for the screen overlay protocol.
  */
 internal class AppServerAndroidUsePresenter(private val assistant: Assistant) : AndroidUsePresenter {
     override suspend fun onRunStarted(runId: String) = show(PresentationRequests.ANDROID_USE_BEGIN, Empty)
@@ -25,12 +25,16 @@ internal class AppServerAndroidUsePresenter(private val assistant: Assistant) : 
     override suspend fun beforeGesture(preview: AndroidUseGesturePreview) {
         // The overlay covers the main display only.
         if (preview.displayId != MAIN_DISPLAY_ID) return
+        val (fromX, fromY) = preview.viewport.toPhysical(preview.x, preview.y)
         when (preview.kind) {
-            AndroidUseGesturePreview.Kind.SWIPE ->
-                show(PresentationRequests.ANDROID_USE_DRAG, DragParams(preview.x, preview.y, preview.toX, preview.toY, preview.durationMs))
+            AndroidUseGesturePreview.Kind.SWIPE, AndroidUseGesturePreview.Kind.DRAW_PATH -> {
+                val (toX, toY) = preview.viewport.toPhysical(preview.toX, preview.toY)
+                show(PresentationRequests.ANDROID_USE_DRAG, DragParams(fromX, fromY, toX, toY, preview.durationMs))
+            }
             AndroidUseGesturePreview.Kind.TAP, AndroidUseGesturePreview.Kind.LONG_PRESS ->
-                show(PresentationRequests.ANDROID_USE_POINT, PointParams(preview.x, preview.y, press = true))
-            AndroidUseGesturePreview.Kind.TYPE -> show(PresentationRequests.ANDROID_USE_POINT, PointParams(preview.x, preview.y, press = false))
+                show(PresentationRequests.ANDROID_USE_POINT, PointParams(fromX, fromY, press = true))
+            AndroidUseGesturePreview.Kind.TYPE ->
+                show(PresentationRequests.ANDROID_USE_POINT, PointParams(fromX, fromY, press = false))
         }
     }
 

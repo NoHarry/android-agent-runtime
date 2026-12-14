@@ -375,7 +375,7 @@ class RequestRebuildSyntheticTest {
 
     /** The request as `NativeRoundRunner.collect` builds it from the session's messages. */
     private fun loopRequest(header: RequestHeader, messages: List<ModelMessage>) = ModelRequest(
-        messages = ModelImageRequestView(imageInputEnabled = true, keepNewest = 3).apply(messages),
+        messages = header.imageRequestView().apply(messages),
         tools = header.tools,
         system = header.systemParts[0] + "\n\n" + header.systemParts[1],
         modelRef = header.model,

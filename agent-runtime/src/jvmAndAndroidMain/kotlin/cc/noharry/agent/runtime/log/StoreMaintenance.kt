@@ -2,6 +2,7 @@ package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.runtime.log.store.CommitBatch
 import cc.noharry.agent.runtime.log.store.Maintenance
+import cc.noharry.agent.runtime.log.store.StorageByteStats
 import cc.noharry.agent.runtime.log.store.StorageCorruptException
 import java.util.concurrent.TimeUnit
 import java.util.logging.Level
@@ -23,10 +24,15 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
     private val lock = Any()
     private val purges = LinkedHashSet<Long>()
     private val marks = HashMap<Long, Completion>()
+    private var blobGc = true
+    private var sweepOrphans = true
+    private var lastGcLeft = Long.MAX_VALUE
     private var vacuum = false
     private var lastFree = Long.MAX_VALUE
     private var truncate = false
     private var walPages = 0L
+    private var sqliteBytesWritten = 0L
+    private var casBlobBytesWritten = 0L
     private val putOff = HashMap<Task, Long>()
     private val misses = HashMap<Task, Int>()
     private var checks = 0
@@ -34,7 +40,7 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
     @Volatile
     private var corruption: StorageCorruptException? = null
 
-    private enum class Task { CHECK, PURGE, VACUUM, CHECKPOINT }
+    private enum class Task { CHECK, PURGE, BLOB_GC, VACUUM, CHECKPOINT }
 
     override fun commit(batch: CommitBatch) {
         // Storage first: opening it (after a salvage whose own reopen failed) clears the marks, the note then stays (K2).
@@ -48,10 +54,40 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
         store.storage().transaction { write -> block { batch -> store.noteUnsynced(batch); write(batch).also { counted(batch) } } }
     }
 
-    private fun counted(batch: CommitBatch) {
-        val bytes = batch.rows.sumOf { it.data.length.toLong() } + batch.blobs.sumOf { it.bytes.size.toLong() } +
-            batch.snapshots.sumOf { it.state.size.toLong() }
-        synchronized(lock) { walPages += bytes / PAGE + FRAMES_PER_COMMIT }
+    /**
+     * Counts SQLite DB/WAL bytes separately from CAS blob directory bytes so large CAS blobs never inflate SQLite
+     * page/WAL checkpoint metrics; only tiny `blob_objects`/`blob_refs` metadata rows enter [walPages].
+     */
+    internal fun counted(batch: CommitBatch) {
+        val sqliteBytes = batch.rows.sumOf { it.data.length.toLong() } +
+            batch.snapshots.sumOf { it.state.size.toLong() } +
+            batch.indexes.sumOf { it.state.size.toLong() } +
+            batch.blobs.size.toLong() * BLOB_META_ROW_BYTES
+        val blobBytes = batch.blobs.sumOf { it.bytes.size.toLong() }
+        synchronized(lock) {
+            sqliteBytesWritten += sqliteBytes
+            casBlobBytesWritten += blobBytes
+            walPages += sqliteBytes / PAGE + FRAMES_PER_COMMIT
+        }
+    }
+
+    /** Current SQLite WAL page estimate (excludes CAS blob file bytes). */
+    internal fun estimatedWalPages(): Long = synchronized(lock) { walPages }
+
+    /** Cumulative committed bytes written to SQLite vs CAS blob files. */
+    internal fun committedByteStats(): StorageByteStats = synchronized(lock) {
+        StorageByteStats(sqliteBytes = sqliteBytesWritten, casBlobBytes = casBlobBytesWritten)
+    }
+
+    /** Current on-disk byte separation between SQLite files and CAS blob files. */
+    internal fun storageByteStats(): StorageByteStats = store.storage().byteStats()
+
+    /** Schedules an exclusive-writer CAS GC sweep on the next idle tick. */
+    internal fun scheduleBlobGc(includeOrphans: Boolean = false) = synchronized(lock) {
+        blobGc = true
+        if (includeOrphans) sweepOrphans = true
+        lastGcLeft = Long.MAX_VALUE
+        putOff.remove(Task.BLOB_GC)
     }
 
     override fun commitFailed(failure: Throwable) {
@@ -97,6 +133,7 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
             fun due(task: Task) = (putOff[task] ?: Long.MIN_VALUE) <= now
             corruption?.let { failure -> if (due(Task.CHECK)) return { checkOrSalvage(failure) } }
             purges.firstOrNull()?.let { log -> if (due(Task.PURGE)) return { purgeStep(log) } }
+            if (blobGc && due(Task.BLOB_GC)) return ::blobGcStep
             if (vacuum && due(Task.VACUUM)) return ::vacuumStep
             if (truncate && due(Task.CHECKPOINT)) return { checkpoint(truncate = true) }
             if (walPages >= store.settings.checkpointPages && due(Task.CHECKPOINT)) return { checkpoint(truncate = false) }
@@ -108,6 +145,7 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
         val pending = buildList {
             if (corruption != null) add(Task.CHECK)
             if (purges.isNotEmpty()) add(Task.PURGE)
+            if (blobGc) add(Task.BLOB_GC)
             if (vacuum) add(Task.VACUUM)
             if (truncate || walPages >= store.settings.checkpointPages) add(Task.CHECKPOINT)
         }
@@ -128,12 +166,28 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
         synchronized(lock) {
             if (done) {
                 purges -= log
+                blobGc = true
+                lastGcLeft = Long.MAX_VALUE
                 vacuum = true
                 lastFree = Long.MAX_VALUE
                 truncate = true
             }
         }
         true
+    }
+
+    private fun blobGcStep(): Boolean = attempt(Task.BLOB_GC) {
+        val orphans = synchronized(lock) { sweepOrphans }
+        val left = store.storage().maintain(Maintenance.GcBlobs(sweepOrphans = orphans)).pages
+        synchronized(lock) {
+            val progressed = left < lastGcLeft
+            lastGcLeft = left
+            if (left <= 0L) {
+                blobGc = false
+                sweepOrphans = false
+            }
+            progressed || left <= 0L
+        }
     }
 
     private fun vacuumStep(): Boolean = attempt(Task.VACUUM) {
@@ -238,6 +292,7 @@ internal class StoreMaintenance(private val store: ThreadLogs) : WriterHost {
     private companion object {
         val LOG: Logger = Logger.getLogger("cc.noharry.agent.runtime.log")
         const val PAGE = 4096L
+        const val BLOB_META_ROW_BYTES = 128L
         const val FRAMES_PER_COMMIT = 3L
         const val HARD_LIMIT_FACTOR = 4L
         const val BACKOFF_START_MILLIS = 1_000L

@@ -171,6 +171,10 @@ internal class DefaultThreadRuntime(
             StorageMode.WRITER -> Unit
             StorageMode.LOCKED -> throw LogFailedException(LogErrorCodes.LOG_LOCKED, "Another process writes the log store.")
             StorageMode.NEWER_FORMAT -> throw LogFailedException(LogErrorCodes.LOG_NEWER_FORMAT, "The log store has a newer format.")
+            StorageMode.NEEDS_MIGRATION -> throw LogFailedException(
+                LogErrorCodes.LOG_NEEDS_MIGRATION,
+                "The log store uses legacy schema v1 and requires offline migration.",
+            )
         }
         val now = nowEpochMillis()
         logs.logs.create(

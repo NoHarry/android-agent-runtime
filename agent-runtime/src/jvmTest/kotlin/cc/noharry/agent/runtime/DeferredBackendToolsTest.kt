@@ -86,6 +86,41 @@ class DeferredBackendToolsTest {
     }
 
     @Test
+    fun ambiguousBareToolNameInCallToolReturnsExactQualifiedCandidatesAndDoesNotExecute() = runBlocking {
+        var localCalls = 0
+        var remoteCalls = 0
+        val localFs = functionTools("fs_local") {
+            tool("read_file", "Read local file", readOnly = true) { localCalls++; """{"from":"local"}""" }
+        }
+        val remoteFs = functionTools("fs_remote") {
+            tool("read_file", "Read remote file", readOnly = true) { remoteCalls++; """{"from":"remote"}""" }
+        }
+        val model = GoldenScriptedModel(
+            listOf(
+                round(tool("search_tools", """{"query":"read_file"}""")),
+                round(tool("call_tool", """{"name":"read_file","arguments":{}}""")),
+                round(tool("call_tool", """{"name":"mcp__fs_remote__read_file","arguments":{}}""")),
+                round(finish("done")),
+            ),
+        )
+        AgentRuntimeBuilder.create()
+            .workspaceRoot(Files.createTempDirectory("deferred-ambiguous-").toFile())
+            .toolProvider(localFs)
+            .toolProvider(remoteFs)
+            .modelClient(model)
+            .deferredBackendTools()
+            .buildEngine()
+            .run(goldenRequest())
+            .toList()
+
+        val disambigError = model.seenRequests[2].messages.last { it.role == "tool" }.content
+        assertTrue(disambigError, "AMBIGUOUS_TOOL_NAME" in disambigError)
+        assertTrue(disambigError, "mcp__fs_local__read_file" in disambigError && "mcp__fs_remote__read_file" in disambigError)
+        assertEquals(0, localCalls)
+        assertEquals(1, remoteCalls)
+    }
+
+    @Test
     fun nativeModeDeclaresFoundToolsDeferredAndLoadsThemRightAfterTheSearch() = runBlocking {
         val model = GoldenScriptedModel(
             listOf(

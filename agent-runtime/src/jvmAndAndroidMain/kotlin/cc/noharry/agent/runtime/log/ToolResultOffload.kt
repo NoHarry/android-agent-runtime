@@ -47,7 +47,7 @@ private fun offloadPreview(tool: String?, seq: Long, content: String): String {
             put("omittedChars", content.length - head.length - tail.length)
             put("head", head)
             put("tail", tail)
-            put("recall", "Call search_history(seq=$seq, offset=..., max_chars=...) to read any slice.")
+            put("recall", "Call search_history(seq=$seq, query=...) to search inside this output, or search_history(seq=$seq, offset=..., max_chars=...) to read any slice.")
         }
     }.toString()
 }

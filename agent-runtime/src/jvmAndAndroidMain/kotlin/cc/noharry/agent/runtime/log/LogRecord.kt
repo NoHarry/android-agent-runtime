@@ -63,6 +63,9 @@ internal enum class ReadOnlyReason(val code: String) {
     /** A record type or a schema this build does not know. */
     NEWER_FORMAT(LogErrorCodes.LOG_NEWER_FORMAT),
 
+    /** The database uses a legacy schema and requires offline migration. */
+    NEEDS_MIGRATION(LogErrorCodes.LOG_NEEDS_MIGRATION),
+
     /** Its repair could not commit; its next use tries again after a while. */
     STORAGE_FAILED(LogErrorCodes.STORAGE_FAILED),
 }
@@ -73,6 +76,7 @@ internal object LogErrorCodes {
     const val LOG_LOCKED = "LOG_LOCKED"
     const val LOG_CORRUPT = "LOG_CORRUPT"
     const val LOG_NEWER_FORMAT = "LOG_NEWER_FORMAT"
+    const val LOG_NEEDS_MIGRATION = "LOG_NEEDS_MIGRATION"
 }
 
 /**

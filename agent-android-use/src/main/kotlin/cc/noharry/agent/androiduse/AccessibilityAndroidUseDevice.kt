@@ -1,8 +1,8 @@
 package cc.noharry.agent.androiduse
 
 import android.accessibilityservice.AccessibilityService
-import android.annotation.TargetApi
 import android.accessibilityservice.GestureDescription
+import android.annotation.TargetApi
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -14,7 +14,6 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.delay
@@ -38,16 +37,27 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
         return withContext(Dispatchers.IO) { reader.read(connected, displayId) }
     }
 
-    override suspend fun capture(displayId: Int, maxPixels: Int): ScreenCapture? {
+    override suspend fun capture(displayId: Int, viewport: AndroidUseViewport): ScreenCapture? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val connected = service ?: return null
-        // takeScreenshot refuses calls closer together than its minimum interval; wait once and retry.
-        val bitmap = takeScreenshot(connected, displayId) ?: run {
-            delay(SCREENSHOT_RETRY_MILLIS)
-            takeScreenshot(connected, displayId)
-        } ?: return null
+        val bitmap = when (val attempt = takeScreenshotWithRetry(connected, displayId)) {
+            is ScreenshotAttempt.Ok -> attempt.bitmap
+            is ScreenshotAttempt.Failed -> throw ScreenshotCaptureException("takeScreenshot failed (errorCode=${attempt.errorCode})")
+        }
         return try {
-            withContext(Dispatchers.Default) { encode(bitmap, maxPixels) }
+            withContext(Dispatchers.Default) { encode(bitmap, viewport) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    override suspend fun captureSignature(displayId: Int): ByteArray? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val connected = service ?: return null
+        val attempt = takeScreenshotWithRetry(connected, displayId) as? ScreenshotAttempt.Ok ?: return null
+        val bitmap = attempt.bitmap
+        return try {
+            withContext(Dispatchers.Default) { signature(bitmap) }
         } finally {
             bitmap.recycle()
         }
@@ -58,10 +68,10 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
         return withContext(Dispatchers.IO) { clickChain(node, SystemClock.uptimeMillis() + CLICK_TIMEOUT_MILLIS) }
     }
 
-    override suspend fun stroke(displayId: Int, stroke: Stroke): Boolean {
+    override suspend fun stroke(displayId: Int, path: GesturePath): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false
         val connected = service ?: return false
-        return dispatch(connected, gestureOf(displayId, stroke))
+        return dispatch(connected, gestureOf(displayId, path))
     }
 
     override suspend fun setText(handle: Int?, text: String): Boolean = withContext(Dispatchers.IO) {
@@ -126,11 +136,6 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
         }
     }
 
-    /**
-     * The "say what you see" click: refresh, then click the node or its nearest clickable ancestor. Each step is a
-     * blocking IPC that no coroutine timeout can interrupt, so the walk gives up (and the caller taps) once [deadline]
-     * passes.
-     */
     private fun clickChain(start: AccessibilityNodeInfo, deadline: Long): Boolean {
         if (!start.refresh()) return false
         var current: AccessibilityNodeInfo? = start
@@ -144,13 +149,10 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
     }
 
     @TargetApi(Build.VERSION_CODES.N)
-    private fun gestureOf(displayId: Int, stroke: Stroke): GestureDescription {
-        val path = Path().apply {
-            moveTo(stroke.fromX.toFloat(), stroke.fromY.toFloat())
-            if (stroke.toX != stroke.fromX || stroke.toY != stroke.fromY) lineTo(stroke.toX.toFloat(), stroke.toY.toFloat())
-        }
+    internal fun gestureOf(displayId: Int, path: GesturePath): GestureDescription {
+        val androidPath = androidPathOf(path)
         val builder = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0, stroke.durationMs.coerceAtLeast(1)))
+            .addStroke(GestureDescription.StrokeDescription(androidPath, 0, path.durationMs.coerceAtLeast(1)))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) builder.setDisplayId(displayId)
         return builder.build()
     }
@@ -170,21 +172,31 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
             if (!service.dispatchGesture(gesture, callback, null) && continuation.isActive) continuation.resume(false)
         }
 
+    @TargetApi(Build.VERSION_CODES.R)
+    private suspend fun takeScreenshotWithRetry(service: AccessibilityService, displayId: Int): ScreenshotAttempt {
+        val first = takeScreenshot(service, displayId)
+        if (first is ScreenshotAttempt.Ok) return first
+        // takeScreenshot refuses calls closer together than its minimum interval; wait once and retry.
+        delay(SCREENSHOT_RETRY_MILLIS)
+        return takeScreenshot(service, displayId)
+    }
+
     /**
      * The callback runs on a background executor: copying the hardware buffer into a software bitmap reads the
      * whole display back from the GPU, which must not stall the host main thread and its overlay animations.
      */
     @TargetApi(Build.VERSION_CODES.R)
-    private suspend fun takeScreenshot(service: AccessibilityService, displayId: Int): Bitmap? =
+    private suspend fun takeScreenshot(service: AccessibilityService, displayId: Int): ScreenshotAttempt =
         suspendCancellableCoroutine { continuation ->
             service.takeScreenshot(displayId, screenshotExecutor, object : AccessibilityService.TakeScreenshotCallback {
                 override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
                     val bitmap = softwareCopy(screenshot)
-                    if (continuation.isActive) continuation.resume(bitmap) else bitmap?.recycle()
+                    val result = if (bitmap != null) ScreenshotAttempt.Ok(bitmap) else ScreenshotAttempt.Failed(ERROR_COPY_FAILED)
+                    if (continuation.isActive) continuation.resume(result) else bitmap?.recycle()
                 }
 
                 override fun onFailure(errorCode: Int) {
-                    if (continuation.isActive) continuation.resume(null)
+                    if (continuation.isActive) continuation.resume(ScreenshotAttempt.Failed(errorCode))
                 }
             })
         }
@@ -207,10 +219,11 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
         }
     }
 
-    private fun encode(bitmap: Bitmap, maxPixels: Int): ScreenCapture {
-        val scale = screenshotScale(bitmap.width, bitmap.height, maxPixels)
-        val scaled = if (scale < 1.0) {
-            Bitmap.createScaledBitmap(bitmap, (bitmap.width * scale).roundToInt().coerceAtLeast(1), (bitmap.height * scale).roundToInt().coerceAtLeast(1), true)
+    private fun encode(bitmap: Bitmap, viewport: AndroidUseViewport): ScreenCapture {
+        val targetW = viewport.logicalWidth.coerceAtLeast(1)
+        val targetH = viewport.logicalHeight.coerceAtLeast(1)
+        val scaled = if (bitmap.width != targetW || bitmap.height != targetH) {
+            Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
         } else {
             bitmap
         }
@@ -242,6 +255,27 @@ internal class AccessibilityAndroidUseDevice(private val context: Context, obser
     }
 
     private fun launcherIntent(): Intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+
+    private sealed interface ScreenshotAttempt {
+        data class Ok(val bitmap: Bitmap) : ScreenshotAttempt
+        data class Failed(val errorCode: Int) : ScreenshotAttempt
+    }
+}
+
+/** Builds an Android [Path] visiting every ordered waypoint of [path] (1 point for tap, 2+ for swipe/draw_path). */
+internal fun androidPathOf(path: GesturePath): Path = Path().apply {
+    val first = path.points.first()
+    moveTo(first.x.toFloat(), first.y.toFloat())
+    var prevX = first.x
+    var prevY = first.y
+    for (index in 1 until path.points.size) {
+        val next = path.points[index]
+        if (next.x != prevX || next.y != prevY) {
+            lineTo(next.x.toFloat(), next.y.toFloat())
+            prevX = next.x
+            prevY = next.y
+        }
+    }
 }
 
 /** Screenshot callbacks copy the frame off the main thread, on a shared dispatcher rather than a thread of our own. */
@@ -253,6 +287,7 @@ private const val MAX_CLICK_ANCESTORS = 20
 private const val MIN_SETTLE_MILLIS = 500L
 private const val SETTLE_POLL_MILLIS = 50L
 private const val JPEG_QUALITY = 80
+private const val ERROR_COPY_FAILED = -1
 private const val LUMA_RED = 299
 private const val LUMA_GREEN = 587
 private const val LUMA_BLUE = 114

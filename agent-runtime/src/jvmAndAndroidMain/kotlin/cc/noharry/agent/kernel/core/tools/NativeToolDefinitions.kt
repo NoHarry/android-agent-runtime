@@ -17,10 +17,10 @@ internal val NATIVE_READ_TOOLS = listOf(
         schemaJson = """
             {
               "type": "object",
-              "description": "List virtual workspace entries under a readable context path.",
+              "description": "List entries ONLY inside the agent's virtual sandboxed workspace (/workspace, /skills, /sessions, /mcp, /scratch, /memory); does NOT access host or external MCP filesystems.",
               "additionalProperties": false,
               "properties": {
-                "path": {"type": "string", "description": "Virtual directory path to list."},
+                "path": {"type": "string", "description": "Virtual workspace directory path to list (not a host or external MCP path)."},
                 "page_size": {"type": "integer", "minimum": 1, "description": "Maximum number of entries to return."}
               }
             }
@@ -31,11 +31,11 @@ internal val NATIVE_READ_TOOLS = listOf(
         schemaJson = """
             {
               "type": "object",
-              "description": "Read text content from an allowed virtual workspace path.",
+              "description": "Read text content ONLY from the agent's virtual sandboxed workspace (/workspace, /skills, /sessions, /mcp, /scratch, /memory); does NOT access host or external MCP filesystems.",
               "additionalProperties": false,
               "required": ["path"],
               "properties": {
-                "path": {"type": "string", "description": "Virtual file path to read."},
+                "path": {"type": "string", "description": "Virtual workspace file path to read (not a host or external MCP path)."},
                 "offset": {"type": "integer", "minimum": 0, "description": "Character offset to start reading from."},
                 "max_chars": {"type": "integer", "minimum": 1, "description": "Maximum characters to return."}
               }
@@ -47,12 +47,12 @@ internal val NATIVE_READ_TOOLS = listOf(
         schemaJson = """
             {
               "type": "object",
-              "description": "Search allowed virtual workspace files for a text pattern.",
+              "description": "Search text ONLY inside the agent's virtual sandboxed workspace (/workspace, /skills, /sessions, /mcp, /scratch, /memory); does NOT access host or external MCP filesystems.",
               "additionalProperties": false,
               "required": ["pattern"],
               "properties": {
                 "pattern": {"type": "string", "description": "Plain text or supported pattern to search for."},
-                "path": {"type": "string", "description": "Virtual path to limit the search scope."},
+                "path": {"type": "string", "description": "Virtual workspace path to limit the search scope (not a host or external MCP path)."},
                 "max_matches": {"type": "integer", "minimum": 1, "description": "Maximum number of matches to return."}
               }
             }
@@ -78,15 +78,15 @@ internal val NATIVE_READ_TOOLS = listOf(
         schemaJson = """
             {
               "type": "object",
-              "description": "Recall exact messages and cleared tool outputs in this thread, including archived history. Supply query for snippets or seq to read a message.",
+              "description": "Recall exact messages and offloaded/cleared tool outputs in this thread, including archived history. Supply query alone for thread-wide snippets, seq alone to read a message from offset, or seq + query together to search inside that specific message from offset.",
               "additionalProperties": false,
               "properties": {
-                "query": {"type": "string", "description": "Phrase, ID or keywords to find, ignoring case."},
-                "seq": {"type": "integer", "minimum": 0, "description": "Message sequence from a match or clearedToolResult. Omit or pass 0 when searching by query."},
-                "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Start at this UTF-16 offset when reading by seq."},
-                "max_chars": {"type": "integer", "minimum": 1, "maximum": 8000, "default": 2000, "description": "Page size when reading by seq."},
+                "query": {"type": "string", "description": "Phrase, ID or keywords to find, ignoring case. Combine with seq to search inside a single message."},
+                "seq": {"type": "integer", "minimum": 0, "description": "Message sequence from a match, offloadedToolResult, or clearedToolResult. Omit or pass 0 when searching across the thread by query; pass with query to search inside that message."},
+                "offset": {"type": "integer", "minimum": 0, "default": 0, "description": "Start at this UTF-16 offset when reading or searching within a message by seq."},
+                "max_chars": {"type": "integer", "minimum": 1, "maximum": 8000, "default": 2000, "description": "Page or excerpt window size (in UTF-16 chars) when reading or searching by seq."},
                 "role": {"type": "string", "enum": ["any", "user", "assistant", "tool"], "default": "any", "description": "Filter by message role."},
-                "max_results": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5, "description": "Maximum number of matches."}
+                "max_results": {"type": "integer", "minimum": 1, "maximum": 10, "default": 5, "description": "Maximum number of matching messages, or excerpts when seq and query are both given."}
               }
             }
         """.trimIndent(),
@@ -99,11 +99,11 @@ internal val NATIVE_WRITE_TOOLS = listOf(
         schemaJson = """
             {
               "type": "object",
-              "description": "Write text content to an allowed virtual workspace path.",
+              "description": "Write text content ONLY to writable paths inside the agent's virtual sandboxed workspace (/scratch, /memory; workspace roots /workspace, /skills, /sessions, /mcp); does NOT access host or external MCP filesystems.",
               "additionalProperties": false,
               "required": ["path", "content"],
               "properties": {
-                "path": {"type": "string", "description": "Virtual file path to write."},
+                "path": {"type": "string", "description": "Virtual workspace file path to write (not a host or external MCP path)."},
                 "content": {"type": "string", "description": "Text content to write."},
                 "mode": {"type": "string", "enum": ["create", "create_new", "overwrite", "append", "atomic_replace"], "description": "Write behavior for existing files."}
               }
@@ -115,11 +115,11 @@ internal val NATIVE_WRITE_TOOLS = listOf(
         schemaJson = """
             {
               "type": "object",
-              "description": "Replace text within an allowed virtual workspace file.",
+              "description": "Replace text ONLY within an existing writable file inside the agent's virtual sandboxed workspace (/scratch, /memory; workspace roots /workspace, /skills, /sessions, /mcp); does NOT access host or external MCP filesystems.",
               "additionalProperties": false,
               "required": ["path", "old_string", "new_string"],
               "properties": {
-                "path": {"type": "string", "description": "Virtual file path to edit."},
+                "path": {"type": "string", "description": "Virtual workspace file path to edit (not a host or external MCP path)."},
                 "old_string": {"type": "string", "description": "Existing text that must be found."},
                 "new_string": {"type": "string", "description": "Replacement text."},
                 "replace_all": {"type": "boolean", "description": "Whether to replace all matches instead of one."}

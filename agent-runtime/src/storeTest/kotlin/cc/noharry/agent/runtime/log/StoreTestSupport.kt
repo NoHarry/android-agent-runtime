@@ -1,5 +1,6 @@
 package cc.noharry.agent.runtime.log
 
+import cc.noharry.agent.runtime.log.store.CasBlobStore
 import cc.noharry.agent.runtime.log.store.CommitBatch
 import cc.noharry.agent.runtime.log.store.LogSchema
 import cc.noharry.agent.runtime.log.store.LogStorage
@@ -175,12 +176,22 @@ internal open class SqlRawDatabase(private val session: SqlSession, private val 
     }
 
     override fun damageBlob(sha256: String) {
-        val bytes = session.query("SELECT bytes FROM blobs WHERE sha256 = X'$sha256' AND part = 0") { rows -> if (rows.next()) rows.bytes(0) else null }!!
-        bytes[0] = (bytes[0].toInt() xor 0x5a).toByte()
-        session.withStatement("UPDATE blobs SET bytes = ? WHERE sha256 = X'$sha256' AND part = 0") {
-            it.bind(1, bytes)
-            it.execute()
+        val dbPath = session.query("PRAGMA database_list") { rows ->
+            var found: String? = null
+            while (rows.next()) {
+                if (rows.string(1) == "main") {
+                    found = rows.string(2)
+                    break
+                }
+            }
+            checkNotNull(found) { "PRAGMA database_list returned no main database file." }
         }
+        val root = File(dbPath).absoluteFile.parentFile ?: error("Database $dbPath has no parent directory.")
+        val file = CasBlobStore.blobFile(File(root, LogSchema.BLOBS_DIR), sha256)
+        check(file.isFile) { "CAS blob file not found: ${file.path}" }
+        val bytes = file.readBytes()
+        bytes[0] = (bytes[0].toInt() xor 0x5a).toByte()
+        file.writeBytes(bytes)
     }
 
     override fun snapshots(log: Long): List<SnapshotRow> =

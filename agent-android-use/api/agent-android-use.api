@@ -17,23 +17,26 @@ public final class cc/noharry/agent/androiduse/AndroidUseAccessibilityService : 
 }
 
 public final class cc/noharry/agent/androiduse/AndroidUseGesturePreview {
-	public fun <init> (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;IIIIIJ)V
-	public synthetic fun <init> (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;IIIIIJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;Lcc/noharry/agent/androiduse/AndroidUseViewport;IIIIJLcc/noharry/agent/androiduse/GesturePath;)V
+	public synthetic fun <init> (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;Lcc/noharry/agent/androiduse/AndroidUseViewport;IIIIJLcc/noharry/agent/androiduse/GesturePath;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;
-	public final fun component2 ()I
+	public final fun component2 ()Lcc/noharry/agent/androiduse/AndroidUseViewport;
 	public final fun component3 ()I
 	public final fun component4 ()I
 	public final fun component5 ()I
 	public final fun component6 ()I
 	public final fun component7 ()J
-	public final fun copy (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;IIIIIJ)Lcc/noharry/agent/androiduse/AndroidUseGesturePreview;
-	public static synthetic fun copy$default (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview;Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;IIIIIJILjava/lang/Object;)Lcc/noharry/agent/androiduse/AndroidUseGesturePreview;
+	public final fun component8 ()Lcc/noharry/agent/androiduse/GesturePath;
+	public final fun copy (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;Lcc/noharry/agent/androiduse/AndroidUseViewport;IIIIJLcc/noharry/agent/androiduse/GesturePath;)Lcc/noharry/agent/androiduse/AndroidUseGesturePreview;
+	public static synthetic fun copy$default (Lcc/noharry/agent/androiduse/AndroidUseGesturePreview;Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;Lcc/noharry/agent/androiduse/AndroidUseViewport;IIIIJLcc/noharry/agent/androiduse/GesturePath;ILjava/lang/Object;)Lcc/noharry/agent/androiduse/AndroidUseGesturePreview;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getDisplayId ()I
 	public final fun getDurationMs ()J
 	public final fun getKind ()Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;
+	public final fun getPath ()Lcc/noharry/agent/androiduse/GesturePath;
 	public final fun getToX ()I
 	public final fun getToY ()I
+	public final fun getViewport ()Lcc/noharry/agent/androiduse/AndroidUseViewport;
 	public final fun getX ()I
 	public final fun getY ()I
 	public fun hashCode ()I
@@ -41,6 +44,7 @@ public final class cc/noharry/agent/androiduse/AndroidUseGesturePreview {
 }
 
 public final class cc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind : java/lang/Enum {
+	public static final field DRAW_PATH Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;
 	public static final field LONG_PRESS Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;
 	public static final field SWIPE Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;
 	public static final field TAP Lcc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind;
@@ -52,8 +56,6 @@ public final class cc/noharry/agent/androiduse/AndroidUseGesturePreview$Kind : j
 
 public final class cc/noharry/agent/androiduse/AndroidUseOptions {
 	public fun <init> ()V
-	public fun <init> (ZIIJJZZZZZJ)V
-	public synthetic fun <init> (ZIIJJZZZZZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (ZIIJJZZZZZJZ)V
 	public synthetic fun <init> (ZIIJJZZZZZJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
@@ -68,9 +70,7 @@ public final class cc/noharry/agent/androiduse/AndroidUseOptions {
 	public final fun component7 ()Z
 	public final fun component8 ()Z
 	public final fun component9 ()Z
-	public final fun copy (ZIIJJZZZZZJ)Lcc/noharry/agent/androiduse/AndroidUseOptions;
 	public final fun copy (ZIIJJZZZZZJZ)Lcc/noharry/agent/androiduse/AndroidUseOptions;
-	public static synthetic fun copy$default (Lcc/noharry/agent/androiduse/AndroidUseOptions;ZIIJJZZZZZJILjava/lang/Object;)Lcc/noharry/agent/androiduse/AndroidUseOptions;
 	public static synthetic fun copy$default (Lcc/noharry/agent/androiduse/AndroidUseOptions;ZIIJJZZZZZJZILjava/lang/Object;)Lcc/noharry/agent/androiduse/AndroidUseOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getFallbackOnly ()Z
@@ -140,6 +140,38 @@ public final class cc/noharry/agent/androiduse/AndroidUseToolProvider : cc/nohar
 	public fun prefetchTools (Lcc/noharry/agent/spi/ToolPrefetchRequest;Lcc/noharry/agent/spi/ToolPrefetchTrace;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class cc/noharry/agent/androiduse/AndroidUseViewport {
+	public static final field Companion Lcc/noharry/agent/androiduse/AndroidUseViewport$Companion;
+	public fun <init> (IIIIII)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun containsLogical (II)Z
+	public final fun copy (IIIIII)Lcc/noharry/agent/androiduse/AndroidUseViewport;
+	public static synthetic fun copy$default (Lcc/noharry/agent/androiduse/AndroidUseViewport;IIIIIIILjava/lang/Object;)Lcc/noharry/agent/androiduse/AndroidUseViewport;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDisplayId ()I
+	public final fun getLogicalHeight ()I
+	public final fun getLogicalWidth ()I
+	public final fun getPhysicalHeight ()I
+	public final fun getPhysicalWidth ()I
+	public final fun getRotation ()I
+	public final fun getScaleX ()D
+	public final fun getScaleY ()D
+	public fun hashCode ()I
+	public final fun toLogical (II)Lkotlin/Pair;
+	public final fun toPhysical (II)Lkotlin/Pair;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/androiduse/AndroidUseViewport$Companion {
+	public final fun forDisplay (IIIII)Lcc/noharry/agent/androiduse/AndroidUseViewport;
+	public static synthetic fun forDisplay$default (Lcc/noharry/agent/androiduse/AndroidUseViewport$Companion;IIIIIILjava/lang/Object;)Lcc/noharry/agent/androiduse/AndroidUseViewport;
+}
+
 public final class cc/noharry/agent/androiduse/ForegroundApp {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -149,6 +181,40 @@ public final class cc/noharry/agent/androiduse/ForegroundApp {
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getLabel ()Ljava/lang/String;
 	public final fun getPackageName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/androiduse/GesturePath {
+	public static final field Companion Lcc/noharry/agent/androiduse/GesturePath$Companion;
+	public fun <init> (Ljava/util/List;J)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()J
+	public final fun copy (Ljava/util/List;J)Lcc/noharry/agent/androiduse/GesturePath;
+	public static synthetic fun copy$default (Lcc/noharry/agent/androiduse/GesturePath;Ljava/util/List;JILjava/lang/Object;)Lcc/noharry/agent/androiduse/GesturePath;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDurationMs ()J
+	public final fun getEnd ()Lcc/noharry/agent/androiduse/GesturePoint;
+	public final fun getPoints ()Ljava/util/List;
+	public final fun getStart ()Lcc/noharry/agent/androiduse/GesturePoint;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/androiduse/GesturePath$Companion {
+	public final fun swipe (IIIIJ)Lcc/noharry/agent/androiduse/GesturePath;
+	public final fun tap (IIJ)Lcc/noharry/agent/androiduse/GesturePath;
+}
+
+public final class cc/noharry/agent/androiduse/GesturePoint {
+	public fun <init> (II)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun copy (II)Lcc/noharry/agent/androiduse/GesturePoint;
+	public static synthetic fun copy$default (Lcc/noharry/agent/androiduse/GesturePoint;IIILjava/lang/Object;)Lcc/noharry/agent/androiduse/GesturePoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()I
+	public final fun getY ()I
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }

@@ -14,7 +14,8 @@ object SqlCommit {
     private val walSyncCounter = AtomicLong(0L)
 
     /** Commits [batch] on [session] in one transaction (steps 1 to 6 of 1.7; NORMAL sync only when [CommitBatch.syncFull] is false, D12). */
-    fun commit(session: SqlSession, batch: CommitBatch, faults: StorageFaults?) {
+    fun commit(session: SqlSession, batch: CommitBatch, faults: StorageFaults?, cas: CasBlobStore? = null) {
+        stageBlobs(batch.blobs, cas)
         if (!batch.syncFull && !batch.syncWal) {
             commitNormal(session, batch, faults)
             return
@@ -65,14 +66,40 @@ object SqlCommit {
     }
 
     /** A transaction [block] writes in parts ([LogStorage.transaction]): each batch it passes goes in as [write] puts it. */
-    fun transaction(session: SqlSession, faults: StorageFaults?, block: (write: (CommitBatch) -> Unit) -> Unit) {
+    fun transaction(
+        session: SqlSession,
+        faults: StorageFaults?,
+        cas: CasBlobStore? = null,
+        block: (write: (CommitBatch) -> Unit) -> Unit,
+    ) {
         try {
             beginFull(session)
-            block { batch -> write(session, batch, faults) }
+            block { batch ->
+                stageBlobs(batch.blobs, cas)
+                write(session, batch, faults)
+            }
             session.commit()
         } catch (failure: Throwable) {
             runCatching { session.rollback() }
             throw failure
+        }
+    }
+
+    /**
+     * Unidirectional crash-consistent CAS write chain: every blob is written to a same-FS temp file, fsynced,
+     * atomically renamed to `<root>/blobs/<prefix>/<sha256>`, and its shard dir fsynced BEFORE SQLite commits.
+     */
+    private fun stageBlobs(blobs: List<BlobPut>, cas: CasBlobStore?) {
+        if (blobs.isEmpty()) return
+        val seen = HashSet<String>(blobs.size)
+        blobs.forEach { blob ->
+            if (!seen.add(blob.sha256)) return@forEach
+            if (cas != null) {
+                cas.put(blob.bytes, blob.sha256)
+            } else {
+                val actual = LogSchema.sha256Hex(blob.bytes)
+                require(actual == blob.sha256) { "Blob SHA-256 mismatch: expected ${blob.sha256}, got $actual." }
+            }
         }
     }
 
@@ -127,23 +154,61 @@ object SqlCommit {
         }
     }
 
-    /** Each blob's parts unless its hash is stored already, then the log's reference to it. */
+    /** Upserts CAS `blob_objects` with monotonic generation, clears stale `blob_gc`, and inserts `blob_refs`. */
     private fun insertBlobs(session: SqlSession, blobs: List<BlobPut>, counter: Counter) {
         if (blobs.isEmpty()) return
-        session.withStatement("INSERT OR IGNORE INTO blobs (sha256, part, bytes) VALUES (?, ?, ?)") { part ->
-            session.withStatement("INSERT OR IGNORE INTO blob_refs (log, sha256) VALUES (?, ?)") { ref ->
-                blobs.forEach { blob ->
-                    val sha = LogSchema.shaBytes(blob.sha256)
-                    val stored = session.long("SELECT 1 FROM blobs WHERE sha256 = X'${blob.sha256}' AND part = 0") != null
-                    if (!stored) {
-                        LogSchema.parts(blob.bytes).forEachIndexed { index, bytes ->
-                            counter.write("blobs") { part.run(sha, index, bytes) }
-                        }
+        val now = System.currentTimeMillis()
+        var latestGen: Long? = null
+        session.withStatement(
+            "INSERT OR REPLACE INTO blob_objects (sha256, bytes, generation, storage_format, created) VALUES (?, ?, ?, ?, ?)",
+        ) { upsertObj ->
+            session.withStatement("DELETE FROM blob_gc WHERE sha256 = ?") { clearGc ->
+                session.withStatement("INSERT OR IGNORE INTO blob_refs (log, sha256) VALUES (?, ?)") { insertRef ->
+                    blobs.forEach { blob ->
+                        latestGen = writeBlobMetadata(session, blob, now, latestGen, upsertObj, clearGc, insertRef, counter)
                     }
-                    counter.write("blob_refs") { ref.run(blob.log, sha) }
                 }
             }
         }
+        latestGen?.let { gen ->
+            session.withStatement("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)") { meta ->
+                meta.run(LogSchema.META_BLOB_GENERATION, gen.toString())
+            }
+        }
+    }
+
+    private fun writeBlobMetadata(
+        session: SqlSession,
+        blob: BlobPut,
+        now: Long,
+        currentLatest: Long?,
+        upsertObj: SqlStatement,
+        clearGc: SqlStatement,
+        insertRef: SqlStatement,
+        counter: Counter,
+    ): Long? {
+        val sha = LogSchema.shaBytes(blob.sha256)
+        val hasObject = session.long("SELECT 1 FROM blob_objects WHERE sha256 = X'${blob.sha256}'") != null
+        val queuedForGc = session.long("SELECT 1 FROM blob_gc WHERE sha256 = X'${blob.sha256}' LIMIT 1") != null
+        var latest = currentLatest
+        if (!hasObject || queuedForGc) {
+            val generation = (latest ?: currentGeneration(session)) + 1L
+            latest = generation
+            counter.write("blob_objects") {
+                upsertObj.run(sha, blob.bytes.size.toLong(), generation, LogSchema.BLOB_STORAGE_FORMAT_RAW, now)
+            }
+            if (queuedForGc) clearGc.run(sha)
+        }
+        counter.write("blob_refs") { insertRef.run(blob.log, sha) }
+        return latest
+    }
+
+    private fun currentGeneration(session: SqlSession): Long {
+        val fromMeta = session.text("SELECT value FROM meta WHERE key = ?", listOf(LogSchema.META_BLOB_GENERATION))
+            ?.toLongOrNull() ?: 0L
+        val fromObjects = session.long("SELECT max(generation) FROM blob_objects") ?: 0L
+        val fromGc = session.long("SELECT max(generation) FROM blob_gc") ?: 0L
+        return maxOf(fromMeta, fromObjects, fromGc)
     }
 
     /** Record rows in queue order; each log's first row must follow its last committed one. */
@@ -197,7 +262,8 @@ object SqlCommit {
     }
 
     /** Creates the schema and the database's first content in one transaction (1.10, step 3). */
-    fun create(session: SqlSession, init: CommitBatch) {
+    fun create(session: SqlSession, init: CommitBatch, cas: CasBlobStore? = null) {
+        stageBlobs(init.blobs, cas)
         try {
             beginFull(session)
             LogSchema.TABLES.forEach { (_, ddl) -> session.execute(ddl) }

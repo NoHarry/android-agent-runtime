@@ -60,7 +60,7 @@ private class MemoryRawDatabase(private val db: MemoryDatabase) : RawDatabase {
     override fun logIds(): List<Long> = db.lock.withLock { db.logs.keys.toList() }
 
     override fun damageBlob(sha256: String) = db.lock.withLock {
-        val bytes = db.blobs.getValue(sha256)
+        val bytes = db.blobObjects.getValue(sha256).bytes
         bytes[0] = (bytes[0].toInt() xor 0x5a).toByte()
     }
 
@@ -122,5 +122,13 @@ internal class LongStringFoldTestOnMemory : LongStringFoldTest() {
 }
 
 internal class LongStringFoldTestOnJdbc : LongStringFoldTest() {
+    override val driver: StoreDriver = JdbcDriver
+}
+
+internal class CasBlobStoreTestOnMemory : CasBlobStoreTest() {
+    override val driver: StoreDriver = MemoryDriver
+}
+
+internal class CasBlobStoreTestOnJdbc : CasBlobStoreTest() {
     override val driver: StoreDriver = JdbcDriver
 }

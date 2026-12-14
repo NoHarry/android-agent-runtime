@@ -5,6 +5,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -13,6 +14,7 @@ internal enum class AndroidUseAction(val wireName: String) {
     TAP("tap"),
     LONG_PRESS("long_press"),
     SWIPE("swipe"),
+    DRAW_PATH("draw_path"),
     SCROLL("scroll"),
     INPUT_TEXT("input_text"),
     SET_VALUE("set_value"),
@@ -31,8 +33,8 @@ internal enum class AndroidUseAction(val wireName: String) {
 
 internal sealed interface ActionOutcome {
     /**
-     * The action ran; [ok] is false when the device refused it. [target] says where it landed, and [focus] is the
-     * display area to watch for a change.
+     * The action ran; [ok] is false when the device refused it. [target] says where it landed (in logical viewport
+     * coordinates), and [focus] is the physical display area to watch for a visual change.
      */
     data class Done(val ok: Boolean, val target: JsonObject? = null, val focus: PixelRect? = null) : ActionOutcome
 
@@ -40,16 +42,16 @@ internal sealed interface ActionOutcome {
     data class Refused(val code: String, val message: String) : ActionOutcome
 }
 
-/** Where a press lands: display pixels for the device, model coordinates for the result. */
-private class PressTarget(val element: ObservedElement?, val displayX: Int, val displayY: Int, val modelX: Int, val modelY: Int) {
+/** Where a press lands: physical display pixels for dispatch, logical viewport coordinates for preview/result. */
+private class PressTarget(val element: ObservedElement?, val displayX: Int, val displayY: Int, val logicalX: Int, val logicalY: Int) {
     fun json(): JsonObject = buildJsonObject {
         element?.let { put("elementId", it.id) }
-        put("x", modelX)
-        put("y", modelY)
+        put("x", logicalX)
+        put("y", logicalY)
     }
 }
 
-/** Runs one validated action against the device, showing it through the presenter first. */
+/** Runs one validated action against the device, showing it through the presenter first in logical viewport coordinates. */
 internal class AndroidUseActionRunner(
     private val device: AndroidUseDevice,
     private val presenter: AndroidUsePresenter,
@@ -62,6 +64,7 @@ internal class AndroidUseActionRunner(
         when (action) {
             AndroidUseAction.TAP, AndroidUseAction.LONG_PRESS -> press(action, args, observation)
             AndroidUseAction.SWIPE -> swipe(args, observation)
+            AndroidUseAction.DRAW_PATH -> drawPath(args, observation)
             AndroidUseAction.SCROLL -> scroll(args, observation)
             AndroidUseAction.INPUT_TEXT -> inputText(args, observation)
             AndroidUseAction.SET_VALUE -> setValue(args, observation)
@@ -80,15 +83,11 @@ internal class AndroidUseActionRunner(
         }
     }
 
-    /**
-     * The closing presenter call ([AndroidUsePresenter.afterCapture], [AndroidUsePresenter.afterGesture]): bounded
-     * like [bounded], and run even when the run is being cancelled, so the host never stays hidden or mid-gesture.
-     */
+    /** Closing presenter call run even when the coroutine is cancelled, so the host never stays hidden or mid-gesture. */
     suspend fun boundedOnExit(block: suspend AndroidUsePresenter.() -> Unit) {
         withContext(NonCancellable) { bounded(block = block) }
     }
 
-    /** Shows [preview] (if any), runs [block], then always closes the gesture on the presenter, even on failure. */
     private suspend fun <T> gesture(preview: AndroidUseGesturePreview?, block: suspend () -> T): T =
         try {
             preview?.let { bounded { beforeGesture(it) } }
@@ -98,19 +97,24 @@ internal class AndroidUseActionRunner(
         }
 
     private suspend fun press(action: AndroidUseAction, args: JsonObject, observation: Observation): ActionOutcome {
-        val target = pressTarget(args, observation) ?: return refusedTarget(args, observation)
-        if (observation.state.inSystemArea(target.displayX, target.displayY)) return systemAreaRefused()
-        val displayId = observation.state.displayId
+        val target = resolvePressTarget(args, observation)
+        if (target is PressLookup.Error) return target.refused
+        val hit = (target as PressLookup.Found).target
+        if (observation.isBlockedPoint(hit.logicalX, hit.logicalY)) return systemAreaRefused()
+        val viewport = observation.viewport
+        val duration = if (action == AndroidUseAction.TAP) TAP_MILLIS else LONG_PRESS_MILLIS
         val kind = if (action == AndroidUseAction.TAP) AndroidUseGesturePreview.Kind.TAP else AndroidUseGesturePreview.Kind.LONG_PRESS
-        val ok = gesture(AndroidUseGesturePreview(kind, displayId, target.displayX, target.displayY)) {
+        val logicalPath = GesturePath.tap(hit.logicalX, hit.logicalY, duration)
+        val preview = AndroidUseGesturePreview(kind, viewport, hit.logicalX, hit.logicalY, hit.logicalX, hit.logicalY, duration, logicalPath)
+        val ok = gesture(preview) {
             if (action == AndroidUseAction.TAP) {
-                target.element?.let { device.click(it.node.handle) } == true ||
-                    device.stroke(displayId, tapStroke(target.displayX, target.displayY, TAP_MILLIS))
+                hit.element?.let { device.click(it.node.handle) } == true ||
+                    device.stroke(viewport.displayId, GesturePath.tap(hit.displayX, hit.displayY, TAP_MILLIS))
             } else {
-                device.stroke(displayId, tapStroke(target.displayX, target.displayY, LONG_PRESS_MILLIS))
+                device.stroke(viewport.displayId, GesturePath.tap(hit.displayX, hit.displayY, LONG_PRESS_MILLIS))
             }
         }
-        return ActionOutcome.Done(ok, target.json(), around(target.displayX, target.displayY))
+        return ActionOutcome.Done(ok, hit.json(), around(hit.displayX, hit.displayY))
     }
 
     private suspend fun swipe(args: JsonObject, observation: Observation): ActionOutcome {
@@ -121,25 +125,46 @@ internal class AndroidUseActionRunner(
         if (x == null || y == null || toX == null || toY == null) {
             return ActionOutcome.Refused(ARGUMENT_INVALID, "swipe needs x, y, toX and toY.")
         }
-        val (fromDisplayX, fromDisplayY) = observation.toDisplay(x, y)
-        val (toDisplayX, toDisplayY) = observation.toDisplay(toX, toY)
-        if (observation.state.inSystemArea(fromDisplayX, fromDisplayY) || observation.state.inSystemArea(toDisplayX, toDisplayY)) {
-            return systemAreaRefused()
+        val viewport = observation.viewport
+        if (!viewport.containsLogical(x, y) || !viewport.containsLogical(toX, toY)) {
+            return outOfBoundsRefused(viewport)
         }
         val duration = (args.long("durationMs") ?: DEFAULT_SWIPE_MILLIS).coerceIn(MIN_SWIPE_MILLIS, MAX_SWIPE_MILLIS)
-        val displayId = observation.state.displayId
-        val preview = AndroidUseGesturePreview(AndroidUseGesturePreview.Kind.SWIPE, displayId, fromDisplayX, fromDisplayY, toDisplayX, toDisplayY, duration)
-        val ok = gesture(preview) { device.stroke(displayId, Stroke(fromDisplayX, fromDisplayY, toDisplayX, toDisplayY, duration)) }
-        val focus = PixelRect(minOf(fromDisplayX, toDisplayX), minOf(fromDisplayY, toDisplayY), maxOf(fromDisplayX, toDisplayX), maxOf(fromDisplayY, toDisplayY))
-        return ActionOutcome.Done(ok, buildJsonObject { put("x", x); put("y", y); put("toX", toX); put("toY", toY) }, focus)
+        val logicalPath = GesturePath.swipe(x, y, toX, toY, duration)
+        if (observation.isBlockedPath(logicalPath)) return systemAreaRefused()
+        val physicalPath = viewport.toPhysicalPath(logicalPath)
+        val preview = AndroidUseGesturePreview(AndroidUseGesturePreview.Kind.SWIPE, viewport, x, y, toX, toY, duration, logicalPath)
+        val ok = gesture(preview) { device.stroke(viewport.displayId, physicalPath) }
+        return ActionOutcome.Done(ok, buildJsonObject { put("x", x); put("y", y); put("toX", toX); put("toY", toY) }, pathFocus(physicalPath))
     }
 
-    /**
-     * Scrolls a list toward [ScrollDirection] (where the wanted content is: down shows what is below) with one
-     * unhurried drag across the middle of its bounds. The model names a direction, never a start point or a sign:
-     * given those, a model swipes the wrong way, on the picture beside the list, or in steps too short to move it.
-     * Without elementId, the largest scrollable element on screen.
-     */
+    private suspend fun drawPath(args: JsonObject, observation: Observation): ActionOutcome {
+        val parsed = parseDrawPath(args, observation.viewport)
+        if (parsed is DrawPathParse.Error) return parsed.refused
+        val logicalPath = (parsed as DrawPathParse.Ok).path
+        if (observation.isBlockedPath(logicalPath)) return systemAreaRefused()
+        val viewport = observation.viewport
+        val physicalPath = viewport.toPhysicalPath(logicalPath)
+        val preview = AndroidUseGesturePreview(
+            kind = AndroidUseGesturePreview.Kind.DRAW_PATH,
+            viewport = viewport,
+            x = logicalPath.start.x,
+            y = logicalPath.start.y,
+            toX = logicalPath.end.x,
+            toY = logicalPath.end.y,
+            durationMs = logicalPath.durationMs,
+            path = logicalPath,
+        )
+        val ok = gesture(preview) { device.stroke(viewport.displayId, physicalPath) }
+        val target = buildJsonObject {
+            put("pointCount", logicalPath.points.size)
+            put("from", buildJsonObject { put("x", logicalPath.start.x); put("y", logicalPath.start.y) })
+            put("to", buildJsonObject { put("x", logicalPath.end.x); put("y", logicalPath.end.y) })
+            put("durationMs", logicalPath.durationMs)
+        }
+        return ActionOutcome.Done(ok, target, pathFocus(physicalPath))
+    }
+
     private suspend fun scroll(args: JsonObject, observation: Observation): ActionOutcome {
         val direction = ScrollDirection.fromWire(args.string("direction"))
             ?: return ActionOutcome.Refused(ARGUMENT_INVALID, "scroll needs direction up, down, left or right: where the content you want is.")
@@ -150,15 +175,23 @@ internal class AndroidUseActionRunner(
             observation.elements.filter { it.node.scrollable }.maxByOrNull { it.node.bounds.width.toLong() * it.node.bounds.height }
                 ?: return ActionOutcome.Refused(NOT_SCROLLABLE, "Nothing on screen reports scrolling; drag with swipe instead.")
         }
-        val bounds = element.node.bounds
-        val stroke = scrollStroke(bounds, direction)
-        if (observation.state.inSystemArea(stroke.fromX, stroke.fromY) || observation.state.inSystemArea(stroke.toX, stroke.toY)) {
-            return systemAreaRefused()
-        }
-        val displayId = observation.state.displayId
-        val preview = AndroidUseGesturePreview(AndroidUseGesturePreview.Kind.SWIPE, displayId, stroke.fromX, stroke.fromY, stroke.toX, stroke.toY, stroke.durationMs)
-        val ok = gesture(preview) { device.stroke(displayId, stroke) }
-        return ActionOutcome.Done(ok, buildJsonObject { put("elementId", element.id); put("direction", direction.wireName) }, bounds)
+        val viewport = observation.viewport
+        val logicalBounds = viewport.toLogicalRect(element.node.bounds)
+        val logicalPath = scrollPath(logicalBounds, direction)
+        if (observation.isBlockedPath(logicalPath)) return systemAreaRefused()
+        val physicalPath = viewport.toPhysicalPath(logicalPath)
+        val preview = AndroidUseGesturePreview(
+            AndroidUseGesturePreview.Kind.SWIPE,
+            viewport,
+            logicalPath.start.x,
+            logicalPath.start.y,
+            logicalPath.end.x,
+            logicalPath.end.y,
+            logicalPath.durationMs,
+            logicalPath,
+        )
+        val ok = gesture(preview) { device.stroke(viewport.displayId, physicalPath) }
+        return ActionOutcome.Done(ok, buildJsonObject { put("elementId", element.id); put("direction", direction.wireName) }, element.node.bounds)
     }
 
     private suspend fun inputText(args: JsonObject, observation: Observation): ActionOutcome {
@@ -167,8 +200,8 @@ internal class AndroidUseActionRunner(
         val element = observation.element(elementId)
         if (elementId != null && element == null) return elementNotFound(elementId, observation)
         val preview = element?.let { target ->
-            val bounds = target.node.bounds
-            AndroidUseGesturePreview(AndroidUseGesturePreview.Kind.TYPE, observation.state.displayId, bounds.centerX, bounds.centerY)
+            val (lx, ly) = observation.viewport.toLogical(target.node.bounds.centerX, target.node.bounds.centerY)
+            AndroidUseGesturePreview(AndroidUseGesturePreview.Kind.TYPE, observation.viewport, lx, ly)
         }
         val ok = gesture(preview) { device.setText(element?.node?.handle, text) }
         return ActionOutcome.Done(ok, buildJsonObject { element?.let { put("elementId", it.id) } })
@@ -181,12 +214,14 @@ internal class AndroidUseActionRunner(
             ?: return ActionOutcome.Refused(NOT_ADJUSTABLE, "$elementId reports no range; drag along its bounds with swipe instead.")
         val value = args.double("value")?.toFloat()?.coerceIn(range.min, range.max)
             ?: return ActionOutcome.Refused(ARGUMENT_INVALID, "set_value needs a numeric value.")
-        val bounds = element.node.bounds
+        val viewport = observation.viewport
+        val logicalBounds = viewport.toLogicalRect(element.node.bounds)
         val fraction = (value - range.min) / (range.max - range.min).coerceAtLeast(MIN_RANGE_SPAN)
-        val x = bounds.left + (fraction * bounds.width).toInt()
-        val preview = AndroidUseGesturePreview(AndroidUseGesturePreview.Kind.TAP, observation.state.displayId, x, bounds.centerY)
+        val lx = (logicalBounds.left + (fraction * logicalBounds.width).toInt()).coerceIn(0, viewport.logicalWidth - 1)
+        val ly = logicalBounds.centerY.coerceIn(0, viewport.logicalHeight - 1)
+        val preview = AndroidUseGesturePreview(AndroidUseGesturePreview.Kind.TAP, viewport, lx, ly)
         val ok = gesture(preview) { device.setProgress(element.node.handle, value) }
-        return ActionOutcome.Done(ok, buildJsonObject { put("elementId", element.id); put("value", value) }, bounds)
+        return ActionOutcome.Done(ok, buildJsonObject { put("elementId", element.id); put("value", value) }, element.node.bounds)
     }
 
     private suspend fun key(args: JsonObject): ActionOutcome {
@@ -213,44 +248,105 @@ internal class AndroidUseActionRunner(
         return ActionOutcome.Done(true)
     }
 
-    private fun pressTarget(args: JsonObject, observation: Observation): PressTarget? {
-        observation.element(args.string("elementId"))?.let { element ->
+    private fun resolvePressTarget(args: JsonObject, observation: Observation): PressLookup {
+        val elementId = args.string("elementId")
+        if (elementId != null) {
+            val element = observation.element(elementId) ?: return PressLookup.Error(elementNotFound(elementId, observation))
             val bounds = element.node.bounds
-            val (modelX, modelY) = observation.toModel(bounds.centerX, bounds.centerY)
-            return PressTarget(element, bounds.centerX, bounds.centerY, modelX, modelY)
+            val (lx, ly) = observation.viewport.toLogical(bounds.centerX, bounds.centerY)
+            val (px, py) = observation.viewport.toPhysical(lx, ly)
+            return PressLookup.Found(PressTarget(element, px, py, lx, ly))
         }
-        if (args.string("elementId") != null) return null
-        val x = args.int("x") ?: return null
-        val y = args.int("y") ?: return null
-        val (displayX, displayY) = observation.toDisplay(x, y)
-        return PressTarget(null, displayX, displayY, x, y)
+        val x = args.int("x")
+        val y = args.int("y")
+        if (x == null || y == null) {
+            return PressLookup.Error(ActionOutcome.Refused(ARGUMENT_INVALID, "tap and long_press need elementId or x and y."))
+        }
+        if (!observation.viewport.containsLogical(x, y)) return PressLookup.Error(outOfBoundsRefused(observation.viewport))
+        val (px, py) = observation.viewport.toPhysical(x, y)
+        return PressLookup.Found(PressTarget(null, px, py, x, y))
     }
 
-    private fun refusedTarget(args: JsonObject, observation: Observation): ActionOutcome.Refused =
-        args.string("elementId")?.let { elementNotFound(it, observation) }
-            ?: ActionOutcome.Refused(ARGUMENT_INVALID, "tap and long_press need elementId or x and y.")
+    private fun parseDrawPath(args: JsonObject, viewport: AndroidUseViewport): DrawPathParse {
+        val rawPoints = args["points"] as? JsonArray
+            ?: return DrawPathParse.Error(ActionOutcome.Refused(ARGUMENT_INVALID, "draw_path needs a points array of {x, y} waypoints."))
+        if (rawPoints.size !in MIN_DRAW_PATH_POINTS..MAX_DRAW_PATH_POINTS) {
+            return DrawPathParse.Error(
+                ActionOutcome.Refused(ARGUMENT_INVALID, "draw_path needs between $MIN_DRAW_PATH_POINTS and $MAX_DRAW_PATH_POINTS points."),
+            )
+        }
+        val durationRaw = args["durationMs"]
+        val durationMs = if (durationRaw == null) {
+            DEFAULT_DRAW_PATH_MILLIS
+        } else {
+            args.long("durationMs") ?: return DrawPathParse.Error(ActionOutcome.Refused(ARGUMENT_INVALID, "durationMs must be an integer."))
+        }
+        if (durationMs !in MIN_DRAW_PATH_MILLIS..MAX_DRAW_PATH_MILLIS) {
+            return DrawPathParse.Error(
+                ActionOutcome.Refused(ARGUMENT_INVALID, "draw_path durationMs must be between $MIN_DRAW_PATH_MILLIS and $MAX_DRAW_PATH_MILLIS."),
+            )
+        }
+        val points = ArrayList<GesturePoint>(rawPoints.size)
+        for (entry in rawPoints) {
+            val obj = entry as? JsonObject ?: return DrawPathParse.Error(ActionOutcome.Refused(ARGUMENT_INVALID, "Each point must be an object with integer x and y."))
+            val x = obj.int("x")
+            val y = obj.int("y")
+            if (x == null || y == null) {
+                return DrawPathParse.Error(ActionOutcome.Refused(ARGUMENT_INVALID, "Each point must have integer x and y."))
+            }
+            if (!viewport.containsLogical(x, y)) return DrawPathParse.Error(outOfBoundsRefused(viewport))
+            points += GesturePoint(x, y)
+        }
+        return DrawPathParse.Ok(GesturePath(points, durationMs))
+    }
 
     private fun elementNotFound(elementId: String, observation: Observation): ActionOutcome.Refused =
         ActionOutcome.Refused(ELEMENT_NOT_FOUND, "No element $elementId in ${observation.id}.")
 
-    private fun tapStroke(x: Int, y: Int, durationMs: Long): Stroke = Stroke(x, y, x, y, durationMs)
+    private fun outOfBoundsRefused(viewport: AndroidUseViewport): ActionOutcome.Refused =
+        ActionOutcome.Refused(
+            ARGUMENT_INVALID,
+            "Coordinates must lie within the logical viewport [0, ${viewport.logicalWidth}) x [0, ${viewport.logicalHeight}).",
+        )
 
     private fun around(x: Int, y: Int): PixelRect = PixelRect(x - FOCUS_RADIUS, y - FOCUS_RADIUS, x + FOCUS_RADIUS, y + FOCUS_RADIUS)
 
-    /** The status bar and dock hold system controls; Android Use never presses them. */
+    private fun pathFocus(path: GesturePath): PixelRect {
+        val minX = path.points.minOf { it.x } - FOCUS_RADIUS
+        val minY = path.points.minOf { it.y } - FOCUS_RADIUS
+        val maxX = path.points.maxOf { it.x } + FOCUS_RADIUS
+        val maxY = path.points.maxOf { it.y } + FOCUS_RADIUS
+        return PixelRect(minX.coerceAtLeast(0), minY.coerceAtLeast(0), maxX.coerceAtLeast(1), maxY.coerceAtLeast(1))
+    }
+
     private fun systemAreaRefused(): ActionOutcome.Refused =
         ActionOutcome.Refused(
             SYSTEM_AREA_BLOCKED,
-            "That point is in the status bar or dock (system controls). Use launch_app to open apps and key for back/home.",
+            "That point or path enters the status bar or dock (system controls). Use launch_app to open apps and key for back/home.",
         )
+
+    private sealed interface PressLookup {
+        data class Found(val target: PressTarget) : PressLookup
+        data class Error(val refused: ActionOutcome.Refused) : PressLookup
+    }
+
+    private sealed interface DrawPathParse {
+        data class Ok(val path: GesturePath) : DrawPathParse
+        data class Error(val refused: ActionOutcome.Refused) : DrawPathParse
+    }
 }
+
+internal const val MIN_DRAW_PATH_POINTS = 2
+internal const val MAX_DRAW_PATH_POINTS = 64
+internal const val MIN_DRAW_PATH_MILLIS = 50L
+internal const val MAX_DRAW_PATH_MILLIS = 5_000L
+internal const val DEFAULT_DRAW_PATH_MILLIS = 500L
 
 private const val TAP_MILLIS = 80L
 private const val FOCUS_RADIUS = 40
 private const val MIN_RANGE_SPAN = 1e-6f
 private const val LONG_PRESS_MILLIS = 800L
 private const val DEFAULT_SWIPE_MILLIS = 300L
-/** A scroll drags across this share of the list, slowly enough not to fling past what it brings into view. */
 private const val SCROLL_SPAN = 0.6
 private const val SCROLL_MILLIS = 450L
 private const val MIN_SWIPE_MILLIS = 100L
@@ -271,16 +367,16 @@ internal enum class ScrollDirection(val wireName: String) {
     }
 }
 
-/** The drag that brings [direction]'s content into [bounds]: centred, across [SCROLL_SPAN] of the list. */
-internal fun scrollStroke(bounds: PixelRect, direction: ScrollDirection): Stroke {
+/** The logical drag path that brings [direction]'s content into [bounds]: centred, across [SCROLL_SPAN] of the list. */
+internal fun scrollPath(bounds: PixelRect, direction: ScrollDirection): GesturePath {
     val halfHeight = (bounds.height * SCROLL_SPAN / 2).toInt()
     val halfWidth = (bounds.width * SCROLL_SPAN / 2).toInt()
     val x = bounds.centerX
     val y = bounds.centerY
     return when (direction) {
-        ScrollDirection.DOWN -> Stroke(x, y + halfHeight, x, y - halfHeight, SCROLL_MILLIS)
-        ScrollDirection.UP -> Stroke(x, y - halfHeight, x, y + halfHeight, SCROLL_MILLIS)
-        ScrollDirection.RIGHT -> Stroke(x + halfWidth, y, x - halfWidth, y, SCROLL_MILLIS)
-        ScrollDirection.LEFT -> Stroke(x - halfWidth, y, x + halfWidth, y, SCROLL_MILLIS)
+        ScrollDirection.DOWN -> GesturePath.swipe(x, y + halfHeight, x, y - halfHeight, SCROLL_MILLIS)
+        ScrollDirection.UP -> GesturePath.swipe(x, y - halfHeight, x, y + halfHeight, SCROLL_MILLIS)
+        ScrollDirection.RIGHT -> GesturePath.swipe(x + halfWidth, y, x - halfWidth, y, SCROLL_MILLIS)
+        ScrollDirection.LEFT -> GesturePath.swipe(x - halfWidth, y, x + halfWidth, y, SCROLL_MILLIS)
     }
 }

@@ -798,7 +798,7 @@ class RequestRebuildTest {
 
     @Test
     fun scenario14ImagesInInputAndResultsAndOlderOnesFoldedByTheView() = runBlocking {
-        val backend = Backend(listOf(CAMERA), images = { (1..2).map { ModelImage(png(it + 10, 64), "image/png", "camera/$it.png") } })
+        val backend = Backend(listOf(CAMERA), images = { (1..5).map { ModelImage(png(it + 10, 64), "image/png", "camera/$it.png") } })
         val model = RecordingModel { index, request ->
             when (index) {
                 0 -> emitAll(ModelEvent.ToolCall("s1", "search_tools", """{"query":"camera snapshot"}"""), ModelEvent.Completed)

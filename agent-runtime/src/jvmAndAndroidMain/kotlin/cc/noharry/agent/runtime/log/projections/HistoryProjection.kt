@@ -182,9 +182,9 @@ internal class HistoryState {
  */
 internal object HistoryProjection : cc.noharry.agent.runtime.log.IncrementalSnapshotProjection<HistoryState> {
     override val id: String = "history"
-    override val version: Int = 6
+    override val version: Int = 7
 
-    private const val MANIFEST_MAGIC = 0x41474836 // "AGH6"
+    private const val MANIFEST_MAGIC = 0x41474837 // "AGH7"
     private const val CHUNK_MAGIC = 0x41474843 // "AGHC"
     private const val TARGET_CHUNK_BYTES = 192 * 1024
 
@@ -357,6 +357,7 @@ internal object HistoryProjection : cc.noharry.agent.runtime.log.IncrementalSnap
         out.putNullableString(header.toolChoice)
         out.putBoolean(header.imageView.enabled)
         out.putInt(header.imageView.keepNewest)
+        out.putInt(header.imageView.foldStep ?: -1)
         out.putString(header.wire)
     }
 
@@ -378,7 +379,15 @@ internal object HistoryProjection : cc.noharry.agent.runtime.log.IncrementalSnap
         } else null
         val cacheKey = reader.takeNullableString()
         val toolChoice = reader.takeNullableString()
-        val imgView = ImageViewJson(reader.takeBoolean(), reader.takeInt())
+        val imgEnabled = reader.takeBoolean()
+        val keepNewest = reader.takeInt()
+        val rawFoldStep = reader.takeInt()
+        val foldStep = when {
+            rawFoldStep == -1 -> null
+            rawFoldStep > 0 -> rawFoldStep
+            else -> throw RecordFormatException("invalid image view foldStep $rawFoldStep")
+        }
+        val imgView = ImageViewJson(imgEnabled, keepNewest, foldStep)
         return RequestHeader(systemParts, tools, model, cacheKey, toolChoice, imgView, reader.takeString())
     }
 

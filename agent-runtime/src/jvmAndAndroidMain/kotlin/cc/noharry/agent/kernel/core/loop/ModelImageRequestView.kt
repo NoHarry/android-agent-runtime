@@ -11,7 +11,7 @@ import cc.noharry.agent.spi.model.ModelMessage
 internal class ModelImageRequestView(
     internal val imageInputEnabled: Boolean = true,
     internal val keepNewest: Int = DEFAULT_KEEP_NEWEST_IMAGES,
-    private val foldStep: Int = DEFAULT_IMAGE_FOLD_STEP,
+    internal val foldStep: Int = DEFAULT_IMAGE_FOLD_STEP,
 ) {
     init {
         require(keepNewest >= 0) { "keepNewest must not be negative." }
@@ -50,7 +50,8 @@ internal class ModelImageRequestView(
     }
 }
 
-internal const val DEFAULT_KEEP_NEWEST_IMAGES = 3
-internal const val DEFAULT_IMAGE_FOLD_STEP = 3
+internal const val DEFAULT_KEEP_NEWEST_IMAGES = 6
+internal const val DEFAULT_IMAGE_FOLD_STEP = 7
+internal const val LEGACY_IMAGE_FOLD_STEP = 3
 private const val FOLDED_IMAGE_REASON = "older images fold first, newer ones follow"
 private const val TEXT_ONLY_IMAGE_REASON = "this model accepts text only"

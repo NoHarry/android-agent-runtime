@@ -17,7 +17,7 @@ interface AndroidUsePresenter {
     /** The screenshot is taken. */
     suspend fun afterCapture() = Unit
 
-    /** Right before a gesture or text input; [preview] is in display pixels. */
+    /** Right before a gesture or text input; [preview] is in logical [AndroidUseGesturePreview.viewport] coordinates. */
     suspend fun beforeGesture(preview: AndroidUseGesturePreview) = Unit
 
     /** The gesture or input finished. */

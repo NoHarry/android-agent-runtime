@@ -42,8 +42,8 @@ private val PROMPT_SHA256_HEX = Regex("^[0-9a-f]{64}$")
  * Fail-fast at builder time (not mid-run).
  */
 internal fun validateRuntimeEvidenceConfig(config: RuntimeEvidenceConfig): InternalRuntimeEvidenceConfig {
-    val root = config.storageRoot
-    require(root.path.isNotBlank()) { "RuntimeEvidenceConfig.storageRoot path must not be blank" }
+    require(config.storageRootPath.isNotBlank()) { "RuntimeEvidenceConfig.storageRoot path must not be blank" }
+    val root = File(config.storageRootPath)
 
     val packIds = config.enabledProbePackIds
         .map { it.trim() }

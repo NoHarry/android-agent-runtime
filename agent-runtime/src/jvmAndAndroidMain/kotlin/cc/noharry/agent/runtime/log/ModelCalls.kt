@@ -39,7 +39,7 @@ internal class ModelCalls(
     val turnLog: TurnLog,
     imageView: ModelImageRequestView,
 ) {
-    private val view = ImageViewJson(imageView.imageInputEnabled, imageView.keepNewest)
+    private val view = ImageViewJson(imageView.imageInputEnabled, imageView.keepNewest, imageView.foldStep)
     private val requestView = imageView
 
     /** The seq of the latest `model.request`; -1 before any. */

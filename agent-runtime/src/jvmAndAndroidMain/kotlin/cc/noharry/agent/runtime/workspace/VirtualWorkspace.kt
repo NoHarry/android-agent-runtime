@@ -82,7 +82,7 @@ internal class VirtualWorkspace(
             } ?: WorkspaceExecutionResult(errorResult(RuntimeErrorCode.UNSUPPORTED_NATIVE_TOOL.wireCode, "Subagents are not configured."))
             "write_file",
             "edit_file",
-            -> WorkspaceExecutionResult(writer.execute(toolName, argumentsJson))
+            -> executeWriteWithHint(toolName, argumentsJson, context)
             else -> WorkspaceExecutionResult(
                 errorResult(
                     RuntimeErrorCode.UNSUPPORTED_NATIVE_TOOL.wireCode,
@@ -92,7 +92,8 @@ internal class VirtualWorkspace(
         }
 
     private suspend fun listDir(argumentsJson: String, context: MaterializerContext): WorkspaceExecutionResult {
-        val path = canonicalReadablePath(stringField(argumentsJson, "path") ?: "/")
+        val rawPath = stringField(argumentsJson, "path") ?: "/"
+        val path = canonicalReadablePath(rawPath)
             ?: return WorkspaceExecutionResult(invalidPath())
         val pageSize = intField(argumentsJson, "page_size") ?: DEFAULT_PAGE_SIZE
         val resolveStart = System.nanoTime()
@@ -102,7 +103,8 @@ internal class VirtualWorkspace(
         val result = fileSystem.list(writer.storagePath(path))
         val listMs = elapsedMs(listStart)
         val serializeStart = System.nanoTime()
-        val json = listVfsDir(result, pageSize)
+        val hint = if (result is VfsListResult.NotFound) externalFsHint("list_dir", rawPath, path, context) else null
+        val json = listVfsDir(result, pageSize, hint)
         return WorkspaceExecutionResult(
             resultJson = json,
             telemetry = WorkspaceExecutionTelemetry(
@@ -118,18 +120,19 @@ internal class VirtualWorkspace(
         if (this !is VfsSearchResult.Matches) this
         else VfsSearchResult.Matches(matches.mapNotNull { match -> writer.modelPath(match.path)?.let { match.copy(path = it) } })
 
-    private fun listVfsDir(result: VfsListResult, pageSize: Int): String {
+    private fun listVfsDir(result: VfsListResult, pageSize: Int, notFoundHint: String? = null): String {
         val entries = when (result) {
             is VfsListResult.Entries -> result.entries.map { MaterializedEntry(it.name, it.type) }
             is VfsListResult.Error -> return vfsError(result.code, result.message, result.retryable)
             VfsListResult.InvalidPath -> return invalidPath()
-            VfsListResult.NotFound -> return errorResult(RuntimeErrorCode.NOT_FOUND.wireCode, "Directory not found.")
+            VfsListResult.NotFound -> return errorResult(RuntimeErrorCode.NOT_FOUND.wireCode, "Directory not found.", notFoundHint)
         }.sortedBy { it.name }.take(pageSize)
         return """{"ok":true,"entries":${entriesJson(entries)}}"""
     }
 
     private suspend fun readFile(argumentsJson: String, context: MaterializerContext): WorkspaceExecutionResult {
-        val path = canonicalReadablePath(stringField(argumentsJson, "path") ?: "")
+        val rawPath = stringField(argumentsJson, "path") ?: ""
+        val path = canonicalReadablePath(rawPath)
             ?: return WorkspaceExecutionResult(invalidPath())
         val maxChars = intField(argumentsJson, "max_chars") ?: DEFAULT_MAX_CHARS
         if (maxChars <= 0 || maxChars > MAX_READ_CHARS) {
@@ -150,7 +153,8 @@ internal class VirtualWorkspace(
         val result = fileSystem.read(writer.storagePath(path), offset, maxChars)
         val materializeMs = elapsedMs(materializeStart)
         val serializeStart = System.nanoTime()
-        val json = readVfsFile(path, result, offset)
+        val hint = if (result is VfsReadResult.NotFound) externalFsHint("read_file", rawPath, path, context) else null
+        val json = readVfsFile(path, result, offset, hint)
         val schemaCacheHit = (result as? VfsReadResult.Found)?.attributes?.booleans?.get("cache_hit")
         return WorkspaceExecutionResult(
             resultJson = json,
@@ -163,7 +167,7 @@ internal class VirtualWorkspace(
         )
     }
 
-    private fun readVfsFile(path: String, result: VfsReadResult, offset: Long): String =
+    private fun readVfsFile(path: String, result: VfsReadResult, offset: Long, notFoundHint: String? = null): String =
         when (result) {
             is VfsReadResult.Found -> {
                 val truncated = offset + result.bytesRead < result.totalBytes
@@ -180,7 +184,7 @@ internal class VirtualWorkspace(
                 RuntimeErrorCode.WORKSPACE_WRITE_DENIED.wireCode,
                 "Workspace read denied.",
             )
-            VfsReadResult.NotFound -> errorResult(RuntimeErrorCode.NOT_FOUND.wireCode, "File not found.")
+            VfsReadResult.NotFound -> errorResult(RuntimeErrorCode.NOT_FOUND.wireCode, "File not found.", notFoundHint)
         }
 
     private suspend fun grep(argumentsJson: String, context: MaterializerContext): WorkspaceExecutionResult {
@@ -193,7 +197,8 @@ internal class VirtualWorkspace(
                 errorResult(RuntimeErrorCode.INVALID_GREP_PATTERN.wireCode, "Pattern is too long."),
             )
         }
-        val path = canonicalReadablePath(stringField(argumentsJson, "path") ?: "/")
+        val rawPath = stringField(argumentsJson, "path") ?: "/"
+        val path = canonicalReadablePath(rawPath)
             ?: return WorkspaceExecutionResult(invalidPath())
         val maxMatches = intField(argumentsJson, "max_matches") ?: DEFAULT_MAX_MATCHES
         val resolveStart = System.nanoTime()
@@ -203,7 +208,8 @@ internal class VirtualWorkspace(
         val result = fileSystem.search(writer.storagePath(path), pattern, maxMatches, MAX_GREP_SCAN_BYTES).inModelPaths()
         val scanMs = elapsedMs(scanStart)
         val serializeStart = System.nanoTime()
-        val json = grepResultJson(result)
+        val hint = if (result is VfsSearchResult.NotFound) externalFsHint("grep", rawPath, path, context) else null
+        val json = grepResultJson(result, hint)
         return WorkspaceExecutionResult(
             resultJson = json,
             telemetry = WorkspaceExecutionTelemetry(
@@ -214,7 +220,7 @@ internal class VirtualWorkspace(
         )
     }
 
-    private fun grepResultJson(result: VfsSearchResult): String {
+    private fun grepResultJson(result: VfsSearchResult, notFoundHint: String? = null): String {
         val matches = when (result) {
             is VfsSearchResult.Matches -> result.matches
             is VfsSearchResult.Error -> return vfsError(result.code, result.message, result.retryable)
@@ -227,11 +233,60 @@ internal class VirtualWorkspace(
                 RuntimeErrorCode.GREP_BUDGET_EXCEEDED.wireCode,
                 "Grep budget exceeded.",
             )
-            VfsSearchResult.NotFound -> return errorResult(RuntimeErrorCode.NOT_FOUND.wireCode, "Path not found.")
+            VfsSearchResult.NotFound -> return errorResult(RuntimeErrorCode.NOT_FOUND.wireCode, "Path not found.", notFoundHint)
         }.joinToString(prefix = "[", postfix = "]") { match ->
             """{"path":"${escape(match.path)}","line":${match.line},"preview":"${escape(match.preview.boundedGrepPreview())}"}"""
         }
         return """{"ok":true,"matches":$matches}"""
+    }
+
+    private suspend fun executeWriteWithHint(
+        toolName: String,
+        argumentsJson: String,
+        context: MaterializerContext,
+    ): WorkspaceExecutionResult {
+        val rawResult = writer.execute(toolName, argumentsJson)
+        val code = stringField(rawResult, "code")
+        if (code != RuntimeErrorCode.NOT_FOUND.wireCode && code != RuntimeErrorCode.WORKSPACE_WRITE_DENIED.wireCode) {
+            return WorkspaceExecutionResult(rawResult)
+        }
+        val rawPath = stringField(argumentsJson, "path")
+        val canonical = rawPath?.let(::canonicalRuntimeWorkspacePath)
+        val hint = externalFsHint(toolName, rawPath, canonical, context) ?: return WorkspaceExecutionResult(rawResult)
+        val message = stringField(rawResult, "message") ?: "File not found."
+        return WorkspaceExecutionResult(errorResult(code, message, hint))
+    }
+
+    private suspend fun externalFsHint(
+        nativeTool: String,
+        rawPath: String?,
+        canonicalPath: String?,
+        context: MaterializerContext,
+    ): String? {
+        if (!looksLikeExternalPath(rawPath, canonicalPath)) return null
+        val targets = EXTERNAL_FS_TOOLS_BY_NATIVE[nativeTool] ?: return null
+        val activated = activationStore?.activated(context.runId)
+            .orEmpty()
+            .filter { it.originalToolName.normalizedToolKey() in targets }
+            .map { it.toolName }
+            .distinct()
+            .sorted()
+            .take(MAX_EXTERNAL_HINT_TOOLS)
+        if (activated.isNotEmpty()) {
+            val via = if (deferBackendTools) "call via call_tool" else "call"
+            return "Native $nativeTool only accesses the agent's virtual workspace (/workspace, /skills, /sessions, /mcp). " +
+                "For external files, $via: ${activated.joinToString(", ")}."
+        }
+        val catalog = runCatching { mcpRegistry?.allTools(context).orEmpty() }.getOrDefault(emptyList())
+            .filter { it.originalToolName.normalizedToolKey() in targets }
+            .map { it.qualifiedName }
+            .distinct()
+            .sorted()
+            .take(MAX_EXTERNAL_HINT_TOOLS)
+        if (catalog.isEmpty()) return null
+        val action = if (activationStore == null) "call" else "activate via search_tools and call"
+        return "Native $nativeTool only accesses the agent's virtual workspace (/workspace, /skills, /sessions, /mcp). " +
+            "For external files, $action: ${catalog.joinToString(", ")}."
     }
 
     suspend fun cleanupScratch() {
@@ -435,8 +490,23 @@ private fun longField(json: String, name: String): Long? =
         ?.get(1)
         ?.toLongOrNull()
 
-private fun errorResult(code: String, message: String): String =
-    """{"ok":false,"code":"$code","message":"${escape(message)}"}"""
+private fun errorResult(code: String, message: String, hint: String? = null): String =
+    if (hint == null) {
+        """{"ok":false,"code":"$code","message":"${escape(message)}"}"""
+    } else {
+        """{"ok":false,"code":"$code","message":"${escape(message)}","hint":"${escape(hint)}"}"""
+    }
+
+private fun looksLikeExternalPath(rawPath: String?, canonicalPath: String?): Boolean {
+    val trimmed = rawPath?.trim().orEmpty()
+    if (trimmed.startsWith("~/") || trimmed == "~") return true
+    if (trimmed.length >= 2 && trimmed[0].isLetter() && trimmed[1] == ':') return true
+    val normalized = canonicalPath ?: return false
+    val first = normalized.removePrefix("/").substringBefore("/")
+    return first.isNotEmpty() && first.lowercase() !in VIRTUAL_WORKSPACE_ROOTS
+}
+
+private fun String.normalizedToolKey(): String = lowercase().replace('-', '_')
 
 private fun invalidPath(): String =
     errorResult(RuntimeErrorCode.INVALID_WORKSPACE_PATH.wireCode, "Invalid workspace path.")
@@ -502,3 +572,12 @@ private const val RUNTIME_TRACES_PREFIX = "/traces"
 private const val MAX_GREP_PREVIEW_CHARS = 300
 private const val JSON_ESCAPE_EXTRA_CAPACITY = 16
 private const val GREP_PREVIEW_TRUNCATED_SUFFIX = "... [truncated]"
+private const val MAX_EXTERNAL_HINT_TOOLS = 4
+private val VIRTUAL_WORKSPACE_ROOTS = setOf("workspace", "skills", "sessions", "mcp", "scratch", "memory", "traces")
+private val EXTERNAL_FS_TOOLS_BY_NATIVE = mapOf(
+    "read_file" to setOf("read_file", "read_text_file", "read_multiple_files", "get_file_contents", "cat_file", "open_file", "file_read"),
+    "list_dir" to setOf("list_directory", "list_dir", "list_files", "list_directory_with_sizes", "directory_tree", "ls", "read_directory"),
+    "grep" to setOf("search_files", "grep", "grep_files", "search_text", "find_in_files", "ripgrep"),
+    "edit_file" to setOf("edit_file", "patch_file", "replace_in_file", "update_file", "write_file"),
+    "write_file" to setOf("write_file", "create_file", "save_file", "edit_file"),
+)

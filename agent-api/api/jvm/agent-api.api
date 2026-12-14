@@ -923,6 +923,30 @@ public final class cc/noharry/agent/spi/ContextStability : java/lang/Enum {
 	public static fun values ()[Lcc/noharry/agent/spi/ContextStability;
 }
 
+public final class cc/noharry/agent/spi/EffectiveToolExecutionPolicy {
+	public fun <init> (Lcc/noharry/agent/spi/RuntimeEffectKind;ZZZZLcc/noharry/agent/spi/ToolExecutionTrustLevel;Ljava/lang/String;)V
+	public synthetic fun <init> (Lcc/noharry/agent/spi/RuntimeEffectKind;ZZZZLcc/noharry/agent/spi/ToolExecutionTrustLevel;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/spi/RuntimeEffectKind;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Lcc/noharry/agent/spi/ToolExecutionTrustLevel;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Lcc/noharry/agent/spi/RuntimeEffectKind;ZZZZLcc/noharry/agent/spi/ToolExecutionTrustLevel;Ljava/lang/String;)Lcc/noharry/agent/spi/EffectiveToolExecutionPolicy;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/EffectiveToolExecutionPolicy;Lcc/noharry/agent/spi/RuntimeEffectKind;ZZZZLcc/noharry/agent/spi/ToolExecutionTrustLevel;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/EffectiveToolExecutionPolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEffectKind ()Lcc/noharry/agent/spi/RuntimeEffectKind;
+	public final fun getFlushBeforeCall ()Z
+	public final fun getParallelReadOnlySafe ()Z
+	public final fun getRequiresApproval ()Z
+	public final fun getRetryableOnTransportLoss ()Z
+	public final fun getSchemaDigest ()Ljava/lang/String;
+	public final fun getTrustLevel ()Lcc/noharry/agent/spi/ToolExecutionTrustLevel;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public abstract interface class cc/noharry/agent/spi/ExecEngine {
 	public abstract fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
 	public abstract fun run (Lcc/noharry/agent/spi/ExecRequest;Lcc/noharry/agent/spi/ExecToolBridge;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -1088,8 +1112,6 @@ public final class cc/noharry/agent/spi/ProviderConcurrencyDeclaration {
 	public static final field DEFAULT_BOUNDED_MAX_CONCURRENT_CALLS I
 	public final fun component1 ()Lcc/noharry/agent/spi/ProviderConcurrencyMode;
 	public final fun component2 ()I
-	public final fun copy (Lcc/noharry/agent/spi/ProviderConcurrencyMode;I)Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;Lcc/noharry/agent/spi/ProviderConcurrencyMode;IILjava/lang/Object;)Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getMaxConcurrentCalls ()I
 	public final fun getMode ()Lcc/noharry/agent/spi/ProviderConcurrencyMode;
@@ -1344,21 +1366,27 @@ public final class cc/noharry/agent/spi/RuntimeEffectKind : java/lang/Enum {
 }
 
 public final class cc/noharry/agent/spi/RuntimeEvidenceConfig {
-	public fun <init> (Ljava/io/File;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/io/File;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public final fun component1 ()Ljava/io/File;
+	public fun <init> (Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/util/Set;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/io/File;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/RuntimeEvidenceConfig;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/RuntimeEvidenceConfig;Ljava/io/File;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/RuntimeEvidenceConfig;
+	public final fun copy (Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/RuntimeEvidenceConfig;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/RuntimeEvidenceConfig;Ljava/lang/String;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/RuntimeEvidenceConfig;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCasePackId ()Ljava/lang/String;
 	public final fun getEnabledProbePackIds ()Ljava/util/Set;
 	public final fun getPromptSha256 ()Ljava/lang/String;
-	public final fun getStorageRoot ()Ljava/io/File;
+	public final fun getStorageRootPath ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/RuntimeEvidenceConfigJvmKt {
+	public static final fun RuntimeEvidenceConfig (Ljava/io/File;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/RuntimeEvidenceConfig;
+	public static synthetic fun RuntimeEvidenceConfig$default (Ljava/io/File;Ljava/util/Set;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/RuntimeEvidenceConfig;
+	public static final fun getStorageRoot (Lcc/noharry/agent/spi/RuntimeEvidenceConfig;)Ljava/io/File;
 }
 
 public abstract interface class cc/noharry/agent/spi/RuntimeHook {
@@ -2936,6 +2964,27 @@ public final class cc/noharry/agent/spi/ThreadLogStatus {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cc/noharry/agent/spi/ToolAnnotations {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Boolean;
+	public final fun component3 ()Ljava/lang/Boolean;
+	public final fun component4 ()Ljava/lang/Boolean;
+	public final fun component5 ()Ljava/lang/Boolean;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;)Lcc/noharry/agent/spi/ToolAnnotations;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolAnnotations;Ljava/lang/String;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolAnnotations;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDestructiveHint ()Ljava/lang/Boolean;
+	public final fun getIdempotentHint ()Ljava/lang/Boolean;
+	public final fun getOpenWorldHint ()Ljava/lang/Boolean;
+	public final fun getReadOnlyHint ()Ljava/lang/Boolean;
+	public final fun getTitle ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class cc/noharry/agent/spi/ToolCallContext {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
@@ -2994,8 +3043,8 @@ public abstract interface class cc/noharry/agent/spi/ToolCatalogCacheIdentity {
 }
 
 public final class cc/noharry/agent/spi/ToolDescriptor {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/ToolAnnotations;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/ToolAnnotations;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
@@ -3003,9 +3052,11 @@ public final class cc/noharry/agent/spi/ToolDescriptor {
 	public final fun component5 ()Ljava/lang/String;
 	public final fun component6 ()Ljava/lang/String;
 	public final fun component7 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/ToolDescriptor;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolDescriptor;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolDescriptor;
+	public final fun component8 ()Lcc/noharry/agent/spi/ToolAnnotations;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/ToolAnnotations;)Lcc/noharry/agent/spi/ToolDescriptor;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolDescriptor;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/ToolAnnotations;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolDescriptor;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnnotations ()Lcc/noharry/agent/spi/ToolAnnotations;
 	public final fun getCompletionImpact ()Ljava/lang/String;
 	public final fun getDescription ()Ljava/lang/String;
 	public final fun getEffectKind ()Ljava/lang/String;
@@ -3015,6 +3066,21 @@ public final class cc/noharry/agent/spi/ToolDescriptor {
 	public final fun getTitle ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/ToolExecutionPolicyResolver {
+	public static final field INSTANCE Lcc/noharry/agent/spi/ToolExecutionPolicyResolver;
+	public final fun resolve (Lcc/noharry/agent/spi/ToolDescriptor;Lcc/noharry/agent/spi/ToolExecutionTrustLevel;Ljava/lang/String;)Lcc/noharry/agent/spi/EffectiveToolExecutionPolicy;
+	public static synthetic fun resolve$default (Lcc/noharry/agent/spi/ToolExecutionPolicyResolver;Lcc/noharry/agent/spi/ToolDescriptor;Lcc/noharry/agent/spi/ToolExecutionTrustLevel;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/EffectiveToolExecutionPolicy;
+}
+
+public final class cc/noharry/agent/spi/ToolExecutionTrustLevel : java/lang/Enum {
+	public static final field TRUSTED_FIRST_PARTY Lcc/noharry/agent/spi/ToolExecutionTrustLevel;
+	public static final field TRUSTED_MCP Lcc/noharry/agent/spi/ToolExecutionTrustLevel;
+	public static final field UNTRUSTED_MCP Lcc/noharry/agent/spi/ToolExecutionTrustLevel;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/spi/ToolExecutionTrustLevel;
+	public static fun values ()[Lcc/noharry/agent/spi/ToolExecutionTrustLevel;
 }
 
 public final class cc/noharry/agent/spi/ToolInitializeContext {
@@ -3306,6 +3372,10 @@ public final class cc/noharry/agent/spi/model/ModelClientException : java/lang/R
 	public final fun getRecoverable ()Z
 }
 
+public final class cc/noharry/agent/spi/model/ModelClientKt {
+	public static final fun fingerprint (Lcc/noharry/agent/spi/model/ModelImage;)Lcc/noharry/agent/spi/model/ModelImageFingerprint;
+}
+
 public abstract interface class cc/noharry/agent/spi/model/ModelEvent {
 }
 
@@ -3394,18 +3464,40 @@ public final class cc/noharry/agent/spi/model/ModelEvent$UsageDelta : cc/noharry
 }
 
 public final class cc/noharry/agent/spi/model/ModelImage {
-	public fun <init> ([BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> ([BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ([BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> ([BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()[B
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun copy ([BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/model/ModelImage;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/model/ModelImage;[BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelImage;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy ([BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/model/ModelImage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/model/ModelImage;[BLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelImage;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getBytes ()[B
 	public final fun getDetail ()Ljava/lang/String;
 	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getSha256 ()Ljava/lang/String;
+	public final fun getSourcePath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/spi/model/ModelImageFingerprint {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/model/ModelImageFingerprint;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/model/ModelImageFingerprint;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelImageFingerprint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getByteCount ()I
+	public final fun getDetail ()Ljava/lang/String;
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getSha256 ()Ljava/lang/String;
 	public final fun getSourcePath ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;

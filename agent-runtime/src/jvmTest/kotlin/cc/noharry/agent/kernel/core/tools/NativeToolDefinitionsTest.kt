@@ -67,6 +67,21 @@ class NativeToolDefinitionsTest {
         assertTrue(WORKSPACE_TOOL_NAMES.contains("edit_file"))
     }
 
+    @Test
+    fun workspaceToolsClarifyVirtualSandboxBoundaryAndSearchHistoryDocumentsSeqPlusQuery() {
+        for (name in listOf("list_dir", "read_file", "grep", "write_file", "edit_file")) {
+            val desc = NATIVE_TOOLS.single { it.name == name }.schemaObject().string("description").orEmpty()
+            assertTrue("$name should state virtual sandboxed workspace: $desc", "virtual sandboxed workspace" in desc)
+            assertTrue("$name should list virtual roots: $desc", "/workspace" in desc && "/skills" in desc && "/sessions" in desc && "/mcp" in desc)
+            assertTrue("$name should exclude host/external MCP filesystems: $desc", "NOT access host or external MCP filesystems" in desc)
+        }
+        val historySchema = NATIVE_TOOLS.single { it.name == "search_history" }.schemaObject()
+        val historyDesc = historySchema.string("description").orEmpty()
+        assertTrue(historyDesc, "seq + query" in historyDesc && "offset" in historyDesc)
+        val seqDesc = historySchema.obj("properties")?.obj("seq")?.string("description").orEmpty()
+        assertTrue(seqDesc, "offloadedToolResult" in seqDesc && "query" in seqDesc)
+    }
+
     private fun assertRequiredFieldsExist(toolName: String, schema: JsonObject?) {
         val properties = schema?.obj("properties") ?: return
         schema.array("required").orEmpty().forEach { element ->

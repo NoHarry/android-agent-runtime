@@ -76,7 +76,14 @@ internal class NativeToolLoop(
     /** The span of the thread's log the run writes, and whose history every request it sends is built from. */
     turnLog: cc.noharry.agent.runtime.log.TurnLog,
 ) {
-    private val log = NativeLoopLog(turnLog, ModelImageRequestView(imageInputEnabled = loopBudget.imageInputEnabled, keepNewest = loopSettings.resolvedLimits.newestImages))
+    private val log = NativeLoopLog(
+        turnLog,
+        ModelImageRequestView(
+            imageInputEnabled = loopBudget.imageInputEnabled,
+            keepNewest = loopSettings.resolvedLimits.newestImages,
+            foldStep = loopSettings.resolvedLimits.imageFoldStep,
+        ),
+    )
     // The run's obligation ids take the salt its span records; every change of the ledger is logged.
     private val obligationLedger = RuntimeObligationLedger(log.ledgerSalt, log::obligation)
 
