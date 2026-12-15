@@ -5,6 +5,7 @@ import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
+import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolInitializeContext
 import cc.noharry.agent.spi.ToolInitializeResult
 import cc.noharry.agent.spi.ToolPromptDescriptor
@@ -13,9 +14,17 @@ import cc.noharry.agent.spi.ToolProviderStatus
 import cc.noharry.agent.spi.ToolResourceDescriptor
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -29,6 +38,78 @@ class ToolProviderRegistryCatalogTest {
     @Before
     fun clearEnvironmentCatalogCache() = runBlocking {
         ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+    }
+
+    @Test
+    fun snapshotPausedAfterCatalogLookupCannotRepublishPreRefreshPolicy() = runBlocking {
+        assertNewerRefreshWins(refresh = false)
+    }
+
+    @Test
+    fun slowerConfirmationRefreshCannotRestoreAnOlderPolicy() = runBlocking {
+        assertNewerRefreshWins(refresh = true)
+    }
+
+    private suspend fun assertNewerRefreshWins(refresh: Boolean) = coroutineScope {
+        val fetched = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val listings = AtomicInteger()
+        val provider = object : ToolProvider by CatalogGateProvider() {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
+            override suspend fun listTools() = listOf(ToolDescriptor(
+                name = "echo", inputSchemaJson = "{}", effectKind = if (listings.incrementAndGet() == 1) "READ_ONLY" else "MUTATING",
+            ))
+        }
+        val registry = ToolProviderRegistry(listOf(provider), defaultTrustLevel = {
+            // Trust resolution runs after the provider has supplied the old catalog.
+            if (fetched.complete(Unit)) check(release.await(10, TimeUnit.SECONDS))
+            ToolExecutionTrustLevel.TRUSTED_MCP
+        })
+        val old = MaterializerContext(sessionId = "old")
+        val pending = async(Dispatchers.Default) {
+            if (refresh) registry.resolveForConfirmation(QUALIFIED_GATE_ECHO, old)
+            else registry.toolRef(QUALIFIED_GATE_ECHO, old)
+        }
+        try {
+            withTimeout(5_000) { fetched.await() }
+            val fresh = registry.resolveForConfirmation(QUALIFIED_GATE_ECHO, old.copy(sessionId = "other"))
+            assertTrue(fresh!!.executionPolicy.requiresApproval)
+        } finally { release.countDown() }
+        val rebuilt = checkNotNull(pending.await())
+        assertTrue(rebuilt.executionPolicy.requiresApproval)
+        assertSame(rebuilt, registry.toolRef(QUALIFIED_GATE_ECHO, old))
+        assertTrue(registry.toolRef(QUALIFIED_GATE_ECHO, old.copy(sessionId = "next"))!!.executionPolicy.requiresApproval)
+        assertEquals(if (refresh) 3 else 2, listings.get())
+    }
+
+    @Test
+    fun environmentFetchCannotResurrectListingInvalidatedByFailedRefresh() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val listings = AtomicInteger()
+        val provider = object : ToolProvider by CatalogGateProvider() {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe(2)
+            override suspend fun listTools(): List<ToolDescriptor> {
+                if (listings.incrementAndGet() != 1) throw IOException("offline")
+                entered.complete(Unit)
+                release.await()
+                return listOf(ToolDescriptor(name = "echo", inputSchemaJson = "{}", effectKind = "READ_ONLY"))
+            }
+        }
+        val context = MaterializerContext(runId = "old")
+        val registry = ToolProviderRegistry(listOf(provider))
+        val pending = async { registry.toolRef(QUALIFIED_GATE_ECHO, context) }
+        try {
+            withTimeout(5_000) {
+                entered.await()
+                // Independent snapshot locks isolate the shared environment cache race.
+                val other = ToolProviderRegistry(listOf(provider))
+                assertNull(other.resolveForConfirmation(QUALIFIED_GATE_ECHO, context.copy(runId = "other")))
+            }
+        } finally { release.complete(Unit) }
+        assertNull(pending.await())
+        assertEquals(3, listings.get())
+        assertNull(registry.toolRef(QUALIFIED_GATE_ECHO, context.copy(runId = "next")))
     }
 
     @Test

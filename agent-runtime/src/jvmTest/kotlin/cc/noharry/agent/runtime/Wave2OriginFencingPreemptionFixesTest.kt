@@ -47,10 +47,13 @@ import cc.noharry.agent.runtime.thread.ThreadCoordination
 import cc.noharry.agent.runtime.thread.ThreadReads
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
+import cc.noharry.agent.spi.LogProjection
 import cc.noharry.agent.spi.PostUserInputRequest
 import cc.noharry.agent.spi.PostUserInputResult
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.RuntimeHook
+import cc.noharry.agent.spi.SessionEvent
+import cc.noharry.agent.spi.SessionEventPayload
 import cc.noharry.agent.spi.SessionRunConflictPolicy
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
@@ -506,6 +509,47 @@ class Wave2OriginFencingPreemptionFixesTest {
         override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult {
             origins += context.origin
             return ToolCallResult(success = true, resultJson = """{"ok":true}""")
+        }
+    }
+
+    @Test
+    fun staleProjectionReadNeverFoldsReplacementRecords() = runBlocking {
+        val pause = AtomicBoolean()
+        val lookup = CompletableDeferred<Unit>()
+        val resume = CountDownLatch(1)
+        val inputs = CopyOnWriteArrayList<String>()
+        val projection = object : LogProjection<Int> {
+            override val id: String get() {
+                // Registration lookup is between the initial handle check and resolving the log.
+                if (pause.compareAndSet(true, false)) {
+                    lookup.complete(Unit)
+                    check(resume.await(10, TimeUnit.SECONDS))
+                }
+                return "input-count"
+            }
+            override val version = 1
+            override fun initial() = 0
+            override fun apply(state: Int, event: SessionEvent): Int {
+                val message = event.payload as? SessionEventPayload.UserMessage ?: return state
+                inputs += message.text
+                return state + 1
+            }
+        }
+        limitedThreadBuilder(GatedThreadModel()).projection(projection).build().use { runtime ->
+            val options = ThreadOptions(threadId = "projection-generation")
+            val stale = runtime.startThread(options)
+            stale.record(RecordedTurn("old", "reply", "host"))
+            pause.set(true)
+            val read = async(Dispatchers.Default) { runCatching { stale.read(projection) } }
+            val fresh = try {
+                withTimeout(5_000) { lookup.await() }
+                runtime.deleteThread(stale.id)
+                runtime.startThread(options).also { it.record(RecordedTurn("private", "reply", "host")) }
+            } finally { resume.countDown() }
+            assertTrue(read.await().exceptionOrNull() is IllegalStateException)
+            assertTrue(inputs.isEmpty())
+            assertEquals(1, fresh.read(projection))
+            assertEquals(listOf("private"), inputs)
         }
     }
 

@@ -124,7 +124,9 @@ internal class ThreadLogAccess(
         thread.checkHandle()
         val registered = HostProjections.registered(runtime.logs.logs, projection, thread.id)
         val result = withContext(Dispatchers.IO) {
-            val log = logged { readable(thread) } ?: return@withContext projection.initial()
+            val log = logged { readable(thread) }
+            thread.checkHandle()
+            if (log == null) return@withContext projection.initial()
             logged { log.read(registered) { state -> registered.stateOf(state) } }
         }
         thread.checkHandle()

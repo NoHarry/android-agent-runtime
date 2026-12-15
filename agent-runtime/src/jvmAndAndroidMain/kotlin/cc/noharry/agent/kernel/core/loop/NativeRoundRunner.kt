@@ -3,6 +3,7 @@
 package cc.noharry.agent.kernel.core.loop
 import cc.noharry.agent.runtime.ToolArguments
 import cc.noharry.agent.spi.NarrationCheck
+import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ToolUse
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelClientException
@@ -28,9 +29,7 @@ import cc.noharry.agent.kernel.core.tools.DynamicToolSource
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.ToolActivationStore
 import cc.noharry.agent.kernel.core.tools.ToolExecutionLimiter
-import cc.noharry.agent.kernel.core.tools.cancelledToolResult
 import cc.noharry.agent.kernel.core.tools.invalidCallToolResult
-import cc.noharry.agent.kernel.core.tools.requiresObligationLedger
 import cc.noharry.agent.kernel.core.tools.withWireCalls
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.kernel.core.trace.ModelCallProbe
@@ -39,7 +38,6 @@ import cc.noharry.agent.runtime.log.*
 import cc.noharry.agent.runtime.log.records.ResponseStatus
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -459,11 +457,6 @@ internal class NativeRoundRunner(
                 finishPreparedBackendItems(prepared, context)
                 return@coroutineScope RoundOutcome.Failed(failure)
             }
-            toolUseController.declareRequiredBackendObligation(
-                context.toolContext.runId,
-                context.toolSet,
-                event,
-            )
             context.summaryBuilder.recordToolCall(event.name, event.argumentsJson)
             sessionRecorder.recordToolStarted(context.toolContext, event, DynamicToolSource.BACKEND)
             context.publicEvents.recordStarted(event.id, event.name, event.argumentsJson)
@@ -475,11 +468,7 @@ internal class NativeRoundRunner(
                 )
             ) {
                 is ToolAuthorization.Allowed -> {
-                    prepared += PreparedBackendBatchItem.Allowed(
-                        event = event,
-                        authorization = authorization,
-                        backendToolName = context.toolSet.backendToolName(event.name) ?: event.name,
-                    )
+                    prepared += PreparedBackendBatchItem.Allowed(event, authorization)
                 }
                 is ToolAuthorization.Denied -> {
                     prepared += PreparedBackendBatchItem.Denied(event, authorization.resultJson)
@@ -503,42 +492,22 @@ internal class NativeRoundRunner(
         prepared: List<PreparedBackendBatchItem>,
         context: RoundCollectContext,
     ) = coroutineScope {
-        val executions = linkedMapOf<ModelEvent.ToolCall, Deferred<String>>()
-        for (item in prepared) {
-            if (item is PreparedBackendBatchItem.Allowed) {
-                executions[item.event] = async(Dispatchers.IO) {
-                    toolUseController.executeBackendToolUse(
-                        toolUse = item.authorization.toolUse,
-                        context = context.toolContext,
-                        backendToolName = item.backendToolName,
-                        executionPolicy = item.authorization.executionPolicy ?: context.toolSet.executionPolicy(item.event.name),
-                        resolvedRef = item.authorization.resolvedRef,
-                        verifyAuthorizedRef = true,
-                    )
-                }
-            }
+        val allowed = prepared.filterIsInstance<PreparedBackendBatchItem.Allowed>()
+        // A refresh can turn an advertised read into a write. Keep the whole batch ordered in that case.
+        val parallel = allowed.all { item ->
+            val policy = item.authorization.executionPolicy
+            policy?.parallelReadOnlySafe == true && policy.effectKind == RuntimeEffectKind.READ_ONLY
         }
+        suspend fun execute(item: PreparedBackendBatchItem.Allowed) =
+            toolUseController.executePreparedBackendTool(item.authorization, item.event, context.toolContext)
+
+        val executions = if (parallel) allowed.associate { item ->
+            item.event to async(Dispatchers.IO) { execute(item) }
+        } else emptyMap()
         for (item in prepared) {
             when (item) {
                 is PreparedBackendBatchItem.Allowed -> {
-                    val result = try {
-                        requireNotNull(executions[item.event]).await()
-                    } catch (cancelled: CancellationException) {
-                        toolUseController.recordDeniedBackendObligation(
-                            context.toolContext.runId,
-                            context.toolSet,
-                            item.event,
-                            cancelledToolResult(item.event.name),
-                            status = cc.noharry.agent.spi.RuntimeActionStatus.CANCELLED,
-                        )
-                        throw cancelled
-                    }
-                    toolUseController.recordBackendObligation(
-                        context.toolContext.runId,
-                        context.toolSet,
-                        item.event,
-                        result,
-                    )
+                    val result = executions[item.event]?.await() ?: execute(item)
                     toolUseController.finishAllowedToolUse(
                         event = item.event,
                         toolResults = context.toolResults,
@@ -553,12 +522,6 @@ internal class NativeRoundRunner(
                     )
                 }
                 is PreparedBackendBatchItem.Denied -> {
-                    toolUseController.recordDeniedBackendObligation(
-                        context.toolContext.runId,
-                        context.toolSet,
-                        item.event,
-                        item.resultJson,
-                    )
                     toolUseController.finishDeniedToolUse(
                         event = item.event,
                         toolResults = context.toolResults,
@@ -970,7 +933,6 @@ private sealed interface PreparedBackendBatchItem {
     data class Allowed(
         override val event: ModelEvent.ToolCall,
         val authorization: ToolAuthorization.Allowed,
-        val backendToolName: String,
     ) : PreparedBackendBatchItem
 
     data class Denied(

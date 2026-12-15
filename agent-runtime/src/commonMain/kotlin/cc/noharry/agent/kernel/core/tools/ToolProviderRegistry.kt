@@ -50,6 +50,7 @@ internal class ToolProviderRegistry(
 ) {
     private val staticProviders = providers.toList()
     private val snapshotLock = Mutex()
+    private var snapshotVersion = 0L
     private val snapshotCache = linkedMapOf<CatalogSnapshotKey, McpCatalogSnapshot>()
     private val snapshotKeysBySession = linkedMapOf<String, MutableSet<CatalogSnapshotKey>>()
     private val sessionProvidersLock = PlatformReentrantLock()
@@ -132,23 +133,36 @@ internal class ToolProviderRegistry(
         context: MaterializerContext,
         activations: ToolActivationStore? = null,
     ): McpToolRef? {
-        val fresh = withContext(FreshToolListing) { buildSnapshot(context, refresh = true) }
-        // Publish even a missing target before validating the frozen invocation. A rejected approval must
-        // not leave an older policy available to the next round or to a later run on the same providers.
-        val key = context.catalogSnapshotKey()
-        snapshotLock.withLock {
-            val stale = snapshotCache.filterValues { previous ->
-                previous.servers.any { old -> fresh.servers.any { it.provider === old.provider } }
-            }.keys
-            stale.forEach(snapshotCache::remove)
-            snapshotKeysBySession.values.forEach { it.removeAll(stale) }
-            snapshotCache[key] = fresh
-            rememberSnapshotKey(context.sessionId, key)
-            evictOldSnapshots()
-        }
+        val fresh = withContext(FreshToolListing) { refreshSnapshot(context) }
         activations?.recordCatalog(context.runId, fresh.tools, refresh = true)
         return fresh.tool(qualifiedName)
     }
+
+    private suspend fun refreshSnapshot(context: MaterializerContext): McpCatalogSnapshot {
+        val key = context.catalogSnapshotKey()
+        while (true) {
+            val version = snapshotLock.withLock { snapshotVersion }
+            val refresh = environmentProviderCatalogLock.withLock { CatalogRefresh(environmentCatalogVersion, version + 1) }
+            val fresh = buildSnapshot(context, refresh)
+            snapshotLock.withLock {
+                if (version != snapshotVersion || !publishRefresh(refresh)) return@withLock
+                snapshotVersion++
+                val stale = snapshotCache.filterValues { previous ->
+                    previous.servers.any { old -> fresh.servers.any { it.provider === old.provider } }
+                }.keys
+                stale.forEach(snapshotCache::remove)
+                snapshotKeysBySession.values.forEach { it.removeAll(stale) }
+                snapshotCache[key] = fresh
+                rememberSnapshotKey(context.sessionId, key)
+                evictOldSnapshots()
+                return fresh
+            }
+        }
+    }
+
+    // Eviction alone must not reroute an explicitly confirmed call. A newer publication requires another check.
+    internal suspend fun isCurrentConfirmation(ref: McpToolRef): Boolean =
+        snapshotLock.withLock { ref.confirmationVersion == snapshotVersion }
 
     internal suspend fun callResolvedTool(
         ref: McpToolRef,
@@ -241,19 +255,26 @@ internal class ToolProviderRegistry(
 
     internal suspend fun snapshot(context: MaterializerContext, timings: PreparationTimings? = null): McpCatalogSnapshot {
         val key = context.catalogSnapshotKey()
-        snapshotLock.withLock { snapshotCache[key] }?.let { return it }
-        val created = buildSnapshot(context)
-        timings?.record(created.preparationTimingsMs - "catalogSnapshotMs")
-        return snapshotLock.withLock {
-            snapshotCache[key] ?: created.also { snapshot ->
-                snapshotCache[key] = snapshot
+        while (true) {
+            val version = snapshotLock.withLock {
+                snapshotCache[key]?.let { return it }
+                snapshotVersion
+            }
+            val created = buildSnapshot(context)
+            snapshotLock.withLock {
+                // A refresh can invalidate even a different session's in-flight build.
+                if (version != snapshotVersion) return@withLock
+                snapshotCache[key]?.let { return it }
+                snapshotCache[key] = created
                 rememberSnapshotKey(context.sessionId, key)
                 evictOldSnapshots()
+                timings?.record(created.preparationTimingsMs - "catalogSnapshotMs")
+                return created
             }
         }
     }
 
-    private suspend fun buildSnapshot(context: MaterializerContext, refresh: Boolean = false): McpCatalogSnapshot {
+    private suspend fun buildSnapshot(context: MaterializerContext, refresh: CatalogRefresh? = null): McpCatalogSnapshot {
         val started = PlatformClock.monotonicNanos()
         val timings = linkedMapOf<String, Long>()
         val qualifiedCounts = linkedMapOf<String, Int>()
@@ -282,7 +303,7 @@ internal class ToolProviderRegistry(
                 displayName = catalog.displayName,
                 status = catalog.status,
                 message = catalog.message,
-                tools = catalog.toolRefs(provider, trustLevel, qualifiedCounts),
+                tools = catalog.toolRefs(provider, trustLevel, qualifiedCounts, refresh?.nextSnapshotVersion),
             )
         }
         timings["providerToolsMs"] = providerNanos / NANOS_PER_MILLI
@@ -296,20 +317,42 @@ internal class ToolProviderRegistry(
         provider: ToolProvider,
         context: MaterializerContext,
         timings: MutableMap<String, Long>,
-        refresh: Boolean,
+        refresh: CatalogRefresh?,
     ): McpProviderCatalog {
-        val cacheKey = if (usesEnvironmentCatalogCache(provider)) provider.catalogCacheKey(providerIndex) else null
-        if (!refresh && cacheKey != null) {
-            val cached = environmentProviderCatalogLock.withLock {
-                environmentProviderCatalogCache[cacheKey]
+        if (!usesEnvironmentCatalogCache(provider)) return fetchProviderCatalog(providerIndex, provider, context, timings).first
+        val cacheKey = provider.catalogCacheKey(providerIndex)
+        while (true) {
+            val version = environmentProviderCatalogLock.withLock {
+                if (refresh == null) environmentProviderCatalogCache[cacheKey]?.let {
+                    RuntimeVfsPerformanceCounters.increment(RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_HITS)
+                    return it
+                }
+                environmentCatalogVersion
             }
-            if (cached != null) {
-                RuntimeVfsPerformanceCounters.increment(RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_HITS)
-                return cached
+            val (catalog, cacheable) = fetchProviderCatalog(providerIndex, provider, context, timings)
+            environmentProviderCatalogLock.withLock {
+                if (refresh != null) {
+                    refresh.updates[cacheKey] = catalog.takeIf { cacheable }
+                    return catalog
+                }
+                if (version != environmentCatalogVersion) return@withLock
+                if (cacheable) {
+                    environmentProviderCatalogCache.getOrPut(cacheKey) { catalog }
+                    evictOldProviderCatalogsLocked()
+                }
+                return environmentProviderCatalogCache[cacheKey] ?: catalog
             }
         }
+    }
+
+    private suspend fun fetchProviderCatalog(
+        providerIndex: Int,
+        provider: ToolProvider,
+        context: MaterializerContext,
+        timings: MutableMap<String, Long>,
+    ): Pair<McpProviderCatalog, Boolean> {
         RuntimeVfsPerformanceCounters.increment(RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_MISSES)
-        val fetched = withProviderPermit(provider) {
+        return withProviderPermit(provider) {
             val initialized = measureCatalog(timings, "provider.$providerIndex.initializeMs") { initialize(provider, context) }
             val descriptors = if (initialized.status == ToolProviderStatus.CONNECTED) {
                 measureCatalog(timings, "provider.$providerIndex.listToolsMs") { listToolDescriptors(provider) }
@@ -321,16 +364,6 @@ internal class ToolProviderRegistry(
                 message = initialized.message,
                 descriptors = descriptors.orEmpty(),
             ) to (descriptors != null)
-        }
-        val catalog = fetched.first
-        if (cacheKey == null) return catalog
-        return environmentProviderCatalogLock.withLock {
-            if (refresh) environmentProviderCatalogCache.remove(cacheKey)
-            if (fetched.second) {
-                environmentProviderCatalogCache.getOrPut(cacheKey) { catalog }
-                evictOldProviderCatalogsLocked()
-            }
-            environmentProviderCatalogCache[cacheKey] ?: catalog
         }
     }
 
@@ -433,10 +466,29 @@ internal class ToolProviderRegistry(
     @InternalAgentRuntimeApi
     companion object {
         private val environmentProviderCatalogLock = Mutex()
+        private var environmentCatalogVersion = 0L
         private val environmentProviderCatalogCache = linkedMapOf<String, McpProviderCatalog>()
+
+        // Stage parallel listings together. A slower refresh must not overwrite a newer one,
+        // and even a failed listing must invalidate the old entry and outstanding cache misses.
+        private class CatalogRefresh(val version: Long, val nextSnapshotVersion: Long) {
+            val updates = mutableMapOf<String, McpProviderCatalog?>()
+        }
+
+        private suspend fun publishRefresh(refresh: CatalogRefresh): Boolean = environmentProviderCatalogLock.withLock {
+            if (refresh.version != environmentCatalogVersion) return false
+            environmentCatalogVersion++
+            refresh.updates.forEach { (key, catalog) ->
+                environmentProviderCatalogCache.remove(key)
+                if (catalog != null) environmentProviderCatalogCache[key] = catalog
+            }
+            evictOldProviderCatalogsLocked()
+            true
+        }
 
         suspend fun clearEnvironmentProviderCatalogCacheForTests() {
             environmentProviderCatalogLock.withLock {
+                environmentCatalogVersion++
                 environmentProviderCatalogCache.clear()
             }
         }
@@ -521,6 +573,7 @@ private data class McpProviderCatalog(
         provider: ToolProvider,
         trustLevel: ToolExecutionTrustLevel,
         qualifiedCounts: MutableMap<String, Int>,
+        confirmationVersion: Long?,
     ): List<McpToolRef> = descriptors.mapNotNull { descriptor ->
         if (descriptor.name.isBlank() || descriptor.inputSchemaJson.isBlank()) {
             null
@@ -540,6 +593,7 @@ private data class McpProviderCatalog(
                 descriptor = descriptor,
                 executionPolicy = resolveToolExecutionPolicy(descriptor, trustLevel),
                 providerConcurrency = provider.providerConcurrency,
+                confirmationVersion = confirmationVersion,
             )
         }
     }
@@ -617,6 +671,7 @@ internal data class McpToolRef(
         trustLevel = defaultToolProviderTrustLevel(provider),
     ),
     val providerConcurrency: ProviderConcurrencyDeclaration = provider.providerConcurrency,
+    val confirmationVersion: Long? = null,
 )
 
 /**

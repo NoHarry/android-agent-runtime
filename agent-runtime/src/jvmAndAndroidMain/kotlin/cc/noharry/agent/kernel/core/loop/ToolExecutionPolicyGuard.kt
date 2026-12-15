@@ -144,15 +144,20 @@ internal suspend fun executeWithTransportLossRetry(
     onFinalRouted: (McpRoutedCallResult) -> Unit,
     wasDispatched: () -> Boolean = { false },
     mayMutate: Boolean = true,
-    invoke: suspend () -> McpRoutedCallResult?,
+    verifyTarget: suspend () -> DispatchTargetCheck,
+    invoke: suspend (McpToolRef?) -> McpRoutedCallResult?,
 ): BackendOutcome {
     val maxAttempts = if (allowTransportRetry) MAX_TRANSPORT_LOSS_ATTEMPTS else 1
     var uncertain = false
     var attempt = 0
     while (true) {
         attempt += 1
+        val ref = when (val target = verifyTarget()) {
+            is DispatchTargetCheck.Ready -> target.ref
+            is DispatchTargetCheck.Rejected -> return target.outcome.afterLostReceipt(uncertain)
+        }
         val routed = try {
-            invoke()
+            invoke(ref)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
@@ -164,7 +169,7 @@ internal suspend fun executeWithTransportLossRetry(
                 return BackendOutcome(backendUnknownCommitResult(message), commitStatus = RuntimeCommitStatus.UNKNOWN)
             }
             return BackendOutcome(backendFailedResult(message, retryable = allowTransportRetry && error is Exception))
-        } ?: return if (uncertain) failedWithReceipt(notFound().json, RuntimeCommitStatus.UNKNOWN) else notFound()
+        } ?: return notFound().afterLostReceipt(uncertain)
         onAttemptRouted(routed)
         val outcome = routed.result.backendOutcome(serviceAnswer, allowRetryable = allowTransportRetry)
         val failed = !routed.result.success && !outcome.serviceAnswered
@@ -173,15 +178,16 @@ internal suspend fun executeWithTransportLossRetry(
         ) uncertain = true
         if (attempt < maxAttempts && failed && routed.result.retryable && !outcome.commitStatus.blocksAutomaticRetry()) continue
         onFinalRouted(routed)
-        // A refusal on a later attempt says nothing about an earlier dispatch that lost its receipt.
-        if (uncertain && outcome.commitStatus == null) {
-            val report = backendToolCallResult(outcome.json)
-            if (!routed.result.success || !report.ok || isUnsatisfyingTransportCode(report.code)) {
-                return failedWithReceipt(outcome.json, RuntimeCommitStatus.UNKNOWN)
-            }
-        }
-        return outcome
+        return outcome.afterLostReceipt(uncertain, routed.result.success)
     }
+}
+
+// A refusal on a later attempt says nothing about an earlier dispatch that lost its receipt.
+private fun BackendOutcome.afterLostReceipt(uncertain: Boolean, success: Boolean = false): BackendOutcome {
+    if (!uncertain || commitStatus != null) return this
+    val report = backendToolCallResult(json)
+    return if (success && report.ok && !isUnsatisfyingTransportCode(report.code)) this
+    else failedWithReceipt(json, RuntimeCommitStatus.UNKNOWN)
 }
 
 private fun Throwable.isTransportLossFailure(): Boolean = this is IOException
@@ -253,7 +259,8 @@ internal suspend fun ToolProviderRegistry.verifyAuthorizedDispatchTarget(
     resolvedRef: McpToolRef?,
     verifyAuthorizedRef: Boolean,
 ): DispatchTargetCheck {
-    if (!verifyAuthorizedRef || resolvedRef == null) return DispatchTargetCheck.Ready(resolvedRef)
+    if (resolvedRef == null) return DispatchTargetCheck.Ready(null)
+    if (!verifyAuthorizedRef && isCurrentConfirmation(resolvedRef)) return DispatchTargetCheck.Ready(resolvedRef)
     val current = toolRef(qualifiedName, context)
         ?: return DispatchTargetCheck.Rejected(BackendOutcome(unknownBackendToolResult(qualifiedName)))
     if (current !== resolvedRef && !current.matchesAuthorizedTarget(resolvedRef)) {
@@ -270,5 +277,6 @@ private fun McpToolRef.matchesAuthorizedTarget(authorized: McpToolRef): Boolean 
     provider === authorized.provider &&
         serverId == authorized.serverId &&
         originalToolName == authorized.originalToolName &&
-        executionPolicy == authorized.executionPolicy &&
+        executionPolicy.toFrozenSnapshot() == authorized.executionPolicy.toFrozenSnapshot() &&
+        descriptor.completionImpact.trim().uppercase() == authorized.descriptor.completionImpact.trim().uppercase() &&
         canonicalSchemaJson(descriptor.inputSchemaJson) == canonicalSchemaJson(authorized.descriptor.inputSchemaJson)

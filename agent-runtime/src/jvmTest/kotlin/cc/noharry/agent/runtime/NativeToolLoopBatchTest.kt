@@ -1,15 +1,19 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.RecordingModel
+import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.AgentRequest
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.RuntimeActionStatus
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
+import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.ToolUse
 import cc.noharry.agent.spi.ToolUseResult
 import cc.noharry.agent.spi.mcp.McpClientProvider
@@ -30,6 +34,7 @@ import cc.noharry.agent.vfs.VfsReadResult
 import cc.noharry.agent.vfs.VfsSearchResult
 import cc.noharry.agent.vfs.VfsSource
 import cc.noharry.agent.vfs.VfsSourceResolver
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -42,6 +47,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeToolLoopBatchTest {
+    @Test
+    fun refreshedMutationInReadBatchRunsInOrderAndRecordsRequiredObligation() = runBlocking {
+        val request = AgentRequest("run", "session", "process entries")
+        val context = MaterializerContext(request.sessionId, request.executionId, request.requestId)
+        val span = spanFor(request)
+        val names = listOf("first", "update", "last")
+        val order = CopyOnWriteArrayList<String>()
+        val provider = object : ToolProvider {
+            override val providerId = "store"
+            override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe(3)
+            var refreshed = false
+            override suspend fun listTools() = names.map { name ->
+                val read = ToolDescriptor(name = name, inputSchemaJson = "{}", effectKind = "READ_ONLY")
+                if (refreshed && name == "update") read.copy(effectKind = "MUTATING", completionImpact = "REQUIRED_ON_CALL") else read
+            }
+            override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult {
+                order += toolName
+                if (toolName == "update") assertEquals(RuntimeActionStatus.STARTED, span.obligations().single().status)
+                return ToolCallResult(true, """{"ok":true,"committed":true}""")
+            }
+        }
+        val registry = ToolProviderRegistry(listOf(provider))
+        val store = ToolActivationStore()
+        registry.allTools(context).forEach { store.activate(context.runId, it, it.descriptor.inputSchemaJson) }
+        val hooks = object : HookChainPort by HookChainPort.empty() {
+            override suspend fun postToolUse(call: ToolUse, result: ToolUseResult, context: HookContext) {
+                order += "done-${call.toolCallId}"
+            }
+        }
+        val model = RecordingModel { round, _ ->
+            if (round == 0) {
+                provider.refreshed = true
+                registry.resolveForConfirmation("mcp__store__update", context, store)
+                names.forEach { emit(ModelEvent.ToolCall(it, "mcp__store__$it", "{}")) }
+            } else emit(ModelEvent.ToolCall("finish", "finish", """{"response":"done"}"""))
+            emit(ModelEvent.Completed)
+        }
+        val loop = NativeToolLoop(model, registry, workspace = null, hookChain = hooks, activationStore = store, turnLog = span)
+        val result = (loop.run(request, context.runId) as NativeLoopOutcome.Terminal).result
+        assertEquals(listOf("first", "done-first", "update", "done-update", "last", "done-last"), order.take(6))
+        assertEquals(1, result.completion.requiredTotal)
+        assertEquals(1, result.completion.requiredSucceeded)
+        assertEquals("update", span.obligations().single().actionName)
+    }
+
     @Test
     fun runExecutesConsecutiveReadOnlyToolsConcurrentlyAndReturnsMessagesInOrder() = runBlocking {
         val source = ConcurrentReadProbeSource()

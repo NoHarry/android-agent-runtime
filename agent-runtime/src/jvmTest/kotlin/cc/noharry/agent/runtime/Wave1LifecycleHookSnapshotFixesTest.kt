@@ -184,20 +184,29 @@ class Wave1LifecycleHookSnapshotFixesTest {
                 throw IllegalStateException("post-tool fail")
             }
         }
-        val chain = RuntimeHookChain(listOf(RuntimeHookRegistration(hook = failingHook, timeoutMillis = 2_000L)))
+        val allObserved = CompletableDeferred<Unit>()
+        val attempts = 80
+        var observed = 0
+        // The observer and this waiter share the runBlocking event loop. Each observer tries to
+        // acquire its diagnostic slot before it can suspend and let the waiter resume.
+        val chain = RuntimeHookChain(
+            listOf(RuntimeHookRegistration(hook = failingHook, timeoutMillis = 2_000L)),
+            parentContext = coroutineContext,
+            observationSink = { if (++observed == attempts) allObserved.complete(Unit) },
+        )
         chain.bindRuntimeObservationSink {
             delivered.incrementAndGet()
             workersBusy.countDown()
-            release.await(5, TimeUnit.SECONDS)
+            release.await()
         }
         try {
             val use = ToolUse("echo", "{}", ToolSource.BACKEND)
             val res = ToolUseResult(ok = true, resultJson = "{}")
-            repeat(80) { i ->
+            repeat(attempts) { i ->
                 chain.postToolUse(use, res, HookContext("s", "r-$i", "req-$i"))
             }
+            withTimeout(5_000L) { allObserved.await() }
             assertTrue(workersBusy.await(3, TimeUnit.SECONDS))
-            delay(150L)
             release.countDown()
             chain.closeAndJoin(2_000L)
             assertTrue("Expected bounded post-tool diagnostic backlog (<=32), got ${delivered.get()}", delivered.get() in 2..32)

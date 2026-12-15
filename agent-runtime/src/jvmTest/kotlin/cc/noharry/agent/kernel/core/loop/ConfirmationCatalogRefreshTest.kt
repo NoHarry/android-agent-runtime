@@ -5,6 +5,7 @@ package cc.noharry.agent.kernel.core.loop
 import cc.noharry.agent.kernel.core.tools.DynamicToolRegistry
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.ToolActivationStore
+import cc.noharry.agent.kernel.core.tools.ToolExecutionLimiter
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.kernel.core.trace.NativePublicEventBuffer
 import cc.noharry.agent.mcp.McpConnectResult
@@ -15,7 +16,12 @@ import cc.noharry.agent.mcp.McpToolProvider
 import cc.noharry.agent.runtime.DefaultTraceRedactor
 import cc.noharry.agent.spi.*
 import cc.noharry.agent.spi.model.ModelEvent
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -105,8 +111,106 @@ class ConfirmationCatalogRefreshTest {
         controller(registry)
         assertTrue(tools.tools(context).requiresApproval(call.name))
         provider.destructive = false
-        registry.resolveForConfirmation(call.name, context, activations)
+        val refreshed = checkNotNull(registry.resolveForConfirmation(call.name, context, activations))
+        assertFalse(refreshed.executionPolicy.requiresApproval)
         assertTrue(tools.tools(context).requiresApproval(call.name))
+        activations.activate(context.runId, refreshed, refreshed.descriptor.inputSchemaJson)
+        assertTrue(tools.tools(context).requiresApproval(call.name))
+    }
+
+    @Test
+    fun refreshWhileWaitingForToolPermitBlocksDispatch() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val limiter = ToolExecutionLimiter(1)
+        val controller = controller(registry, limiter)
+        val event = call.copy(argumentsJson = "{}")
+        val allowed = controller.prepareBackendTool(event, context, tools.tools(context)) as ToolAuthorization.Allowed
+        val waiting = limiter.withPermit {
+            val pending = async(start = CoroutineStart.UNDISPATCHED) {
+                controller.executePreparedBackendTool(allowed, event, context)
+            }
+            assertFalse(pending.isCompleted)
+            provider.makeDestructive()
+            registry.resolveForConfirmation(call.name, context)
+            pending
+        }
+        assertTrue(waiting.await().contains(APPROVAL_DRIFT_REJECTED_CODE))
+        assertEquals(0, provider.dispatches)
+    }
+
+    @Test
+    fun aNewerRefreshAlsoFencesAConfirmedCallWaitingForItsPermit() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val limiter = ToolExecutionLimiter(1)
+        val confirmed = CompletableDeferred<Unit>()
+        val controller = NativeToolUseController(
+            registry, workspace = null, hookChain = hooks, toolExecutionLimiter = limiter,
+            confirmedStart = { _, _ -> confirmed.complete(Unit) },
+        )
+        val set = tools.tools(context)
+        val approval = controller.prepareBackendTool(call, context, set) as ToolAuthorization.RequiresConfirmation
+        val waiting = limiter.withPermit {
+            val pending = async { controller.executeConfirmedToolUse(approval.pending, events, set) }
+            withTimeout(5_000) { confirmed.await() }
+            provider.makeDestructive()
+            registry.resolveForConfirmation(call.name, context.copy(sessionId = "other"))
+            pending
+        }
+        assertEquals(APPROVAL_DRIFT_REJECTED_CODE, waiting.await().parsed.code)
+        assertEquals(0, provider.dispatches)
+    }
+
+    @Test
+    fun refreshAfterLostMutatingDispatchBlocksRetryAndPreservesUncertainty() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        provider.onDispatch = {
+            provider.makeDestructive()
+            registry.resolveForConfirmation(call.name, context)
+            throw IOException("lost receipt")
+        }
+        val controller = controller(registry)
+        val event = call.copy(argumentsJson = "{}")
+        val allowed = controller.prepareBackendTool(event, context, tools.tools(context)) as ToolAuthorization.Allowed
+        assertTrue(allowed.executionPolicy!!.retryableOnTransportLoss)
+        val result = controller.executePreparedBackendTool(allowed, event, context)
+        assertTrue(result, result.contains(APPROVAL_DRIFT_REJECTED_CODE))
+        assertTrue(result, result.contains("\"commitStatus\":\"UNKNOWN\""))
+        assertEquals(1, provider.dispatches)
+    }
+
+    @Test
+    fun unconfiguredRegistryDeniesBeforeConfirmationHooks() = runBlocking {
+        var invoked = false
+        val guarded = object : HookChainPort by hooks {
+            override suspend fun preToolUseOutcome(call: ToolUse, context: HookContext): PreToolUseOutcome {
+                invoked = true
+                return hooks.preToolUseOutcome(call, context)
+            }
+        }
+        val controller = NativeToolUseController(ToolProviderRegistry(), workspace = null, hookChain = guarded)
+        val result = controller.prepareBackendTool(call, context, tools.tools(context))
+        assertEquals(ToolAuthorization.Denied(mcpProviderNotConfiguredResult()), result)
+        assertFalse(invoked)
+    }
+
+    @Test
+    fun dispatchAllowsEquivalentSchemaAndImpactButRejectsChangedImpact() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val controller = controller(registry)
+        val event = call.copy(argumentsJson = "{}")
+        val allowed = controller.prepareBackendTool(event, context, tools.tools(context)) as ToolAuthorization.Allowed
+        provider.tool = provider.tool.copy(inputSchemaJson = """{ "properties": {}, "type":"object" }""", completionImpact = " advisory ")
+        val fresh = checkNotNull(registry.resolveForConfirmation(call.name, context))
+        assertNotEquals(allowed.executionPolicy!!.schemaDigest, fresh.executionPolicy.schemaDigest)
+        assertTrue(controller.executePreparedBackendTool(allowed, event, context).contains("\"ok\":true"))
+        provider.tool = provider.tool.copy(completionImpact = CompletionImpact.REQUIRED_ON_CALL.name)
+        registry.resolveForConfirmation(call.name, context)
+        assertTrue(controller.executePreparedBackendTool(allowed, event, context).contains(APPROVAL_DRIFT_REJECTED_CODE))
+        assertEquals(1, provider.dispatches)
     }
 
     @Test
@@ -145,10 +249,30 @@ class ConfirmationCatalogRefreshTest {
         assertEquals(0, dispatches)
     }
 
-    private suspend fun controller(registry: ToolProviderRegistry): NativeToolUseController {
+    private suspend fun controller(registry: ToolProviderRegistry, limiter: ToolExecutionLimiter = ToolExecutionLimiter()): NativeToolUseController {
         val ref = registry.allTools(context).single()
         activations.activate(context.runId, ref, ref.descriptor.inputSchemaJson)
-        return NativeToolUseController(registry, workspace = null, hookChain = hooks, activationStore = activations)
+        return NativeToolUseController(registry, workspace = null, hookChain = hooks, activationStore = activations, toolExecutionLimiter = limiter)
+    }
+
+    private class ChangingProvider : ToolProvider {
+        override val providerId = "srv"
+        override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe(2)
+        var tool = ToolDescriptor(
+            name = "write", inputSchemaJson = """{"type":"object","properties":{}}""", effectKind = "MUTATING",
+            annotations = ToolAnnotations(idempotentHint = true),
+        )
+        var dispatches = 0
+        var onDispatch: suspend () -> Unit = {}
+        fun makeDestructive() {
+            tool = tool.copy(annotations = ToolAnnotations(destructiveHint = true))
+        }
+        override suspend fun listTools() = listOf(tool)
+        override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult {
+            dispatches++
+            onDispatch()
+            return ToolCallResult(true, """{"ok":true}""")
+        }
     }
 
     private class Remote : McpRpcClient {

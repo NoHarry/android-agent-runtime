@@ -58,12 +58,7 @@ internal class ToolActivationStore(
                 if (activations.undescribed.remove(tool.qualifiedName) || refresh) {
                     activations.activated[tool.qualifiedName]?.let { carried ->
                         val schema = tool.descriptor.inputSchemaJson.takeIf { it.isNotBlank() && !sameJson(it, carried.schemaJson) }
-                        val carriedPolicy = carried.executionPolicy
-                        val policy = if (refresh && carriedPolicy?.requiresApproval == true && !tool.executionPolicy.requiresApproval) {
-                            carriedPolicy
-                        } else {
-                            tool.executionPolicy
-                        }
+                        val policy = if (refresh) tool.activationPolicy(carried.executionPolicy) else tool.executionPolicy
                         val described = carried.copy(
                             serverId = tool.serverId,
                             originalToolName = tool.originalToolName,
@@ -101,7 +96,8 @@ internal class ToolActivationStore(
         val activations = run(runId)
         val activated = activations.lock.withLock {
             val normalizedMetadata = metadata.withDefaults(nowEpochMillis())
-            val priorMetadata = activations.activated[tool.qualifiedName]?.metadata
+            val prior = activations.activated[tool.qualifiedName]
+            val policy = tool.activationPolicy(prior?.executionPolicy)
             activations.unavailable -= tool.qualifiedName
             activations.undescribed -= tool.qualifiedName
             activations.catalogTools[tool.qualifiedName] = CatalogToolRecord(
@@ -115,12 +111,12 @@ internal class ToolActivationStore(
                 originalToolName = tool.originalToolName,
                 schemaJson = schemaJson,
                 metadata = normalizedMetadata.copy(
-                    suppliedByMemory = normalizedMetadata.suppliedByMemory || priorMetadata?.suppliedByMemory == true,
+                    suppliedByMemory = normalizedMetadata.suppliedByMemory || prior?.metadata?.suppliedByMemory == true,
                 ),
-                effectKind = tool.executionPolicy.effectKind,
+                effectKind = policy.effectKind,
                 completionImpact = parseCompletionImpact(tool.descriptor.completionImpact),
                 description = tool.descriptor.description,
-                executionPolicy = tool.executionPolicy,
+                executionPolicy = policy,
                 providerConcurrency = tool.providerConcurrency,
             ).also { activations.activated[tool.qualifiedName] = it }
         }
@@ -250,6 +246,9 @@ internal class ToolActivationStore(
         runId.ifBlank { DEFAULT_RUN_KEY }
 }
 
+private fun McpToolRef.activationPolicy(carriedPolicy: EffectiveToolExecutionPolicy?): EffectiveToolExecutionPolicy =
+    if (carriedPolicy?.requiresApproval == true && !executionPolicy.requiresApproval) carriedPolicy else executionPolicy
+
 /** Whether [a] and [b] are the same JSON value, however written; text that is not JSON is compared as text. */
 private fun sameJson(a: String, b: String): Boolean = a == b || try {
     Json.parseToJsonElement(a) == Json.parseToJsonElement(b)
@@ -260,8 +259,10 @@ private fun sameJson(a: String, b: String): Boolean = a == b || try {
 internal fun parseEffectKind(token: String): RuntimeEffectKind =
     RuntimeEffectKind.entries.firstOrNull { it.name == token } ?: RuntimeEffectKind.UNKNOWN
 
-internal fun parseCompletionImpact(token: String): CompletionImpact =
-    CompletionImpact.entries.firstOrNull { it.name == token } ?: CompletionImpact.ADVISORY
+internal fun parseCompletionImpact(token: String): CompletionImpact {
+    val normalized = token.trim().uppercase()
+    return CompletionImpact.entries.firstOrNull { it.name == normalized } ?: CompletionImpact.ADVISORY
+}
 
 internal data class ToolActivationRecord(
     val toolName: String,
