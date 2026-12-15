@@ -7,17 +7,23 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 internal const val MCP_TOOL_IS_ERROR_CODE = "MCP_TOOL_IS_ERROR"
 internal const val MCP_RESULT_INVALID_JSON_CODE = "MCP_RESULT_INVALID_JSON"
 internal const val TOOL_CALL_CANCELLED_CODE = "TOOL_CALL_CANCELLED"
 
-internal fun cancelledToolResult(toolName: String): String {
-    val escaped = toolName.replace("\\", "\\\\").replace("\"", "\\\"")
-    return """{"ok":false,"code":"$TOOL_CALL_CANCELLED_CODE","tool":"$escaped","message":"Tool call cancelled before completion.","retryable":false}"""
-}
+internal fun cancelledToolResult(toolName: String, commitStatus: String? = null): String = buildJsonObject {
+    put("ok", false)
+    put("code", TOOL_CALL_CANCELLED_CODE)
+    put("tool", toolName)
+    put("message", "Tool call cancelled before completion.")
+    commitStatus?.let { put("commitStatus", it) }
+    put("retryable", false)
+}.toString()
 
 internal fun toolUseResult(resultJson: String): ToolUseResult {
     val jsonObject = try {

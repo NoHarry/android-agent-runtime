@@ -16,7 +16,9 @@ import cc.noharry.agent.runtime.log.LogRecord
 import cc.noharry.agent.runtime.log.ThreadLog
 import cc.noharry.agent.runtime.log.projections.TurnItems
 import cc.noharry.agent.runtime.log.records.BlobSource
+import cc.noharry.agent.runtime.log.records.CompletionJson
 import cc.noharry.agent.spi.ToolSource
+import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
 
 /**
  * A running turn's events (`docs/design/log-as-source-detail.md` 3.3, P4, "Live events"): the records its span appends
@@ -131,7 +133,12 @@ internal class LiveTurn(
      * could not be logged, or it never opened a span), its items close here as that record would close them. Items
      * started only by streamed text that never reached the log are completed as failed.
      */
-    fun end(status: TurnStatus, finalResponse: String, error: TurnError?) = synchronized(lock) {
+    fun end(
+        status: TurnStatus,
+        finalResponse: String,
+        error: TurnError?,
+        completion: RuntimeCompletionSummary? = null,
+    ) = synchronized(lock) {
         finishStreams()
         if (gated && begun) {
             gated = false
@@ -139,14 +146,23 @@ internal class LiveTurn(
             held.clear()
         }
         if (!opened) {
-            unopened = TurnResult(turnId, status, reads.publicText(finalResponse), emptyList(),
-                error = error?.copy(message = reads.publicText(error.message)))
+            unopened = TurnResult(
+                turnId = turnId,
+                status = status,
+                finalResponse = reads.publicText(finalResponse),
+                items = emptyList(),
+                error = error?.copy(message = reads.publicText(error.message)),
+                completion = completion,
+            )
             return@synchronized
         }
+        val loggedCompletion = completion?.let(::toCompletionJson)
         if (items.span != null) {
             val changed = LinkedHashSet<String>()
-            items.end(status, finalResponse, error, changed)
+            items.end(status, finalResponse, error, changed, loggedCompletion)
             changed.forEach(::emitChange)
+        } else if (items.completion == null && loggedCompletion != null) {
+            items.completion = loggedCompletion
         }
         emitted.values.filter { it.status == ItemStatus.IN_PROGRESS && it.id !in items.items }.forEach { item ->
             val failed = when (item) {
@@ -158,6 +174,11 @@ internal class LiveTurn(
             offer(ThreadEvent.ItemCompleted(failed))
         }
     }
+
+    private fun toCompletionJson(summary: RuntimeCompletionSummary) = CompletionJson(
+        summary.outcome, summary.requiredTotal, summary.requiredSucceeded, summary.requiredUnresolved,
+        summary.unresolvedCodes, summary.projectionDigest,
+    )
 
     /** The turn's result, once it ended. */
     fun result(): TurnResult = synchronized(lock) {

@@ -1,13 +1,13 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.kernel.core.loop
+
 import cc.noharry.agent.spi.NarrationCheck
 import cc.noharry.agent.spi.reliability.RuntimeCompletionOutcome
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
 
 internal data class FinishDecision(
     val accept: Boolean,
@@ -37,6 +37,26 @@ internal fun decideFinish(
         FINISH_OUTCOME_BLOCKED -> RuntimeCompletionOutcome.BLOCKED
         else -> RuntimeCompletionOutcome.SUCCEEDED
     }
+    return evaluateCompletionObligations(requested, response, ledger, correctionAlreadyUsed)
+}
+
+internal fun decideImplicitFinish(
+    response: String,
+    ledger: RuntimeObligationLedger,
+    correctionAlreadyUsed: Boolean,
+): FinishDecision = evaluateCompletionObligations(
+    requested = RuntimeCompletionOutcome.SUCCEEDED,
+    response = response.trim(),
+    ledger = ledger,
+    correctionAlreadyUsed = correctionAlreadyUsed,
+)
+
+internal fun evaluateCompletionObligations(
+    requested: RuntimeCompletionOutcome,
+    response: String,
+    ledger: RuntimeObligationLedger,
+    correctionAlreadyUsed: Boolean,
+): FinishDecision {
     val summary = ledger.summarize(requested)
     if (requested == RuntimeCompletionOutcome.PARTIAL || requested == RuntimeCompletionOutcome.BLOCKED) {
         if (response.isBlank()) {
@@ -53,19 +73,10 @@ internal fun decideFinish(
     if (summary.requiredUnresolved == 0) {
         return FinishDecision(accept = true, outcome = RuntimeCompletionOutcome.SUCCEEDED, retryable = false, resultJson = null)
     }
-    if (!correctionAlreadyUsed) {
-        return FinishDecision(
-            accept = false,
-            outcome = RuntimeCompletionOutcome.FAILED,
-            retryable = true,
-            resultJson = unresolvedRequiredActionResult(summary.unresolvedCodes),
-            safeCode = REQUIRED_ACTION_UNRESOLVED,
-        )
-    }
     return FinishDecision(
         accept = false,
         outcome = RuntimeCompletionOutcome.FAILED,
-        retryable = false,
+        retryable = !correctionAlreadyUsed,
         resultJson = unresolvedRequiredActionResult(summary.unresolvedCodes),
         safeCode = REQUIRED_ACTION_UNRESOLVED,
     )

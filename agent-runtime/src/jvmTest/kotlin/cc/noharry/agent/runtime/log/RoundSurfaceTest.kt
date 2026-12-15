@@ -65,7 +65,7 @@ class RoundSurfaceTest {
             val random = Random(seed)
             repeat(STREAMS) { stream ->
                 val round = RandomRound(random)
-                val expected = round.tracker.roundMessagesForCancellation(round.committed).map(round::withReturnedResult)
+                val expected = round.tracker.roundMessagesForCancellation(round.committed, round.started).map(round::withReturnedResult)
                 seen += coverage(expected, round)
                 val closers = RoundSurface.closers(round.request, round.records, cancelled = true, BlobSource.NONE)
                 assertEquals("seed $seed, stream $stream", expected, round.resolve(closers))
@@ -124,7 +124,15 @@ class RoundSurfaceTest {
         assertEquals(LoggedText.Ref(result.seq), closers[1].m.content)
         assertEquals(listOf(image), closers[1].m.images)
         val withoutResult = book.records.filter { it.seq != result.seq }
-        assertEquals(LoggedText.Inline(cancelledToolResult("window")), RoundSurface.closers(request, withoutResult, true, BlobSource.NONE)[1].m.content)
+        assertEquals(
+            LoggedText.Inline(cancelledToolResult("window", "UNKNOWN")),
+            RoundSurface.closers(request, withoutResult, true, BlobSource.NONE)[1].m.content,
+        )
+        val withoutStartOrResult = withoutResult.filter { it.recordType != RecordType.TOOL_STARTED }
+        assertEquals(
+            LoggedText.Inline(cancelledToolResult("window")),
+            RoundSurface.closers(request, withoutStartOrResult, true, BlobSource.NONE)[1].m.content,
+        )
     }
 
     @Test

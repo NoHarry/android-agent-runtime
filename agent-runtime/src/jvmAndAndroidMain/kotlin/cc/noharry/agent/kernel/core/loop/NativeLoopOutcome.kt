@@ -1,5 +1,8 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.kernel.core.loop
 import cc.noharry.agent.spi.AgentEvent
+import cc.noharry.agent.spi.EffectiveToolExecutionPolicy
 import cc.noharry.agent.spi.ToolUse
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelMessage
@@ -51,4 +54,14 @@ internal data class PendingNativeToolUse(
     val alwaysAsk: Boolean = false,
     /** The call as the model wrote it, when it runs in another form ([toolUse]): the history shows the model this one. */
     val written: ModelEvent.ToolCall? = null,
+    /** Frozen invocation snapshot verified before confirmed execution runs. */
+    val approvedInvocation: FrozenApprovedInvocation = freezeApprovedInvocation(
+        toolUse = toolUse,
+        context = context,
+        backendToolName = backendToolName,
+    ),
+    /** Resolved execution policy for backend tools so confirmed execution honors flush/retry rules. */
+    val executionPolicy: EffectiveToolExecutionPolicy? = null,
+    /** Action descriptor for backend obligation tracking during confirmed execution. */
+    val actionDescriptor: RuntimeActionDescriptor? = null,
 )

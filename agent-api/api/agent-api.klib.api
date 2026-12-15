@@ -2275,8 +2275,10 @@ final class cc.noharry.agent.spi/ToolAnnotations { // cc.noharry.agent.spi/ToolA
 }
 
 final class cc.noharry.agent.spi/ToolCallContext { // cc.noharry.agent.spi/ToolCallContext|null[0]
-    constructor <init>(kotlin/String, kotlin/String, kotlin/String) // cc.noharry.agent.spi/ToolCallContext.<init>|<init>(kotlin.String;kotlin.String;kotlin.String){}[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String = ...) // cc.noharry.agent.spi/ToolCallContext.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
 
+    final val operationId // cc.noharry.agent.spi/ToolCallContext.operationId|{}operationId[0]
+        final fun <get-operationId>(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.operationId.<get-operationId>|<get-operationId>(){}[0]
     final val requestId // cc.noharry.agent.spi/ToolCallContext.requestId|{}requestId[0]
         final fun <get-requestId>(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.requestId.<get-requestId>|<get-requestId>(){}[0]
     final val runId // cc.noharry.agent.spi/ToolCallContext.runId|{}runId[0]
@@ -2287,7 +2289,8 @@ final class cc.noharry.agent.spi/ToolCallContext { // cc.noharry.agent.spi/ToolC
     final fun component1(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.component1|component1(){}[0]
     final fun component2(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.component2|component2(){}[0]
     final fun component3(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.component3|component3(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.spi/ToolCallContext // cc.noharry.agent.spi/ToolCallContext.copy|copy(kotlin.String;kotlin.String;kotlin.String){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.spi/ToolCallContext // cc.noharry.agent.spi/ToolCallContext.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.spi/ToolCallContext.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.spi/ToolCallContext.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.toString|toString(){}[0]
@@ -2295,7 +2298,10 @@ final class cc.noharry.agent.spi/ToolCallContext { // cc.noharry.agent.spi/ToolC
 
 final class cc.noharry.agent.spi/ToolCallResult { // cc.noharry.agent.spi/ToolCallResult|null[0]
     constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ...) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>){}[0]
+    constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus?) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?){}[0]
 
+    final val commitStatus // cc.noharry.agent.spi/ToolCallResult.commitStatus|{}commitStatus[0]
+        final fun <get-commitStatus>(): cc.noharry.agent.spi/RuntimeCommitStatus? // cc.noharry.agent.spi/ToolCallResult.commitStatus.<get-commitStatus>|<get-commitStatus>(){}[0]
     final val images // cc.noharry.agent.spi/ToolCallResult.images|{}images[0]
         final fun <get-images>(): kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> // cc.noharry.agent.spi/ToolCallResult.images.<get-images>|<get-images>(){}[0]
     final val resultJson // cc.noharry.agent.spi/ToolCallResult.resultJson|{}resultJson[0]
@@ -2312,7 +2318,8 @@ final class cc.noharry.agent.spi/ToolCallResult { // cc.noharry.agent.spi/ToolCa
     final fun component3(): kotlin/Boolean // cc.noharry.agent.spi/ToolCallResult.component3|component3(){}[0]
     final fun component4(): cc.noharry.agent.spi/ToolCallTrace? // cc.noharry.agent.spi/ToolCallResult.component4|component4(){}[0]
     final fun component5(): kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> // cc.noharry.agent.spi/ToolCallResult.component5|component5(){}[0]
-    final fun copy(kotlin/Boolean = ..., kotlin/String = ..., kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ...): cc.noharry.agent.spi/ToolCallResult // cc.noharry.agent.spi/ToolCallResult.copy|copy(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>){}[0]
+    final fun component6(): cc.noharry.agent.spi/RuntimeCommitStatus? // cc.noharry.agent.spi/ToolCallResult.component6|component6(){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/String = ..., kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus? = ...): cc.noharry.agent.spi/ToolCallResult // cc.noharry.agent.spi/ToolCallResult.copy|copy(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.spi/ToolCallResult.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.spi/ToolCallResult.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.spi/ToolCallResult.toString|toString(){}[0]
@@ -2897,7 +2904,10 @@ final class cc.noharry.agent/TurnOptions { // cc.noharry.agent/TurnOptions|null[
 
 final class cc.noharry.agent/TurnResult { // cc.noharry.agent/TurnResult|null[0]
     constructor <init>(kotlin/String, cc.noharry.agent/TurnStatus, kotlin/String, kotlin.collections/List<cc.noharry.agent/ThreadItem>, cc.noharry.agent/Usage? = ..., cc.noharry.agent/PendingRequest? = ..., cc.noharry.agent/TurnError? = ...) // cc.noharry.agent/TurnResult.<init>|<init>(kotlin.String;cc.noharry.agent.TurnStatus;kotlin.String;kotlin.collections.List<cc.noharry.agent.ThreadItem>;cc.noharry.agent.Usage?;cc.noharry.agent.PendingRequest?;cc.noharry.agent.TurnError?){}[0]
+    constructor <init>(kotlin/String, cc.noharry.agent/TurnStatus, kotlin/String, kotlin.collections/List<cc.noharry.agent/ThreadItem>, cc.noharry.agent/Usage? = ..., cc.noharry.agent/PendingRequest? = ..., cc.noharry.agent/TurnError? = ..., cc.noharry.agent.spi.reliability/RuntimeCompletionSummary?) // cc.noharry.agent/TurnResult.<init>|<init>(kotlin.String;cc.noharry.agent.TurnStatus;kotlin.String;kotlin.collections.List<cc.noharry.agent.ThreadItem>;cc.noharry.agent.Usage?;cc.noharry.agent.PendingRequest?;cc.noharry.agent.TurnError?;cc.noharry.agent.spi.reliability.RuntimeCompletionSummary?){}[0]
 
+    final val completion // cc.noharry.agent/TurnResult.completion|{}completion[0]
+        final fun <get-completion>(): cc.noharry.agent.spi.reliability/RuntimeCompletionSummary? // cc.noharry.agent/TurnResult.completion.<get-completion>|<get-completion>(){}[0]
     final val error // cc.noharry.agent/TurnResult.error|{}error[0]
         final fun <get-error>(): cc.noharry.agent/TurnError? // cc.noharry.agent/TurnResult.error.<get-error>|<get-error>(){}[0]
     final val finalResponse // cc.noharry.agent/TurnResult.finalResponse|{}finalResponse[0]
@@ -2920,7 +2930,8 @@ final class cc.noharry.agent/TurnResult { // cc.noharry.agent/TurnResult|null[0]
     final fun component5(): cc.noharry.agent/Usage? // cc.noharry.agent/TurnResult.component5|component5(){}[0]
     final fun component6(): cc.noharry.agent/PendingRequest? // cc.noharry.agent/TurnResult.component6|component6(){}[0]
     final fun component7(): cc.noharry.agent/TurnError? // cc.noharry.agent/TurnResult.component7|component7(){}[0]
-    final fun copy(kotlin/String = ..., cc.noharry.agent/TurnStatus = ..., kotlin/String = ..., kotlin.collections/List<cc.noharry.agent/ThreadItem> = ..., cc.noharry.agent/Usage? = ..., cc.noharry.agent/PendingRequest? = ..., cc.noharry.agent/TurnError? = ...): cc.noharry.agent/TurnResult // cc.noharry.agent/TurnResult.copy|copy(kotlin.String;cc.noharry.agent.TurnStatus;kotlin.String;kotlin.collections.List<cc.noharry.agent.ThreadItem>;cc.noharry.agent.Usage?;cc.noharry.agent.PendingRequest?;cc.noharry.agent.TurnError?){}[0]
+    final fun component8(): cc.noharry.agent.spi.reliability/RuntimeCompletionSummary? // cc.noharry.agent/TurnResult.component8|component8(){}[0]
+    final fun copy(kotlin/String = ..., cc.noharry.agent/TurnStatus = ..., kotlin/String = ..., kotlin.collections/List<cc.noharry.agent/ThreadItem> = ..., cc.noharry.agent/Usage? = ..., cc.noharry.agent/PendingRequest? = ..., cc.noharry.agent/TurnError? = ..., cc.noharry.agent.spi.reliability/RuntimeCompletionSummary? = ...): cc.noharry.agent/TurnResult // cc.noharry.agent/TurnResult.copy|copy(kotlin.String;cc.noharry.agent.TurnStatus;kotlin.String;kotlin.collections.List<cc.noharry.agent.ThreadItem>;cc.noharry.agent.Usage?;cc.noharry.agent.PendingRequest?;cc.noharry.agent.TurnError?;cc.noharry.agent.spi.reliability.RuntimeCompletionSummary?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/TurnResult.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent/TurnResult.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent/TurnResult.toString|toString(){}[0]

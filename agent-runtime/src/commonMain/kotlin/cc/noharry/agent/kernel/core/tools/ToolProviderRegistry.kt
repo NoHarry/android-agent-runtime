@@ -106,10 +106,13 @@ internal class ToolProviderRegistry(
         qualifiedName: String,
         argumentsJson: String,
         context: MaterializerContext,
+        operationId: String = "",
+        onBeforeDispatch: () -> Unit = {},
     ): McpRoutedCallResult? {
         val tool = snapshot(context).tool(qualifiedName) ?: return null
         val result = withProviderPermit(tool.provider) {
-            tool.provider.callTool(tool.originalToolName, argumentsJson, context.toMcpCallContext())
+            onBeforeDispatch()
+            tool.provider.callTool(tool.originalToolName, argumentsJson, context.toMcpCallContext(operationId))
         }
         return McpRoutedCallResult(tool, result)
     }
@@ -599,8 +602,8 @@ private const val TOOL_NAME_HASH_CHARS = 8
 private fun toolsPayloadJson(tools: List<JsonObject>): String =
     tools.joinToString(prefix = "{\"tools\":[\n", separator = ",\n", postfix = "\n]}")
 
-internal fun MaterializerContext.toMcpCallContext(): ToolCallContext =
-    ToolCallContext(sessionId = sessionId, runId = runId, requestId = requestId)
+internal fun MaterializerContext.toMcpCallContext(operationId: String = ""): ToolCallContext =
+    ToolCallContext(sessionId = sessionId, runId = runId, requestId = requestId, operationId = operationId)
 
 private fun MaterializerContext.toMcpInitializeContext(): ToolInitializeContext =
     ToolInitializeContext(sessionId = sessionId, runId = runId, requestId = requestId)

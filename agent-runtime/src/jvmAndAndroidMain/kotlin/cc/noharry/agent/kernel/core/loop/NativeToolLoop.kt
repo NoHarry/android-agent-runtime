@@ -799,7 +799,7 @@ internal class NativeToolLoop(
                     confirmedEvent,
                 )
             }
-            if (deniedCode == null) toolUseController.executeConfirmedToolUse(pending, publicEvents)
+            if (deniedCode == null) toolUseController.executeConfirmedToolUse(pending, publicEvents, confirmedToolSet)
                 else declinedToolResult(pending, deniedCode, publicEvents, sessionRecorder)
         } catch (failure: LogFailedException) {
             throw failure
@@ -811,8 +811,8 @@ internal class NativeToolLoop(
             endResumedCall(pending, failedRunNotice(RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode), cancelled = false)
             throw error
         }
-        if (pending.toolUse.source == ToolSource.BACKEND) {
-            toolUseController.recordBackendObligation(
+        if (pending.toolUse.source == ToolSource.BACKEND && deniedCode != null) {
+            toolUseController.recordDeniedBackendObligation(
                 runId,
                 confirmedToolSet,
                 confirmedEvent,

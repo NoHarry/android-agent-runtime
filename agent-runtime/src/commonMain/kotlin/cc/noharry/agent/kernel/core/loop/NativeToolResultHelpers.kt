@@ -3,11 +3,15 @@
 package cc.noharry.agent.kernel.core.loop
 
 import cc.noharry.agent.spi.NarrationCheck
+import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.model.ModelMessage
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 
 internal fun backendFailedResult(message: String, retryable: Boolean): String =
     """{"ok":false,"code":"${RuntimeErrorCode.BACKEND_CALL_FAILED.wireCode}","message":"${escapeJson(message)}","retryable":$retryable}"""
+
+internal fun backendUnknownCommitResult(message: String): String =
+    """{"ok":false,"code":"${RuntimeErrorCode.BACKEND_CALL_FAILED.wireCode}","message":"${escapeJson(message)}","commitStatus":"${RuntimeCommitStatus.UNKNOWN.name}","retryable":false}"""
 
 internal fun invalidFinishResponseResult(): String =
     """{"ok":false,"code":"$INVALID_FINISH_RESPONSE_CODE","message":"$INVALID_FINISH_RESPONSE_MESSAGE"}"""

@@ -11,6 +11,7 @@ import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.platform.PlatformSha256
 import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ServiceAnswerCheck
 import cc.noharry.agent.spi.ToolAnnotations
@@ -140,6 +141,30 @@ class CommonKernelAndExecutionPolicyTest {
         val unstructured = ToolCallResult(success = false, resultJson = "socket reset", retryable = true)
         assertTrue(unstructured.backendOutcome(ServiceAnswerCheck.NONE, allowRetryable = false).json.contains(""""retryable":false"""))
         assertTrue(unstructured.backendOutcome(ServiceAnswerCheck.NONE, allowRetryable = true).json.contains(""""retryable":true"""))
+    }
+
+    @Test
+    fun backendOutcomePreservesUnknownCommitStatusAndClampsRetryable() {
+        val explicit = ToolCallResult(
+            success = false,
+            resultJson = """{"ok":false,"code":"TIMEOUT","retryable":true}""",
+            retryable = true,
+            commitStatus = RuntimeCommitStatus.UNKNOWN,
+        )
+        val explicitOutcome = explicit.backendOutcome(ServiceAnswerCheck.NONE, allowRetryable = true)
+        assertEquals(RuntimeCommitStatus.UNKNOWN, explicitOutcome.commitStatus)
+        assertTrue(explicitOutcome.json.contains(""""commitStatus":"UNKNOWN""""), explicitOutcome.json)
+        assertTrue(explicitOutcome.json.contains(""""retryable":false"""), explicitOutcome.json)
+
+        val jsonOnly = ToolCallResult(
+            success = false,
+            resultJson = """{"ok":false,"code":"TIMEOUT","commitStatus":"UNKNOWN","retryable":true}""",
+            retryable = true,
+        )
+        val jsonOutcome = jsonOnly.backendOutcome(ServiceAnswerCheck.NONE, allowRetryable = true)
+        assertEquals(RuntimeCommitStatus.UNKNOWN, jsonOutcome.commitStatus)
+        assertTrue(jsonOutcome.json.contains(""""commitStatus":"UNKNOWN""""), jsonOutcome.json)
+        assertTrue(jsonOutcome.json.contains(""""retryable":false"""), jsonOutcome.json)
     }
 
     private suspend fun verifyMatrixPoint(

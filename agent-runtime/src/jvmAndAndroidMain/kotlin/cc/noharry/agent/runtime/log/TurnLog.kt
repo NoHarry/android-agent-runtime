@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.ApprovalSource
@@ -724,7 +726,7 @@ internal class TurnLog(
      * runtime gave them.
      */
     suspend fun finish(result: TurnResult) {
-        if (!finishing(result.status, result.finalResponse, result.error)) return
+        if (!finishing(result.status, result.finalResponse, result.error, result.completion)) return
         flush()
     }
 
@@ -735,7 +737,12 @@ internal class TurnLog(
     fun close(status: TurnStatus, finalResponse: String, error: TurnError?) = quietly { finishing(status, finalResponse, error) }
 
     /** Appends `run.finished`; false when the span already failed, finished or never started. */
-    private fun finishing(status: TurnStatus, finalResponse: String, error: TurnError?): Boolean {
+    private fun finishing(
+        status: TurnStatus,
+        finalResponse: String,
+        error: TurnError?,
+        fallbackCompletion: RuntimeCompletionSummary? = null,
+    ): Boolean {
         if (failure != null || finished || !synchronized(lock) { started }) return false
         finished = true
         val (counted, toolCalls, usage) = synchronized(lock) { Triple(rounds, toolCalls, usage) }
@@ -744,7 +751,7 @@ internal class TurnLog(
         append(
             RunFinishedRecord(
                 status, finalResponse, error,
-                completion = runResult?.completion?.let(::completionJson),
+                completion = (runResult?.completion ?: fallbackCompletion)?.let(::completionJson),
                 result = runResult?.let { Json.parseToJsonElement(ReliabilityJsonCodecs.encodeResult(it)) as JsonObject },
                 rounds = budget?.roundsStarted ?: counted,
                 toolCalls = budget?.toolCallsUsed ?: toolCalls,

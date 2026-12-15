@@ -12,6 +12,7 @@ import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
@@ -381,6 +382,7 @@ class McpToolProvider(
             success = false,
             resultJson = errorJson(MCP_UNKNOWN_OUTCOME_CODE, outcome.message, toolName),
             retryable = false,
+            commitStatus = RuntimeCommitStatus.UNKNOWN,
         )
     }
 

@@ -26,16 +26,20 @@ internal class CancellationLegalHistoryTracker {
         )
     }
 
-    fun roundMessagesForCancellation(committedMessages: List<ModelMessage>): List<ModelMessage> {
+    fun roundMessagesForCancellation(
+        committedMessages: List<ModelMessage>,
+        startedCallIds: Set<String> = emptySet(),
+    ): List<ModelMessage> {
         val committedToolResultKeys = committedMessages
             .filter { it.role == TOOL_RESULT_ROLE && !it.toolCallId.isNullOrBlank() }
             .mapTo(linkedSetOf()) { it.toolCallId.orEmpty() }
         return observedCalls.values
             .filterNot { it.event.historyKey() in committedToolResultKeys }
             .flatMap { call ->
+                val commitStatus = if (call.event.id in startedCallIds) "UNKNOWN" else null
                 listOf(
                     call.event.toAssistantToolCallMessage(call.reasoningContent, call.thinkingSignature),
-                    call.event.toToolResultMessage(cancelledToolResult(call.event.name)),
+                    call.event.toToolResultMessage(cancelledToolResult(call.event.name, commitStatus)),
                 )
             }
     }

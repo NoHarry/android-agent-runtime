@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.runtime.thread
 
 import cc.noharry.agent.PendingRequest
@@ -17,6 +19,7 @@ import cc.noharry.agent.runtime.log.projections.TurnItems
 import cc.noharry.agent.runtime.log.projections.plus
 import cc.noharry.agent.runtime.log.records.LoggedUsage
 import cc.noharry.agent.runtime.log.records.blobSource
+import cc.noharry.agent.runtime.reliability.RunRecords
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -86,8 +89,14 @@ internal class ThreadReads(
     fun result(items: TurnItems, log: ThreadLog?): TurnResult {
         val shown = items.itemList().map { item(it, log) }
         return TurnResult(
-            items.turnId, checkNotNull(items.status) { "The turn ${items.turnId} has not ended." }, publicText(items.finalResponse), shown,
-            items.usage?.toUsage(), items.pending?.let { id -> shown.firstOrNull { it.id == id } as? PendingRequest }, items.error?.let { it.copy(message = publicText(it.message)) },
+            turnId = items.turnId,
+            status = checkNotNull(items.status) { "The turn ${items.turnId} has not ended." },
+            finalResponse = publicText(items.finalResponse),
+            items = shown,
+            usage = items.usage?.toUsage(),
+            pending = items.pending?.let { id -> shown.firstOrNull { it.id == id } as? PendingRequest },
+            error = items.error?.let { it.copy(message = publicText(it.message)) },
+            completion = items.completion?.let(RunRecords::summary),
         )
     }
 

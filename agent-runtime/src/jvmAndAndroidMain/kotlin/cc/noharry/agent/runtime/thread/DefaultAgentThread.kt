@@ -55,14 +55,15 @@ internal class DefaultAgentThread(
 
     override suspend fun run(input: TurnInput, options: TurnOptions): TurnResult {
         var result: TurnResult? = null
+        var terminal: TurnResult? = null
         val items = linkedMapOf<String, ThreadItem>()
         var usage: Usage? = null
-        runStreamed(input, options).collect { event ->
+        runStreamedWithResult(input, options) { terminal = it }.collect { event ->
             when (event) {
                 is ThreadEvent.TurnCompleted -> result = event.result
                 is ThreadEvent.ItemCompleted -> items[event.item.id] = event.item
                 is ThreadEvent.UsageUpdated -> usage = event.usage
-                is ThreadEvent.TurnFailed -> result = TurnResult(
+                is ThreadEvent.TurnFailed -> result = terminal ?: TurnResult(
                     event.turnId, TurnStatus.FAILED, "", items.values.toList(), usage, error = event.error,
                 )
                 else -> Unit
@@ -71,21 +72,29 @@ internal class DefaultAgentThread(
         return checkNotNull(result) { "Turn did not produce a result" }
     }
 
-    override fun runStreamed(input: TurnInput, options: TurnOptions): Flow<ThreadEvent> {
+    override fun runStreamed(input: TurnInput, options: TurnOptions): Flow<ThreadEvent> =
+        runStreamedWithResult(input, options) {}
+
+    private fun runStreamedWithResult(
+        input: TurnInput,
+        options: TurnOptions,
+        onTerminal: (TurnResult) -> Unit,
+    ): Flow<ThreadEvent> {
         runtime.checkOpen()
         checkCurrent()
         val collected = AtomicBoolean()
         return channelFlow {
             check(collected.compareAndSet(false, true)) { "A turn flow can only be collected once" }
+            val snapshotInput = input.snapshot()
             val turnId = options.turnId ?: UUID.randomUUID().toString()
             require(turnId.isNotBlank()) { "Turn id must not be blank" }
             runtime.checkOpen()
             checkCurrent()
-            finished(turnId)?.let { replay(it); return@channelFlow }
+            finished(turnId)?.let { onTerminal(it); replay(it); return@channelFlow }
             if (options.onConflict == SessionRunConflictPolicy.CANCEL_AND_REPLACE) interrupt()
             val busyPolicy = options.onConflict == SessionRunConflictPolicy.RESUME_CURRENT && active?.id != turnId
             when (val admitted = runtime.admission.enter(runtime, id, generation, busyPolicy)) {
-                is ThreadAdmissionResult.Granted -> collectAdmitted(input, options, turnId, admitted.ticket)
+                is ThreadAdmissionResult.Granted -> collectAdmitted(snapshotInput, options, turnId, admitted.ticket, onTerminal)
                 is ThreadAdmissionResult.Rejected -> reject(turnId, admitted)
             }
         }
@@ -100,9 +109,10 @@ internal class DefaultAgentThread(
     }
 
     private suspend fun ProducerScope<ThreadEvent>.collectAdmitted(
-        input: TurnInput, options: TurnOptions, turnId: String, ticket: ThreadTicket,
+        input: TurnInput, options: TurnOptions, turnId: String, ticket: ThreadTicket, onTerminal: (TurnResult) -> Unit,
     ) {
         val completed = try { collectTurn(input, options, turnId) } finally { runtime.admission.release(ticket) }
+        onTerminal(completed.result)
         if (completed.mailbox == null) replay(completed.result)
         else try {
             withContext(NonCancellable) {
@@ -119,7 +129,7 @@ internal class DefaultAgentThread(
             stoppedBeforeExecution(turnId)?.let { return it }
             throw error
         }
-        return if (previous != null) FinishedThreadTurn(previous) else execute(input.snapshot(), options, turnId)
+        return if (previous != null) FinishedThreadTurn(previous) else execute(input, options, turnId)
     }
 
     /** A granted ticket can be invalidated before its continuation installs the active execution. */
@@ -193,7 +203,7 @@ internal class DefaultAgentThread(
         if (!isCurrent()) return live.ended(end).failed(TurnError("THREAD_DELETED", "The thread was deleted."))
         val unlogged = turn.log?.let { log ->
             try {
-                log.finish(TurnResult(turn.id, end.status, end.finalResponse, emptyList(), error = end.error))
+                log.finish(TurnResult(turn.id, end.status, end.finalResponse, emptyList(), error = end.error, completion = end.completion))
                 null
             } catch (failure: LogFailedException) {
                 TurnError(failure.code, "The turn could not be logged.", recoverable = true)
@@ -212,7 +222,7 @@ internal class DefaultAgentThread(
     }
 
     private fun LiveTurn.ended(end: TurnEnd): TurnResult {
-        end(end.status, end.finalResponse, end.error)
+        end(end.status, end.finalResponse, end.error, end.completion)
         return result()
     }
 
@@ -261,8 +271,15 @@ internal class DefaultAgentThread(
     private fun accept(turn: ActiveThreadTurn, event: AgentEvent) {
         when (event) {
             is AgentEvent.ResultAvailable -> event.result.let { result ->
-                if (result.status == cc.noharry.agent.spi.reliability.RuntimeRunStatus.COMPLETED) turn.ended(TurnStatus.COMPLETED, null, result.response)
-                else turn.ended(TurnStatus.FAILED, TurnError(result.errorCode ?: "MODEL_LOOP_FAILED", result.response, result.recoverable))
+                if (result.status == cc.noharry.agent.spi.reliability.RuntimeRunStatus.COMPLETED) {
+                    turn.ended(TurnStatus.COMPLETED, null, result.response, result.completion)
+                } else {
+                    turn.ended(
+                        TurnStatus.FAILED,
+                        TurnError(result.errorCode ?: "MODEL_LOOP_FAILED", result.response, result.recoverable),
+                        completion = result.completion,
+                    )
+                }
             }
             is AgentEvent.Failed -> turn.ended(TurnStatus.FAILED, TurnError(event.code, event.message, event.recoverable))
             is AgentEvent.Finished -> turn.ended(TurnStatus.COMPLETED, null, "")
@@ -276,8 +293,13 @@ internal class DefaultAgentThread(
         }
     }
 
-    private fun ActiveThreadTurn.ended(status: TurnStatus, error: TurnError?, finalResponse: String = "") {
-        synchronized(this) { if (end == null) end = TurnEnd(status, finalResponse, error) }
+    private fun ActiveThreadTurn.ended(
+        status: TurnStatus,
+        error: TurnError?,
+        finalResponse: String = "",
+        completion: cc.noharry.agent.spi.reliability.RuntimeCompletionSummary? = null,
+    ) {
+        synchronized(this) { if (end == null) end = TurnEnd(status, finalResponse, error, completion) }
     }
 
     /**
@@ -461,7 +483,12 @@ internal class DefaultAgentThread(
 }
 
 /** How a turn ended, as its run told it (or its cut, or a failure before it ran). */
-internal data class TurnEnd(val status: TurnStatus, val finalResponse: String, val error: TurnError?)
+internal data class TurnEnd(
+    val status: TurnStatus,
+    val finalResponse: String,
+    val error: TurnError?,
+    val completion: cc.noharry.agent.spi.reliability.RuntimeCompletionSummary? = null,
+)
 
 private data class FinishedThreadTurn(
     val result: TurnResult, val mailbox: ThreadEventMailbox? = null, val executionId: String? = null,

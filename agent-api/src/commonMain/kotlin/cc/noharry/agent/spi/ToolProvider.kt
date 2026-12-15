@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.spi
 
 import cc.noharry.agent.spi.model.ModelImage
@@ -132,6 +134,11 @@ data class ToolCallContext(
     val runId: String,
     /** Public turn id ([cc.noharry.agent.TurnResult.turnId]), scoped to [sessionId]. */
     val requestId: String,
+    /**
+     * Stable logical operation id for one logical tool call: identical across transport retries
+     * of the same call and distinct across separate calls. Empty outside runtime dispatch.
+     */
+    val operationId: String = "",
 )
 
 /** Tool-call result returned by providers. */
@@ -146,7 +153,21 @@ data class ToolCallResult(
      * content-addressed attachments rather than inline text.
      */
     val images: List<ModelImage> = emptyList(),
-)
+    /**
+     * Optional explicit commit truth reported by the provider. When [RuntimeCommitStatus.UNKNOWN],
+     * the runtime preserves the unknown commit state and never blindly retries the call.
+     */
+    @property:ExperimentalAgentRuntimeApi
+    val commitStatus: RuntimeCommitStatus?,
+) {
+    constructor(
+        success: Boolean,
+        resultJson: String,
+        retryable: Boolean = false,
+        trace: ToolCallTrace? = null,
+        images: List<ModelImage> = emptyList(),
+    ) : this(success, resultJson, retryable, trace, images, commitStatus = null)
+}
 
 /** Optional debug trace metadata for fixture and sample providers. */
 data class ToolCallTrace(

@@ -1,7 +1,10 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.kernel.core.loop.DEDUPED_REASONING_MARKER
 import cc.noharry.agent.kernel.core.tools.cancelledToolResult
+import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.runtime.log.records.BlobSource
 import cc.noharry.agent.runtime.log.records.BlockKind
 import cc.noharry.agent.runtime.log.records.HistoryEditRecord
@@ -96,6 +99,7 @@ internal object RoundSurface {
         }
         val started = after.any { it.recordType == RecordType.TOOL_STARTED && ToolStartedRecord.decode(it, blobs).callId == written.callId }
         val content = when {
+            cancelled && started -> cancelledToolResult(written.name, RuntimeCommitStatus.UNKNOWN.name)
             cancelled -> cancelledToolResult(written.name)
             started -> toolOutcomeUnknownResult(written.name)
             else -> toolNotStartedResult(written.name)
@@ -143,17 +147,28 @@ internal object RoundSurface {
 
 /** A call's result when the process ended while it ran: it may have partly taken effect. */
 internal fun toolOutcomeUnknownResult(toolName: String): String =
-    closerResult(TOOL_OUTCOME_UNKNOWN_CODE, toolName, "The app stopped while this call ran; it may have partly taken effect.")
+    closerResult(
+        code = TOOL_OUTCOME_UNKNOWN_CODE,
+        toolName = toolName,
+        message = "The app stopped while this call ran; it may have partly taken effect.",
+        commitStatus = RuntimeCommitStatus.UNKNOWN.name,
+    )
 
 /** A call's result when the process ended before it started: it did not run. */
 internal fun toolNotStartedResult(toolName: String): String =
     closerResult(TOOL_NOT_STARTED_CODE, toolName, "The app stopped before this call started, so it did not run.")
 
-private fun closerResult(code: String, toolName: String, message: String): String = buildJsonObject {
+private fun closerResult(
+    code: String,
+    toolName: String,
+    message: String,
+    commitStatus: String? = null,
+): String = buildJsonObject {
     put("ok", false)
     put("code", code)
     put("tool", toolName)
     put("message", message)
+    commitStatus?.let { put("commitStatus", it) }
     put("retryable", false)
 }.toString()
 

@@ -838,6 +838,8 @@ public final class cc/noharry/agent/TurnOptions {
 public final class cc/noharry/agent/TurnResult {
 	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;)V
 	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;Lcc/noharry/agent/spi/reliability/RuntimeCompletionSummary;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;Lcc/noharry/agent/spi/reliability/RuntimeCompletionSummary;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Lcc/noharry/agent/TurnStatus;
 	public final fun component3 ()Ljava/lang/String;
@@ -845,9 +847,11 @@ public final class cc/noharry/agent/TurnResult {
 	public final fun component5 ()Lcc/noharry/agent/Usage;
 	public final fun component6 ()Lcc/noharry/agent/PendingRequest;
 	public final fun component7 ()Lcc/noharry/agent/TurnError;
-	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;)Lcc/noharry/agent/TurnResult;
-	public static synthetic fun copy$default (Lcc/noharry/agent/TurnResult;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;ILjava/lang/Object;)Lcc/noharry/agent/TurnResult;
+	public final fun component8 ()Lcc/noharry/agent/spi/reliability/RuntimeCompletionSummary;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;Lcc/noharry/agent/spi/reliability/RuntimeCompletionSummary;)Lcc/noharry/agent/TurnResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/TurnResult;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/Usage;Lcc/noharry/agent/PendingRequest;Lcc/noharry/agent/TurnError;Lcc/noharry/agent/spi/reliability/RuntimeCompletionSummary;ILjava/lang/Object;)Lcc/noharry/agent/TurnResult;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCompletion ()Lcc/noharry/agent/spi/reliability/RuntimeCompletionSummary;
 	public final fun getError ()Lcc/noharry/agent/TurnError;
 	public final fun getFinalResponse ()Ljava/lang/String;
 	public final fun getItems ()Ljava/util/List;
@@ -2989,13 +2993,16 @@ public final class cc/noharry/agent/spi/ToolAnnotations {
 }
 
 public final class cc/noharry/agent/spi/ToolCallContext {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/ToolCallContext;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolCallContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolCallContext;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/ToolCallContext;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolCallContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolCallContext;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOperationId ()Ljava/lang/String;
 	public final fun getRequestId ()Ljava/lang/String;
 	public final fun getRunId ()Ljava/lang/String;
 	public final fun getSessionId ()Ljava/lang/String;
@@ -3006,14 +3013,18 @@ public final class cc/noharry/agent/spi/ToolCallContext {
 public final class cc/noharry/agent/spi/ToolCallResult {
 	public fun <init> (ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;)V
 	public synthetic fun <init> (ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;Lcc/noharry/agent/spi/RuntimeCommitStatus;)V
+	public synthetic fun <init> (ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;Lcc/noharry/agent/spi/RuntimeCommitStatus;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Z
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Z
 	public final fun component4 ()Lcc/noharry/agent/spi/ToolCallTrace;
 	public final fun component5 ()Ljava/util/List;
-	public final fun copy (ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;)Lcc/noharry/agent/spi/ToolCallResult;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolCallResult;ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolCallResult;
+	public final fun component6 ()Lcc/noharry/agent/spi/RuntimeCommitStatus;
+	public final fun copy (ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;Lcc/noharry/agent/spi/RuntimeCommitStatus;)Lcc/noharry/agent/spi/ToolCallResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolCallResult;ZLjava/lang/String;ZLcc/noharry/agent/spi/ToolCallTrace;Ljava/util/List;Lcc/noharry/agent/spi/RuntimeCommitStatus;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolCallResult;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommitStatus ()Lcc/noharry/agent/spi/RuntimeCommitStatus;
 	public final fun getImages ()Ljava/util/List;
 	public final fun getResultJson ()Ljava/lang/String;
 	public final fun getRetryable ()Z

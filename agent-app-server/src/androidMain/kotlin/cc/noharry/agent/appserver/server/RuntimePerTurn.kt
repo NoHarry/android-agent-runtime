@@ -108,28 +108,42 @@ internal class RuntimePerTurn(private val externalThreads: Boolean = false, priv
         private val running: AgentThread? get() = turns[id]?.thread
 
         override fun runStreamed(input: TurnInput, options: TurnOptions): Flow<ThreadEvent> = flow {
-            build().use { runtime ->
-                val turn = Turn(runtime, resumeOn(runtime, id))
-                turns[id] = turn
-                try {
-                    emitAll(turn.thread.runStreamed(input, options))
-                } finally {
-                    turns.remove(id, turn)
-                }
-            }
-        }.flowOn(Dispatchers.IO)
+            val snapshotInput = input.copyImages()
+            emitAll(
+                flow {
+                    build().use { runtime ->
+                        val turn = Turn(runtime, resumeOn(runtime, id))
+                        turns[id] = turn
+                        try {
+                            emitAll(turn.thread.runStreamed(snapshotInput, options))
+                        } finally {
+                            turns.remove(id, turn)
+                        }
+                    }
+                }.flowOn(Dispatchers.IO),
+            )
+        }
 
-        override suspend fun run(input: TurnInput, options: TurnOptions): TurnResult = withContext(Dispatchers.IO) {
-            build().use { runtime ->
-                val turn = Turn(runtime, resumeOn(runtime, id))
-                turns[id] = turn
-                try {
-                    turn.thread.run(input, options)
-                } finally {
-                    turns.remove(id, turn)
+        override suspend fun run(input: TurnInput, options: TurnOptions): TurnResult {
+            val snapshotInput = input.copyImages()
+            return withContext(Dispatchers.IO) {
+                build().use { runtime ->
+                    val turn = Turn(runtime, resumeOn(runtime, id))
+                    turns[id] = turn
+                    try {
+                        turn.thread.run(snapshotInput, options)
+                    } finally {
+                        turns.remove(id, turn)
+                    }
                 }
             }
         }
+
+        private fun TurnInput.copyImages(): TurnInput = copy(
+            parts = parts.map { part ->
+                if (part is cc.noharry.agent.InputPart.Image) part.copy(bytes = part.bytes.copyOf()) else part
+            },
+        )
 
         override suspend fun steer(text: String, options: SteerOptions): SteerResult = running?.steer(text, options) ?: SteerResult.NOT_RUNNING
 

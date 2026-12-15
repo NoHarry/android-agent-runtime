@@ -176,6 +176,9 @@ internal suspend fun HookChainPort.authorizeToolUse(
     context: MaterializerContext,
     backendToolName: String? = null,
     parsedArguments: JsonObject? = null,
+    schemaJson: String? = null,
+    executionPolicy: cc.noharry.agent.spi.EffectiveToolExecutionPolicy? = null,
+    actionDescriptor: RuntimeActionDescriptor? = null,
 ): ToolAuthorization {
     if (parsedArguments == null) {
         when (val parsed = parseToolArguments(event.name, event.argumentsJson)) {
@@ -203,6 +206,15 @@ internal suspend fun HookChainPort.authorizeToolUse(
                 backendToolName = backendToolName,
                 toolCallId = event.id,
                 alwaysAsk = decision.alwaysAsk,
+                approvedInvocation = freezeApprovedInvocation(
+                    toolUse = decision.toolUse,
+                    context = context,
+                    backendToolName = backendToolName,
+                    providerId = actionDescriptor?.providerId,
+                    schemaJson = schemaJson,
+                ),
+                executionPolicy = executionPolicy,
+                actionDescriptor = actionDescriptor,
             ),
         )
     }
@@ -373,4 +385,46 @@ internal fun NativeLoopLog.isEchoedData(text: String): Boolean {
     // Only the current user input can request JSON, never a tool result or a correction notice.
     val input = own().firstOrNull { it.role == "user" }?.content.orEmpty()
     return !requestsJsonAnswer(input)
+}
+
+internal fun resolveImplicitFinishOutcome(
+    response: String,
+    textNeedsFinish: Boolean,
+    allowRetry: Boolean,
+    allowObligationCorrection: Boolean,
+    obligationLedger: RuntimeObligationLedger,
+    narrationCheck: NarrationCheck,
+    echoedData: Boolean,
+    sealIfIdle: () -> Boolean,
+): RoundOutcome {
+    // A subagent that only said what it is about to do ("我将检索…") would hand that back as its result.
+    val nudge = textNeedsFinish && allowRetry
+    if (nudge || invalidFinishResponseText(response, narrationCheck) || echoedData) {
+        if (!allowRetry) return RoundOutcome.Failed(
+            ToolLoopFailure(INVALID_FINISH_RESPONSE_CODE, INVALID_FINISH_RESPONSE_MESSAGE, recoverable = false),
+        )
+        val notice = if (nudge) SUBAGENT_TEXT_REPLY_MESSAGE else INVALID_FINISH_RESPONSE_MESSAGE
+        return RoundOutcome.ToolResults(
+            messages = listOf(ModelMessage("user", "$INVALID_FINISH_RESPONSE_CODE\n$notice")),
+            usedFinishResponseRetry = true,
+        )
+    }
+    val decision = decideImplicitFinish(response, obligationLedger, correctionAlreadyUsed = !allowObligationCorrection)
+    if (!decision.accept) {
+        if (decision.retryable) {
+            val detail = decision.resultJson ?: unresolvedRequiredActionResult(emptyList())
+            return RoundOutcome.ToolResults(
+                messages = listOf(ModelMessage("user", "$REQUIRED_ACTION_UNRESOLVED\n$detail")),
+                usedObligationCorrection = true,
+            )
+        }
+        return RoundOutcome.Failed(
+            ToolLoopFailure(
+                decision.safeCode ?: REQUIRED_ACTION_UNRESOLVED,
+                "Required mutating actions remain unresolved.",
+                recoverable = false,
+            ),
+        )
+    }
+    return RoundOutcome.Finished(response, decision.outcome, sealed = sealIfIdle())
 }

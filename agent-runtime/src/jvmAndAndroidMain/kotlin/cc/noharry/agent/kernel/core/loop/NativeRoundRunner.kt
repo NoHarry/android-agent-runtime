@@ -262,7 +262,10 @@ internal class NativeRoundRunner(
             toolResults.isNotEmpty() -> RoundOutcome.ToolResults(toolResults)
             // A text answer with no tool call ends the run, as in dsh and Codex; finish(response) stays the explicit form.
             // The reply as the user reads it: a stream may open with the line breaks after the model's thinking.
-            text.isNotBlank() -> implicitFinishOutcome(text.toString().trim(), allowFinishResponseRetry, toolContext.runId)
+            text.isNotBlank() -> resolveImplicitFinishOutcome(
+                text.toString().trim(), textNeedsFinish, allowFinishResponseRetry, allowObligationCorrection,
+                obligationLedger, narrationCheck, log.isEchoedData(text.toString().trim()),
+            ) { steeringQueue.sealIfIdle(toolContext.runId) }
             // CC/Codex end-turn-no-tools is natural stop; this protocol needs finish/tools.
             // Prefer one budgeted continue nudge over hard-failing empty mid-task completions.
             // Probe always records kind/continued so hosts can root-cause without UI coupling.
@@ -312,22 +315,6 @@ internal class NativeRoundRunner(
         sessionRecorder.recordUsage(toolContext, event)
         budgetTracker.recordUsage(event)
         callUsage.add(event)
-    }
-
-    private fun implicitFinishOutcome(response: String, allowRetry: Boolean, runId: String): RoundOutcome {
-        // A subagent that only said what it is about to do ("我将检索…") would hand that back as its result.
-        val nudge = textNeedsFinish && allowRetry
-        if (!nudge && !invalidFinishResponseText(response, narrationCheck) && !log.isEchoedData(response)) {
-            return RoundOutcome.Finished(response, sealed = steeringQueue.sealIfIdle(runId))
-        }
-        if (!allowRetry) return RoundOutcome.Failed(
-            ToolLoopFailure(INVALID_FINISH_RESPONSE_CODE, INVALID_FINISH_RESPONSE_MESSAGE, recoverable = false),
-        )
-        val notice = if (nudge) SUBAGENT_TEXT_REPLY_MESSAGE else INVALID_FINISH_RESPONSE_MESSAGE
-        return RoundOutcome.ToolResults(
-            messages = listOf(ModelMessage("user", "$INVALID_FINISH_RESPONSE_CODE\n$notice")),
-            usedFinishResponseRetry = true,
-        )
     }
 
     private suspend fun resolveEmptyCompletionOutcome(

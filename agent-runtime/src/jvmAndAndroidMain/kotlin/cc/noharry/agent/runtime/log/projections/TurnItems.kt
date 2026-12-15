@@ -15,6 +15,7 @@ import cc.noharry.agent.runtime.log.records.ApprovalDecidedRecord
 import cc.noharry.agent.runtime.log.records.ApprovalDecision
 import cc.noharry.agent.runtime.log.records.BlobSource
 import cc.noharry.agent.runtime.log.records.BlockKind
+import cc.noharry.agent.runtime.log.records.CompletionJson
 import cc.noharry.agent.runtime.log.records.ErrorShape
 import cc.noharry.agent.runtime.log.records.FieldReader
 import cc.noharry.agent.runtime.log.records.FieldWriter
@@ -88,6 +89,8 @@ internal class TurnItems(
         internal set
     var error: TurnError? = null
         internal set
+    var completion: CompletionJson? = null
+        internal set
     var usage: LoggedUsage? = null
         internal set
 
@@ -156,7 +159,9 @@ internal class TurnItems(
             RecordType.USAGE_RECORDED -> UsageRecordedRecord.decode(record, blobs).usage.let { side ->
                 if (side != LoggedUsage()) usage = (usage ?: LoggedUsage()) + side
             }
-            RecordType.RUN_FINISHED -> RunFinishedRecord.decode(record, blobs).let { step.end(it.status, it.finalResponse, it.error, record.seq) }
+            RecordType.RUN_FINISHED -> RunFinishedRecord.decode(record, blobs).let {
+                step.end(it.status, it.finalResponse, it.error, it.completion, record.seq)
+            }
             else -> Unit
         }
     }
@@ -165,8 +170,14 @@ internal class TurnItems(
      * Ends the open span as a `run.finished` with [status], [finalResponse] and [error] at [seq] would, for a turn whose
      * end could not be logged; null [seq] adds no answer item.
      */
-    fun end(status: TurnStatus, finalResponse: String, error: TurnError?, changed: MutableCollection<String> = ArrayList()) {
-        Step(null, BlobSource.NONE, changed).end(status, finalResponse, error, seq = null)
+    fun end(
+        status: TurnStatus,
+        finalResponse: String,
+        error: TurnError?,
+        changed: MutableCollection<String> = ArrayList(),
+        completion: CompletionJson? = null,
+    ) {
+        Step(null, BlobSource.NONE, changed).end(status, finalResponse, error, completion, seq = null)
     }
 
     private fun started(record: LogRecord) {
@@ -177,6 +188,7 @@ internal class TurnItems(
         status = null
         finalResponse = ""
         error = null
+        completion = null
         pending = null
         openMessage = null
         question = null
@@ -371,7 +383,7 @@ internal class TurnItems(
         }
 
         /** The span ends: the answer, then what is still open closes as 0.5 closed it. */
-        fun end(status: TurnStatus, finalResponse: String, error: TurnError?, seq: Long?) {
+        fun end(status: TurnStatus, finalResponse: String, error: TurnError?, completion: CompletionJson?, seq: Long?) {
             val failed = status == TurnStatus.FAILED || status == TurnStatus.INTERRUPTED
             if (status == TurnStatus.COMPLETED) {
                 val isFinal = closeMessage(finalResponse, ItemStatus.COMPLETED)
@@ -385,6 +397,7 @@ internal class TurnItems(
             this@TurnItems.status = status
             this@TurnItems.finalResponse = finalResponse
             this@TurnItems.error = error
+            this@TurnItems.completion = completion
             pending = question.takeIf { status == TurnStatus.WAITING_FOR_ANSWER }
             span = null
             question = null
@@ -420,6 +433,7 @@ internal class TurnItems(
         private val status = optional("status", Values.enum<TurnStatus>())
         private val finalResponse = required("finalResponse", Values.STRING)
         private val error = optional("error", ErrorShape.asValue)
+        private val completion = optional("completion", CompletionJson.asValue)
         private val usage = optional("usage", LoggedUsage.asValue)
         private val pending = optional("pending", Values.STRING)
         private val firstSpan = required("firstSpan", Values.INT)
@@ -437,6 +451,7 @@ internal class TurnItems(
             out[status] = value.status
             out[finalResponse] = value.finalResponse
             out[error] = value.error
+            out[completion] = value.completion
             out[usage] = value.usage
             out[pending] = value.pending
             out[firstSpan] = value.firstSpan
@@ -454,6 +469,7 @@ internal class TurnItems(
             status = fields[this@Companion.status]
             finalResponse = fields[this@Companion.finalResponse]
             error = fields[this@Companion.error]
+            completion = fields[this@Companion.completion]
             usage = fields[this@Companion.usage]
             pending = fields[this@Companion.pending]
             firstSpan = fields[this@Companion.firstSpan]

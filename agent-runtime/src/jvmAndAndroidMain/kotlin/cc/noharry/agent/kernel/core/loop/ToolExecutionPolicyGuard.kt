@@ -12,6 +12,7 @@ import cc.noharry.agent.kernel.core.tools.toolUseResult
 import cc.noharry.agent.kernel.core.tools.validateBackendToolArguments
 import cc.noharry.agent.spi.EffectiveToolExecutionPolicy
 import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
+import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ServiceAnswerCheck
 import cc.noharry.agent.spi.ToolExecutionTrustLevel
@@ -28,6 +29,8 @@ internal fun applyExecutionPolicyAuthorization(
     context: MaterializerContext,
     backendToolName: String,
     policy: EffectiveToolExecutionPolicy?,
+    schemaJson: String? = null,
+    actionDescriptor: RuntimeActionDescriptor? = null,
 ): ToolAuthorization {
     if (authorization !is ToolAuthorization.Allowed) return authorization
     if (policy == null || !policy.requiresApproval) return authorization
@@ -39,6 +42,15 @@ internal fun applyExecutionPolicyAuthorization(
             backendToolName = backendToolName,
             toolCallId = event.id,
             alwaysAsk = false,
+            approvedInvocation = freezeApprovedInvocation(
+                toolUse = authorization.toolUse,
+                context = context,
+                backendToolName = backendToolName,
+                providerId = actionDescriptor?.providerId,
+                schemaJson = schemaJson,
+            ),
+            executionPolicy = policy,
+            actionDescriptor = actionDescriptor,
         ),
     )
 }
@@ -64,6 +76,7 @@ internal suspend fun executeWithTransportLossRetry(
     notFound: () -> BackendOutcome,
     onAttemptRouted: suspend (McpRoutedCallResult) -> Unit,
     onFinalRouted: (McpRoutedCallResult) -> Unit,
+    wasDispatched: () -> Boolean = { false },
     invoke: suspend () -> McpRoutedCallResult?,
 ): BackendOutcome {
     val maxAttempts = if (allowTransportRetry) MAX_TRANSPORT_LOSS_ATTEMPTS else 1
@@ -77,16 +90,16 @@ internal suspend fun executeWithTransportLossRetry(
         } catch (error: Throwable) {
             if (!error.isCallFailure()) throw error
             if (attempt < maxAttempts && error.isTransportLossFailure()) continue
-            return BackendOutcome(
-                backendFailedResult(
-                    message = error.callFailureMessage("MCP provider call failed."),
-                    retryable = allowTransportRetry && error is Exception,
-                ),
-            )
+            val message = error.callFailureMessage("MCP provider call failed.")
+            if (wasDispatched() && !allowTransportRetry) {
+                return BackendOutcome(backendUnknownCommitResult(message), commitStatus = RuntimeCommitStatus.UNKNOWN)
+            }
+            return BackendOutcome(backendFailedResult(message, retryable = allowTransportRetry && error is Exception))
         } ?: return notFound()
         onAttemptRouted(routed)
+        val unknownCommit = routed.result.hasUnknownCommitStatus()
         val outcome = routed.result.backendOutcome(serviceAnswer, allowRetryable = allowTransportRetry)
-        val shouldRetryResult = !routed.result.success && !outcome.serviceAnswered && routed.result.retryable
+        val shouldRetryResult = !unknownCommit && !routed.result.success && !outcome.serviceAnswered && routed.result.retryable
         if (attempt < maxAttempts && shouldRetryResult) continue
         onFinalRouted(routed)
         return outcome

@@ -83,11 +83,34 @@ internal class RuntimeObligationLedger(
         return recorded
     }
 
+    fun markStarted(obligationId: String): RuntimeActionOutcome? {
+        var changed = false
+        val started = lock.withLock {
+            val existing = obligations[obligationId] ?: return@withLock null
+            if (existing.isSatisfied() || existing.status == RuntimeActionStatus.STARTED) {
+                return@withLock existing
+            }
+            existing.copy(status = RuntimeActionStatus.STARTED).also {
+                changed = obligations.put(obligationId, it) != it
+            }
+        }
+        if (changed && started != null) onChange(started)
+        return started
+    }
+
     fun markCancelled() {
         val cancelled = lock.withLock {
-            obligations.entries.filter { it.value.isRequiredUnresolved() }.map { entry ->
-                entry.value.copy(status = RuntimeActionStatus.CANCELLED, commitStatus = RuntimeCommitStatus.NOT_COMMITTED)
-                    .also { entry.setValue(it) }
+            obligations.entries.filter { it.value.isRequiredUnresolved() }.mapNotNull { entry ->
+                val nextCommit = when {
+                    entry.value.commitStatus == RuntimeCommitStatus.UNKNOWN ||
+                        entry.value.status == RuntimeActionStatus.STARTED -> RuntimeCommitStatus.UNKNOWN
+                    else -> RuntimeCommitStatus.NOT_COMMITTED
+                }
+                val updated = entry.value.copy(
+                    status = RuntimeActionStatus.CANCELLED,
+                    commitStatus = nextCommit,
+                )
+                if (updated == entry.value) null else updated.also { entry.setValue(it) }
             }
         }
         cancelled.forEach(onChange)

@@ -1,13 +1,16 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.kernel.core.state
+
+import cc.noharry.agent.kernel.core.tools.backendToolCallResult
 import cc.noharry.agent.spi.RuntimeActionOutcome
 import cc.noharry.agent.spi.RuntimeActionStatus
 import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.TurnInputObservation
-import cc.noharry.agent.kernel.core.tools.backendToolCallResult
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -18,28 +21,47 @@ internal fun normalizeTransportResult(
     success: Boolean,
     resultJson: String,
     retryable: Boolean = false,
+    explicitCommitStatus: RuntimeCommitStatus? = null,
 ): RuntimeActionOutcome {
     val root = resultJson.asJsonObject()
     val backend = backendToolCallResult(resultJson)
-    val innerOk = root.boolField("ok")
+    val code = backend.code ?: root.stringField("code")
+    val resolvedOk = success &&
+        backend.ok &&
+        root.boolField("ok") != false &&
+        root.boolField("isError") != true &&
+        !isUnsatisfyingTransportCode(code)
+    val resolvedCommit = resolveCommitStatus(root, resolvedOk, explicitCommitStatus)
+    val status = resolveActionStatus(resolvedOk, resolvedCommit)
+    val effectiveRetryable = if (resolvedCommit == RuntimeCommitStatus.UNKNOWN) {
+        false
+    } else {
+        retryable || root.boolField("retryable") == true
+    }
+    return RuntimeActionOutcome(
+        obligationId = obligationId,
+        actionName = actionName,
+        status = status,
+        commitStatus = resolvedCommit,
+        safeCode = code,
+        retryable = effectiveRetryable,
+    )
+}
+
+private fun resolveCommitStatus(
+    root: JsonObject?,
+    resolvedOk: Boolean,
+    explicitCommitStatus: RuntimeCommitStatus?,
+): RuntimeCommitStatus {
+    val commitToken = root.stringField("commitStatus") ?: root.stringField("commit")
+    if (explicitCommitStatus == RuntimeCommitStatus.UNKNOWN || commitToken == RuntimeCommitStatus.UNKNOWN.name) {
+        return RuntimeCommitStatus.UNKNOWN
+    }
+    if (!resolvedOk) return RuntimeCommitStatus.NOT_COMMITTED
+    if (explicitCommitStatus != null) return explicitCommitStatus
     val committed = root.boolField("committed") ?: root.boolField("writeCommitted")
     val noop = root.boolField("noop")
-    val isError = root.boolField("isError")
-    val code = backend.code ?: root.stringField("code")
-    val commitToken = root.stringField("commitStatus") ?: root.stringField("commit")
-    val resolvedOk =
-        success &&
-            backend.ok &&
-            innerOk != false &&
-            isError != true &&
-            !isUnsatisfyingTransportCode(code)
-    val resolvedCommit = when {
-        !resolvedOk ->
-            if (commitToken == RuntimeCommitStatus.UNKNOWN.name) {
-                RuntimeCommitStatus.UNKNOWN
-            } else {
-                RuntimeCommitStatus.NOT_COMMITTED
-            }
+    return when {
         commitToken == RuntimeCommitStatus.NO_CHANGE_REQUIRED.name ||
             (noop == true && committed == true) -> RuntimeCommitStatus.NO_CHANGE_REQUIRED
         committed == false || commitToken == RuntimeCommitStatus.NOT_COMMITTED.name ->
@@ -48,20 +70,23 @@ internal fun normalizeTransportResult(
             RuntimeCommitStatus.COMMITTED
         else -> RuntimeCommitStatus.NOT_COMMITTED
     }
-    val status = when {
-        !resolvedOk -> RuntimeActionStatus.FAILED
-        resolvedCommit == RuntimeCommitStatus.COMMITTED ||
-            resolvedCommit == RuntimeCommitStatus.NO_CHANGE_REQUIRED -> RuntimeActionStatus.SUCCEEDED
-        else -> RuntimeActionStatus.FAILED
-    }
-    return RuntimeActionOutcome(
-        obligationId = obligationId,
-        actionName = actionName,
-        status = status,
-        commitStatus = resolvedCommit,
-        safeCode = code,
-        retryable = retryable || root.boolField("retryable") == true,
-    )
+}
+
+private fun resolveActionStatus(
+    resolvedOk: Boolean,
+    resolvedCommit: RuntimeCommitStatus,
+): RuntimeActionStatus = when {
+    resolvedCommit == RuntimeCommitStatus.UNKNOWN -> RuntimeActionStatus.UNKNOWN
+    !resolvedOk -> RuntimeActionStatus.FAILED
+    resolvedCommit == RuntimeCommitStatus.COMMITTED ||
+        resolvedCommit == RuntimeCommitStatus.NO_CHANGE_REQUIRED -> RuntimeActionStatus.SUCCEEDED
+    else -> RuntimeActionStatus.FAILED
+}
+
+internal fun jsonCommitStatus(resultJson: String): RuntimeCommitStatus? {
+    val root = resultJson.asJsonObject() ?: return null
+    val token = root.stringField("commitStatus") ?: root.stringField("commit") ?: return null
+    return RuntimeCommitStatus.entries.firstOrNull { it.name == token }
 }
 
 internal fun TurnInputObservation.toRequiredOutcome(
@@ -74,10 +99,12 @@ internal fun TurnInputObservation.toRequiredOutcome(
     if (!handled) return null
     val commit = commitStatus
         ?: if (writeCommitted) RuntimeCommitStatus.COMMITTED else RuntimeCommitStatus.NOT_COMMITTED
-    val status = if (commit == RuntimeCommitStatus.COMMITTED || commit == RuntimeCommitStatus.NO_CHANGE_REQUIRED) {
-        RuntimeActionStatus.SUCCEEDED
-    } else {
-        RuntimeActionStatus.FAILED
+    val status = when (commit) {
+        RuntimeCommitStatus.COMMITTED,
+        RuntimeCommitStatus.NO_CHANGE_REQUIRED,
+        -> RuntimeActionStatus.SUCCEEDED
+        RuntimeCommitStatus.UNKNOWN -> RuntimeActionStatus.UNKNOWN
+        RuntimeCommitStatus.NOT_COMMITTED -> RuntimeActionStatus.FAILED
     }
     return RuntimeActionOutcome(
         obligationId = obligationId,
@@ -91,13 +118,20 @@ internal fun TurnInputObservation.toRequiredOutcome(
 
 internal fun canonicalActionArguments(argumentsJson: String): String {
     val element = runCatching { Json.parseToJsonElement(argumentsJson) }.getOrNull()
-    return if (element is JsonObject) {
-        element.entries.sortedBy { it.key }.joinToString(prefix = "{", postfix = "}") { (key, value) ->
-            "\"$key\":$value"
+        ?: return argumentsJson.trim()
+    return canonicalJsonElement(element)
+}
+
+internal fun canonicalJsonElement(element: JsonElement): String = when (element) {
+    is JsonObject -> element.entries
+        .sortedBy { it.key }
+        .joinToString(separator = ",", prefix = "{", postfix = "}") { (key, value) ->
+            "${JsonPrimitive(key)}:${canonicalJsonElement(value)}"
         }
-    } else {
-        argumentsJson.trim()
+    is JsonArray -> element.joinToString(separator = ",", prefix = "[", postfix = "]") {
+        canonicalJsonElement(it)
     }
+    is JsonPrimitive -> element.toString()
 }
 
 private fun String.asJsonObject(): JsonObject? =

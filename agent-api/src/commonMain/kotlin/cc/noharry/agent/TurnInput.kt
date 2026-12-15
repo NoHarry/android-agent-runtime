@@ -120,4 +120,16 @@ data class TurnResult(
     val usage: Usage? = null,
     val pending: PendingRequest? = null,
     val error: TurnError? = null,
-)
+    @property:cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
+    val completion: cc.noharry.agent.spi.reliability.RuntimeCompletionSummary?,
+) {
+    constructor(
+        turnId: String,
+        status: TurnStatus,
+        finalResponse: String,
+        items: List<ThreadItem>,
+        usage: Usage? = null,
+        pending: PendingRequest? = null,
+        error: TurnError? = null,
+    ) : this(turnId, status, finalResponse, items, usage, pending, error, completion = null)
+}
