@@ -5,11 +5,13 @@ package cc.noharry.agent.runtime
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.ToolAnnotations
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolCatalogCacheIdentity
 import cc.noharry.agent.spi.ToolDescriptor
 import cc.noharry.agent.spi.ToolProvider
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -183,7 +185,6 @@ class ToolProviderRegistryVersionTest {
         assertEquals(listOf(64, 64, 64, 64), snapshots.map { it.tools.size })
         val totalListings = providers.sumOf { it.listings.get() }
         assertTrue("Expected bounded listings without livelock, got $totalListings", totalListings <= 64 * 8)
-        assertSame(snapshots[0], primary.snapshot(MaterializerContext(sessionId = "s1", runId = "r1")))
     }
 
     @Test
@@ -202,19 +203,58 @@ class ToolProviderRegistryVersionTest {
     }
 
     @Test
-    fun ordinaryRefillAfterEvictionPreservesVersionWhenUnchangedAndAdvancesOnChange() = runBlocking {
+    fun peerRecoveryRefillAfterEvictionInvalidatesCachedMissingSnapshot() = runBlocking {
         val provider = StaticProvider("probe")
         val first = ToolProviderRegistry(listOf(provider))
-        val confirmed = checkNotNull(first.resolveForConfirmation(name, context))
+        assertNotNull(first.toolRef(name, context))
+        first.closeSession(context.sessionId)
         ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
-        val unchanged = checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context))
-        assertEquals(confirmed.version.providers, unchanged.version.providers)
-        assertNotNull(first.currentConfirmationVersion(confirmed))
-        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
-        provider.description = "changed"
-        val changed = checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context))
-        assertEquals("changed", changed.descriptor.description)
-        assertNull(first.currentConfirmationVersion(confirmed))
+        provider.failNext = true
+        assertNull(first.toolRef(name, context))
+        provider.failNext = false
+        val recovered = checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context))
+        assertEquals("stable", recovered.descriptor.description)
+        assertSame(recovered.descriptor, checkNotNull(first.toolRef(name, context)).descriptor)
+    }
+
+    @Test
+    fun delayedBuildAfterEvictionCannotReplaceNewerListing() = runBlocking {
+        val paused = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val requireApproval = AtomicBoolean(false)
+        val provider = object : ListingProvider() {
+            override suspend fun listTools(): List<ToolDescriptor> {
+                val destructive = requireApproval.get()
+                val count = listings.incrementAndGet()
+                val descriptor = ToolDescriptor(
+                    name = "echo",
+                    description = if (destructive) "approval" else "readonly",
+                    inputSchemaJson = "{}",
+                    annotations = ToolAnnotations(readOnlyHint = !destructive, destructiveHint = destructive),
+                )
+                if (count == 2 && paused.complete(Unit)) release.await()
+                return listOf(descriptor)
+            }
+        }
+        val first = ToolProviderRegistry(listOf(provider))
+        assertEquals("readonly", checkNotNull(first.toolRef(name, context)).descriptor.description)
+        first.closeSession(context.sessionId)
+        ToolProviderRegistry(List(32) { StaticProvider("evict-$it") }).snapshot(context)
+        val delayed = async { checkNotNull(first.toolRef(name, context)) }
+        val newer = try {
+            withTimeout(5_000) {
+                paused.await()
+                requireApproval.set(true)
+                checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context))
+            }
+        } finally {
+            release.complete(Unit)
+        }
+        val settled = delayed.await()
+        assertEquals("approval", newer.descriptor.description)
+        assertTrue(newer.executionPolicy.requiresApproval)
+        assertEquals("approval", settled.descriptor.description)
+        assertSame(newer.descriptor, checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context)).descriptor)
     }
 
     private suspend fun refreshAndClose(provider: ToolProvider) {
@@ -253,10 +293,12 @@ class ToolProviderRegistryVersionTest {
     private class StaticProvider(override val providerId: String) : ListingProvider(providerId) {
         override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe(4)
         @Volatile var description = "stable"
+        @Volatile var failNext = false
 
         override suspend fun listTools(): List<ToolDescriptor> {
             listings.incrementAndGet()
             yield()
+            if (failNext) error("temporary outage")
             return listOf(ToolDescriptor(name = "echo", description = description, inputSchemaJson = "{}"))
         }
     }

@@ -338,14 +338,14 @@ internal class ToolProviderRegistry(
         refresh: Boolean,
     ): Pair<StagedCatalogBuild, McpCatalogVersion> {
         val observed = linkedMapOf<SharedProviderSlot, Long>()
-        val updates = linkedMapOf<SharedProviderSlot, StagedProviderUpdate>()
+        val updates = linkedMapOf<SharedProviderSlot, McpProviderCatalog?>()
         fetched.forEach { result ->
             val slot = result.slot ?: return@forEach
             observed[slot] = result.observedVersion
-            result.update?.let { updates[slot] = it }
+            if (result.hasUpdate) updates[slot] = result.cachedCatalog
         }
         val nextVersions = observed.mapValues { (slot, version) ->
-            if (updates[slot]?.advancesVersion == true) version + 1 else version
+            if (slot in updates) version + 1 else version
         }
         val version = McpCatalogVersion(if (refresh) local + 1 else local, nextVersions, fromRefresh = refresh)
         return StagedCatalogBuild(observed, updates) to version
@@ -375,26 +375,21 @@ internal class ToolProviderRegistry(
         refresh: Boolean,
     ): CatalogFetchResult {
         val slot = request.slot ?: return CatalogFetchResult(fetchProviderCatalog(request, context).first)
-        val (version, publishedDigest) = environmentProviderCatalogLock.withLock {
+        val version = environmentProviderCatalogLock.withLock {
             if (!refresh) environmentProviderCatalogCache[slot]?.let { cached ->
                 RuntimeVfsPerformanceCounters.increment(RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_HITS)
                 return CatalogFetchResult(cached, slot, observedVersion = slot.version)
             }
-            slot.version to slot.publishedDigest
+            slot.version
         }
         val (catalog, cacheable) = fetchProviderCatalog(request, context)
-        val update = when {
-            refresh -> {
-                val cached = catalog.takeIf { cacheable }
-                StagedProviderUpdate(cached, cached?.catalogDigest(), advancesVersion = true)
-            }
-            cacheable -> {
-                val digest = catalog.catalogDigest()
-                StagedProviderUpdate(catalog, digest, advancesVersion = publishedDigest != digest)
-            }
-            else -> null
-        }
-        return CatalogFetchResult(catalog, slot, observedVersion = version, update = update)
+        return CatalogFetchResult(
+            catalog = catalog,
+            slot = slot,
+            observedVersion = version,
+            hasUpdate = refresh || cacheable,
+            cachedCatalog = catalog.takeIf { cacheable },
+        )
     }
 
     private suspend fun fetchProviderCatalog(
@@ -539,22 +534,17 @@ internal class ToolProviderRegistry(
 
         // Stage parallel listings per build so concurrent builds publish refills atomically without
         // invalidating each other mid-build; failed refreshes still invalidate cached entries.
-        private class StagedProviderUpdate(
-            val catalog: McpProviderCatalog?,
-            val digest: String?,
-            val advancesVersion: Boolean,
-        )
-
         private class StagedCatalogBuild(
             val observedVersions: Map<SharedProviderSlot, Long>,
-            val updates: Map<SharedProviderSlot, StagedProviderUpdate>,
+            val updates: Map<SharedProviderSlot, McpProviderCatalog?>,
         )
 
         private class CatalogFetchResult(
             val catalog: McpProviderCatalog,
             val slot: SharedProviderSlot? = null,
             val observedVersion: Long = 0L,
-            val update: StagedProviderUpdate? = null,
+            val hasUpdate: Boolean = false,
+            val cachedCatalog: McpProviderCatalog? = null,
         )
 
         private class BuiltCatalogSnapshot(
@@ -564,15 +554,10 @@ internal class ToolProviderRegistry(
 
         private fun publishStagedLocked(staged: StagedCatalogBuild): Boolean {
             if (staged.observedVersions.any { (slot, version) -> slot.version != version }) return false
-            staged.updates.forEach { (slot, update) ->
-                if (update.advancesVersion) {
-                    slot.version++
-                    slot.publishedDigest = update.digest
-                    environmentProviderCatalogCache.remove(slot)
-                    if (update.catalog != null) environmentProviderCatalogCache[slot] = update.catalog
-                } else if (update.catalog != null && slot !in environmentProviderCatalogCache) {
-                    environmentProviderCatalogCache[slot] = update.catalog
-                }
+            staged.updates.forEach { (slot, catalog) ->
+                slot.version++
+                environmentProviderCatalogCache.remove(slot)
+                if (catalog != null) environmentProviderCatalogCache[slot] = catalog
             }
             evictOldProviderCatalogsLocked()
             return true
@@ -692,36 +677,6 @@ private data class McpProviderCatalog(
                 version = version,
             )
         }
-    }
-}
-
-private fun McpProviderCatalog.catalogDigest(): String = buildJsonObject {
-    put("serverId", serverId)
-    put("normalizedServerId", normalizedServerId)
-    put("displayName", displayName)
-    put("status", status)
-    put("message", message)
-    putJsonArray("descriptors") {
-        descriptors.forEach { add(it.digestJson()) }
-    }
-}.toString().sha256Hex()
-
-private fun ToolDescriptor.digestJson(): JsonObject = buildJsonObject {
-    put("name", name)
-    put("description", description)
-    put("inputSchemaJson", inputSchemaJson)
-    put("title", title)
-    put("effectKind", effectKind)
-    put("completionImpact", completionImpact)
-    put("outputSchemaJson", outputSchemaJson)
-    annotations?.let { hints ->
-        put("annotations", buildJsonObject {
-            put("title", hints.title)
-            put("readOnlyHint", hints.readOnlyHint)
-            put("destructiveHint", hints.destructiveHint)
-            put("idempotentHint", hints.idempotentHint)
-            put("openWorldHint", hints.openWorldHint)
-        })
     }
 }
 
