@@ -3023,6 +3023,10 @@ public final class cc/noharry/agent/runtime/AgentRuntimeBuilder {
 	public final fun defaultWorkspace (Ljava/lang/String;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public final fun execEngine (Lcc/noharry/agent/spi/ExecEngine;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public final fun historyLimit (I)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
+	public final fun hook (Lcc/noharry/agent/spi/RuntimeHook;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
+	public final fun hook (Lcc/noharry/agent/spi/RuntimeHook;Lcc/noharry/agent/spi/ToolMatcher;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
+	public final fun hook (Lcc/noharry/agent/spi/RuntimeHook;Lcc/noharry/agent/spi/ToolMatcher;Ljava/lang/Long;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
+	public final fun hook (Lcc/noharry/agent/spi/RuntimeHook;Lcc/noharry/agent/spi/ToolMatcher;Ljava/lang/Long;Lcc/noharry/agent/spi/HookFailurePolicy;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public final fun hook (Lcc/noharry/agent/spi/RuntimeHook;Lcc/noharry/agent/spi/ToolMatcher;Ljava/lang/Long;Lcc/noharry/agent/spi/HookFailurePolicy;Ljava/lang/String;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public static synthetic fun hook$default (Lcc/noharry/agent/runtime/AgentRuntimeBuilder;Lcc/noharry/agent/spi/RuntimeHook;Lcc/noharry/agent/spi/ToolMatcher;Ljava/lang/Long;Lcc/noharry/agent/spi/HookFailurePolicy;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public final fun inMemory ()Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
