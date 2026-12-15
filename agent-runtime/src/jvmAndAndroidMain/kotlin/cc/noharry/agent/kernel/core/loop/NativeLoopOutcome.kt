@@ -64,4 +64,8 @@ internal data class PendingNativeToolUse(
     val executionPolicy: EffectiveToolExecutionPolicy? = null,
     /** Action descriptor for backend obligation tracking during confirmed execution. */
     val actionDescriptor: RuntimeActionDescriptor? = null,
+    /** Original arguments used when declaring the required backend obligation before pre-approval hook rewrites. */
+    val obligationArgumentsJson: String? = null,
+    /** Original obligation id declared before pre-approval hook rewrites, if required. */
+    val obligationId: String? = null,
 )

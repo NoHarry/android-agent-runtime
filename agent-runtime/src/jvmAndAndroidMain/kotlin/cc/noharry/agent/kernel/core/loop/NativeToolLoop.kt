@@ -376,7 +376,9 @@ internal class NativeToolLoop(
                 runId !in finishResponseRetryRuns && !own.hasInvalidFinishResponseRetry()
             }
             val allowObligationCorrection = synchronized(obligationCorrectionRuns) {
-                runId !in obligationCorrectionRuns && !own.hasUnresolvedObligationRetry()
+                runId !in obligationCorrectionRuns &&
+                    !hasRecordedObligationCorrection() &&
+                    !own.hasUnresolvedObligationRetry()
             }
             val allowEmptyCompletionContinue = synchronized(emptyCompletionContinueRuns) {
                 runId !in emptyCompletionContinueRuns && !own.hasEmptyCompletionContinue()
@@ -617,6 +619,19 @@ internal class NativeToolLoop(
         synchronized(obligationCorrectionRuns) { obligationCorrectionRuns += runId }
     }
 
+    private fun hasRecordedObligationCorrection(): Boolean {
+        val runState = log.calls.turnLog.runState()
+        if (runState != null) {
+            return cc.noharry.agent.runtime.log.records.RoundCorrection.OBLIGATION_CORRECTION in runState.corrections
+        }
+        return log.calls.turnLog.history { state ->
+            state.run(log.calls.turnLog.span.span).nodes.any { node ->
+                node.origin == cc.noharry.agent.runtime.log.records.MessageOrigin.CORRECTION &&
+                    node.textMessage().content.contains(REQUIRED_ACTION_UNRESOLVED)
+            }
+        }
+    }
+
     private fun clearFinishResponseRetry(runId: String) {
         synchronized(finishResponseRetryRuns) { finishResponseRetryRuns -= runId }
     }
@@ -810,13 +825,7 @@ internal class NativeToolLoop(
         val confirmedToolSet = toolRegistry.tools(pending.context)
         log.calls.turnLog.toolSet = confirmedToolSet
         val executed = try {
-            if (pending.toolUse.source == ToolSource.BACKEND) {
-                toolUseController.declareRequiredBackendObligation(
-                    runId,
-                    confirmedToolSet,
-                    confirmedEvent,
-                )
-            }
+            toolUseController.declarePendingBackendObligation(pending, confirmedToolSet)
             if (deniedCode == null) toolUseController.executeConfirmedToolUse(pending, publicEvents, confirmedToolSet)
                 else declinedToolResult(pending, deniedCode, publicEvents, sessionRecorder)
         } catch (failure: LogFailedException) {
@@ -829,13 +838,8 @@ internal class NativeToolLoop(
             endResumedCall(pending, failedRunNotice(RuntimeErrorCode.MODEL_LOOP_FAILED.wireCode), cancelled = false)
             throw error
         }
-        if (pending.toolUse.source == ToolSource.BACKEND && deniedCode != null) {
-            toolUseController.recordDeniedBackendObligation(
-                runId,
-                confirmedToolSet,
-                confirmedEvent,
-                executed.resultJson,
-            )
+        if (deniedCode != null) {
+            toolUseController.recordDeniedPendingBackendObligation(pending, confirmedToolSet, executed.resultJson)
         }
         // Observe-only: the confirmed tool executes outside the round runner; record it here.
         if (deniedCode == null) probeSink.emitProbeConfirmedToolExecution(

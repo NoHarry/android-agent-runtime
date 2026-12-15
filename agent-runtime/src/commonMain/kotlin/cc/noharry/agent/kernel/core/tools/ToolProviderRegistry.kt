@@ -25,12 +25,15 @@ import cc.noharry.agent.kernel.core.trace.RuntimeVfsPerformanceCounters
 import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.platform.PlatformSha256
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -108,13 +111,38 @@ internal class ToolProviderRegistry(
         context: MaterializerContext,
         operationId: String = "",
         onBeforeDispatch: () -> Unit = {},
+        beforeDispatchContext: suspend () -> CoroutineContext = { EmptyCoroutineContext },
     ): McpRoutedCallResult? {
         val tool = snapshot(context).tool(qualifiedName) ?: return null
-        val result = withProviderPermit(tool.provider) {
-            onBeforeDispatch()
-            tool.provider.callTool(tool.originalToolName, argumentsJson, context.toMcpCallContext(operationId))
+        return callResolvedTool(
+            ref = tool,
+            argumentsJson = argumentsJson,
+            context = context,
+            operationId = operationId,
+            onBeforeDispatch = onBeforeDispatch,
+            beforeDispatchContext = beforeDispatchContext,
+        )
+    }
+
+    internal suspend fun resolveToolRef(qualifiedName: String, context: MaterializerContext): McpToolRef? =
+        snapshot(context).tool(qualifiedName)
+
+    internal suspend fun callResolvedTool(
+        ref: McpToolRef,
+        argumentsJson: String,
+        context: MaterializerContext,
+        operationId: String = "",
+        onBeforeDispatch: () -> Unit = {},
+        beforeDispatchContext: suspend () -> CoroutineContext = { EmptyCoroutineContext },
+    ): McpRoutedCallResult {
+        val result = withProviderPermit(ref.provider) {
+            val dispatchContext = beforeDispatchContext()
+            withContext(dispatchContext) {
+                onBeforeDispatch()
+                ref.provider.callTool(ref.originalToolName, argumentsJson, context.toMcpCallContext(operationId))
+            }
         }
-        return McpRoutedCallResult(tool, result)
+        return McpRoutedCallResult(ref, result)
     }
 
     suspend fun resourcesIndexJson(context: MaterializerContext): String {

@@ -3,7 +3,14 @@
 package cc.noharry.agent.kernel.core.loop
 
 import cc.noharry.agent.kernel.core.state.normalizeTransportResult
+import cc.noharry.agent.kernel.core.tools.DynamicToolSet
+import cc.noharry.agent.kernel.core.tools.MaterializerContext
+import cc.noharry.agent.kernel.core.tools.McpDebugCallRecord
+import cc.noharry.agent.kernel.core.tools.McpRoutedCallResult
+import cc.noharry.agent.kernel.core.tools.McpToolRef
 import cc.noharry.agent.kernel.core.tools.ParsedToolArguments
+import cc.noharry.agent.kernel.core.tools.RuntimeMcpDebugTraceSink
+import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.kernel.core.tools.cancelledToolResult
 import cc.noharry.agent.kernel.core.tools.parseToolArguments
 import cc.noharry.agent.platform.PlatformClock
@@ -17,6 +24,7 @@ import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ToolUse
 import cc.noharry.agent.spi.ToolUseResult
 import cc.noharry.agent.spi.model.ModelImage
+import kotlin.coroutines.CoroutineContext
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
@@ -90,7 +98,7 @@ internal fun RuntimeObligationLedger.recordBackendException(
 ) {
     if (descriptor == null || obligationId == null) return
     val message = failure.message ?: "MCP provider call failed."
-    if (dispatched && !allowTransportRetry) {
+    if (dispatched) {
         recordBackendOutcome(
             descriptor = descriptor,
             obligationId = obligationId,
@@ -127,9 +135,75 @@ internal sealed interface ConfirmedAuthorization {
     data class Approved(
         val toolUse: ToolUse,
         val descriptor: RuntimeActionDescriptor?,
+        val resolvedRef: McpToolRef? = null,
+        val canonicalArgumentsJson: String? = null,
     ) : ConfirmedAuthorization
 
     data class Rejected(val resultJson: String) : ConfirmedAuthorization
+}
+
+internal fun PendingNativeToolUse.effectiveObligationArgumentsJson(): String =
+    obligationArgumentsJson ?: written?.argumentsJson ?: toolUse.argumentsJson
+
+internal fun RuntimeObligationLedger.resolveConfirmedObligationId(
+    pending: PendingNativeToolUse,
+    descriptor: RuntimeActionDescriptor?,
+): String? = pending.obligationId ?: requiredObligationId(
+    pending.context.runId,
+    descriptor,
+    pending.effectiveObligationArgumentsJson(),
+)
+
+internal fun RuntimeObligationLedger.recordConfirmedDeniedObligation(
+    pending: PendingNativeToolUse,
+    descriptor: RuntimeActionDescriptor?,
+    resultJson: String,
+) {
+    val resolvedDescriptor = descriptor ?: return
+    val obligationId = resolveConfirmedObligationId(pending, resolvedDescriptor) ?: return
+    recordBackendDenied(resolvedDescriptor, obligationId, resultJson, RuntimeActionStatus.DENIED, RuntimeCommitStatus.NOT_COMMITTED)
+}
+
+internal fun RuntimeObligationLedger.declarePendingBackendObligation(
+    pending: PendingNativeToolUse,
+    toolSet: DynamicToolSet?,
+) {
+    if (pending.toolUse.source != cc.noharry.agent.spi.ToolSource.BACKEND) return
+    val descriptor = pending.actionDescriptor ?: toolSet?.actionDescriptor(pending.toolUse.toolName) ?: return
+    declareRequiredMutating(pending.context.runId, descriptor, pending.effectiveObligationArgumentsJson())
+}
+
+internal suspend fun ToolProviderRegistry.dispatchBackendCall(
+    resolvedRef: McpToolRef?,
+    qualifiedName: String,
+    argumentsJson: String,
+    context: MaterializerContext,
+    operationId: String,
+    beforeDispatchContext: suspend () -> CoroutineContext,
+    onBeforeDispatch: () -> Unit,
+): McpRoutedCallResult? = if (resolvedRef != null) {
+    callResolvedTool(resolvedRef, argumentsJson, context, operationId, onBeforeDispatch, beforeDispatchContext)
+} else {
+    callTool(qualifiedName, argumentsJson, context, operationId, onBeforeDispatch, beforeDispatchContext)
+}
+
+internal suspend fun RuntimeMcpDebugTraceSink.recordRoutedTrace(
+    routed: McpRoutedCallResult,
+    context: MaterializerContext,
+    argumentsJson: String,
+) {
+    val trace = routed.result.trace ?: return
+    record(
+        McpDebugCallRecord(
+            runId = context.runId,
+            toolName = routed.tool.qualifiedName,
+            callJson = mcpToolsCallJson(context.requestId.ifBlank { context.runId }, routed.tool.originalToolName, argumentsJson),
+            validationOk = trace.validationOk,
+            validationCode = trace.validationCode,
+            validationMessage = trace.validationMessage,
+            validationSchemaPath = trace.validationSchemaPath,
+        ),
+    )
 }
 
 internal fun elapsedMs(startNanos: Long): Long =

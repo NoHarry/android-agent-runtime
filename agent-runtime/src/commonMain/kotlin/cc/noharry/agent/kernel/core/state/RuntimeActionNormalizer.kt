@@ -33,7 +33,7 @@ internal fun normalizeTransportResult(
         !isUnsatisfyingTransportCode(code)
     val resolvedCommit = resolveCommitStatus(root, resolvedOk, explicitCommitStatus)
     val status = resolveActionStatus(resolvedOk, resolvedCommit)
-    val effectiveRetryable = if (resolvedCommit == RuntimeCommitStatus.UNKNOWN) {
+    val effectiveRetryable = if (resolvedCommit != RuntimeCommitStatus.NOT_COMMITTED) {
         false
     } else {
         retryable || root.boolField("retryable") == true
@@ -57,19 +57,32 @@ private fun resolveCommitStatus(
     if (explicitCommitStatus == RuntimeCommitStatus.UNKNOWN || commitToken == RuntimeCommitStatus.UNKNOWN.name) {
         return RuntimeCommitStatus.UNKNOWN
     }
+    val settledExplicit = when (explicitCommitStatus) {
+        RuntimeCommitStatus.COMMITTED,
+        RuntimeCommitStatus.NO_CHANGE_REQUIRED,
+        -> explicitCommitStatus
+        RuntimeCommitStatus.NOT_COMMITTED -> null
+        RuntimeCommitStatus.UNKNOWN -> RuntimeCommitStatus.UNKNOWN
+        null -> parseSettledCommitToken(commitToken)
+    }
+    if (settledExplicit != null) return settledExplicit
     if (!resolvedOk) return RuntimeCommitStatus.NOT_COMMITTED
     if (explicitCommitStatus != null) return explicitCommitStatus
     val committed = root.boolField("committed") ?: root.boolField("writeCommitted")
     val noop = root.boolField("noop")
     return when {
-        commitToken == RuntimeCommitStatus.NO_CHANGE_REQUIRED.name ||
-            (noop == true && committed == true) -> RuntimeCommitStatus.NO_CHANGE_REQUIRED
+        noop == true && committed == true -> RuntimeCommitStatus.NO_CHANGE_REQUIRED
         committed == false || commitToken == RuntimeCommitStatus.NOT_COMMITTED.name ->
             RuntimeCommitStatus.NOT_COMMITTED
-        committed == true || commitToken == RuntimeCommitStatus.COMMITTED.name ->
-            RuntimeCommitStatus.COMMITTED
+        committed == true -> RuntimeCommitStatus.COMMITTED
         else -> RuntimeCommitStatus.NOT_COMMITTED
     }
+}
+
+private fun parseSettledCommitToken(token: String?): RuntimeCommitStatus? = when (token) {
+    RuntimeCommitStatus.COMMITTED.name -> RuntimeCommitStatus.COMMITTED
+    RuntimeCommitStatus.NO_CHANGE_REQUIRED.name -> RuntimeCommitStatus.NO_CHANGE_REQUIRED
+    else -> null
 }
 
 private fun resolveActionStatus(
@@ -167,4 +180,170 @@ private fun JsonObject?.stringField(name: String): String? {
     val primitive = this?.get(name) as? JsonPrimitive ?: return null
     if (!primitive.isString) return null
     return primitive.content.takeIf { it.isNotBlank() }
+}
+
+/**
+ * Recursively scans [rawJson] for duplicate object keys at any nesting depth (including inside arrays
+ * and accounting for JSON string escapes such as `\uXXXX`). Returns `true` only when a duplicate key
+ * is observed in any JSON object; syntax errors return `false` so standard JSON parsing reports them.
+ */
+internal fun hasDuplicateJsonKeys(rawJson: String): Boolean {
+    return JsonDuplicateKeyScanner(rawJson).scanForDuplicateKeys()
+}
+
+private class JsonDuplicateKeyScanner(
+    private val raw: String,
+) {
+    private var index = 0
+
+    fun scanForDuplicateKeys(): Boolean {
+        val frames = ArrayList<Any>()
+        while (true) {
+            skipWhitespace()
+            if (index >= raw.length) return false
+            when (raw[index]) {
+                '{' -> {
+                    index++
+                    skipWhitespace()
+                    if (index < raw.length && raw[index] == '}') {
+                        index++
+                    } else {
+                        val keys = HashSet<String>()
+                        if (!readFirstObjectKey(keys)) return false
+                        frames.add(keys)
+                        continue
+                    }
+                }
+                '[' -> {
+                    index++
+                    skipWhitespace()
+                    if (index < raw.length && raw[index] == ']') {
+                        index++
+                    } else {
+                        frames.add(ARRAY_FRAME)
+                        continue
+                    }
+                }
+                '"' -> if (readJsonString() == null) return false
+                else -> if (!skipLiteral()) return false
+            }
+            val next = finishValue(frames)
+            if (next != 0) return next > 0
+        }
+    }
+
+    private fun readFirstObjectKey(keys: HashSet<String>): Boolean {
+        val key = readJsonString() ?: return false
+        keys.add(key)
+        skipWhitespace()
+        if (index >= raw.length || raw[index] != ':') return false
+        index++
+        return true
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun finishValue(frames: ArrayList<Any>): Int {
+        while (frames.isNotEmpty()) {
+            skipWhitespace()
+            if (index >= raw.length) return -1
+            val top = frames[frames.lastIndex]
+            if (top === ARRAY_FRAME) {
+                when (raw[index]) {
+                    ',' -> { index++; return 0 }
+                    ']' -> { index++; frames.removeAt(frames.lastIndex) }
+                    else -> return -1
+                }
+            } else {
+                val keys = top as HashSet<String>
+                when (raw[index]) {
+                    ',' -> {
+                        index++
+                        skipWhitespace()
+                        val key = readJsonString() ?: return -1
+                        if (!keys.add(key)) return 1
+                        skipWhitespace()
+                        if (index >= raw.length || raw[index] != ':') return -1
+                        index++
+                        return 0
+                    }
+                    '}' -> { index++; frames.removeAt(frames.lastIndex) }
+                    else -> return -1
+                }
+            }
+        }
+        return -1
+    }
+
+    private fun readJsonString(): String? {
+        if (index >= raw.length || raw[index] != '"') return null
+        index++
+        val out = StringBuilder()
+        while (index < raw.length) {
+            val ch = raw[index++]
+            when {
+                ch == '"' -> return out.toString()
+                ch == '\\' -> if (!readEscape(out)) return null
+                ch.code < 0x20 -> return null
+                else -> out.append(ch)
+            }
+        }
+        return null
+    }
+
+    private fun readEscape(out: StringBuilder): Boolean {
+        if (index >= raw.length) return false
+        when (raw[index++]) {
+            '"' -> out.append('"')
+            '\\' -> out.append('\\')
+            '/' -> out.append('/')
+            'b' -> out.append('\b')
+            'f' -> out.append('\u000C')
+            'n' -> out.append('\n')
+            'r' -> out.append('\r')
+            't' -> out.append('\t')
+            'u' -> {
+                if (index + 4 > raw.length) return false
+                var code = 0
+                for (offset in 0 until 4) {
+                    val digit = hexDigit(raw[index + offset])
+                    if (digit < 0) return false
+                    code = (code shl 4) or digit
+                }
+                index += 4
+                out.append(code.toChar())
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun hexDigit(ch: Char): Int = when (ch) {
+        in '0'..'9' -> ch - '0'
+        in 'a'..'f' -> ch - 'a' + 10
+        in 'A'..'F' -> ch - 'A' + 10
+        else -> -1
+    }
+
+    private fun skipLiteral(): Boolean {
+        val start = index
+        while (index < raw.length) {
+            val ch = raw[index]
+            if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' || ch == ',' || ch == '}' || ch == ']') break
+            index++
+        }
+        return index > start
+    }
+
+    private fun skipWhitespace() {
+        while (index < raw.length) {
+            when (raw[index]) {
+                ' ', '\t', '\r', '\n' -> index++
+                else -> return
+            }
+        }
+    }
+
+    private companion object {
+        val ARRAY_FRAME = Any()
+    }
 }

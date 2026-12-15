@@ -2,8 +2,11 @@
 
 package cc.noharry.agent.kernel.core.loop
 
+import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
+import cc.noharry.agent.kernel.core.state.jsonCommitStatus
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.McpRoutedCallResult
+import cc.noharry.agent.kernel.core.tools.McpToolRef
 import cc.noharry.agent.kernel.core.tools.ToolArgumentValidationResult
 import cc.noharry.agent.kernel.core.tools.backendToolCallResult
 import cc.noharry.agent.kernel.core.tools.callFailureMessage
@@ -15,6 +18,7 @@ import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ServiceAnswerCheck
+import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolSource
 import cc.noharry.agent.spi.ToolUse
@@ -23,19 +27,75 @@ import cc.noharry.agent.spi.model.ModelImage
 import kotlinx.coroutines.CancellationException
 import okio.IOException
 
+internal fun finalizeBackendAuthorization(
+    authorized: ToolAuthorization,
+    event: ModelEvent.ToolCall,
+    context: MaterializerContext,
+    backendToolName: String,
+    policy: EffectiveToolExecutionPolicy?,
+    liveRef: McpToolRef?,
+    schemaJson: String?,
+    actionDescriptor: RuntimeActionDescriptor?,
+    obligationArgumentsJson: String,
+    obligationId: String?,
+): ToolAuthorization {
+    val frozenPolicy = liveRef?.executionPolicy ?: policy
+    val frozenSchema = liveRef?.descriptor?.inputSchemaJson ?: schemaJson
+    val frozenProviderId = liveRef?.serverId ?: actionDescriptor?.providerId
+    val frozenOriginalToolName = liveRef?.originalToolName ?: actionDescriptor?.actionName
+    return when (authorized) {
+        is ToolAuthorization.Denied -> authorized
+        is ToolAuthorization.RequiresConfirmation -> authorized.copy(
+            pending = authorized.pending.copy(
+                backendToolName = backendToolName,
+                approvedInvocation = freezeApprovedInvocation(
+                    toolUse = authorized.pending.toolUse,
+                    context = context,
+                    backendToolName = backendToolName,
+                    providerId = frozenProviderId,
+                    originalToolName = frozenOriginalToolName,
+                    schemaJson = frozenSchema,
+                    executionPolicy = frozenPolicy,
+                ),
+                executionPolicy = policy ?: liveRef?.executionPolicy,
+                actionDescriptor = actionDescriptor,
+                obligationArgumentsJson = obligationArgumentsJson,
+                obligationId = obligationId,
+            ),
+        )
+        is ToolAuthorization.Allowed -> applyExecutionPolicyAuthorization(
+            authorization = authorized,
+            event = event,
+            context = context,
+            backendToolName = backendToolName,
+            policy = policy ?: liveRef?.executionPolicy,
+            liveRef = liveRef,
+            schemaJson = frozenSchema,
+            actionDescriptor = actionDescriptor,
+            obligationArgumentsJson = obligationArgumentsJson,
+            obligationId = obligationId,
+        )
+    }
+}
+
 internal fun applyExecutionPolicyAuthorization(
     authorization: ToolAuthorization,
     event: ModelEvent.ToolCall,
     context: MaterializerContext,
     backendToolName: String,
     policy: EffectiveToolExecutionPolicy?,
+    liveRef: McpToolRef? = null,
     schemaJson: String? = null,
     actionDescriptor: RuntimeActionDescriptor? = null,
+    obligationArgumentsJson: String? = null,
+    obligationId: String? = null,
 ): ToolAuthorization {
     if (authorization !is ToolAuthorization.Allowed) return authorization
-    if (policy == null || !policy.requiresApproval) return authorization
+    val approvalPolicy = policy?.takeIf { it.requiresApproval } ?: liveRef?.executionPolicy?.takeIf { it.requiresApproval }
+        ?: return authorization
+    val frozenPolicy = liveRef?.executionPolicy ?: policy
     return ToolAuthorization.RequiresConfirmation(
-        prompt = executionPolicyApprovalPrompt(event.name, policy),
+        prompt = executionPolicyApprovalPrompt(event.name, approvalPolicy),
         pending = PendingNativeToolUse(
             toolUse = authorization.toolUse,
             context = context,
@@ -46,11 +106,15 @@ internal fun applyExecutionPolicyAuthorization(
                 toolUse = authorization.toolUse,
                 context = context,
                 backendToolName = backendToolName,
-                providerId = actionDescriptor?.providerId,
-                schemaJson = schemaJson,
+                providerId = liveRef?.serverId ?: actionDescriptor?.providerId,
+                originalToolName = liveRef?.originalToolName ?: actionDescriptor?.actionName,
+                schemaJson = liveRef?.descriptor?.inputSchemaJson ?: schemaJson,
+                executionPolicy = frozenPolicy,
             ),
-            executionPolicy = policy,
+            executionPolicy = policy ?: liveRef?.executionPolicy,
             actionDescriptor = actionDescriptor,
+            obligationArgumentsJson = obligationArgumentsJson,
+            obligationId = obligationId,
         ),
     )
 }
@@ -77,6 +141,7 @@ internal suspend fun executeWithTransportLossRetry(
     onAttemptRouted: suspend (McpRoutedCallResult) -> Unit,
     onFinalRouted: (McpRoutedCallResult) -> Unit,
     wasDispatched: () -> Boolean = { false },
+    mayMutate: Boolean = true,
     invoke: suspend () -> McpRoutedCallResult?,
 ): BackendOutcome {
     val maxAttempts = if (allowTransportRetry) MAX_TRANSPORT_LOSS_ATTEMPTS else 1
@@ -91,20 +156,30 @@ internal suspend fun executeWithTransportLossRetry(
             if (!error.isCallFailure()) throw error
             if (attempt < maxAttempts && error.isTransportLossFailure()) continue
             val message = error.callFailureMessage("MCP provider call failed.")
-            if (wasDispatched() && !allowTransportRetry) {
+            if (wasDispatched() && mayMutate) {
                 return BackendOutcome(backendUnknownCommitResult(message), commitStatus = RuntimeCommitStatus.UNKNOWN)
             }
             return BackendOutcome(backendFailedResult(message, retryable = allowTransportRetry && error is Exception))
         } ?: return notFound()
         onAttemptRouted(routed)
-        val unknownCommit = routed.result.hasUnknownCommitStatus()
-        val outcome = routed.result.backendOutcome(serviceAnswer, allowRetryable = allowTransportRetry)
-        val shouldRetryResult = !unknownCommit && !routed.result.success && !outcome.serviceAnswered && routed.result.retryable
+        val blocksRetry = routed.result.blocksAutomaticRetry()
+        val rawOutcome = routed.result.backendOutcome(serviceAnswer, allowRetryable = allowTransportRetry && !blocksRetry)
+        val settledCommit = rawOutcome.commitStatus ?: jsonCommitStatus(routed.result.resultJson)
+        val outcome = if (settledCommit != rawOutcome.commitStatus) rawOutcome.copy(commitStatus = settledCommit) else rawOutcome
+        val shouldRetryResult = !blocksRetry && !routed.result.success && !outcome.serviceAnswered && routed.result.retryable
         if (attempt < maxAttempts && shouldRetryResult) continue
         onFinalRouted(routed)
         return outcome
     }
 }
+
+private fun ToolCallResult.blocksAutomaticRetry(): Boolean =
+    commitStatus.blocksRetry() || jsonCommitStatus(resultJson).blocksRetry()
+
+private fun RuntimeCommitStatus?.blocksRetry(): Boolean =
+    this == RuntimeCommitStatus.UNKNOWN ||
+        this == RuntimeCommitStatus.COMMITTED ||
+        this == RuntimeCommitStatus.NO_CHANGE_REQUIRED
 
 private fun Throwable.isTransportLossFailure(): Boolean = this is IOException
 
@@ -129,13 +204,26 @@ internal fun ToolAuthorization.validatedBackendRewrite(
     is ToolAuthorization.Denied -> this
 }
 
+internal fun ToolAuthorization.rejectDuplicateKeys(toolName: String): ToolAuthorization = when (this) {
+    is ToolAuthorization.Allowed ->
+        if (hasDuplicateJsonKeys(toolUse.argumentsJson)) ToolAuthorization.Denied(duplicateJsonKeysResult(toolName)) else this
+    is ToolAuthorization.RequiresConfirmation ->
+        if (hasDuplicateJsonKeys(pending.toolUse.argumentsJson)) ToolAuthorization.Denied(duplicateJsonKeysResult(toolName)) else this
+    is ToolAuthorization.Denied -> this
+}
+
 private fun validateBackendToolUse(
     toolUse: ToolUse,
     toolName: String,
     schemaJson: String?,
-): ToolAuthorization.Denied? = when (val validation = validateBackendToolArguments(toolName, toolUse.argumentsJson, schemaJson)) {
-    is ToolArgumentValidationResult.Invalid -> ToolAuthorization.Denied(validation.resultJson())
-    is ToolArgumentValidationResult.Valid -> null
+): ToolAuthorization.Denied? {
+    if (hasDuplicateJsonKeys(toolUse.argumentsJson)) {
+        return ToolAuthorization.Denied(duplicateJsonKeysResult(toolName))
+    }
+    return when (val validation = validateBackendToolArguments(toolName, toolUse.argumentsJson, schemaJson)) {
+        is ToolArgumentValidationResult.Invalid -> ToolAuthorization.Denied(validation.resultJson())
+        is ToolArgumentValidationResult.Valid -> null
+    }
 }
 
 internal fun PendingNativeToolUse.toToolCallEvent(toolUse: ToolUse): ModelEvent.ToolCall =

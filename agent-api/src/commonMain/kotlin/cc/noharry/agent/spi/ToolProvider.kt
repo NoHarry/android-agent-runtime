@@ -4,6 +4,7 @@ package cc.noharry.agent.spi
 
 import cc.noharry.agent.InputOrigin
 import cc.noharry.agent.spi.model.ModelImage
+import kotlin.jvm.JvmOverloads
 
 /**
  * Generic tool/catalog provider. MCP is a transport adapter, not a parallel SPI.
@@ -144,6 +145,7 @@ data class ToolCallContext(
     @property:ExperimentalAgentRuntimeApi
     val origin: InputOrigin?,
 ) {
+    @JvmOverloads
     constructor(
         sessionId: String,
         runId: String,

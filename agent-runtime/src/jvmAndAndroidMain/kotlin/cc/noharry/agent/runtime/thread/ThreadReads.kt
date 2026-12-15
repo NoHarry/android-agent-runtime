@@ -20,6 +20,7 @@ import cc.noharry.agent.runtime.log.projections.plus
 import cc.noharry.agent.runtime.log.records.LoggedUsage
 import cc.noharry.agent.runtime.log.records.blobSource
 import cc.noharry.agent.runtime.reliability.RunRecords
+import cc.noharry.agent.spi.reliability.RuntimeCompletionSummary
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -96,9 +97,12 @@ internal class ThreadReads(
             usage = items.usage?.toUsage(),
             pending = items.pending?.let { id -> shown.firstOrNull { it.id == id } as? PendingRequest },
             error = items.error?.let { it.copy(message = publicText(it.message)) },
-            completion = items.completion?.let(RunRecords::summary),
+            completion = items.completion?.let(RunRecords::summary)?.let(::publicCompletion),
         )
     }
+
+    private fun publicCompletion(summary: RuntimeCompletionSummary): RuntimeCompletionSummary =
+        summary.copy(unresolvedCodes = summary.unresolvedCodes.map(::publicText))
 
     /** The items of the thread's turns after [afterTurnId] (all when null; none when it names no turn), in order. */
     fun items(log: ThreadLog, afterTurnId: String?): List<ThreadItem> {

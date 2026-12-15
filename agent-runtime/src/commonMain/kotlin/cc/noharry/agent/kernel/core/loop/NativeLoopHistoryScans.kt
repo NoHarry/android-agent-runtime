@@ -19,8 +19,7 @@ internal fun List<ModelMessage>.hasInvalidFinishResponseRetry(): Boolean =
 
 internal fun List<ModelMessage>.hasUnresolvedObligationRetry(): Boolean =
     any {
-        (it.role == "tool" && it.toolName == "finish" && it.content.contains(REQUIRED_ACTION_UNRESOLVED)) ||
-            (it.role == "user" && it.content.contains(REQUIRED_ACTION_UNRESOLVED))
+        it.role == "tool" && it.toolName == "finish" && it.content.contains(REQUIRED_ACTION_UNRESOLVED)
     }
 
 internal fun List<ModelMessage>.hasEmptyCompletionContinue(): Boolean =

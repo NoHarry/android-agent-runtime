@@ -5,6 +5,7 @@ import cc.noharry.agent.spi.*
 import cc.noharry.agent.spi.ServiceAnswerCheck
 import cc.noharry.agent.spi.model.*
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
+import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.kernel.core.state.normalizeTransportResult
 import cc.noharry.agent.kernel.core.tools.*
 import cc.noharry.agent.kernel.core.tools.answers
@@ -146,7 +147,7 @@ internal class NativeToolUseController(
         reasoningContent: String?,
         thinkingSignature: String? = null,
     ): RoundOutcome? {
-        return when (val authorization = hookChain.authorizeToolUse(event, DynamicToolSource.NETWORK, context)) {
+        return when (val authorization = authorizeWithDuplicateKeyGuard(event, DynamicToolSource.NETWORK, context)) {
             is ToolAuthorization.Denied -> {
                 recordNetworkActivity(event, publicEvents, event.argumentsJson, NETWORK_ACTIVITY_HOOK_DENIED)
                 finishDeniedToolUse(
@@ -188,7 +189,7 @@ internal class NativeToolUseController(
         reasoningContent: String?,
         thinkingSignature: String? = null,
     ): RoundOutcome? {
-        val authorization = hookChain.authorizeToolUse(event, DynamicToolSource.EXEC, context)
+        val authorization = authorizeWithDuplicateKeyGuard(event, DynamicToolSource.EXEC, context)
         return when (authorization) {
             is ToolAuthorization.Denied -> finishDeniedToolUse(
                 event,
@@ -242,9 +243,11 @@ internal class NativeToolUseController(
         )
         val request = execRequest(context.runId, toolUse.argumentsJson)
         val bridge = RuntimeExecToolBridge(context, summaryBuilder, publicEvents, toolSet, budgetTracker)
-        val body = beforeToolBody(event.id, true)
         val resultJson = try {
-            val result = toolExecutionLimiter.withPermit { publicEvents.inToolContext(body) { engine.run(request, bridge) } }
+            val result = toolExecutionLimiter.withPermit {
+                val body = beforeToolBody(event.id, true)
+                publicEvents.inToolContext(body) { engine.run(request, bridge) }
+            }
             if (result.ok) {
                 execSucceededResult(result.output)
             } else {
@@ -365,6 +368,9 @@ internal class NativeToolUseController(
         context: MaterializerContext,
         toolSet: DynamicToolSet,
     ): ToolAuthorization {
+        if (hasDuplicateJsonKeys(event.argumentsJson)) {
+            return ToolAuthorization.Denied(duplicateJsonKeysResult(event.name))
+        }
         val arguments = when (val parsed = parseToolArguments(event.name, event.argumentsJson)) {
             is ParsedToolArguments.Invalid -> return ToolAuthorization.Denied(parsed.resultJson)
             is ParsedToolArguments.Valid -> parsed.arguments
@@ -375,20 +381,24 @@ internal class NativeToolUseController(
             is ToolArgumentValidationResult.Valid -> Unit
         }
         val backendToolName = toolSet.backendToolName(event.name) ?: event.name
-        val executionPolicy = toolSet.executionPolicy(event.name)
+        val liveRef = if (mcpRegistry.isConfigured) mcpRegistry.resolveToolRef(backendToolName, context) else null
+        val executionPolicy = toolSet.executionPolicy(event.name) ?: liveRef?.executionPolicy
         val actionDescriptor = toolSet.actionDescriptor(event.name)
+        val obligationId = obligationLedger.requiredObligationId(context.runId, actionDescriptor, event.argumentsJson)
+        val effectiveSchema = liveRef?.descriptor?.inputSchemaJson ?: schemaJson
         val authorized = hookChain.authorizeToolUse(
             event = event,
             source = DynamicToolSource.BACKEND,
             context = context,
             backendToolName = backendToolName,
             parsedArguments = arguments,
-            schemaJson = schemaJson,
+            schemaJson = effectiveSchema,
             executionPolicy = executionPolicy,
             actionDescriptor = actionDescriptor,
-        ).validatedBackendRewrite(event.name, schemaJson)
-        return applyExecutionPolicyAuthorization(
-            authorized, event, context, backendToolName, executionPolicy, schemaJson, actionDescriptor,
+        ).validatedBackendRewrite(event.name, effectiveSchema)
+        return finalizeBackendAuthorization(
+            authorized, event, context, backendToolName, executionPolicy, liveRef, effectiveSchema,
+            actionDescriptor, event.argumentsJson, obligationId,
         )
     }
 
@@ -396,10 +406,21 @@ internal class NativeToolUseController(
         event: ModelEvent.ToolCall,
         context: MaterializerContext,
     ): ToolAuthorization =
-        hookChain.authorizeToolUse(event, DynamicToolSource.TERMINAL, context)
+        authorizeWithDuplicateKeyGuard(event, DynamicToolSource.TERMINAL, context)
 
     suspend fun prepareInteractionTool(event: ModelEvent.ToolCall, context: MaterializerContext): ToolAuthorization =
-        hookChain.authorizeToolUse(event, DynamicToolSource.INTERACTION, context)
+        authorizeWithDuplicateKeyGuard(event, DynamicToolSource.INTERACTION, context)
+
+    private suspend fun authorizeWithDuplicateKeyGuard(
+        event: ModelEvent.ToolCall,
+        source: DynamicToolSource,
+        context: MaterializerContext,
+    ): ToolAuthorization {
+        if (hasDuplicateJsonKeys(event.argumentsJson)) {
+            return ToolAuthorization.Denied(duplicateJsonKeysResult(event.name))
+        }
+        return hookChain.authorizeToolUse(event, source, context).rejectDuplicateKeys(event.name)
+    }
 
     suspend fun recordTerminalToolUse(
         toolUse: ToolUse,
@@ -433,7 +454,9 @@ internal class NativeToolUseController(
         val confirmedEvent = pending.toToolCallEvent(confirmedToolUse)
         confirmedStart(confirmedEvent, confirmedToolUse.source.toDynamicToolSource())
         publicEvents.recordStarted(confirmedEvent.id, confirmedEvent.name, confirmedEvent.argumentsJson)
-        val execution = executeConfirmedBody(pending, confirmedToolUse, approved.descriptor, toolSet)
+        val execution = executeConfirmedBody(
+            pending, confirmedToolUse, approved.descriptor, approved.resolvedRef, approved.canonicalArgumentsJson, toolSet,
+        )
         if (confirmedToolUse.source == ToolSource.NETWORK) {
             val activity = networkToolBackend.activityResult(execution.resultJson)
             recordNetworkActivity(
@@ -469,43 +492,66 @@ internal class NativeToolUseController(
             val decision = hookChain.preToolUseOutcome(pending.toolUse, context.toHookContext(approvedConfirmation = true))
         ) {
             is PreToolUseOutcome.Allowed -> decision.toolUse
-            is PreToolUseOutcome.RequiresConfirmation -> decision.toolUse
+            is PreToolUseOutcome.RequiresConfirmation -> {
+                if (decision.alwaysAsk && !pending.alwaysAsk) {
+                    val result = approvalDriftRejectedResult(
+                        pending.toolUse.toolName,
+                        "Post-confirmation hook escalated approval requirement to alwaysAsk; fresh confirmation required.",
+                    )
+                    obligationLedger.recordConfirmedDeniedObligation(pending, descriptor, result)
+                    return ConfirmedAuthorization.Rejected(result)
+                }
+                decision.toolUse
+            }
             is PreToolUseOutcome.Denied -> {
                 val result = hookDeniedResult(decision.code, decision.reason)
-                recordConfirmedDeniedObligation(context.runId, descriptor, pending.toolUse.argumentsJson, result)
+                obligationLedger.recordConfirmedDeniedObligation(pending, descriptor, result)
                 return ConfirmedAuthorization.Rejected(result)
             }
             is PreToolUseOutcome.BlockedAndContinue -> {
                 val result = hookBlockedAndContinueResult(decision.reason, decision.prompt)
-                recordConfirmedDeniedObligation(context.runId, descriptor, pending.toolUse.argumentsJson, result)
+                obligationLedger.recordConfirmedDeniedObligation(pending, descriptor, result)
                 return ConfirmedAuthorization.Rejected(result)
             }
         }
-        validateConfirmedCandidate(pending, candidate, toolSet, descriptor, mcpRegistry)?.let { rejectedJson ->
-            recordConfirmedDeniedObligation(context.runId, descriptor, pending.toolUse.argumentsJson, rejectedJson)
-            return ConfirmedAuthorization.Rejected(rejectedJson)
+        return when (val validated = validateConfirmedCandidate(pending, candidate, toolSet, descriptor, mcpRegistry)) {
+            is ConfirmedCandidateValidation.Rejected -> {
+                obligationLedger.recordConfirmedDeniedObligation(pending, descriptor, validated.resultJson)
+                ConfirmedAuthorization.Rejected(validated.resultJson)
+            }
+            is ConfirmedCandidateValidation.Valid -> ConfirmedAuthorization.Approved(
+                toolUse = candidate,
+                descriptor = descriptor,
+                resolvedRef = validated.resolvedRef,
+                canonicalArgumentsJson = validated.canonicalArgumentsJson,
+            )
         }
-        return ConfirmedAuthorization.Approved(candidate, descriptor)
     }
 
     private suspend fun executeConfirmedBody(
         pending: PendingNativeToolUse,
         confirmedToolUse: ToolUse,
         descriptor: RuntimeActionDescriptor?,
+        resolvedRef: McpToolRef?,
+        canonicalArgumentsJson: String?,
         toolSet: DynamicToolSet?,
     ): WorkspaceExecutionResult {
         val context = pending.context
         return when (confirmedToolUse.source) {
             ToolSource.BACKEND -> {
-                descriptor?.let { obligationLedger.declareRequiredMutating(context.runId, it, pending.toolUse.argumentsJson) }
-                val policy = pending.executionPolicy ?: toolSet?.executionPolicy(confirmedToolUse.toolName)
+                val obligationArgs = pending.effectiveObligationArgumentsJson()
+                descriptor?.let { obligationLedger.declareRequiredMutating(context.runId, it, obligationArgs) }
+                val policy = resolvedRef?.executionPolicy ?: pending.executionPolicy ?: toolSet?.executionPolicy(confirmedToolUse.toolName)
+                val dispatchToolUse = canonicalArgumentsJson?.let { confirmedToolUse.copy(argumentsJson = it) } ?: confirmedToolUse
                 executeBackendWithObligation(
-                    toolUse = confirmedToolUse,
+                    toolUse = dispatchToolUse,
                     context = context,
                     backendToolName = pending.backendToolName ?: confirmedToolUse.toolName,
                     policy = policy,
                     descriptor = descriptor,
-                    obligationArgsJson = pending.toolUse.argumentsJson,
+                    obligationArgsJson = obligationArgs,
+                    explicitObligationId = obligationLedger.resolveConfirmedObligationId(pending, descriptor),
+                    resolvedRef = resolvedRef,
                 ).let(::WorkspaceExecutionResult)
             }
             ToolSource.NATIVE_READ,
@@ -532,7 +578,7 @@ internal class NativeToolUseController(
         source: DynamicToolSource,
         reasoningContent: String?,
     ): PreparedToolUse =
-        when (val authorization = hookChain.authorizeToolUse(event, source, context)) {
+        when (val authorization = authorizeWithDuplicateKeyGuard(event, source, context)) {
             is ToolAuthorization.Denied -> PreparedToolUse.Denied(authorization.resultJson)
             is ToolAuthorization.RequiresConfirmation -> PreparedToolUse.RequiresConfirmation(
                 requiresConfirmation(authorization, reasoningContent),
@@ -572,17 +618,18 @@ internal class NativeToolUseController(
         }
         val flushBeforeCall = toolUse.source == ToolSource.NATIVE_WRITE ||
             toolUse.toolName == "spawn_agent" || toolUse.toolName == "cancel_agent"
-        return withContext(beforeToolBody(toolUse.toolCallId, flushBeforeCall)) {
-            if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
+        val runWithBody = suspend {
+            withContext(beforeToolBody(toolUse.toolCallId, flushBeforeCall)) { execute() }
         }
+        return if (permitAlreadyHeld) runWithBody() else toolExecutionLimiter.withPermit(runWithBody)
     }
 
     suspend fun executeNetworkToolWithTelemetry(
         toolUse: ToolUse,
         permitAlreadyHeld: Boolean = false,
     ): WorkspaceExecutionResult {
-        val body = beforeToolBody(toolUse.toolCallId, toolUse.toolName != "web_search")
         val execute = suspend {
+            val body = beforeToolBody(toolUse.toolCallId, toolUse.toolName != "web_search")
             withContext(body) { WorkspaceExecutionResult(networkToolBackend.execute(toolUse.toolName, toolUse.argumentsJson)) }
         }
         return if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
@@ -646,9 +693,12 @@ internal class NativeToolUseController(
         descriptor: RuntimeActionDescriptor?,
         obligationArgsJson: String,
         permitAlreadyHeld: Boolean = false,
+        explicitObligationId: String? = null,
+        resolvedRef: McpToolRef? = null,
     ): String {
-        val obligationId = obligationLedger.requiredObligationId(context.runId, descriptor, obligationArgsJson)
-        val resolvedPolicy = policy ?: if (mcpRegistry.isConfigured) mcpRegistry.executionPolicy(backendToolName, context) else null
+        val obligationId = explicitObligationId ?: obligationLedger.requiredObligationId(context.runId, descriptor, obligationArgsJson)
+        val resolvedPolicy = policy ?: resolvedRef?.executionPolicy
+            ?: if (mcpRegistry.isConfigured) mcpRegistry.executionPolicy(backendToolName, context) else null
         val allowTransportRetry = resolvedPolicy?.retryableOnTransportLoss == true
         var dispatched = false
         val onBeforeDispatch = {
@@ -658,10 +708,10 @@ internal class NativeToolUseController(
         }
         val outcome = try {
             executeBackendToolOutcome(
-                toolUse, context, backendToolName, permitAlreadyHeld, resolvedPolicy, onBeforeDispatch, { dispatched },
+                toolUse, context, backendToolName, permitAlreadyHeld, resolvedPolicy, onBeforeDispatch, { dispatched }, resolvedRef,
             )
         } catch (cancelled: CancellationException) {
-            obligationLedger.recordBackendCancellation(descriptor, obligationId, toolUse.toolName, dispatched && !allowTransportRetry)
+            obligationLedger.recordBackendCancellation(descriptor, obligationId, toolUse.toolName, dispatched)
             throw cancelled
         } catch (failure: RuntimeException) {
             obligationLedger.recordBackendException(descriptor, obligationId, failure, allowTransportRetry, dispatched)
@@ -679,59 +729,44 @@ internal class NativeToolUseController(
         executionPolicy: EffectiveToolExecutionPolicy? = null,
         onBeforeDispatch: () -> Unit = {},
         wasDispatched: () -> Boolean = { false },
+        resolvedRef: McpToolRef? = null,
     ): BackendOutcome {
         if (!mcpRegistry.isConfigured) return BackendOutcome(mcpProviderNotConfiguredResult())
         val qualifiedName = backendToolName ?: toolUse.toolName
         failureBreaker.trippedFailure(context.runId, qualifiedName, toolUse.argumentsJson)?.let { tripped ->
             return BackendOutcome(backendRepeatedFailureResult(qualifiedName, tripped))
         }
-        val policy = executionPolicy ?: mcpRegistry.executionPolicy(qualifiedName, context)
+        val policy = executionPolicy ?: resolvedRef?.executionPolicy ?: mcpRegistry.executionPolicy(qualifiedName, context)
         val allowTransportRetry = policy?.retryableOnTransportLoss == true
+        val flushBeforeCall = policy?.flushBeforeCall != false
         val operationId = nextLogicalOperationId(context.runId, toolUse.toolCallId, qualifiedName)
         var localDispatched = false
-        val body = beforeToolBody(toolUse.toolCallId, policy?.flushBeforeCall != false)
+        var bodyContext: CoroutineContext? = null
+        val acquireBody: suspend () -> CoroutineContext = {
+            bodyContext ?: beforeToolBody(toolUse.toolCallId, flushBeforeCall).also { bodyContext = it }
+        }
         val execute = suspend {
-            withContext(body) {
-                executeWithTransportLossRetry(
-                    allowTransportRetry = allowTransportRetry,
-                    serviceAnswer = serviceAnswer,
-                    notFound = { BackendOutcome(unknownBackendToolResult(qualifiedName)) },
-                    onAttemptRouted = { recordMcpDebugTrace(it, context, toolUse.argumentsJson) },
-                    onFinalRouted = { toolResultImages.put(toolUse.toolCallId, it.result.images) },
-                    wasDispatched = { localDispatched || wasDispatched() },
-                    invoke = {
-                        mcpRegistry.callTool(
-                            qualifiedName = qualifiedName,
-                            argumentsJson = toolUse.argumentsJson,
-                            context = context,
-                            operationId = operationId,
-                            onBeforeDispatch = {
-                                localDispatched = true
-                                onBeforeDispatch()
-                            },
-                        )
-                    },
-                )
-            }
+            executeWithTransportLossRetry(
+                allowTransportRetry = allowTransportRetry,
+                serviceAnswer = serviceAnswer,
+                notFound = { BackendOutcome(unknownBackendToolResult(qualifiedName)) },
+                onAttemptRouted = { mcpDebugTraceSink.recordRoutedTrace(it, context, toolUse.argumentsJson) },
+                onFinalRouted = { toolResultImages.put(toolUse.toolCallId, it.result.images) },
+                wasDispatched = { localDispatched || wasDispatched() },
+                mayMutate = policy?.effectKind != RuntimeEffectKind.READ_ONLY,
+                invoke = {
+                    mcpRegistry.dispatchBackendCall(
+                        resolvedRef, qualifiedName, toolUse.argumentsJson, context, operationId, acquireBody,
+                    ) {
+                        localDispatched = true
+                        onBeforeDispatch()
+                    }
+                },
+            )
         }
         val outcome = if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
         failureBreaker.record(context.runId, qualifiedName, toolUse.argumentsJson, backendToolCallResult(outcome.json), outcome.serviceAnswered)
         return outcome
-    }
-
-    private suspend fun recordMcpDebugTrace(routed: McpRoutedCallResult, context: MaterializerContext, argumentsJson: String) {
-        val trace = routed.result.trace ?: return
-        mcpDebugTraceSink.record(
-            McpDebugCallRecord(
-                runId = context.runId,
-                toolName = routed.tool.qualifiedName,
-                callJson = mcpToolsCallJson(context.requestId.ifBlank { context.runId }, routed.tool.originalToolName, argumentsJson),
-                validationOk = trace.validationOk,
-                validationCode = trace.validationCode,
-                validationMessage = trace.validationMessage,
-                validationSchemaPath = trace.validationSchemaPath,
-            ),
-        )
     }
 
     suspend fun finishDeniedToolUse(
@@ -788,14 +823,13 @@ internal class NativeToolUseController(
         obligationLedger.recordBackendDenied(descriptor, obligationId, resultJson, status, commitStatus)
     }
 
-    private fun recordConfirmedDeniedObligation(
-        runId: String,
-        descriptor: RuntimeActionDescriptor?,
-        argumentsJson: String,
-        resultJson: String,
-    ) {
-        val obligationId = obligationLedger.requiredObligationId(runId, descriptor, argumentsJson) ?: return
-        obligationLedger.recordBackendDenied(descriptor!!, obligationId, resultJson, RuntimeActionStatus.DENIED, RuntimeCommitStatus.NOT_COMMITTED)
+    fun declarePendingBackendObligation(pending: PendingNativeToolUse, toolSet: DynamicToolSet?) =
+        obligationLedger.declarePendingBackendObligation(pending, toolSet)
+
+    fun recordDeniedPendingBackendObligation(pending: PendingNativeToolUse, toolSet: DynamicToolSet?, resultJson: String) {
+        if (pending.toolUse.source != ToolSource.BACKEND) return
+        val descriptor = pending.actionDescriptor ?: toolSet?.actionDescriptor(pending.toolUse.toolName)
+        obligationLedger.recordConfirmedDeniedObligation(pending, descriptor, resultJson)
     }
 
     private fun requiresConfirmation(
@@ -925,7 +959,7 @@ internal class NativeToolUseController(
         source: DynamicToolSource,
         execute: suspend (ToolUse) -> WorkspaceExecutionResult,
     ): String =
-        when (val authorization = hookChain.authorizeToolUse(event, source, context)) {
+        when (val authorization = authorizeWithDuplicateKeyGuard(event, source, context)) {
             is ToolAuthorization.Denied -> finishExecNestedDenied(event, context, publicEvents, source, authorization.resultJson)
             is ToolAuthorization.RequiresConfirmation -> throw ExecBridgePausedException(requiresConfirmation(authorization, null))
             is ToolAuthorization.Allowed -> {
