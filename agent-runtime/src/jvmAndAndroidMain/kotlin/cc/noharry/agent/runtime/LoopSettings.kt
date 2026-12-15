@@ -67,6 +67,7 @@ class LoopLimits @JvmOverloads constructor(
     val retryMaxBackoffMillis: Long = 2_000,
     val fallbackModels: List<cc.noharry.agent.spi.model.ModelRef> = emptyList(),
     val imageFoldStep: Int = DEFAULT_IMAGE_FOLD_STEP,
+    val retryAfterVisibleOutput: Boolean = true,
 ) {
     val repeatReminders: List<Int> = repeatReminders.sorted()
 

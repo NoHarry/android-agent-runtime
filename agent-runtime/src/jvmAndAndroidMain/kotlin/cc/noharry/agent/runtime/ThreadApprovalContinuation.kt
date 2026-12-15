@@ -33,6 +33,7 @@ internal suspend fun continueThreadApproval(
         idempotencyKey = paused?.toolCallId.orEmpty(), prompt = outcome.prompt,
         toolName = paused?.toolUse?.toolName, argumentsJson = paused?.toolUse?.argumentsJson,
         alwaysAsk = paused?.alwaysAsk == true,
+        origin = paused?.context?.effectiveInputOrigin ?: request.effectiveInputOrigin,
     )
     steering.resume(request.executionId)
     val decision = try { approve(pending) } catch (cancelled: CancellationException) {

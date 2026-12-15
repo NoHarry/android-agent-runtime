@@ -53,7 +53,7 @@ internal class RuntimeSteeringQueue(
                 return@withLock rejected("INVALID_INPUT")
             }
             run.accepted[request.requestId]?.let { previous ->
-                return@withLock if (previous.text == request.text && previous.questionId == request.questionId) {
+                return@withLock if (previous.text == request.text && previous.questionId == request.questionId && previous.origin == request.origin) {
                     PostUserInputResult.Duplicate
                 } else rejected("REQUEST_ID_CONFLICT")
             }
@@ -61,7 +61,7 @@ internal class RuntimeSteeringQueue(
             val question = request.questionId?.let { run.questions[it] ?: return@withLock rejected("QUESTION_NOT_FOUND") }
             if (question != null && question.state != "PENDING") return@withLock rejected("QUESTION_ALREADY_ANSWERED")
             if (run.pending.size >= MAX_PENDING_INPUTS || run.accepted.size >= MAX_RUN_INPUTS) return@withLock rejected("INPUT_LIMIT")
-            val input = RuntimeSteeringInput(request.runId, request.requestId, request.text, nowEpochMillis(), request.questionId, question?.text)
+            val input = RuntimeSteeringInput(request.runId, request.requestId, request.text, nowEpochMillis(), request.questionId, question?.text, request.origin)
             run.record(input.fact("RECEIVED"))
             run.accepted[request.requestId] = input
             run.pending.addLast(input)
@@ -180,6 +180,7 @@ internal data class RuntimeSteeringInput(
     val createdAtEpochMillis: Long,
     val questionId: String? = null,
     val questionText: String? = null,
+    val origin: cc.noharry.agent.InputOrigin? = null,
 ) {
     fun fact(state: String, reason: String = "") = InteractionFact(
         kind = "INPUT", state = state, inputRequestId = requestId,

@@ -143,6 +143,7 @@ open class HostViewGoldenSupport {
             is ThreadEvent.ItemDelta -> "Delta(${n(event.itemId)} '${event.text.short()}')"
             is ThreadEvent.ItemUpdated -> "Updated ${item(event.item)}"
             is ThreadEvent.ItemCompleted -> "Completed ${item(event.item)}"
+            is ThreadEvent.OutputInvalidated -> "OutputInvalidated(${event.turnId} ${event.attemptId} ${event.itemIds.map(::n)} ${event.reason})"
             is ThreadEvent.UsageUpdated -> "Usage(${event.turnId} ${event.usage})"
             is ThreadEvent.TurnCompleted -> "TurnCompleted ${result(event.result)}"
             is ThreadEvent.TurnFailed -> "TurnFailed(${event.turnId} ${event.error})"

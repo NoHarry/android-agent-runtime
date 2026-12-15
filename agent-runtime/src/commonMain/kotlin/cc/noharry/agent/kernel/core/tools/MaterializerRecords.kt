@@ -1,6 +1,23 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.kernel.core.tools
+import cc.noharry.agent.InputOrigin
 import cc.noharry.agent.kernel.core.KernelApprovalPolicyState
+import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.spi.model.ModelRef
+
+/** Thread-safe transient origin holder shared by an active turn and its tool/hook contexts. */
+internal class InputOriginState(initial: InputOrigin? = null) {
+    private val lock = PlatformReentrantLock()
+    private var current: InputOrigin? = initial
+
+    fun current(): InputOrigin? = lock.withLock { current }
+
+    fun merge(incoming: InputOrigin?): InputOrigin? = lock.withLock {
+        current = InputOrigin.merge(current, incoming)
+        current
+    }
+}
 
 internal data class MaterializerContext(
     val sessionId: String = "",
@@ -11,7 +28,12 @@ internal data class MaterializerContext(
     val timeoutMillis: Long = DEFAULT_MATERIALIZER_TIMEOUT_MILLIS,
     val approvalPolicy: cc.noharry.agent.ApprovalPolicy = cc.noharry.agent.ApprovalPolicy.ASK,
     val approvalState: KernelApprovalPolicyState? = null,
-)
+    val inputOrigin: InputOrigin? = null,
+    val inputOriginState: InputOriginState? = null,
+) {
+    val effectiveInputOrigin: InputOrigin?
+        get() = inputOriginState?.current() ?: inputOrigin
+}
 
 internal sealed interface MaterializerReadResult {
     data class Found(

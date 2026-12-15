@@ -89,7 +89,10 @@ internal interface LiveSink {
     fun record(record: LogRecord)
 
     /** [text] streamed into the open block that will be the item [itemId]: thinking when [reasoning], else text. */
-    fun delta(itemId: String, reasoning: Boolean, text: String)
+    fun delta(itemId: String, reasoning: Boolean, text: String, attemptId: String? = null)
+
+    /** Provisional streamed items of a failed [attemptId] are discarded before a retry or fallback attempt starts. */
+    fun invalidateAttempt(attemptId: String, itemIds: List<String>, reason: String) {}
 }
 
 /**
@@ -212,11 +215,19 @@ internal class TurnLog(
      * [text] streamed into the block at [index] of the response to the request at [request] (its item's id is
      * `"<request>.<index + 1>"`); passed to [live] without being logged: the block is logged when it closes.
      */
-    fun delta(request: Long, index: Int, kind: BlockKind, text: String) {
+    fun delta(request: Long, index: Int, kind: BlockKind, text: String, attemptId: String? = null) {
         if (text.isEmpty() || kind == BlockKind.SEARCH) return
         synchronized(appendLock) {
             blockStarts.putIfAbsent(request to index, log.lastSeq)
-            live?.delta("$request.${index + 1}", kind == BlockKind.REASONING, text)
+            live?.delta("$request.${index + 1}", kind == BlockKind.REASONING, text, attemptId)
+        }
+    }
+
+    /** Discards provisional streamed items of a failed attempt before retrying or switching fallback model. */
+    fun invalidateAttempt(attemptId: String, itemIds: List<String>, reason: String) {
+        if (itemIds.isEmpty()) return
+        synchronized(appendLock) {
+            live?.invalidateAttempt(attemptId, itemIds, reason)
         }
     }
 

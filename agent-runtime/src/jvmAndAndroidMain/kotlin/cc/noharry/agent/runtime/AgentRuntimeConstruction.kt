@@ -158,7 +158,9 @@ internal fun AgentRuntimeBuilder.createRuntime(
         historyCompactor = HistoryCompactor(limitedModel, inputTokenThreshold = contextInputTokenThreshold),
         loopBudget = loopBudget,
         maxConcurrentToolCalls = maxConcurrentToolCalls,
-        modelRetryConfig = modelRetryConfig,
+        modelRetryConfig = modelRetryConfig.copy(
+            retryAfterVisibleOutput = loopSettings.resolvedLimits.retryAfterVisibleOutput,
+        ),
         execEngine = limitedExec,
         networkConfirmationPolicy = networkConfirmationPolicy,
         nativeWebFetchEnabled = nativeWebFetchEnabled,

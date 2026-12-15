@@ -920,6 +920,87 @@ sealed interface cc.noharry.agent.spi/RuntimeContextScalar { // cc.noharry.agent
     }
 }
 
+sealed interface cc.noharry.agent/InputOrigin { // cc.noharry.agent/InputOrigin|null[0]
+    abstract val attributes // cc.noharry.agent/InputOrigin.attributes|{}attributes[0]
+        abstract fun <get-attributes>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.attributes.<get-attributes>|<get-attributes>(){}[0]
+
+    final class Ambiguous : cc.noharry.agent/InputOrigin { // cc.noharry.agent/InputOrigin.Ambiguous|null[0]
+        constructor <init>(kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...) // cc.noharry.agent/InputOrigin.Ambiguous.<init>|<init>(kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+
+        final val attributes // cc.noharry.agent/InputOrigin.Ambiguous.attributes|{}attributes[0]
+            final fun <get-attributes>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.Ambiguous.attributes.<get-attributes>|<get-attributes>(){}[0]
+        final val reason // cc.noharry.agent/InputOrigin.Ambiguous.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String? // cc.noharry.agent/InputOrigin.Ambiguous.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String? // cc.noharry.agent/InputOrigin.Ambiguous.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.Ambiguous.component2|component2(){}[0]
+        final fun copy(kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent/InputOrigin.Ambiguous // cc.noharry.agent/InputOrigin.Ambiguous.copy|copy(kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/InputOrigin.Ambiguous.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent/InputOrigin.Ambiguous.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent/InputOrigin.Ambiguous.toString|toString(){}[0]
+    }
+
+    final class External : cc.noharry.agent/InputOrigin { // cc.noharry.agent/InputOrigin.External|null[0]
+        constructor <init>(kotlin/String, kotlin.collections/Map<kotlin/String, kotlin/String> = ...) // cc.noharry.agent/InputOrigin.External.<init>|<init>(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+
+        final val attributes // cc.noharry.agent/InputOrigin.External.attributes|{}attributes[0]
+            final fun <get-attributes>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.External.attributes.<get-attributes>|<get-attributes>(){}[0]
+        final val source // cc.noharry.agent/InputOrigin.External.source|{}source[0]
+            final fun <get-source>(): kotlin/String // cc.noharry.agent/InputOrigin.External.source.<get-source>|<get-source>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent/InputOrigin.External.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.External.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent/InputOrigin.External // cc.noharry.agent/InputOrigin.External.copy|copy(kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/InputOrigin.External.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent/InputOrigin.External.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent/InputOrigin.External.toString|toString(){}[0]
+    }
+
+    final class Typed : cc.noharry.agent/InputOrigin { // cc.noharry.agent/InputOrigin.Typed|null[0]
+        constructor <init>(kotlin.collections/Map<kotlin/String, kotlin/String> = ...) // cc.noharry.agent/InputOrigin.Typed.<init>|<init>(kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+
+        final val attributes // cc.noharry.agent/InputOrigin.Typed.attributes|{}attributes[0]
+            final fun <get-attributes>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.Typed.attributes.<get-attributes>|<get-attributes>(){}[0]
+
+        final fun component1(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.Typed.component1|component1(){}[0]
+        final fun copy(kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent/InputOrigin.Typed // cc.noharry.agent/InputOrigin.Typed.copy|copy(kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/InputOrigin.Typed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent/InputOrigin.Typed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent/InputOrigin.Typed.toString|toString(){}[0]
+    }
+
+    final class Voice : cc.noharry.agent/InputOrigin { // cc.noharry.agent/InputOrigin.Voice|null[0]
+        constructor <init>(kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...) // cc.noharry.agent/InputOrigin.Voice.<init>|<init>(kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+
+        final val attributes // cc.noharry.agent/InputOrigin.Voice.attributes|{}attributes[0]
+            final fun <get-attributes>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.Voice.attributes.<get-attributes>|<get-attributes>(){}[0]
+        final val channelId // cc.noharry.agent/InputOrigin.Voice.channelId|{}channelId[0]
+            final fun <get-channelId>(): kotlin/String? // cc.noharry.agent/InputOrigin.Voice.channelId.<get-channelId>|<get-channelId>(){}[0]
+
+        final fun component1(): kotlin/String? // cc.noharry.agent/InputOrigin.Voice.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent/InputOrigin.Voice.component2|component2(){}[0]
+        final fun copy(kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent/InputOrigin.Voice // cc.noharry.agent/InputOrigin.Voice.copy|copy(kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/InputOrigin.Voice.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent/InputOrigin.Voice.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent/InputOrigin.Voice.toString|toString(){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent/InputOrigin.Companion|null[0]
+        final const val MAX_ATTRIBUTES // cc.noharry.agent/InputOrigin.Companion.MAX_ATTRIBUTES|{}MAX_ATTRIBUTES[0]
+            final fun <get-MAX_ATTRIBUTES>(): kotlin/Int // cc.noharry.agent/InputOrigin.Companion.MAX_ATTRIBUTES.<get-MAX_ATTRIBUTES>|<get-MAX_ATTRIBUTES>(){}[0]
+        final const val MAX_IDENTIFIER_LENGTH // cc.noharry.agent/InputOrigin.Companion.MAX_IDENTIFIER_LENGTH|{}MAX_IDENTIFIER_LENGTH[0]
+            final fun <get-MAX_IDENTIFIER_LENGTH>(): kotlin/Int // cc.noharry.agent/InputOrigin.Companion.MAX_IDENTIFIER_LENGTH.<get-MAX_IDENTIFIER_LENGTH>|<get-MAX_IDENTIFIER_LENGTH>(){}[0]
+        final const val MAX_KEY_LENGTH // cc.noharry.agent/InputOrigin.Companion.MAX_KEY_LENGTH|{}MAX_KEY_LENGTH[0]
+            final fun <get-MAX_KEY_LENGTH>(): kotlin/Int // cc.noharry.agent/InputOrigin.Companion.MAX_KEY_LENGTH.<get-MAX_KEY_LENGTH>|<get-MAX_KEY_LENGTH>(){}[0]
+        final const val MAX_VALUE_LENGTH // cc.noharry.agent/InputOrigin.Companion.MAX_VALUE_LENGTH|{}MAX_VALUE_LENGTH[0]
+            final fun <get-MAX_VALUE_LENGTH>(): kotlin/Int // cc.noharry.agent/InputOrigin.Companion.MAX_VALUE_LENGTH.<get-MAX_VALUE_LENGTH>|<get-MAX_VALUE_LENGTH>(){}[0]
+        final const val MIXED_INPUT_ORIGINS_REASON // cc.noharry.agent/InputOrigin.Companion.MIXED_INPUT_ORIGINS_REASON|{}MIXED_INPUT_ORIGINS_REASON[0]
+            final fun <get-MIXED_INPUT_ORIGINS_REASON>(): kotlin/String // cc.noharry.agent/InputOrigin.Companion.MIXED_INPUT_ORIGINS_REASON.<get-MIXED_INPUT_ORIGINS_REASON>|<get-MIXED_INPUT_ORIGINS_REASON>(){}[0]
+
+        final fun merge(cc.noharry.agent/InputOrigin?, cc.noharry.agent/InputOrigin?): cc.noharry.agent/InputOrigin? // cc.noharry.agent/InputOrigin.Companion.merge|merge(cc.noharry.agent.InputOrigin?;cc.noharry.agent.InputOrigin?){}[0]
+    }
+}
+
 sealed interface cc.noharry.agent/InputPart { // cc.noharry.agent/InputPart|null[0]
     final class Attachment : cc.noharry.agent/InputPart { // cc.noharry.agent/InputPart.Attachment|null[0]
         constructor <init>(cc.noharry.agent.spi/SessionAttachmentRef) // cc.noharry.agent/InputPart.Attachment.<init>|<init>(cc.noharry.agent.spi.SessionAttachmentRef){}[0]
@@ -985,7 +1066,10 @@ sealed interface cc.noharry.agent/ThreadEvent { // cc.noharry.agent/ThreadEvent|
 
     final class ItemDelta : cc.noharry.agent/ThreadEvent { // cc.noharry.agent/ThreadEvent.ItemDelta|null[0]
         constructor <init>(kotlin/String, kotlin/String) // cc.noharry.agent/ThreadEvent.ItemDelta.<init>|<init>(kotlin.String;kotlin.String){}[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/String?) // cc.noharry.agent/ThreadEvent.ItemDelta.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?){}[0]
 
+        final val attemptId // cc.noharry.agent/ThreadEvent.ItemDelta.attemptId|{}attemptId[0]
+            final fun <get-attemptId>(): kotlin/String? // cc.noharry.agent/ThreadEvent.ItemDelta.attemptId.<get-attemptId>|<get-attemptId>(){}[0]
         final val itemId // cc.noharry.agent/ThreadEvent.ItemDelta.itemId|{}itemId[0]
             final fun <get-itemId>(): kotlin/String // cc.noharry.agent/ThreadEvent.ItemDelta.itemId.<get-itemId>|<get-itemId>(){}[0]
         final val text // cc.noharry.agent/ThreadEvent.ItemDelta.text|{}text[0]
@@ -993,7 +1077,8 @@ sealed interface cc.noharry.agent/ThreadEvent { // cc.noharry.agent/ThreadEvent|
 
         final fun component1(): kotlin/String // cc.noharry.agent/ThreadEvent.ItemDelta.component1|component1(){}[0]
         final fun component2(): kotlin/String // cc.noharry.agent/ThreadEvent.ItemDelta.component2|component2(){}[0]
-        final fun copy(kotlin/String = ..., kotlin/String = ...): cc.noharry.agent/ThreadEvent.ItemDelta // cc.noharry.agent/ThreadEvent.ItemDelta.copy|copy(kotlin.String;kotlin.String){}[0]
+        final fun component3(): kotlin/String? // cc.noharry.agent/ThreadEvent.ItemDelta.component3|component3(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ...): cc.noharry.agent/ThreadEvent.ItemDelta // cc.noharry.agent/ThreadEvent.ItemDelta.copy|copy(kotlin.String;kotlin.String;kotlin.String?){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/ThreadEvent.ItemDelta.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // cc.noharry.agent/ThreadEvent.ItemDelta.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // cc.noharry.agent/ThreadEvent.ItemDelta.toString|toString(){}[0]
@@ -1023,6 +1108,28 @@ sealed interface cc.noharry.agent/ThreadEvent { // cc.noharry.agent/ThreadEvent|
         final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/ThreadEvent.ItemUpdated.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // cc.noharry.agent/ThreadEvent.ItemUpdated.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // cc.noharry.agent/ThreadEvent.ItemUpdated.toString|toString(){}[0]
+    }
+
+    final class OutputInvalidated : cc.noharry.agent/ThreadEvent { // cc.noharry.agent/ThreadEvent.OutputInvalidated|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin.collections/List<kotlin/String>, kotlin/String) // cc.noharry.agent/ThreadEvent.OutputInvalidated.<init>|<init>(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.String){}[0]
+
+        final val attemptId // cc.noharry.agent/ThreadEvent.OutputInvalidated.attemptId|{}attemptId[0]
+            final fun <get-attemptId>(): kotlin/String // cc.noharry.agent/ThreadEvent.OutputInvalidated.attemptId.<get-attemptId>|<get-attemptId>(){}[0]
+        final val itemIds // cc.noharry.agent/ThreadEvent.OutputInvalidated.itemIds|{}itemIds[0]
+            final fun <get-itemIds>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent/ThreadEvent.OutputInvalidated.itemIds.<get-itemIds>|<get-itemIds>(){}[0]
+        final val reason // cc.noharry.agent/ThreadEvent.OutputInvalidated.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // cc.noharry.agent/ThreadEvent.OutputInvalidated.reason.<get-reason>|<get-reason>(){}[0]
+        final val turnId // cc.noharry.agent/ThreadEvent.OutputInvalidated.turnId|{}turnId[0]
+            final fun <get-turnId>(): kotlin/String // cc.noharry.agent/ThreadEvent.OutputInvalidated.turnId.<get-turnId>|<get-turnId>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent/ThreadEvent.OutputInvalidated.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent/ThreadEvent.OutputInvalidated.component2|component2(){}[0]
+        final fun component3(): kotlin.collections/List<kotlin/String> // cc.noharry.agent/ThreadEvent.OutputInvalidated.component3|component3(){}[0]
+        final fun component4(): kotlin/String // cc.noharry.agent/ThreadEvent.OutputInvalidated.component4|component4(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/String = ...): cc.noharry.agent/ThreadEvent.OutputInvalidated // cc.noharry.agent/ThreadEvent.OutputInvalidated.copy|copy(kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/ThreadEvent.OutputInvalidated.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent/ThreadEvent.OutputInvalidated.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent/ThreadEvent.OutputInvalidated.toString|toString(){}[0]
     }
 
     final class TurnCompleted : cc.noharry.agent/ThreadEvent { // cc.noharry.agent/ThreadEvent.TurnCompleted|null[0]
@@ -1342,6 +1449,8 @@ abstract class cc.noharry.agent/Approval : cc.noharry.agent/PendingRequest { // 
         abstract fun <get-tool>(): kotlin/String // cc.noharry.agent/Approval.tool.<get-tool>|<get-tool>(){}[0]
     open val alwaysAsk // cc.noharry.agent/Approval.alwaysAsk|{}alwaysAsk[0]
         open fun <get-alwaysAsk>(): kotlin/Boolean // cc.noharry.agent/Approval.alwaysAsk.<get-alwaysAsk>|<get-alwaysAsk>(){}[0]
+    open val origin // cc.noharry.agent/Approval.origin|{}origin[0]
+        open fun <get-origin>(): cc.noharry.agent/InputOrigin? // cc.noharry.agent/Approval.origin.<get-origin>|<get-origin>(){}[0]
     open val state // cc.noharry.agent/Approval.state|{}state[0]
         open fun <get-state>(): cc.noharry.agent/ApprovalState // cc.noharry.agent/Approval.state.<get-state>|<get-state>(){}[0]
 
@@ -1819,9 +1928,12 @@ final class cc.noharry.agent.spi/ExecResult { // cc.noharry.agent.spi/ExecResult
 
 final class cc.noharry.agent.spi/HookContext { // cc.noharry.agent.spi/HookContext|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/Boolean = ...) // cc.noharry.agent.spi/HookContext.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent/InputOrigin?) // cc.noharry.agent.spi/HookContext.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;cc.noharry.agent.InputOrigin?){}[0]
 
     final val approvedConfirmation // cc.noharry.agent.spi/HookContext.approvedConfirmation|{}approvedConfirmation[0]
         final fun <get-approvedConfirmation>(): kotlin/Boolean // cc.noharry.agent.spi/HookContext.approvedConfirmation.<get-approvedConfirmation>|<get-approvedConfirmation>(){}[0]
+    final val origin // cc.noharry.agent.spi/HookContext.origin|{}origin[0]
+        final fun <get-origin>(): cc.noharry.agent/InputOrigin? // cc.noharry.agent.spi/HookContext.origin.<get-origin>|<get-origin>(){}[0]
     final val requestId // cc.noharry.agent.spi/HookContext.requestId|{}requestId[0]
         final fun <get-requestId>(): kotlin/String // cc.noharry.agent.spi/HookContext.requestId.<get-requestId>|<get-requestId>(){}[0]
     final val runId // cc.noharry.agent.spi/HookContext.runId|{}runId[0]
@@ -1833,7 +1945,8 @@ final class cc.noharry.agent.spi/HookContext { // cc.noharry.agent.spi/HookConte
     final fun component2(): kotlin/String // cc.noharry.agent.spi/HookContext.component2|component2(){}[0]
     final fun component3(): kotlin/String // cc.noharry.agent.spi/HookContext.component3|component3(){}[0]
     final fun component4(): kotlin/Boolean // cc.noharry.agent.spi/HookContext.component4|component4(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ...): cc.noharry.agent.spi/HookContext // cc.noharry.agent.spi/HookContext.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean){}[0]
+    final fun component5(): cc.noharry.agent/InputOrigin? // cc.noharry.agent.spi/HookContext.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Boolean = ..., cc.noharry.agent/InputOrigin? = ...): cc.noharry.agent.spi/HookContext // cc.noharry.agent.spi/HookContext.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;cc.noharry.agent.InputOrigin?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.spi/HookContext.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.spi/HookContext.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.spi/HookContext.toString|toString(){}[0]
@@ -2276,9 +2389,12 @@ final class cc.noharry.agent.spi/ToolAnnotations { // cc.noharry.agent.spi/ToolA
 
 final class cc.noharry.agent.spi/ToolCallContext { // cc.noharry.agent.spi/ToolCallContext|null[0]
     constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String = ...) // cc.noharry.agent.spi/ToolCallContext.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String = ..., cc.noharry.agent/InputOrigin?) // cc.noharry.agent.spi/ToolCallContext.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.InputOrigin?){}[0]
 
     final val operationId // cc.noharry.agent.spi/ToolCallContext.operationId|{}operationId[0]
         final fun <get-operationId>(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.operationId.<get-operationId>|<get-operationId>(){}[0]
+    final val origin // cc.noharry.agent.spi/ToolCallContext.origin|{}origin[0]
+        final fun <get-origin>(): cc.noharry.agent/InputOrigin? // cc.noharry.agent.spi/ToolCallContext.origin.<get-origin>|<get-origin>(){}[0]
     final val requestId // cc.noharry.agent.spi/ToolCallContext.requestId|{}requestId[0]
         final fun <get-requestId>(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.requestId.<get-requestId>|<get-requestId>(){}[0]
     final val runId // cc.noharry.agent.spi/ToolCallContext.runId|{}runId[0]
@@ -2290,7 +2406,8 @@ final class cc.noharry.agent.spi/ToolCallContext { // cc.noharry.agent.spi/ToolC
     final fun component2(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.component2|component2(){}[0]
     final fun component3(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.component3|component3(){}[0]
     final fun component4(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.component4|component4(){}[0]
-    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.spi/ToolCallContext // cc.noharry.agent.spi/ToolCallContext.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    final fun component5(): cc.noharry.agent/InputOrigin? // cc.noharry.agent.spi/ToolCallContext.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., cc.noharry.agent/InputOrigin? = ...): cc.noharry.agent.spi/ToolCallContext // cc.noharry.agent.spi/ToolCallContext.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.InputOrigin?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.spi/ToolCallContext.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.spi/ToolCallContext.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.spi/ToolCallContext.toString|toString(){}[0]
@@ -2749,9 +2866,12 @@ final class cc.noharry.agent/SideUsage { // cc.noharry.agent/SideUsage|null[0]
 
 final class cc.noharry.agent/SteerOptions { // cc.noharry.agent/SteerOptions|null[0]
     constructor <init>(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...) // cc.noharry.agent/SteerOptions.<init>|<init>(kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    constructor <init>(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent/InputOrigin?) // cc.noharry.agent/SteerOptions.<init>|<init>(kotlin.String?;kotlin.String?;kotlin.String?;cc.noharry.agent.InputOrigin?){}[0]
 
     final val answering // cc.noharry.agent/SteerOptions.answering|{}answering[0]
         final fun <get-answering>(): kotlin/String? // cc.noharry.agent/SteerOptions.answering.<get-answering>|<get-answering>(){}[0]
+    final val origin // cc.noharry.agent/SteerOptions.origin|{}origin[0]
+        final fun <get-origin>(): cc.noharry.agent/InputOrigin? // cc.noharry.agent/SteerOptions.origin.<get-origin>|<get-origin>(){}[0]
     final val requestId // cc.noharry.agent/SteerOptions.requestId|{}requestId[0]
         final fun <get-requestId>(): kotlin/String? // cc.noharry.agent/SteerOptions.requestId.<get-requestId>|<get-requestId>(){}[0]
     final val shown // cc.noharry.agent/SteerOptions.shown|{}shown[0]
@@ -2760,7 +2880,8 @@ final class cc.noharry.agent/SteerOptions { // cc.noharry.agent/SteerOptions|nul
     final fun component1(): kotlin/String? // cc.noharry.agent/SteerOptions.component1|component1(){}[0]
     final fun component2(): kotlin/String? // cc.noharry.agent/SteerOptions.component2|component2(){}[0]
     final fun component3(): kotlin/String? // cc.noharry.agent/SteerOptions.component3|component3(){}[0]
-    final fun copy(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent/SteerOptions // cc.noharry.agent/SteerOptions.copy|copy(kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final fun component4(): cc.noharry.agent/InputOrigin? // cc.noharry.agent/SteerOptions.component4|component4(){}[0]
+    final fun copy(kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent/InputOrigin? = ...): cc.noharry.agent/SteerOptions // cc.noharry.agent/SteerOptions.copy|copy(kotlin.String?;kotlin.String?;kotlin.String?;cc.noharry.agent.InputOrigin?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/SteerOptions.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent/SteerOptions.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent/SteerOptions.toString|toString(){}[0]
@@ -2852,9 +2973,12 @@ final class cc.noharry.agent/TurnError { // cc.noharry.agent/TurnError|null[0]
 
 final class cc.noharry.agent/TurnInput { // cc.noharry.agent/TurnInput|null[0]
     constructor <init>(kotlin.collections/List<cc.noharry.agent/InputPart>, kotlin/String? = ..., kotlin/String? = ...) // cc.noharry.agent/TurnInput.<init>|<init>(kotlin.collections.List<cc.noharry.agent.InputPart>;kotlin.String?;kotlin.String?){}[0]
+    constructor <init>(kotlin.collections/List<cc.noharry.agent/InputPart>, kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent/InputOrigin?) // cc.noharry.agent/TurnInput.<init>|<init>(kotlin.collections.List<cc.noharry.agent.InputPart>;kotlin.String?;kotlin.String?;cc.noharry.agent.InputOrigin?){}[0]
 
     final val answering // cc.noharry.agent/TurnInput.answering|{}answering[0]
         final fun <get-answering>(): kotlin/String? // cc.noharry.agent/TurnInput.answering.<get-answering>|<get-answering>(){}[0]
+    final val origin // cc.noharry.agent/TurnInput.origin|{}origin[0]
+        final fun <get-origin>(): cc.noharry.agent/InputOrigin? // cc.noharry.agent/TurnInput.origin.<get-origin>|<get-origin>(){}[0]
     final val parts // cc.noharry.agent/TurnInput.parts|{}parts[0]
         final fun <get-parts>(): kotlin.collections/List<cc.noharry.agent/InputPart> // cc.noharry.agent/TurnInput.parts.<get-parts>|<get-parts>(){}[0]
     final val shown // cc.noharry.agent/TurnInput.shown|{}shown[0]
@@ -2863,7 +2987,8 @@ final class cc.noharry.agent/TurnInput { // cc.noharry.agent/TurnInput|null[0]
     final fun component1(): kotlin.collections/List<cc.noharry.agent/InputPart> // cc.noharry.agent/TurnInput.component1|component1(){}[0]
     final fun component2(): kotlin/String? // cc.noharry.agent/TurnInput.component2|component2(){}[0]
     final fun component3(): kotlin/String? // cc.noharry.agent/TurnInput.component3|component3(){}[0]
-    final fun copy(kotlin.collections/List<cc.noharry.agent/InputPart> = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent/TurnInput // cc.noharry.agent/TurnInput.copy|copy(kotlin.collections.List<cc.noharry.agent.InputPart>;kotlin.String?;kotlin.String?){}[0]
+    final fun component4(): cc.noharry.agent/InputOrigin? // cc.noharry.agent/TurnInput.component4|component4(){}[0]
+    final fun copy(kotlin.collections/List<cc.noharry.agent/InputPart> = ..., kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent/InputOrigin? = ...): cc.noharry.agent/TurnInput // cc.noharry.agent/TurnInput.copy|copy(kotlin.collections.List<cc.noharry.agent.InputPart>;kotlin.String?;kotlin.String?;cc.noharry.agent.InputOrigin?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent/TurnInput.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent/TurnInput.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent/TurnInput.toString|toString(){}[0]

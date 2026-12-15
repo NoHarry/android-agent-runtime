@@ -65,7 +65,7 @@ internal suspend fun collectRuntime(
                     ExecutionEvents.publish(request.requestId, ExecutionMessage.Speech(text, final))
                 }
             }
-            request.thread(runtime).runStreamed(TurnInput.text(request.input).copy(shown = request.shown), request.options()).collect { sdkEvent ->
+            request.thread(runtime).runStreamed(TurnInput(listOf(cc.noharry.agent.InputPart.Text(request.input)), shown = request.shown), request.options()).collect { sdkEvent ->
                 val event = runtime.hostEvent(sdkEvent, request.sessionId)
                 ExecutionEvents.publish(request.requestId, ExecutionMessage.Runtime(event))
                 if (speech != null) {

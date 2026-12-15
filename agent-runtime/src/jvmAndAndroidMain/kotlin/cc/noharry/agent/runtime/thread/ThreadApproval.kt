@@ -35,6 +35,7 @@ internal class ThreadApproval(
     override val domain = approvalDomain(tool, arguments) ?: "web_fetch:invalid"
     override val reason = pending.prompt
     override val alwaysAsk = pending.alwaysAsk
+    override val origin: InputOrigin? = pending.origin
     private val decision = CompletableDeferred<ApprovalState>()
     @Volatile override var state: ApprovalState = ApprovalState.PENDING
         private set

@@ -3134,7 +3134,8 @@ public final class cc/noharry/agent/runtime/LoopLimits {
 	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJ)V
 	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;)V
 	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;I)V
-	public synthetic fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;IZ)V
+	public synthetic fun <init> (IILjava/util/List;IIILjava/lang/Long;Ljava/lang/Long;DIJJLjava/util/List;IZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun getCompactionThresholdRatio ()D
 	public final fun getContextWindowTokens ()Ljava/lang/Long;
 	public final fun getFailuresPerCall ()I
@@ -3147,6 +3148,7 @@ public final class cc/noharry/agent/runtime/LoopLimits {
 	public final fun getModelRetryAttempts ()I
 	public final fun getNewestImages ()I
 	public final fun getRepeatReminders ()Ljava/util/List;
+	public final fun getRetryAfterVisibleOutput ()Z
 	public final fun getRetryInitialBackoffMillis ()J
 	public final fun getRetryMaxBackoffMillis ()J
 }

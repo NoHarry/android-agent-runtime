@@ -140,8 +140,15 @@ internal class ModelCalls(
         val request = log.append(RequestRebuild.record(purpose, round, attempt, sent, compaction, wire))
         lastRequest = request.seq
         if (purpose == RequestPurpose.TURN) lastTurnRequest = request.seq
+        val attemptId = if (purpose == RequestPurpose.TURN) "r$round-a$attempt" else null
+        val streamedItems = LinkedHashSet<String>()
         val streamed: (Int, BlockKind, String) -> Unit =
-            if (purpose == RequestPurpose.TURN) { index, kind, text -> log.delta(request.seq, index, kind, text) } else { _, _, _ -> }
+            if (purpose == RequestPurpose.TURN) {
+                { index, kind, text ->
+                    if (text.isNotEmpty() && kind != BlockKind.SEARCH) streamedItems += "${request.seq}.${index + 1}"
+                    log.delta(request.seq, index, kind, text, attemptId)
+                }
+            } else { _, _, _ -> }
         val assembler = BlockAssembler(request.seq, { payload -> log.append(payload) }, delta = streamed)
         if (purpose == RequestPurpose.TURN) log.response = assembler
         val flushMs = try {
@@ -156,7 +163,7 @@ internal class ModelCalls(
             log.finishPreparation(reachedRequest = true)
         }
         assembler.sent()
-        return SentRequest(sent, assembler, flushMs, log)
+        return SentRequest(sent, assembler, flushMs, log, attemptId, streamedItems)
     }
 
     /** Gives records of a run without a log their seqs, so the assembler works the same. */
@@ -212,7 +219,9 @@ internal class ModelCalls(
  * budget counts it, the same for every attempt, and the [attempt] counted from 1 across fallback models; [fallback] for
  * the first request on a fallback model.
  */
-internal data class RoundRequest(val systemParts: List<String>, val round: Int, val attempt: Int = 1, val fallback: Boolean = false)
+internal data class RoundRequest(val systemParts: List<String>, val round: Int, val attempt: Int = 1, val fallback: Boolean = false) {
+    fun attemptId(): String = "r$round-a$attempt"
+}
 
 /**
  * A request on its way: [request] as the client prepared it, to pass to `complete`; [assembler] logs the response's
@@ -223,7 +232,11 @@ internal class SentRequest(
     val assembler: BlockAssembler,
     private val flushMs: Long?,
     private val log: TurnLog?,
+    val attemptId: String? = null,
+    private val streamedItems: Set<String> = emptySet(),
 ) {
+    /** Provisional item ids streamed by this attempt in order of first delta. */
+    fun streamedItemIds(): List<String> = streamedItems.toList()
     /** Logs [event] and returns it as the loop goes on with it ([BlockAssembler.accept]). */
     fun accept(event: ModelEvent): ModelEvent = assembler.accept(event)
 

@@ -12,7 +12,19 @@ import kotlin.jvm.JvmStatic
  * when it differs from the text the model gets in [parts] (a voice transcript the host rewrote, a card's label): the
  * thread keeps it on the turn's [ThreadItem.UserMessage.shown] for a host to show.
  */
-data class TurnInput(val parts: List<InputPart>, val answering: String? = null, val shown: String? = null) {
+data class TurnInput(
+    val parts: List<InputPart>,
+    val answering: String? = null,
+    val shown: String? = null,
+    @property:cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
+    val origin: InputOrigin?,
+) {
+    constructor(
+        parts: List<InputPart>,
+        answering: String? = null,
+        shown: String? = null,
+    ) : this(parts, answering, shown, origin = null)
+
     init { require(parts.isNotEmpty()) { "Input must contain at least one part" } }
 
     companion object {

@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.runtime.thread
 
 import cc.noharry.agent.Approval
@@ -15,6 +17,7 @@ internal class PublicApproval(private val original: Approval, private val text: 
     override val status get() = original.status
     override val state get() = original.state
     override val alwaysAsk get() = original.alwaysAsk
+    override val origin get() = original.origin
     override fun equals(other: Any?): Boolean = other is PublicApproval && original == other.original
     override fun hashCode(): Int = original.hashCode()
     override suspend fun approve(scope: ApprovalScope) = original.approve(scope)

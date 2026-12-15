@@ -602,8 +602,15 @@ private const val TOOL_NAME_HASH_CHARS = 8
 private fun toolsPayloadJson(tools: List<JsonObject>): String =
     tools.joinToString(prefix = "{\"tools\":[\n", separator = ",\n", postfix = "\n]}")
 
+@OptIn(ExperimentalAgentRuntimeApi::class)
 internal fun MaterializerContext.toMcpCallContext(operationId: String = ""): ToolCallContext =
-    ToolCallContext(sessionId = sessionId, runId = runId, requestId = requestId, operationId = operationId)
+    ToolCallContext(
+        sessionId = sessionId,
+        runId = runId,
+        requestId = requestId,
+        operationId = operationId,
+        origin = effectiveInputOrigin,
+    )
 
 private fun MaterializerContext.toMcpInitializeContext(): ToolInitializeContext =
     ToolInitializeContext(sessionId = sessionId, runId = runId, requestId = requestId)

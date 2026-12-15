@@ -274,6 +274,10 @@ internal class NativeLoopLog(
     fun retry(attempt: Int, delayMillis: Long, model: ModelRef?, fallback: ModelRef?, noticeAttempt: Int = attempt) =
         calls.retry(attempt, delayMillis, model, fallback, noticeAttempt)
 
+    /** Discards provisional streamed items of a failed attempt before a retry or fallback attempt starts. */
+    fun invalidateAttempt(attemptId: String, itemIds: List<String>, reason: String) =
+        log.invalidateAttempt(attemptId, itemIds, reason)
+
     /** What the compactors log with after the run's model [round]; [suffix] is the context the prompt was joined with. */
     fun compaction(round: Int, client: ModelClient?, suffix: () -> String): CompactionLog =
         CompactionLog(calls, round, client) { prompt -> ModelCalls.systemParts(prompt, suffix()) }

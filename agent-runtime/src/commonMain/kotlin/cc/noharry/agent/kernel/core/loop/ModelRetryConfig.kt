@@ -6,6 +6,7 @@ internal data class ModelRetryConfig(
     val initialBackoffMillis: Long = DEFAULT_MODEL_RETRY_INITIAL_BACKOFF_MILLIS,
     val maxBackoffMillis: Long = DEFAULT_MODEL_RETRY_MAX_BACKOFF_MILLIS,
     val fallbackChain: List<ModelRef> = emptyList(),
+    val retryAfterVisibleOutput: Boolean = true,
 ) {
     init {
         require(maxAttempts > 0) { "model retry maxAttempts must be positive." }

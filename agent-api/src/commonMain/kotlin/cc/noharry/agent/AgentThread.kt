@@ -97,7 +97,19 @@ interface AgentThread {
  * [shown] is the input as the person gave or saw it when it differs from the text the model gets, kept on the steering
  * item's [ThreadItem.UserMessage.shown].
  */
-data class SteerOptions(val requestId: String? = null, val answering: String? = null, val shown: String? = null) {
+data class SteerOptions(
+    val requestId: String? = null,
+    val answering: String? = null,
+    val shown: String? = null,
+    @property:ExperimentalAgentRuntimeApi
+    val origin: InputOrigin?,
+) {
+    constructor(
+        requestId: String? = null,
+        answering: String? = null,
+        shown: String? = null,
+    ) : this(requestId, answering, shown, origin = null)
+
     init { require(requestId == null || requestId.isNotBlank()) { "Steering request id must not be blank" } }
 }
 

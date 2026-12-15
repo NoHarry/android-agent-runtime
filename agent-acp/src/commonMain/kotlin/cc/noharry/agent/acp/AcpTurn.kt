@@ -42,6 +42,7 @@ internal class AcpTurn(
             // Output so far comes with the completed call, not again with every update.
             is ThreadEvent.ItemUpdated -> (event.item as? ThreadItem.ToolCall)?.let { tool(it.copy(output = null)) }
             is ThreadEvent.ItemCompleted -> completed(event.item, replay = false)
+            is ThreadEvent.OutputInvalidated -> event.itemIds.forEach { id -> kinds.remove(id); streamed.remove(id) }
             else -> Unit
         }
     }

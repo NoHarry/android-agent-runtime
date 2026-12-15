@@ -306,8 +306,13 @@ internal class DefaultAgentRuntime(
     /** Execution [executionId] is a span of [log], a thread's: its state and diagnostics are read from there (P7). */
     internal fun locate(executionId: String, log: cc.noharry.agent.runtime.log.ThreadLog) = runSpans.locate(executionId, log)
 
-    internal suspend fun notifyTurnFinished(result: cc.noharry.agent.TurnResult, sessionId: String, executionId: String) {
-        hookChain.onTurnFinished(result, cc.noharry.agent.spi.HookContext(sessionId, executionId, result.turnId))
+    internal suspend fun notifyTurnFinished(
+        result: cc.noharry.agent.TurnResult,
+        sessionId: String,
+        executionId: String,
+        origin: cc.noharry.agent.InputOrigin? = null,
+    ) {
+        hookChain.onTurnFinished(result, cc.noharry.agent.spi.HookContext(sessionId, executionId, result.turnId, origin = origin))
     }
 
     internal fun runThread(
@@ -715,7 +720,13 @@ internal class DefaultAgentRuntime(
         request: AgentRequest,
     ): Boolean {
         val confirmation = confirmationTemplate ?: return false
-        val pending = confirmationStore.create(started.runId, request.sessionId, confirmation.expiresInMillis, CONFIGURED_CONFIRMATION_PROMPT)
+        val pending = confirmationStore.create(
+            started.runId,
+            request.sessionId,
+            confirmation.expiresInMillis,
+            CONFIGURED_CONFIRMATION_PROMPT,
+            origin = request.effectiveInputOrigin,
+        )
         runtimeIo {
             runStateController.markWaitingConfirmation(
                 started = started,
@@ -774,6 +785,7 @@ internal class DefaultAgentRuntime(
             prompt = outcome.prompt,
             toolName = outcome.pendingToolUse?.toolUse?.toolName,
             argumentsJson = outcome.pendingToolUse?.toolUse?.argumentsJson,
+            origin = outcome.pendingToolUse?.context?.effectiveInputOrigin ?: request.effectiveInputOrigin,
         )
         runtimeIo {
             runStateController.markWaitingConfirmation(
@@ -807,6 +819,7 @@ internal class DefaultAgentRuntime(
             prompt = outcome.prompt,
             toolName = outcome.pendingToolUse?.toolUse?.toolName,
             argumentsJson = outcome.pendingToolUse?.toolUse?.argumentsJson,
+            origin = outcome.pendingToolUse?.context?.effectiveInputOrigin,
         )
         runtimeIo {
             runStateController.recordNativeLoopSummary(snapshot.runId, outcome.summary)

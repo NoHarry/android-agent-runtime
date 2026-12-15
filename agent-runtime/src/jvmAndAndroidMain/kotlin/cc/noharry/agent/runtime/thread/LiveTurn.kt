@@ -45,6 +45,7 @@ internal class LiveTurn(
     private val emitted = LinkedHashMap<String, ThreadItem>()
     private val streamed = HashMap<String, StringBuilder>()
     private val streamRedactors = HashMap<String, ViewTextStream>()
+    private val streamAttempts = HashMap<String, String>()
     private val held = ArrayList<ThreadEvent>()
     private var begun = false
 
@@ -85,7 +86,7 @@ internal class LiveTurn(
         if (items.usage != usage) items.usage?.let { offer(ThreadEvent.UsageUpdated(turnId, it.toUsage())) }
     }
 
-    override fun delta(itemId: String, reasoning: Boolean, text: String) = synchronized(lock) {
+    override fun delta(itemId: String, reasoning: Boolean, text: String, attemptId: String?) = synchronized(lock) {
         if (itemId !in emitted && itemId !in items.items) {
             val started = if (reasoning) ThreadItem.Reasoning(itemId, turnId, "") else ThreadItem.AgentMessage(itemId, turnId, "")
             emitted[itemId] = started
@@ -93,10 +94,32 @@ internal class LiveTurn(
             offer(ThreadEvent.ItemStarted(started))
         }
         if (emitted[itemId]?.status != ItemStatus.IN_PROGRESS) return@synchronized
+        if (attemptId != null) streamAttempts[itemId] = attemptId
         val stream = streamRedactors.getOrPut(itemId) {
             ViewTextStream(log?.store?.secrets, reads::publicText)
         }
-        emitDelta(itemId, stream.append(text))
+        emitDelta(itemId, stream.append(text), attemptId ?: streamAttempts[itemId])
+    }
+
+    override fun invalidateAttempt(attemptId: String, itemIds: List<String>, reason: String) = synchronized(lock) {
+        val invalidated = itemIds.distinct().filter { it in emitted }
+        if (invalidated.isEmpty()) return@synchronized
+        for (id in invalidated) {
+            streamRedactors.remove(id)
+            streamAttempts.remove(id)
+            val current = emitted[id]
+            if (current != null && current.status == ItemStatus.IN_PROGRESS) {
+                val closed = when (current) {
+                    is ThreadItem.AgentMessage -> current.copy(text = streamed[id]?.toString() ?: current.text, status = ItemStatus.FAILED)
+                    is ThreadItem.Reasoning -> current.copy(text = streamed[id]?.toString() ?: current.text, status = ItemStatus.FAILED)
+                    else -> current
+                }
+                emitted[id] = closed
+                offer(ThreadEvent.ItemCompleted(closed))
+            }
+            streamed.remove(id)
+        }
+        offer(ThreadEvent.OutputInvalidated(turnId, attemptId, invalidated, reason))
     }
 
     /** Output an exec script printed (already redacted), as a delta of the exec call running now. */
@@ -104,7 +127,7 @@ internal class LiveTurn(
         val call = emitted.values.lastOrNull { it is ThreadItem.ToolCall && it.source == ToolSource.EXEC && it.status == ItemStatus.IN_PROGRESS }
         call?.let {
             val stream = streamRedactors.getOrPut(it.id) { ViewTextStream(log?.store?.secrets, reads::publicText) }
-            emitDelta(it.id, stream.append(text))
+            emitDelta(it.id, stream.append(text), attemptId = null)
         }
     }
 
@@ -235,19 +258,21 @@ internal class LiveTurn(
         return if (waiting.id == item.id && waiting.state == cc.noharry.agent.ApprovalState.PENDING) PublicApproval(waiting, reads::publicText) else item
     }
 
-    private fun emitDelta(id: String, text: String) {
+    private fun emitDelta(id: String, text: String, attemptId: String? = null) {
         if (text.isEmpty()) return
         streamed[id]?.append(text)
-        offer(ThreadEvent.ItemDelta(id, text))
+        offer(ThreadEvent.ItemDelta(id, text, attemptId))
     }
 
     private fun finishStream(id: String) {
-        streamRedactors.remove(id)?.let { emitDelta(id, it.finish()) }
+        val attemptId = streamAttempts.remove(id)
+        streamRedactors.remove(id)?.let { emitDelta(id, it.finish(), attemptId) }
     }
 
     private fun finishStreams() {
-        streamRedactors.forEach { (id, stream) -> emitDelta(id, stream.finish()) }
+        streamRedactors.forEach { (id, stream) -> emitDelta(id, stream.finish(), streamAttempts.remove(id)) }
         streamRedactors.clear()
+        streamAttempts.clear()
     }
 
     private fun offer(event: ThreadEvent) {

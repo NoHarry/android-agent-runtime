@@ -162,6 +162,7 @@ internal class NativeToolLoop(
         )
         // First-user invariant: single initial user message = exact AgentRequest.input bytes.
         val input = ModelMessage(role = "user", content = request.input, images = request.inputImages)
+        val originState = request.inputOriginState ?: InputOriginState(request.inputOrigin)
         val toolContext = MaterializerContext(
             sessionId = request.sessionId,
             runId = runId,
@@ -170,6 +171,8 @@ internal class NativeToolLoop(
             modelRef = request.modelRef,
             approvalPolicy = request.approvalPolicy,
             approvalState = request.approvalState,
+            inputOrigin = originState.current(),
+            inputOriginState = originState,
         )
         sessionRecorder.appendMessage(toolContext, input)
         // The run's requests start with the thread's history from here; its input is the first message of its own.
@@ -354,7 +357,12 @@ internal class NativeToolLoop(
                 }
                 // The run ends here: its history keeps what it did, with a notice of why (2.3, "Runs 0.5 never recorded").
                 log.failed(emptyList(), failedRunNotice(failure.code))
-                return terminalOutcome(hookContext, failed(runId, failure), summaryBuilder.build(), publicEvents)
+                return terminalOutcome(
+                    toolContext.toHookContext(approvedConfirmation = hookContext.approvedConfirmation),
+                    failed(runId, failure),
+                    summaryBuilder.build(),
+                    publicEvents,
+                )
             }
             appendSteeringInputs(toolContext, publicEvents, afterWithheldFinish = withheldFinish != null)
             val promptStarted = System.nanoTime()
@@ -419,7 +427,7 @@ internal class NativeToolLoop(
                     if (round.closesChecklist) todoStore.closeChecklistOnSuccess(toolContext.sessionId, result, log.own() + round.messages, ::checklistClosed, nowEpochMillis)
                     log.finished(round.messages, ModelMessage(role = "assistant", content = round.response))
                     return terminalOutcome(
-                        hookContext,
+                        toolContext.toHookContext(approvedConfirmation = hookContext.approvedConfirmation),
                         result,
                         summaryBuilder.build(),
                         publicEvents,
@@ -438,7 +446,7 @@ internal class NativeToolLoop(
                     // The calls the failed round ran did happen; a notice, not the error text as the model's own words, ends it.
                     log.failed(round.messages, failedRunNotice(round.failure.code))
                     return terminalOutcome(
-                        hookContext,
+                        toolContext.toHookContext(approvedConfirmation = hookContext.approvedConfirmation),
                         failed(runId, round.failure).copy(
                             completion = obligationLedger.summarize(RuntimeCompletionOutcome.FAILED),
                         ),
@@ -527,6 +535,7 @@ internal class NativeToolLoop(
         request: cc.noharry.agent.runtime.log.RoundRequest = cc.noharry.agent.runtime.log.RoundRequest(listOf(systemPrompt), 0),
     ): ModelRetryRound {
         val candidates = modelRetryConfig.candidates(modelRef)
+        val allowRetryAfterVisible = modelRetryConfig.retryAfterVisibleOutput && loopSettings.resolvedLimits.retryAfterVisibleOutput
         var lastFailure: RoundOutcome.Failed? = null
         var sent = 0 // The round's attempts, counted on across fallback models (2.3).
         for ((candidateIndex, candidate) in candidates.withIndex()) {
@@ -545,12 +554,13 @@ internal class NativeToolLoop(
                     obligationLedger = obligationLedger,
                     request = request.copy(attempt = ++sent, fallback = candidateIndex > 0 && attempt == 1),
                 )
-                if (round !is RoundOutcome.Failed || !round.isRetryableModelFailure()) {
+                if (round !is RoundOutcome.Failed || !round.isRetryableModelFailure(allowRetryAfterVisible)) {
                     return ModelRetryRound(round, candidate)
                 }
                 currentCoroutineContext().ensureActive()
                 lastFailure = round
                 if (attempt < modelRetryConfig.maxAttempts) {
+                    invalidateProvisionalOutput(round)
                     val delayMillis = modelRetryConfig.delayMillis(attempt)
                     log.retry(sent + 1, delayMillis, candidate, null, noticeAttempt = attempt + 1)
                     publicEvents.recordRetryAttempted(
@@ -567,6 +577,7 @@ internal class NativeToolLoop(
             val fallback = candidates.getOrNull(candidateIndex + 1)
             if (fallback != null && lastFailure != null) {
                 currentCoroutineContext().ensureActive()
+                invalidateProvisionalOutput(lastFailure)
                 val delayMillis = modelRetryConfig.delayMillis(modelRetryConfig.maxAttempts)
                 log.retry(sent + 1, delayMillis, candidate, fallback, noticeAttempt = 1)
                 publicEvents.recordRetryAttempted(
@@ -586,6 +597,12 @@ internal class NativeToolLoop(
             ),
             candidates.lastOrNull(),
         )
+    }
+
+    private fun invalidateProvisionalOutput(round: RoundOutcome.Failed) {
+        val attemptId = round.attemptId ?: return
+        if (round.provisionalItemIds.isEmpty()) return
+        log.invalidateAttempt(attemptId, round.provisionalItemIds, round.failure.code)
     }
 
     private suspend fun delayIfNeeded(delayMillis: Long) {
@@ -620,6 +637,7 @@ internal class NativeToolLoop(
         val inputs = steeringQueue.drain(toolContext.runId)
         steeringQueue.projectPublic(toolContext.runId, publicEvents)
         if (inputs.isEmpty()) return
+        inputs.forEach { input -> toolContext.inputOriginState?.merge(input.origin) }
         val framed = if (afterWithheldFinish) listOf(ModelMessage(role = "user", content = WITHHELD_FINISH_NOTE)) else emptyList()
         for ((message, input) in framed.map { it to null } + inputs.map { ModelMessage(role = "user", content = it.toModelMessageContent()) to it }) {
             sessionRecorder.appendMessage(toolContext, message)
@@ -651,7 +669,7 @@ internal class NativeToolLoop(
         val result = completed(runId, finish.response, obligationLedger.summarize(finish.completionOutcome))
         if (finish.closesChecklist) todoStore.closeChecklistOnSuccess(toolContext.sessionId, result, history, ::checklistClosed, nowEpochMillis)
         return terminalOutcome(
-            hookContext,
+            toolContext.toHookContext(approvedConfirmation = hookContext.approvedConfirmation),
             result,
             summaryBuilder.build(),
             publicEvents,

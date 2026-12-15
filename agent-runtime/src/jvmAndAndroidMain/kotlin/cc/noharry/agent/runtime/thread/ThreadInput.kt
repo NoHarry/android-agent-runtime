@@ -10,7 +10,15 @@ internal fun TurnInput.snapshot(): TurnInput = copy(parts = parts.map {
     if (it is InputPart.Image) it.copy(bytes = it.bytes.copyOf()) else it
 })
 
-internal fun threadRequest(record: ThreadRecord, input: TurnInput, options: TurnOptions, turnId: String, executionId: String, approvalState: cc.noharry.agent.spi.ApprovalPolicyState): AgentRequest {
+internal fun threadRequest(
+    record: ThreadRecord,
+    input: TurnInput,
+    options: TurnOptions,
+    turnId: String,
+    executionId: String,
+    approvalState: cc.noharry.agent.spi.ApprovalPolicyState,
+    inputOriginState: cc.noharry.agent.kernel.core.tools.InputOriginState? = null,
+): AgentRequest {
     val text = input.parts.mapNotNull {
         when (it) {
             is InputPart.Text -> it.text
@@ -24,6 +32,7 @@ internal fun threadRequest(record: ThreadRecord, input: TurnInput, options: Turn
         workspaceId = record.options.workspace, currentStateKeys = options.currentStateKeys,
         sessionRunConflictPolicy = options.onConflict, instructions = record.options.instructions,
         approvalPolicy = approvalState.policy, approvalState = approvalState,
+        inputOrigin = input.origin, inputOriginState = inputOriginState,
         inputImages = input.parts.filterIsInstance<InputPart.Image>().mapIndexed { index, image ->
             ModelImage(image.bytes, image.mimeType, "thread:${record.id}/$turnId/image/$index")
         },

@@ -116,7 +116,7 @@ internal class DefaultAgentThread(
         if (completed.mailbox == null) replay(completed.result)
         else try {
             withContext(NonCancellable) {
-                try { runtime.engine.notifyTurnFinished(completed.result, id, checkNotNull(completed.executionId)) } catch (_: CancellationException) { }
+                try { runtime.engine.notifyTurnFinished(completed.result, id, checkNotNull(completed.executionId), completed.origin) } catch (_: CancellationException) { }
             }
             completed.mailbox.emit(completed.result.terminalEvent(), awaitDelivery = false)
         } finally { completed.mailbox.close() }
@@ -150,7 +150,7 @@ internal class DefaultAgentThread(
 
     private suspend fun ProducerScope<ThreadEvent>.execute(input: TurnInput, options: TurnOptions, turnId: String): FinishedThreadTurn {
         val mailbox = ThreadEventMailbox(this)
-        val turn = ActiveThreadTurn(turnId, defaults, runtime, generation).also {
+        val turn = ActiveThreadTurn(turnId, defaults, runtime, generation, input.origin).also {
             it.approvalState.policy = options.approvalPolicy ?: defaults.approvalPolicy ?: ApprovalPolicy.ASK
         }
         val seed = withContext(Dispatchers.IO) {
@@ -177,7 +177,7 @@ internal class DefaultAgentThread(
             try { job.start(); job.join() } catch (_: CancellationException) { turn.cancel() }
             return withContext(NonCancellable) {
                 job.join()
-                FinishedThreadTurn(finalizeTurn(turn), mailbox, turn.executionId)
+                FinishedThreadTurn(finalizeTurn(turn), mailbox, turn.executionId, turn.effectiveOrigin)
             }
         } catch (failure: Throwable) {
             mailbox.close()
@@ -236,7 +236,7 @@ internal class DefaultAgentThread(
                 throw ThreadInputException("QUESTION_NOT_FOUND", "The question is not pending in this thread.")
             }
             val resolved = resolveThreadAttachments(input) { sha -> withContext(Dispatchers.IO) { log.readBlob(sha) } }
-            val request = threadRequest(record, resolved, options, turn.id, turn.executionId, turn.approvalState)
+            val request = threadRequest(record, resolved, options, turn.id, turn.executionId, turn.approvalState, turn.inputOriginState)
             if (request.inputImages.isNotEmpty() && (!runtime.imageInputEnabled || !runtime.supportsImages(request.modelRef))) {
                 turn.ended(TurnStatus.FAILED, TurnError("IMAGE_INPUT_UNSUPPORTED", "The selected model does not accept image input."))
                 return
@@ -415,7 +415,7 @@ internal class DefaultAgentThread(
         val questionId = question?.let { turn.log?.questionId(it.id) ?: return SteerResult.QUESTION_NOT_FOUND }
         val requestId = options.requestId ?: UUID.randomUUID().toString()
         options.shown?.let { turn.steeringShown.putIfAbsent(requestId, it) }
-        val result = turn.postInput(PostUserInputRequest(turn.executionId, requestId, text, id, questionId))
+        val result = turn.postInput(PostUserInputRequest(turn.executionId, requestId, text, id, questionId, options.origin))
         return when (result) {
             PostUserInputResult.Accepted, PostUserInputResult.Duplicate -> SteerResult.ACCEPTED
             is PostUserInputResult.Rejected -> when (result.code) {
@@ -491,7 +491,10 @@ internal data class TurnEnd(
 )
 
 private data class FinishedThreadTurn(
-    val result: TurnResult, val mailbox: ThreadEventMailbox? = null, val executionId: String? = null,
+    val result: TurnResult,
+    val mailbox: ThreadEventMailbox? = null,
+    val executionId: String? = null,
+    val origin: InputOrigin? = null,
 )
 
 private fun TurnResult.failed(error: TurnError): TurnResult = copy(

@@ -1,7 +1,11 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.runtime.thread
 
+import cc.noharry.agent.InputOrigin
 import cc.noharry.agent.TurnError
 import cc.noharry.agent.ThreadOptions
+import cc.noharry.agent.kernel.core.tools.InputOriginState
 import cc.noharry.agent.spi.PostUserInputRequest
 import cc.noharry.agent.spi.PostUserInputResult
 import cc.noharry.agent.runtime.log.ThreadLogs
@@ -54,11 +58,14 @@ internal class ActiveThreadTurn(
     val options: ThreadOptions,
     val owner: DefaultThreadRuntime,
     val generation: Long,
+    initialOrigin: InputOrigin? = null,
 ) {
     private val steeringMutex = Mutex()
     private val receivedInputs = linkedMapOf<String, PostUserInputRequest>()
     val executionId: String = java.util.UUID.randomUUID().toString()
     val approvalState = cc.noharry.agent.spi.ApprovalPolicyState(options.approvalPolicy ?: cc.noharry.agent.ApprovalPolicy.ASK)
+    val inputOriginState = InputOriginState(initialOrigin)
+    val effectiveOrigin: InputOrigin? get() = inputOriginState.current()
     var job: Job? = null
     /** The turn's events as its span's records apply ([LiveTurn]), and their way to the collector. */
     @Volatile var live: LiveTurn? = null
@@ -88,6 +95,7 @@ internal class ActiveThreadTurn(
             receivedInputs.getOrPut(request.requestId) { request }
         }
         if (result == PostUserInputResult.Accepted) {
+            inputOriginState.merge(request.origin)
             try {
                 log?.flush()
             } catch (_: cc.noharry.agent.runtime.log.LogFailedException) {

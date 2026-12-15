@@ -116,7 +116,12 @@ internal suspend fun prefetchProvider(
                 tools.first().provider,
                 ToolPrefetchRequest(
                     input, tools.map { it.descriptor },
-                    ToolCallContext(context.sessionId, context.runId, context.requestId), maxTools,
+                    ToolCallContext(
+                        context.sessionId,
+                        context.runId,
+                        context.requestId,
+                        origin = context.effectiveInputOrigin,
+                    ), maxTools,
                 ), trace,
             )
         }

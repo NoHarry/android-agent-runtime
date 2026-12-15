@@ -131,6 +131,7 @@ internal fun MaterializerContext.toHookContext(approvedConfirmation: Boolean = f
     runId = runId,
     requestId = requestId,
     approvedConfirmation = approvedConfirmation,
+    origin = effectiveInputOrigin,
 )
 
 internal fun ToolSource.toDynamicToolSource(): DynamicToolSource? = when (this) {
@@ -256,6 +257,9 @@ internal sealed interface RoundOutcome {
         val toolResultsCommitted: Boolean = false,
         /** The calls this round ran before it failed, with their results: they happened, so the history keeps them. */
         val messages: List<ModelMessage> = emptyList(),
+        val visibleTextEmitted: Boolean = false,
+        val attemptId: String? = null,
+        val provisionalItemIds: List<String> = emptyList(),
     ) : RoundOutcome
 
     data class RequiresConfirmation(
@@ -365,8 +369,11 @@ internal data class ModelRetryRound(
     val modelRef: cc.noharry.agent.spi.model.ModelRef?,
 )
 
-internal fun RoundOutcome.Failed.isRetryableModelFailure(): Boolean =
-    modelFailure && failure.recoverable && !toolResultsCommitted
+internal fun RoundOutcome.Failed.isRetryableModelFailure(
+    retryAfterVisibleOutput: Boolean = true,
+): Boolean =
+    modelFailure && failure.recoverable && !toolResultsCommitted &&
+        (retryAfterVisibleOutput || !visibleTextEmitted)
 
 /** An output directive, as distinct from a mention of JSON in the data being processed. */
 private val JSON_ANSWER_DIRECTIVE = Regex(

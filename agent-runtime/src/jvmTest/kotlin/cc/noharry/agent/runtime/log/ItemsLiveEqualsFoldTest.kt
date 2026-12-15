@@ -295,6 +295,10 @@ class ItemsLiveEqualsFoldTest {
     private fun live(events: List<ThreadEvent>): List<ThreadItem> {
         val items = LinkedHashMap<String, ThreadItem>()
         events.forEach { event ->
+            if (event is ThreadEvent.OutputInvalidated) {
+                event.itemIds.forEach(items::remove)
+                return@forEach
+            }
             val item = when (event) {
                 is ThreadEvent.ItemStarted -> event.item
                 is ThreadEvent.ItemUpdated -> event.item

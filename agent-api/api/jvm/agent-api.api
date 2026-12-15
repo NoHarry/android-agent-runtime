@@ -79,6 +79,7 @@ public abstract class cc/noharry/agent/Approval : cc/noharry/agent/PendingReques
 	public fun getAlwaysAsk ()Z
 	public abstract fun getArguments ()Ljava/lang/String;
 	public abstract fun getDomain ()Ljava/lang/String;
+	public fun getOrigin ()Lcc/noharry/agent/InputOrigin;
 	public abstract fun getReason ()Ljava/lang/String;
 	public fun getState ()Lcc/noharry/agent/ApprovalState;
 	public abstract fun getTool ()Ljava/lang/String;
@@ -155,6 +156,79 @@ public abstract interface class cc/noharry/agent/HostLog {
 
 public final class cc/noharry/agent/HostLog$DefaultImpls {
 	public static synthetic fun events$default (Lcc/noharry/agent/HostLog;JLjava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public abstract interface class cc/noharry/agent/InputOrigin {
+	public static final field Companion Lcc/noharry/agent/InputOrigin$Companion;
+	public static final field MAX_ATTRIBUTES I
+	public static final field MAX_IDENTIFIER_LENGTH I
+	public static final field MAX_KEY_LENGTH I
+	public static final field MAX_VALUE_LENGTH I
+	public static final field MIXED_INPUT_ORIGINS_REASON Ljava/lang/String;
+	public abstract fun getAttributes ()Ljava/util/Map;
+}
+
+public final class cc/noharry/agent/InputOrigin$Ambiguous : cc/noharry/agent/InputOrigin {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Lcc/noharry/agent/InputOrigin$Ambiguous;
+	public static synthetic fun copy$default (Lcc/noharry/agent/InputOrigin$Ambiguous;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/InputOrigin$Ambiguous;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAttributes ()Ljava/util/Map;
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/InputOrigin$Companion {
+	public static final field MAX_ATTRIBUTES I
+	public static final field MAX_IDENTIFIER_LENGTH I
+	public static final field MAX_KEY_LENGTH I
+	public static final field MAX_VALUE_LENGTH I
+	public static final field MIXED_INPUT_ORIGINS_REASON Ljava/lang/String;
+	public final fun merge (Lcc/noharry/agent/InputOrigin;Lcc/noharry/agent/InputOrigin;)Lcc/noharry/agent/InputOrigin;
+}
+
+public final class cc/noharry/agent/InputOrigin$External : cc/noharry/agent/InputOrigin {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Lcc/noharry/agent/InputOrigin$External;
+	public static synthetic fun copy$default (Lcc/noharry/agent/InputOrigin$External;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/InputOrigin$External;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAttributes ()Ljava/util/Map;
+	public final fun getSource ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/InputOrigin$Typed : cc/noharry/agent/InputOrigin {
+	public fun <init> (Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;)Lcc/noharry/agent/InputOrigin$Typed;
+	public static synthetic fun copy$default (Lcc/noharry/agent/InputOrigin$Typed;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/InputOrigin$Typed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAttributes ()Ljava/util/Map;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/InputOrigin$Voice : cc/noharry/agent/InputOrigin {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/util/Map;)Lcc/noharry/agent/InputOrigin$Voice;
+	public static synthetic fun copy$default (Lcc/noharry/agent/InputOrigin$Voice;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/InputOrigin$Voice;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getAttributes ()Ljava/util/Map;
+	public final fun getChannelId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public abstract interface class cc/noharry/agent/InputPart {
@@ -365,16 +439,19 @@ public final class cc/noharry/agent/SideUsage {
 }
 
 public final class cc/noharry/agent/SteerOptions {
-	public fun <init> ()V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/SteerOptions;
-	public static synthetic fun copy$default (Lcc/noharry/agent/SteerOptions;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/SteerOptions;
+	public final fun component4 ()Lcc/noharry/agent/InputOrigin;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)Lcc/noharry/agent/SteerOptions;
+	public static synthetic fun copy$default (Lcc/noharry/agent/SteerOptions;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILjava/lang/Object;)Lcc/noharry/agent/SteerOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswering ()Ljava/lang/String;
+	public final fun getOrigin ()Lcc/noharry/agent/InputOrigin;
 	public final fun getRequestId ()Ljava/lang/String;
 	public final fun getShown ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -409,11 +486,14 @@ public final class cc/noharry/agent/ThreadEvent$ItemCompleted : cc/noharry/agent
 
 public final class cc/noharry/agent/ThreadEvent$ItemDelta : cc/noharry/agent/ThreadEvent {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/ThreadEvent$ItemDelta;
-	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadEvent$ItemDelta;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/ThreadEvent$ItemDelta;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/ThreadEvent$ItemDelta;
+	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadEvent$ItemDelta;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/ThreadEvent$ItemDelta;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttemptId ()Ljava/lang/String;
 	public final fun getItemId ()Ljava/lang/String;
 	public final fun getText ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -438,6 +518,23 @@ public final class cc/noharry/agent/ThreadEvent$ItemUpdated : cc/noharry/agent/T
 	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadEvent$ItemUpdated;Lcc/noharry/agent/ThreadItem;ILjava/lang/Object;)Lcc/noharry/agent/ThreadEvent$ItemUpdated;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getItem ()Lcc/noharry/agent/ThreadItem;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/ThreadEvent$OutputInvalidated : cc/noharry/agent/ThreadEvent {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/ThreadEvent$OutputInvalidated;
+	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadEvent$OutputInvalidated;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/ThreadEvent$OutputInvalidated;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAttemptId ()Ljava/lang/String;
+	public final fun getItemIds ()Ljava/util/List;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
 }
@@ -792,13 +889,17 @@ public final class cc/noharry/agent/TurnInput {
 	public static final field Companion Lcc/noharry/agent/TurnInput$Companion;
 	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/util/List;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/TurnInput;
-	public static synthetic fun copy$default (Lcc/noharry/agent/TurnInput;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/TurnInput;
+	public final fun component4 ()Lcc/noharry/agent/InputOrigin;
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)Lcc/noharry/agent/TurnInput;
+	public static synthetic fun copy$default (Lcc/noharry/agent/TurnInput;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILjava/lang/Object;)Lcc/noharry/agent/TurnInput;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswering ()Ljava/lang/String;
+	public final fun getOrigin ()Lcc/noharry/agent/InputOrigin;
 	public final fun getParts ()Ljava/util/List;
 	public final fun getShown ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -1002,14 +1103,18 @@ public abstract interface annotation class cc/noharry/agent/spi/ExperimentalAgen
 public final class cc/noharry/agent/spi/HookContext {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLcc/noharry/agent/InputOrigin;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLcc/noharry/agent/InputOrigin;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Z
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)Lcc/noharry/agent/spi/HookContext;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/HookContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/spi/HookContext;
+	public final fun component5 ()Lcc/noharry/agent/InputOrigin;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLcc/noharry/agent/InputOrigin;)Lcc/noharry/agent/spi/HookContext;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/HookContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLcc/noharry/agent/InputOrigin;ILjava/lang/Object;)Lcc/noharry/agent/spi/HookContext;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getApprovedConfirmation ()Z
+	public final fun getOrigin ()Lcc/noharry/agent/InputOrigin;
 	public final fun getRequestId ()Ljava/lang/String;
 	public final fun getRunId ()Ljava/lang/String;
 	public final fun getSessionId ()Ljava/lang/String;
@@ -2995,14 +3100,18 @@ public final class cc/noharry/agent/spi/ToolAnnotations {
 public final class cc/noharry/agent/spi/ToolCallContext {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/spi/ToolCallContext;
-	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolCallContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolCallContext;
+	public final fun component5 ()Lcc/noharry/agent/InputOrigin;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)Lcc/noharry/agent/spi/ToolCallContext;
+	public static synthetic fun copy$default (Lcc/noharry/agent/spi/ToolCallContext;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILjava/lang/Object;)Lcc/noharry/agent/spi/ToolCallContext;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getOperationId ()Ljava/lang/String;
+	public final fun getOrigin ()Lcc/noharry/agent/InputOrigin;
 	public final fun getRequestId ()Ljava/lang/String;
 	public final fun getRunId ()Ljava/lang/String;
 	public final fun getSessionId ()Ljava/lang/String;

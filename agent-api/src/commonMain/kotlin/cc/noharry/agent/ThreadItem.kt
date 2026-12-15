@@ -124,6 +124,9 @@ abstract class Approval : PendingRequest {
      * remembered, so a client offers no "always allow"; [ApprovalScope.THREAD] counts as [ApprovalScope.ONCE].
      */
     open val alwaysAsk: Boolean get() = false
+    /** Transient input origin of the live turn waiting on this approval; null on persisted/replayed approvals. */
+    @property:cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
+    open val origin: InputOrigin? get() = null
     abstract suspend fun approve(scope: ApprovalScope = ApprovalScope.ONCE): RespondResult
     abstract suspend fun deny(reason: String? = null): RespondResult
 }

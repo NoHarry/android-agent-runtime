@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.appserver.session
 import cc.noharry.agent.appserver.protocol.isTurnStart
 import cc.noharry.agent.appserver.evidence.DiagnosticEntry
@@ -367,6 +369,7 @@ internal class TranscriptStore(
                 upsertSdkItem(event.item, mode)
                 (event.item as? cc.noharry.agent.ThreadItem.UserMessage)?.requestId?.let(steering::remove)
             }
+            is cc.noharry.agent.ThreadEvent.OutputInvalidated -> invalidateSdkItems(event.itemIds)
             is cc.noharry.agent.ThreadEvent.ItemDelta -> {
                 val item = sdkSnapshots[event.itemId] ?: return
                 val updated = when (item) {
@@ -426,6 +429,15 @@ internal class TranscriptStore(
 
     internal fun forgetSteering(requestId: String) {
         steering.remove(requestId)
+    }
+
+    private fun invalidateSdkItems(itemIds: List<String>) {
+        for (itemId in itemIds) {
+            sdkSnapshots.remove(itemId)
+            val rowId = sdkItems.remove(itemId) ?: continue
+            liveRows.remove(rowId)
+            items.removeAll { it.id == rowId }
+        }
     }
 
     private fun upsertSdkItem(item: cc.noharry.agent.ThreadItem, mode: ConfirmationMode) {

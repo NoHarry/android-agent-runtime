@@ -148,6 +148,7 @@ internal class TurnItems(
                 if (!record.ignorable) throw e
             }
             RecordType.MODEL_RETRY -> ModelRetryRecord.decode(record, blobs).let { retry ->
+                step.invalidateRequest(retry.request)
                 val attempt = retry.noticeAttempt ?: retry.attempt
                 step.add(ItemJson.notice(record.seq.toString(), turnId, NoticeKind.RETRY, "Retry $attempt in ${retry.delayMs} ms",
                     NoticeDetails(attempt = attempt, delayMillis = retry.delayMs)))
@@ -226,6 +227,17 @@ internal class TurnItems(
             val item = items[id] ?: return
             items[id] = ItemJson.with(item, *changes)
             changed += id
+        }
+
+        /** Discards provisional text/reasoning blocks emitted by a failed [request] before retrying it. */
+        fun invalidateRequest(request: Long) {
+            val prefix = "$request."
+            val removed = items.entries
+                .filter { (id, item) -> id.startsWith(prefix) && (ItemJson.kind(item) == "agent" || ItemJson.kind(item) == "reasoning") }
+                .map { it.key }
+            removed.forEach(items::remove)
+            if (openMessage?.startsWith(prefix) == true) openMessage = null
+            if (anchor >= 0) anchor = anchor.coerceAtMost(items.size)
         }
 
         fun userMessage(message: UserMessageRecord) {

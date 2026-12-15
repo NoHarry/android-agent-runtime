@@ -90,8 +90,11 @@ internal data class AgentRequest(
     private val executionIdOverride: String? = null,
     val approvalPolicy: cc.noharry.agent.ApprovalPolicy = cc.noharry.agent.ApprovalPolicy.ASK,
     val approvalState: ApprovalPolicyState? = null,
+    val inputOrigin: cc.noharry.agent.InputOrigin? = null,
+    val inputOriginState: cc.noharry.agent.kernel.core.tools.InputOriginState? = null,
 ) {
     val executionId: String get() = executionIdOverride ?: requestId
+    val effectiveInputOrigin: cc.noharry.agent.InputOrigin? get() = inputOriginState?.current() ?: inputOrigin
 
     /** Safe Java constructor used by host smoke and typical three-field callers. */
     constructor(requestId: String, sessionId: String, input: String) : this(
@@ -294,6 +297,8 @@ internal data class PendingConfirmation(
     val argumentsJson: String? = null,
     /** Only the person can answer, every time; see [cc.noharry.agent.spi.HookDecision.RequireConfirmation.alwaysAsk]. */
     val alwaysAsk: Boolean = false,
+    /** Transient input origin of the turn waiting on this confirmation; never persisted to logs. */
+    val origin: cc.noharry.agent.InputOrigin? = null,
 )
 
 /** In-flight steering request. */
@@ -303,6 +308,7 @@ internal data class PostUserInputRequest(
     val text: String,
     val sessionId: String? = null,
     val questionId: String? = null,
+    val origin: cc.noharry.agent.InputOrigin? = null,
 )
 
 /** In-flight steering result. */

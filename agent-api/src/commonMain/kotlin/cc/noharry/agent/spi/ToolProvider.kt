@@ -2,6 +2,7 @@
 
 package cc.noharry.agent.spi
 
+import cc.noharry.agent.InputOrigin
 import cc.noharry.agent.spi.model.ModelImage
 
 /**
@@ -139,7 +140,17 @@ data class ToolCallContext(
      * of the same call and distinct across separate calls. Empty outside runtime dispatch.
      */
     val operationId: String = "",
-)
+    /** Transient input origin for the active turn; never persisted or derived from model arguments. */
+    @property:ExperimentalAgentRuntimeApi
+    val origin: InputOrigin?,
+) {
+    constructor(
+        sessionId: String,
+        runId: String,
+        requestId: String,
+        operationId: String = "",
+    ) : this(sessionId, runId, requestId, operationId, origin = null)
+}
 
 /** Tool-call result returned by providers. */
 data class ToolCallResult(

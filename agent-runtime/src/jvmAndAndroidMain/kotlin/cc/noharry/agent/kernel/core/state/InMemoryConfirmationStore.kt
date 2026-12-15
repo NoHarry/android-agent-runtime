@@ -1,4 +1,7 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.kernel.core.state
+import cc.noharry.agent.InputOrigin
 import cc.noharry.agent.spi.CancelPendingConfirmationRequest
 import cc.noharry.agent.spi.CancelPendingResult
 import cc.noharry.agent.spi.ConfirmationChoice
@@ -23,6 +26,7 @@ internal class InMemoryConfirmationStore(
         prompt: String = "",
         toolName: String? = null,
         argumentsJson: String? = null,
+        origin: InputOrigin? = null,
     ): PendingConfirmation = lock.withLock {
         val sequence = (nextSequenceByRunId[runId] ?: 0) + 1
         nextSequenceByRunId[runId] = sequence
@@ -37,6 +41,7 @@ internal class InMemoryConfirmationStore(
             prompt = prompt,
             toolName = toolName,
             argumentsJson = argumentsJson,
+            origin = origin,
         )
         records[pendingId] = ConfirmationRecord(pending)
         pending

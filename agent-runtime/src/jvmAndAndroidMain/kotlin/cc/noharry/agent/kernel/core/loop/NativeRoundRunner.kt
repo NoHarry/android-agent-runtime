@@ -96,6 +96,7 @@ internal class NativeRoundRunner(
         summaryBuilder.recordModelRound()
         val thinking = StringBuilder()
         val text = StringBuilder()
+        var visibleTextEmitted = false
         var thinkingSignature: String? = null
         val toolResults = mutableListOf<ModelMessage>()
         val pendingToolCalls = mutableListOf<ModelEvent.ToolCall>()
@@ -128,6 +129,7 @@ internal class NativeRoundRunner(
             client.complete(sent.request)
                 .collect roundEvents@{ received ->
                     val event = sent.accept(received) // Logged as it came; a call's id made unique within the response.
+                    if (event is ModelEvent.TextDelta && event.text.isNotEmpty()) visibleTextEmitted = true
                     steeringQueue.projectPublic(toolContext.runId, publicEvents)
                     sessionRecorder.recordModelStreamEvent(toolContext, received)
                     modelProbe.recordEvent(event)
@@ -210,6 +212,9 @@ internal class NativeRoundRunner(
                 modelFailure = true,
                 toolResultsCommitted = toolResults.isNotEmpty(),
                 messages = toolResults.withWireCalls(wireCalls).toList(),
+                visibleTextEmitted = visibleTextEmitted,
+                attemptId = sending?.attemptId ?: request.attemptId(),
+                provisionalItemIds = sending?.streamedItemIds().orEmpty(),
             )
         } catch (error: RuntimeException) {
             activeCancellationOrNull()?.let { throw cancelRound(timing, sending, it, toolResults, wireCalls) }

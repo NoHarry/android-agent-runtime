@@ -1,5 +1,8 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.spi
 
+import cc.noharry.agent.InputOrigin
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.TurnResult
 import kotlin.jvm.JvmOverloads
@@ -58,7 +61,17 @@ data class HookContext(
     /** Public turn id ([cc.noharry.agent.TurnResult.turnId]), scoped to [sessionId]. */
     val requestId: String,
     val approvedConfirmation: Boolean = false,
-)
+    /** Transient input origin for the active turn; never persisted or derived from model arguments. */
+    @property:ExperimentalAgentRuntimeApi
+    val origin: InputOrigin?,
+) {
+    constructor(
+        sessionId: String,
+        runId: String,
+        requestId: String,
+        approvedConfirmation: Boolean = false,
+    ) : this(sessionId, runId, requestId, approvedConfirmation, origin = null)
+}
 
 /** Host hook failure policy for pre-tool callbacks. */
 enum class HookFailurePolicy {
