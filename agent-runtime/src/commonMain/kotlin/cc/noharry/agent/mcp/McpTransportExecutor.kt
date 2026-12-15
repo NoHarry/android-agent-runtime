@@ -22,6 +22,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal data class McpRequestCredentials(
+    val userHeaders: Map<String, String> = emptyMap(),
+    val authHeader: String? = null,
+    val query: Map<String, String> = emptyMap(),
+)
+
 internal data class McpHttpExchangeResult(
     val statusCode: Int,
     val headers: Map<String, List<String>> = emptyMap(),
@@ -32,6 +38,7 @@ internal data class McpHttpExchangeResult(
     val transportError: Boolean = false,
     val causeMessage: String? = null,
     val invalidResponseReason: String? = null,
+    val usedCredentials: McpRequestCredentials? = null,
 ) {
     fun header(name: String): String? =
         headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value?.firstOrNull()
@@ -60,6 +67,7 @@ internal class McpTransportExecutor(
     private val authProvider: McpAuthProvider? = null,
     private val interactionHandler: McpInteractionHandler? = null,
     private val onNotification: (McpServerNotification) -> Unit = {},
+    private val sessionGeneration: () -> Long = { 0L },
 ) {
     val http: HttpTransport = http.forStrictSingleAttempt()
     private val idLock = PlatformReentrantLock()
@@ -80,18 +88,37 @@ internal class McpTransportExecutor(
         overrideAuthHeader: String? = null,
         interactive: Boolean = true,
     ): Map<String, String> {
+        val credentials = buildRequestCredentials(method, overrideAuthHeader, interactive)
+        return assembleRequestHeaders(credentials, protocolHeaders)
+    }
+
+    private suspend fun buildRequestCredentials(
+        method: String?,
+        overrideAuthHeader: String?,
+        interactive: Boolean,
+    ): McpRequestCredentials {
+        val startGen = sessionGeneration()
         val sanitizedUser = sanitizeUserHeaders(headersProvider())
+        val querySnapshot = LinkedHashMap(queryProvider())
         val authHeader = overrideAuthHeader ?: authProvider?.authorizationHeader(
             McpAuthContext(serverUrl = url, method = method, interactive = interactive),
         )
-        return buildMap {
-            putAll(sanitizedUser)
-            if (!authHeader.isNullOrBlank()) {
-                put("Authorization", sanitizeHeaderValue(authHeader))
-            }
-            protocolHeaders.forEach { (key, value) ->
-                put(key, sanitizeHeaderValue(value))
-            }
+        if (sessionGeneration() != startGen) {
+            throw CancellationException("MCP client closed while resolving credentials")
+        }
+        return McpRequestCredentials(sanitizedUser, authHeader, querySnapshot)
+    }
+
+    private fun assembleRequestHeaders(
+        credentials: McpRequestCredentials,
+        protocolHeaders: Map<String, String>,
+    ): Map<String, String> = buildMap {
+        putAll(credentials.userHeaders)
+        if (!credentials.authHeader.isNullOrBlank()) {
+            put("Authorization", sanitizeHeaderValue(credentials.authHeader))
+        }
+        protocolHeaders.forEach { (key, value) ->
+            put(key, sanitizeHeaderValue(value))
         }
     }
 
@@ -105,6 +132,7 @@ internal class McpTransportExecutor(
         reverseRpcHeaders: Map<String, String> = protocolHeaders,
         onSseMeta: ((lastEventId: String?, retryMs: Long?) -> Unit)? = null,
     ): McpHttpExchangeResult {
+        val startGen = sessionGeneration()
         val first = executePostOnce(
             method = method,
             message = message,
@@ -116,7 +144,7 @@ internal class McpTransportExecutor(
             reverseRpcHeaders = reverseRpcHeaders,
             onSseMeta = onSseMeta,
         )
-        if (authProvider == null || !isAuthChallengeStatus(first.statusCode)) return first
+        if (authProvider == null || !isAuthChallengeStatus(first.statusCode) || sessionGeneration() != startGen) return first
         val challenge = McpAuthChallenge.parse(first.statusCode, first.header("WWW-Authenticate"))
         val authCtx = McpAuthContext(
             serverUrl = url,
@@ -125,17 +153,20 @@ internal class McpTransportExecutor(
             interactive = interactive,
         )
         return when (val decision = authProvider.onAuthChallenge(authCtx, challenge)) {
-            is McpAuthRetryDecision.Retry -> executePostOnce(
-                method = method,
-                message = message,
-                protocolHeaders = protocolHeaders,
-                timeoutMillis = timeoutMillis,
-                idempotent = idempotent,
-                interactive = interactive,
-                overrideAuthHeader = decision.authorizationHeader,
-                reverseRpcHeaders = reverseRpcHeaders,
-                onSseMeta = onSseMeta,
-            )
+            is McpAuthRetryDecision.Retry -> {
+                if (sessionGeneration() != startGen) return first
+                executePostOnce(
+                    method = method,
+                    message = message,
+                    protocolHeaders = protocolHeaders,
+                    timeoutMillis = timeoutMillis,
+                    idempotent = idempotent,
+                    interactive = interactive,
+                    overrideAuthHeader = decision.authorizationHeader,
+                    reverseRpcHeaders = reverseRpcHeaders,
+                    onSseMeta = onSseMeta,
+                )
+            }
             is McpAuthRetryDecision.Fail -> first.copy(problem = decision.message)
         }
     }
@@ -143,17 +174,13 @@ internal class McpTransportExecutor(
     suspend fun sendDelete(
         protocolHeaders: Map<String, String>,
         timeoutMillis: Long,
+        boundCredentials: McpRequestCredentials? = null,
     ) {
-        val requestHeaders = try {
-            buildRequestHeaders(method = null, protocolHeaders = protocolHeaders, interactive = false)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return
-        }
+        val credentials = boundCredentials ?: McpRequestCredentials()
+        val requestHeaders = assembleRequestHeaders(credentials, protocolHeaders)
         val request = HttpRequest(
             method = "DELETE",
-            url = withQuery(url, queryProvider()),
+            url = withQuery(url, credentials.query),
             headers = requestHeaders,
             body = null,
             retryable = false,
@@ -178,14 +205,15 @@ internal class McpTransportExecutor(
         onStatus: ((statusCode: Int, headers: Map<String, List<String>>) -> Unit)? = null,
         onSseMeta: ((lastEventId: String?, retryMs: Long?) -> Unit)? = null,
     ): Flow<McpSseEvent> = flow {
-        val requestHeaders = buildRequestHeaders(
+        val credentials = buildRequestCredentials(
             method = rpcMethod,
-            protocolHeaders = protocolHeaders,
+            overrideAuthHeader = null,
             interactive = interactive,
         )
+        val requestHeaders = assembleRequestHeaders(credentials, protocolHeaders)
         val request = HttpRequest(
             method = httpMethod,
-            url = withQuery(url, queryProvider()),
+            url = withQuery(url, credentials.query),
             headers = requestHeaders,
             body = body,
             retryable = false,
@@ -269,10 +297,11 @@ internal class McpTransportExecutor(
         reverseRpcHeaders: Map<String, String>,
         onSseMeta: ((lastEventId: String?, retryMs: Long?) -> Unit)?,
     ): McpHttpExchangeResult {
-        val requestHeaders = buildRequestHeaders(method, protocolHeaders, overrideAuthHeader, interactive)
+        val credentials = buildRequestCredentials(method, overrideAuthHeader, interactive)
+        val requestHeaders = assembleRequestHeaders(credentials, protocolHeaders)
         val request = HttpRequest(
             method = "POST",
-            url = withQuery(url, queryProvider()),
+            url = withQuery(url, credentials.query),
             headers = requestHeaders,
             body = message.toString().encodeToByteArray(),
             retryable = idempotent,
@@ -281,12 +310,13 @@ internal class McpTransportExecutor(
         return try {
             withTimeoutOrNull(timeoutMillis) {
                 streamOrExecuteExchange(request, expectedId, reverseRpcHeaders, timeoutMillis, onSseMeta)
-            } ?: McpHttpExchangeResult(
+            }?.copy(usedCredentials = credentials) ?: McpHttpExchangeResult(
                 statusCode = 0,
                 problem = messages.timedOut((timeoutMillis + 999L) / 1000L),
                 timedOut = true,
                 transportError = true,
                 causeMessage = "Timed out after ${timeoutMillis}ms",
+                usedCredentials = credentials,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -299,6 +329,7 @@ internal class McpTransportExecutor(
                 problem = messages.unreachable(detail),
                 transportError = true,
                 causeMessage = detail,
+                usedCredentials = credentials,
             )
         }
     }

@@ -161,7 +161,7 @@ object McpToolCatalogs {
         val client: McpRpcClient = McpHttpClients.get(context, server)
         val started = System.nanoTime()
         val connected = client.connect()
-        if (!connected.ok) forget(server.id)
+        if (!connected.ok) McpHttpClients.closeIfSame(server.id, client)
         val tools = if (connected.ok) listMcpToolsCatalog(client) else emptyList()
         Log.i(LOG_TAG, "${server.label} catalog refresh: ${tools.size} tools in ${(System.nanoTime() - started) / 1_000_000}ms")
         return tools

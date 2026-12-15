@@ -1,6 +1,8 @@
 package cc.noharry.agent.appserver.server
 
 import cc.noharry.agent.appserver.protocol.ApprovalDecision
+import cc.noharry.agent.appserver.protocol.ApprovalRespondParams
+import cc.noharry.agent.appserver.protocol.ApprovalResponse
 import cc.noharry.agent.appserver.protocol.CapabilityRequests
 import cc.noharry.agent.appserver.protocol.ClientCapabilities
 import cc.noharry.agent.appserver.protocol.ClientInfo
@@ -41,6 +43,7 @@ import cc.noharry.agent.appserver.protocol.RunSettingsParams
 import cc.noharry.agent.appserver.protocol.ServerFeatures
 import cc.noharry.agent.appserver.protocol.ServerInfo
 import cc.noharry.agent.appserver.protocol.ServerNotifications
+import cc.noharry.agent.appserver.protocol.ServerRequests
 import cc.noharry.agent.appserver.protocol.SessionPolicy
 import cc.noharry.agent.appserver.protocol.SessionSummary
 import cc.noharry.agent.appserver.protocol.SettingsRequests
@@ -63,13 +66,16 @@ import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcMessage
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcNotification
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcRequest
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcResponse
 import cc.noharry.agent.appserver.protocol.jsonrpc.ProtocolJson
+import cc.noharry.agent.appserver.protocol.jsonrpc.resultOf
 import cc.noharry.agent.appserver.protocol.text
 import cc.noharry.agent.appserver.protocol.transport.DEFAULT_CHANNEL_CAPACITY
 import cc.noharry.agent.appserver.protocol.transport.InProcessChannels
 import cc.noharry.agent.appserver.protocol.transport.MessageChannel
 import cc.noharry.agent.appserver.runtime.AppHost
 import cc.noharry.agent.appserver.runtime.BuiltInFeatures
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -83,6 +89,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -94,6 +101,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -236,7 +244,10 @@ class ServerHubTest {
         val slow = connect(ClientCapabilities(approvals = true))
         val slowAsked = CompletableDeferred<Unit>()
         val slowCalledOff = CompletableDeferred<Unit>()
-        quick.approvals = { ask -> if (ask.toolName == "car_climate") ApprovalDecision.APPROVE else ApprovalDecision.DENY }
+        quick.approvals = { ask ->
+            slowAsked.await()
+            if (ask.toolName == "car_climate") ApprovalDecision.APPROVE else ApprovalDecision.DENY
+        }
         slow.approvals = {
             slowAsked.complete(Unit)
             try {
@@ -252,6 +263,88 @@ class ServerHubTest {
         withTimeout(TIMEOUT_MS) { slowCalledOff.await() }
         assertEquals(listOf("approval p1 APPROVE"), backend.calls)
         assertTrue(slowAsked.isCompleted)
+    }
+
+    @Test
+    fun fallbackApprovalResponseCancelsOutstandingReverseRequest() = runBlocking {
+        backend.publish(start)
+        val (clientEnd, serverEnd) = InProcessChannels.pair()
+        val connection = hub.connect(serverEnd)
+        val reverseAsk = CompletableDeferred<JsonRpcRequest>()
+        val wrapped = SuppressingReverseReplyChannel(clientEnd) { reverseAsk.complete(it) }
+        val pump = wrapped.pumpFrom(scope)
+        val client = ServerClient(wrapped, ClientInfo("test"), ClientCapabilities(approvals = true), scope).apply {
+            approvals = { awaitCancellation() }
+        }
+        try {
+            client.connect()
+            val tool = ConversationItem.ToolCallItem(3, "c1", "car_climate", "{}", null, ToolCallStatus.RUNNING, startedAt = 1)
+            val approval = ConversationItem.ConfirmationItem(4, "p-fallback", mode = ConfirmationMode.ASK_EVERY_TIME, createdAt = 2)
+            backend.publish(start.copy(items = start.items + tool + approval))
+
+            val asked = withTimeout(TIMEOUT_MS) { reverseAsk.await() }
+            assertEquals(1, connection.pendingApprovalCountForTest())
+            assertEquals(1, peerPendingCount(connection))
+
+            client.request(ClientRequests.APPROVAL_RESPOND, ApprovalRespondParams("p-fallback", ApprovalDecision.APPROVE))
+            withTimeout(TIMEOUT_MS) {
+                while (connection.pendingApprovalCountForTest() > 0 || peerPendingCount(connection) > 0) delay(10)
+            }
+            assertFalse(connection.isClosed)
+            assertEquals(0, connection.pendingApprovalCountForTest())
+            assertEquals(0, peerPendingCount(connection))
+
+            // A late reverse answer on the still-open connection must be ignored and never record a second decision.
+            wrapped.sendRaw(JsonRpcResponse(asked.id, result = resultOf(ServerRequests.APPROVAL_REQUEST, ApprovalResponse(ApprovalDecision.DENY))))
+            assertEquals("t1", client.request(ClientRequests.THREAD_READ, ThreadIdParams("t1")).threadId)
+            assertEquals(listOf("approval p-fallback APPROVE"), backend.calls.filter { it.startsWith("approval ") })
+        } finally {
+            client.close()
+            pump.cancel()
+        }
+    }
+
+    @Test
+    fun expiredOrRemovedApprovalCancelsOutstandingReverseRequest() = runBlocking {
+        backend.publish(start)
+        val (clientEnd, serverEnd) = InProcessChannels.pair()
+        val connection = hub.connect(serverEnd)
+        val firstAsk = CompletableDeferred<JsonRpcRequest>()
+        val secondAsk = CompletableDeferred<JsonRpcRequest>()
+        val wrapped = SuppressingReverseReplyChannel(clientEnd) { req ->
+            if (!firstAsk.isCompleted) firstAsk.complete(req) else secondAsk.complete(req)
+        }
+        val pump = wrapped.pumpFrom(scope)
+        val client = ServerClient(wrapped, ClientInfo("test"), ClientCapabilities(approvals = true), scope).apply {
+            approvals = { awaitCancellation() }
+        }
+        try {
+            client.connect()
+            val expiredItem = ConversationItem.ConfirmationItem(5, "p-expire", mode = ConfirmationMode.ASK_EVERY_TIME, createdAt = 2)
+            backend.publish(start.copy(items = start.items + expiredItem))
+            withTimeout(TIMEOUT_MS) { firstAsk.await() }
+            assertEquals(1, connection.pendingApprovalCountForTest())
+            backend.publish(start.copy(items = start.items + expiredItem.copy(status = ConfirmationStatus.EXPIRED)))
+            withTimeout(TIMEOUT_MS) {
+                while (connection.pendingApprovalCountForTest() > 0 || peerPendingCount(connection) > 0) delay(10)
+            }
+            assertEquals(0, connection.pendingApprovalCountForTest())
+            assertEquals(0, peerPendingCount(connection))
+
+            val removedItem = ConversationItem.ConfirmationItem(6, "p-thread-del", mode = ConfirmationMode.ASK_EVERY_TIME, createdAt = 3)
+            backend.publish(start.copy(items = start.items + removedItem))
+            withTimeout(TIMEOUT_MS) { secondAsk.await() }
+            assertEquals(1, connection.pendingApprovalCountForTest())
+            client.request(ClientRequests.THREAD_DELETE, ThreadIdParams("t1"))
+            withTimeout(TIMEOUT_MS) {
+                while (connection.pendingApprovalCountForTest() > 0 || peerPendingCount(connection) > 0) delay(10)
+            }
+            assertEquals(0, connection.pendingApprovalCountForTest())
+            assertEquals(0, peerPendingCount(connection))
+        } finally {
+            client.close()
+            pump.cancel()
+        }
     }
 
     @Test
@@ -439,6 +532,48 @@ class ServerHubTest {
             clientEnd.close()
             boundedHub.closeForTests()
             hubJob.cancelAndJoin()
+        }
+    }
+
+    private fun peerPendingCount(connection: ServerConnection): Int {
+        val peer = connection.peerForTest
+        val method = peer.javaClass.declaredMethods.single { it.name.startsWith("pendingRequestCountForTest") }
+        method.isAccessible = true
+        return method.invoke(peer) as Int
+    }
+
+    /** Suppresses reverse `approval/request` responses on the wire while keeping the connection open. */
+    private class SuppressingReverseReplyChannel(
+        private val inner: MessageChannel,
+        private val onReverseApprovalRequest: (JsonRpcRequest) -> Unit,
+    ) : MessageChannel {
+        private val suppressedIds = ConcurrentHashMap.newKeySet<String>()
+        override val incoming = Channel<JsonRpcMessage>(Channel.UNLIMITED)
+
+        fun pumpFrom(scope: CoroutineScope) = scope.launch {
+            try {
+                for (msg in inner.incoming) {
+                    if (msg is JsonRpcRequest && msg.method == ServerRequests.APPROVAL_REQUEST.name) {
+                        suppressedIds += msg.id.toString()
+                        onReverseApprovalRequest(msg)
+                    }
+                    incoming.send(msg)
+                }
+            } finally {
+                incoming.close()
+            }
+        }
+
+        override suspend fun send(message: JsonRpcMessage) {
+            if (message is JsonRpcResponse && message.id.toString() in suppressedIds) return
+            inner.send(message)
+        }
+
+        suspend fun sendRaw(message: JsonRpcMessage) = inner.send(message)
+
+        override fun close() {
+            incoming.close()
+            inner.close()
         }
     }
 

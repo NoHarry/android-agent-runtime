@@ -242,6 +242,7 @@ class StreamableMcpClient(
     private var retrying = false
     private var connectedModern = false
     private var activeDialect: McpDialectKind? = null
+    private var closeGeneration = 0L
 
     private val executor = McpTransportExecutor(
         url = url,
@@ -252,6 +253,7 @@ class StreamableMcpClient(
         authProvider = authProvider,
         interactionHandler = interactionHandler,
         onNotification = ::dispatchNotification,
+        sessionGeneration = { stateLock.withLock { closeGeneration } },
     )
 
     private val supportedModernVersions: Set<String> = supportedProtocolVersions
@@ -369,6 +371,7 @@ class StreamableMcpClient(
     private fun resetStateForClose(): Legacy2025Dialect.Session? {
         modernDialect.markClosed()
         stateLock.withLock {
+            closeGeneration++
             unreachable = null
             connectedModern = false
             activeDialect = null
@@ -390,16 +393,16 @@ class StreamableMcpClient(
     }
 
     private fun retryInBackground(scope: CoroutineScope) {
-        val shouldStart = stateLock.withLock {
-            if (retrying) false else {
+        val retryGeneration = stateLock.withLock {
+            if (retrying) null else {
                 retrying = true
-                true
+                closeGeneration
             }
-        }
-        if (!shouldStart) return
+        } ?: return
         scope.launch {
             try {
                 connectMutex.withLock {
+                    if (stateLock.withLock { closeGeneration != retryGeneration }) return@withLock
                     if (!isAlreadyConnected()) {
                         connectLocked(interactive = false)
                     }

@@ -481,7 +481,11 @@ internal class Legacy2025Dialect(
     private var closed = false
     private var requestedVersion: String = preferredVersion
 
-    internal data class Session(val id: String?, val protocolVersion: String)
+    internal data class Session(
+        val id: String?,
+        val protocolVersion: String,
+        val teardownCredentials: McpRequestCredentials? = null,
+    )
 
     internal data class ConnectAttempt(val result: McpConnectResult, val transportError: Boolean = false)
 
@@ -594,7 +598,7 @@ internal class Legacy2025Dialect(
             "MCP-Protocol-Version" to oldSession.protocolVersion,
             "Mcp-Session-Id" to id,
         )
-        executor.sendDelete(headers, closeDeleteTimeoutMillis)
+        executor.sendDelete(headers, closeDeleteTimeoutMillis, oldSession.teardownCredentials)
     }
 
     suspend fun close() {
@@ -673,7 +677,11 @@ internal class Legacy2025Dialect(
                     "Unsupported legacy MCP protocolVersion '$rawVersion'.",
                 ),
             )
-        val established = Session(id = reply.header("Mcp-Session-Id"), protocolVersion = negotiatedVersion)
+        val established = Session(
+            id = reply.header("Mcp-Session-Id"),
+            protocolVersion = negotiatedVersion,
+            teardownCredentials = reply.usedCredentials,
+        )
         val notifAttempt = sendInitializedNotification(established, interactive)
         if (notifAttempt != null) return notifAttempt
         stateLock.withLock { session = established }

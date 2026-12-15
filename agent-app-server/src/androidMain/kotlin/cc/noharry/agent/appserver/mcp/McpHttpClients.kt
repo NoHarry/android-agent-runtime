@@ -2,11 +2,13 @@ package cc.noharry.agent.appserver.mcp
 import android.content.Context
 import cc.noharry.agent.appserver.R
 import cc.noharry.agent.appserver.http.AppServerHttpTransport
+import cc.noharry.agent.appserver.model.canonicalOrigin
 import cc.noharry.agent.appserver.protocol.McpServer
 import cc.noharry.agent.appserver.runtime.AppHost
 import cc.noharry.agent.appserver.runtime.ModelWords
 import cc.noharry.agent.mcp.McpClientMessages
 import cc.noharry.agent.mcp.McpHttpClient
+import cc.noharry.agent.mcp.McpRpcClient
 import cc.noharry.agent.mcp.McpToolProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -17,17 +19,41 @@ import kotlinx.coroutines.SupervisorJob
  * to the server's address makes a new one.
  */
 internal object McpHttpClients {
-    private val clients = mutableMapOf<String, Pair<String, McpHttpClient>>()
+    private data class Entry(
+        val url: String,
+        val origin: String,
+        val generation: Long,
+        val client: McpHttpClient,
+    )
+
+    private val clients = mutableMapOf<String, Entry>()
     /** Where a server nobody could reach is tried again, out of every run's way. */
     private val retries = CoroutineScope(SupervisorJob() + Dispatchers.IO + cc.noharry.agent.appserver.server.ServerFaults.handler("An MCP retry"))
 
     fun get(context: Context, server: McpServer): McpHttpClient {
         val app = context.applicationContext
-        return synchronized(clients) {
-            clients[server.id]?.takeIf { it.first == server.url }?.second
-                ?: create(app, server.url, { McpSecrets.requestHeaders(app, server.id) }, { McpSecrets.requestQuery(app, server.id) })
-                    .also { client -> clients.put(server.id, server.url to client)?.second?.close() }
+        val origin = server.url.canonicalOrigin().orEmpty()
+        val generation = McpSecrets.generationOf(server.id)
+        val previous: McpHttpClient?
+        val active = synchronized(clients) {
+            val existing = clients[server.id]
+            if (existing != null && existing.url == server.url && existing.origin == origin && existing.generation == generation) {
+                previous = null
+                existing.client
+            } else {
+                val snapshot = McpSecrets.snapshotForServer(app, server.id, server.url)
+                val created = create(
+                    app = app,
+                    url = server.url,
+                    headers = { snapshot.headers },
+                    query = { snapshot.query },
+                )
+                previous = clients.put(server.id, Entry(server.url, snapshot.origin, snapshot.generation, created))?.client
+                created
+            }
         }
+        previous?.close()
+        return active
     }
 
     /**
@@ -53,7 +79,23 @@ internal object McpHttpClients {
     )
 
     fun close(serverId: String) {
-        synchronized(clients) { clients.remove(serverId) }?.second?.close()
+        synchronized(clients) { clients.remove(serverId) }?.client?.close()
+    }
+
+    fun closeIfSame(serverId: String, client: McpRpcClient) {
+        val removed = synchronized(clients) {
+            if (clients[serverId]?.client === client) clients.remove(serverId)?.client else null
+        }
+        (removed ?: client).close()
+    }
+
+    fun closeAll() {
+        val all = synchronized(clients) {
+            val snapshot = clients.values.map { it.client }
+            clients.clear()
+            snapshot
+        }
+        all.forEach { it.close() }
     }
 
     /** How often a server nobody could reach is tried again (in the background); its switch toggled tries it at once. */

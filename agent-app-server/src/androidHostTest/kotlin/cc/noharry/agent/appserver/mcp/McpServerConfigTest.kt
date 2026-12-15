@@ -9,6 +9,7 @@ import cc.noharry.agent.appserver.server.AppServerTesting
 import cc.noharry.agent.appserver.server.PluginAdditions
 import cc.noharry.agent.appserver.server.PluginToolServer
 import cc.noharry.agent.appserver.server.RuntimeBackend
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -146,6 +147,111 @@ class McpServerConfigTest {
         assertTrue(McpSecrets.requestHeaders(context, id).isEmpty())
         assertTrue(McpSecrets.requestQuery(context, id).isEmpty())
     }
+
+    @Test
+    fun crossOriginClearFailsWhenCredentialsCannotBeDeleted() {
+        val id = saveSeededServer()
+        val crossOriginClear = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://other.test/mcp", clearSecrets = true)
+
+        val rejectedViaHook = saveMcpServerDraft(context, crossOriginClear, deleteSecretFile = { false })
+        assertTrue(rejectedViaHook is McpSaveResult.Rejected)
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("X-Api-Key" to "k1", "Authorization" to "Bearer secret-1"), McpSecrets.requestHeaders(context, id))
+
+        val secretFile = McpSecrets.secretFileForTest(context, id, "https://weather.test/mcp")
+        assertTrue(secretFile.delete())
+        assertTrue(secretFile.mkdir())
+        File(secretFile, "blocker").writeText("keep")
+        try {
+            val rejectedViaFs = saveMcpServerDraft(context, crossOriginClear)
+            assertTrue(rejectedViaFs is McpSaveResult.Rejected)
+            assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        } finally {
+            secretFile.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedCredentialRotationCannotExposeReplacementAtPreviousOrigin() {
+        val id = saveSeededServer()
+        val rotation = McpServerDraft(
+            id = id,
+            label = "Moved",
+            kind = McpServerKind.HTTP,
+            url = "https://other.test/mcp",
+            token = "secret-b",
+            headers = "X-Api-Key: kb",
+            query = mapOf("key" to "qb"),
+        )
+        val crashed = runCatching {
+            saveMcpServerDraft(context, rotation, commitServers = { _, _ -> throw IllegalStateException("simulated crash") })
+        }.exceptionOrNull()
+        assertTrue(crashed is IllegalStateException)
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("X-Api-Key" to "k1", "Authorization" to "Bearer secret-1"), McpSecrets.requestHeaders(context, id))
+        assertEquals(mapOf("key" to "q1"), McpSecrets.requestQuery(context, id))
+
+        val originAFile = McpSecrets.secretFileForTest(context, id, "https://weather.test/mcp")
+        originAFile.writeText(
+            """{"version":2,"serverId":"$id","origin":"https://other.test:443","token":"secret-b","headers":{"X-Api-Key":"kb"},"query":{"key":"qb"}}""",
+        )
+        assertTrue(McpSecrets.requestHeaders(context, id).isEmpty())
+        assertTrue(McpSecrets.requestQuery(context, id).isEmpty())
+    }
+
+    @Test
+    fun distinctPreferredServerIdsCannotShareCredentialStorage() {
+        val dash = saveServerWithPreferredId("a-b", "https://shared.test/mcp", "tok-dash", "X-Id: dash", mapOf("k" to "dash"))
+        val under = saveServerWithPreferredId("a_b", "https://shared.test/mcp", "tok-under", "X-Id: under", mapOf("k" to "under"))
+        val slash = saveServerWithPreferredId("foo/bar", "https://shared.test/mcp", "tok-slash", "X-Id: slash", mapOf("k" to "slash"))
+        val colon = saveServerWithPreferredId("foo:bar", "https://shared.test/mcp", "tok-colon", "X-Id: colon", mapOf("k" to "colon"))
+
+        assertEquals(listOf("a-b", "a_b", "foo/bar", "foo:bar"), listOf(dash, under, slash, colon))
+        assertEquals(mapOf("X-Id" to "dash", "Authorization" to "Bearer tok-dash"), McpSecrets.requestHeaders(context, dash))
+        assertEquals(mapOf("X-Id" to "under", "Authorization" to "Bearer tok-under"), McpSecrets.requestHeaders(context, under))
+        assertEquals(mapOf("X-Id" to "slash", "Authorization" to "Bearer tok-slash"), McpSecrets.requestHeaders(context, slash))
+        assertEquals(mapOf("X-Id" to "colon", "Authorization" to "Bearer tok-colon"), McpSecrets.requestHeaders(context, colon))
+        assertEquals(mapOf("k" to "slash"), McpSecrets.requestQuery(context, slash))
+        assertEquals(mapOf("k" to "colon"), McpSecrets.requestQuery(context, colon))
+
+        assertTrue(saveMcpServerDraft(context, McpServerDraft(slash, "Slash", McpServerKind.HTTP, url = "https://shared.test/mcp", clearSecrets = true)) is McpSaveResult.Saved)
+        assertTrue(McpSecrets.requestHeaders(context, slash).isEmpty())
+        assertEquals(mapOf("X-Id" to "colon", "Authorization" to "Bearer tok-colon"), McpSecrets.requestHeaders(context, colon))
+        assertEquals(mapOf("k" to "colon"), McpSecrets.requestQuery(context, colon))
+    }
+
+    @Test
+    fun unreadableCredentialStoreDoesNotAuthorizeBlankCrossOriginSave() {
+        val id = saveSeededServer()
+        val secretFile = McpSecrets.secretFileForTest(context, id, "https://weather.test/mcp")
+        secretFile.writeText("{corrupt-json")
+        val blankMove = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://evil.test/mcp")
+
+        assertTrue(saveMcpServerDraft(context, blankMove) is McpSaveResult.Rejected)
+        assertNotNull(RuntimeBackend(context).saveMcp(blankMove))
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertTrue(McpSecrets.requestHeaders(context, id).isEmpty())
+
+        assertTrue(secretFile.delete())
+        assertTrue(secretFile.mkdir())
+        try {
+            assertTrue(saveMcpServerDraft(context, blankMove) is McpSaveResult.Rejected)
+            assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        } finally {
+            secretFile.deleteRecursively()
+        }
+    }
+
+    private fun saveServerWithPreferredId(
+        preferredId: String,
+        url: String,
+        token: String,
+        headers: String,
+        query: Map<String, String>,
+    ): String = (saveMcpServerDraft(
+        context,
+        McpServerDraft(null, preferredId, McpServerKind.HTTP, url = url, token = token, headers = headers, query = query, preferredId = preferredId),
+    ) as McpSaveResult.Saved).id
 
     private fun saveSeededServer(): String = (saveMcpServerDraft(
         context,

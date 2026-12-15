@@ -89,7 +89,7 @@ internal class CoreServerRoutes(
             backend.selectThread(params.threadId)
             backend.readTranscript(params.threadId)
         }
-        on(ClientRequests.THREAD_DELETE) { done { backend.deleteThread(it.threadId) } }
+        on(ClientRequests.THREAD_DELETE) { done { hub.deleteThread(it.threadId) } }
         on(ClientRequests.THREAD_READ) { params ->
             hub.requireReadableThread(params.threadId)
             backend.readTranscript(params.threadId)
@@ -143,7 +143,7 @@ internal class CoreServerRoutes(
             turnAction { backend.steerIn(params.threadId, params.text) }
         }
         on(ClientRequests.TURN_INTERRUPT) { turnAction { backend.interrupt(it.threadId) } }
-        on(ClientRequests.APPROVAL_RESPOND) { done { backend.respondApproval(it.pendingId, it.decision) } }
+        on(ClientRequests.APPROVAL_RESPOND) { done { hub.respondApproval(it.pendingId, it.decision) } }
         on(SettingsRequests.QUESTION_ANSWER) { done { hub.settings.answerQuestion(it.question, it.text) } }
     }
 

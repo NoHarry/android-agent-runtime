@@ -1,6 +1,8 @@
 package cc.noharry.agent.appserver.model
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import cc.noharry.agent.appserver.FoundException
+import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.ModelProvider
 import cc.noharry.agent.appserver.protocol.ProviderEndpoint
 import cc.noharry.agent.appserver.runtime.saveProviderOverrideChoice
@@ -46,7 +48,7 @@ class ProviderSaveFlowTest {
             ProviderEndpoint.CHAT_COMPLETIONS, "placeholder", "existing-model", "https://example.test")
         val original = created.activeProfile
         val anthropic = saveProviderOverrideChoice(context, original, created,
-            endpoint = ProviderEndpoint.MESSAGES, selectedProvider = ModelProvider.ANTHROPIC)
+            apiKey = "placeholder", endpoint = ProviderEndpoint.MESSAGES, selectedProvider = ModelProvider.ANTHROPIC)
         assertEquals(original.id, anthropic.activeProfile.id)
         assertEquals(ModelProvider.ANTHROPIC, anthropic.activeProfile.provider)
         assertEquals(ProviderEndpoint.MESSAGES, anthropic.activeProfile.endpoint)
@@ -55,7 +57,7 @@ class ProviderSaveFlowTest {
         assertEquals(original.baseUrl, anthropic.activeProfile.baseUrl)
         assertEquals(original.model, anthropic.activeProfile.model)
         saveProviderOverrideChoice(context, anthropic.activeProfile, anthropic,
-            endpoint = ProviderEndpoint.RESPONSES, selectedProvider = ModelProvider.OPENAI)
+            apiKey = "placeholder", endpoint = ProviderEndpoint.RESPONSES, selectedProvider = ModelProvider.OPENAI)
         val restored = ProviderConfig.load(context).activeProfile
         assertEquals(original.id, restored.id)
         assertEquals(ModelProvider.OPENAI, restored.provider)
@@ -63,6 +65,46 @@ class ProviderSaveFlowTest {
         assertEquals("openai-responses-tool", restored.searchCapability)
         assertEquals(original.model, restored.model)
         ProviderConfig.deleteSavedProfile(context, original.id)
+    }
+
+    @Test fun saveProviderOverrideChoiceRejectsSameOriginProviderTypeChangeWithBlankKey() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val created = ProviderConfig.saveNewProfile(
+            context, "Switch guard", ModelProvider.OPENAI,
+            ProviderEndpoint.CHAT_COMPLETIONS, "sk-saved-openai", "existing-model", "https://same-origin.test/v1",
+        )
+        val original = created.activeProfile
+        try {
+            val emptyKeyError = runCatching {
+                saveProviderOverrideChoice(
+                    context, original, created,
+                    apiKey = "", baseUrl = "https://same-origin.test/v1",
+                    endpoint = ProviderEndpoint.MESSAGES, selectedProvider = ModelProvider.ANTHROPIC,
+                )
+            }.exceptionOrNull() as? FoundException
+            assertNotNull(emptyKeyError)
+            assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, emptyKeyError?.finding?.code)
+            assertEquals(listOf("same-origin.test"), emptyKeyError?.finding?.args)
+
+            val nullKeyError = runCatching {
+                saveProviderOverrideChoice(
+                    context, original, created,
+                    endpoint = ProviderEndpoint.MESSAGES, selectedProvider = ModelProvider.ANTHROPIC,
+                )
+            }.exceptionOrNull() as? FoundException
+            assertNotNull(nullKeyError)
+            assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, nullKeyError?.finding?.code)
+
+            val stored = ProviderConfig.load(context).activeProfile
+            assertEquals(original.id, stored.id)
+            assertEquals(ModelProvider.OPENAI, stored.provider)
+            assertEquals(ProviderEndpoint.CHAT_COMPLETIONS, stored.endpoint)
+            assertEquals("sk-saved-openai", stored.apiKey)
+            assertEquals("https://same-origin.test/v1", stored.baseUrl)
+            assertEquals("existing-model", stored.model)
+        } finally {
+            ProviderConfig.deleteSavedProfile(context, original.id)
+        }
     }
 
 }

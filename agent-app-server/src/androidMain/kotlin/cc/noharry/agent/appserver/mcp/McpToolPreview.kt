@@ -53,7 +53,7 @@ private suspend fun loadServerTools(context: Context, server: McpServer): McpToo
         val client: McpRpcClient = McpHttpClients.get(context, server)
         val connect = client.connect()
         if (!connect.ok) {
-            McpHttpClients.close(server.id)
+            McpHttpClients.closeIfSame(server.id, client)
             return@withTimeoutOrNull McpToolsResult.Unavailable(
                 connect.errorMessage?.let(::text) ?: finding(FindingCode.MCP_SERVER_UNREACHABLE, server.label),
             )

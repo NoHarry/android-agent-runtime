@@ -81,6 +81,9 @@ internal fun savedKeyMayGo(profileBaseUrl: String, url: String): Boolean {
 /** Whether [a] and [b] are on one scheme, host and port: a saved key that stays there goes nowhere new. */
 internal fun sameOrigin(a: String, b: String): Boolean = a.origin()?.let { it == b.origin() } == true
 
+/** Canonical `scheme://host:effectivePort` for [this] URL, or null when missing scheme, host, port or containing userinfo. */
+internal fun String.canonicalOrigin(): String? = origin()?.let { "${it.scheme}://${it.host}:${it.port}" }
+
 /**
  * Addresses a check made with a typed key found for a profile ([ProviderAdapter.check]), kept per profile id with a
  * digest of that key: the profile's saved key may go to one later only when it is the key the check was made with.

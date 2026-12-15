@@ -38,5 +38,7 @@ internal class AtomicMap<K, V> {
         }
     }
 
+    val size: Int get() = ref.load().size
+
     fun drain(): Map<K, V> = ref.exchange(emptyMap())
 }

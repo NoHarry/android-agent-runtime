@@ -28,7 +28,7 @@ internal class McpRoutes(private val app: Context) : RouteModule {
                 McpStatusView(
                     titles = loadMcpProviders(app).mapNotNull { row -> fixedMcpProviderTitle(app, row.id)?.let { row.id to it } }
                         .toMap(),
-                    secrets = loadMcpServers(app).filter { it.kind == McpServerKind.HTTP }.associate { it.id to secretsOf(it.id) },
+                    secrets = loadMcpServers(app).filter { it.kind == McpServerKind.HTTP }.associate { it.id to secretsOf(it) },
                     mediaProviderId = access?.id.orEmpty(),
                     mediaAccess = access?.notificationAccess?.invoke(app) == true,
                 )
@@ -45,7 +45,8 @@ internal class McpRoutes(private val app: Context) : RouteModule {
         }
     }
 
-    private fun secretsOf(id: String): McpSecretsView = McpSecrets.read(app, id).let {
-        McpSecretsView(token = it.token.isNotEmpty(), headers = it.headers.size, query = it.query.isNotEmpty())
-    }
+    private fun secretsOf(server: cc.noharry.agent.appserver.protocol.McpServer): McpSecretsView =
+        McpSecrets.readForServer(app, server.id, server.url).let {
+            McpSecretsView(token = it.token.isNotEmpty(), headers = it.headers.size, query = it.query.isNotEmpty())
+        }
 }

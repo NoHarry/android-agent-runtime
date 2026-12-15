@@ -56,12 +56,12 @@ internal fun savedKeyMoveFinding(
     profile: ProviderProfile,
     apiKey: String?,
     baseUrl: String?,
-    provider: ModelProvider? = null,
+    provider: ModelProvider,
 ): Finding? {
     if (!apiKey.isNullOrBlank()) return null
     if (profile.apiKey.isBlank()) return null
     val destination = (baseUrl ?: profile.baseUrl).trim()
-    val providerChanged = provider != null && provider != profile.provider
+    val providerChanged = provider != profile.provider
     if (!providerChanged && profile.baseUrl.isBlank() && destination.isBlank()) return null
     if (!providerChanged && profile.baseUrl.isNotBlank() && sameOrigin(profile.baseUrl, destination)) return null
     return finding(FindingCode.MODEL_KEY_TYPE_AGAIN, destination.urlHost() ?: destination)
@@ -82,7 +82,7 @@ internal fun saveProviderOverrideChoice(
     val targetEndpoint = (endpoint ?: editor.endpoint).takeIf { it.provider == targetProvider }
         ?: ProviderEndpoint.defaultFor(targetProvider)
     val targetBaseUrl = baseUrl ?: editor.baseUrl
-    savedKeyMoveFinding(profile, apiKey, targetBaseUrl)?.let { throw FoundException(it) }
+    savedKeyMoveFinding(profile, apiKey, targetBaseUrl, targetProvider)?.let { throw FoundException(it) }
     ProviderConfig.saveProfileOverride(
         context,
         profile.copy(provider = targetProvider),

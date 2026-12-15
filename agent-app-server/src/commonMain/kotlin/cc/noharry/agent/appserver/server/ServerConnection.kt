@@ -28,6 +28,7 @@ import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -50,6 +51,10 @@ internal class ServerConnection(
 ) {
     private val followLock = PlatformReentrantLock()
     private val followedSet = LinkedHashSet<String>()
+    private val approvalLock = PlatformReentrantLock()
+    private val pendingApprovals = LinkedHashMap<String, PendingApproval>()
+
+    private data class PendingApproval(val threadId: String, val job: Job)
 
     /** What the client took on in its handshake; null until then. */
     @Volatile var capabilities: ClientCapabilities? = null
@@ -123,10 +128,48 @@ internal class ServerConnection(
         }
     }
 
+    internal val peerForTest: JsonRpcPeer get() = peer
+
+    internal fun pendingApprovalCountForTest(): Int = approvalLock.withLock { pendingApprovals.size }
+
+    internal fun cancelPendingApprovals(pendingIds: Set<String>) {
+        if (pendingIds.isEmpty()) return
+        val cancelled = approvalLock.withLock {
+            pendingIds.mapNotNull { pendingApprovals.remove(it)?.job }
+        }
+        cancelled.forEach { it.cancel() }
+    }
+
+    internal fun retainPendingApprovals(activePendingIds: Set<String>) {
+        val cancelled = approvalLock.withLock {
+            val stale = pendingApprovals.keys.filter { it !in activePendingIds }
+            stale.mapNotNull { pendingApprovals.remove(it)?.job }
+        }
+        cancelled.forEach { it.cancel() }
+    }
+
+    internal fun cancelPendingApprovalsForThread(threadId: String) {
+        val cancelled = approvalLock.withLock {
+            val matching = pendingApprovals.entries.filter { it.value.threadId == threadId }.map { it.key }
+            matching.mapNotNull { pendingApprovals.remove(it)?.job }
+        }
+        cancelled.forEach { it.cancel() }
+    }
+
+    internal fun cancelAllPendingApprovals() {
+        val cancelled = approvalLock.withLock {
+            val jobs = pendingApprovals.values.map { it.job }
+            pendingApprovals.clear()
+            jobs
+        }
+        cancelled.forEach { it.cancel() }
+    }
+
     fun close(cause: Throwable? = null) {
         if (closedFlag.compareAndSet(expectedValue = false, newValue = true)) {
             finishClose(cause)
         } else {
+            cancelAllPendingApprovals()
             outgoing.cancel()
             if (cause != null) channel.close(cause)
             senderJob?.cancel()
@@ -157,17 +200,42 @@ internal class ServerConnection(
     }
 
     private fun ask(request: ApprovalRequest) {
-        hub.scope.launch {
-            val answer = try {
-                peer.request(ServerRequests.APPROVAL_REQUEST, request)
-            } catch (error: JsonRpcException) {
-                onError(error)
-                return@launch
-            }
-            withContext(hub.main) {
-                if (hub.published?.stillPending(request.pendingId) == true) {
-                    hub.backend.respondApproval(request.pendingId, answer.decision)
+        if (isClosed) return
+        val launched = hub.scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val answer = try {
+                    peer.request(ServerRequests.APPROVAL_REQUEST, request)
+                } catch (error: JsonRpcException) {
+                    onError(error)
+                    return@launch
                 }
+                removePendingApproval(request.pendingId, coroutineContext[Job])
+                withContext(hub.main) {
+                    if (hub.published?.stillPending(request.pendingId) == true) {
+                        hub.respondApproval(request.pendingId, answer.decision)
+                    }
+                }
+            } finally {
+                removePendingApproval(request.pendingId, coroutineContext[Job])
+            }
+        }
+        var replaced: Job? = null
+        val shouldStart = approvalLock.withLock {
+            if (isClosed) {
+                false
+            } else {
+                replaced = pendingApprovals.put(request.pendingId, PendingApproval(request.threadId, launched))?.job
+                true
+            }
+        }
+        replaced?.cancel()
+        if (shouldStart) launched.start() else launched.cancel()
+    }
+
+    private fun removePendingApproval(pendingId: String, job: Job?) {
+        approvalLock.withLock {
+            if (pendingApprovals[pendingId]?.job === job) {
+                pendingApprovals.remove(pendingId)
             }
         }
     }
@@ -218,6 +286,7 @@ internal class ServerConnection(
     }
 
     private fun finishClose(cause: Throwable?) {
+        cancelAllPendingApprovals()
         outgoing.cancel()
         if (cause != null) channel.close(cause) else channel.close()
         senderJob?.cancel()
@@ -226,6 +295,12 @@ internal class ServerConnection(
         hub.scope.launch(hub.main) { hub.remove(this@ServerConnection) }
     }
 }
+
+internal fun ServerState.pendingApprovalIds(): Set<String> = liveItems().values.asSequence()
+    .flatten()
+    .filterIsInstance<ConversationItem.ConfirmationItem>()
+    .filter { it.status == ConfirmationStatus.PENDING }
+    .mapTo(HashSet()) { it.pendingId }
 
 private fun ServerState.stillPending(pendingId: String): Boolean = liveItems().values.any { items ->
     items.any { it is ConversationItem.ConfirmationItem && it.pendingId == pendingId && it.status == ConfirmationStatus.PENDING }

@@ -3,16 +3,21 @@ package cc.noharry.agent.appserver.protocol.jsonrpc
 import cc.noharry.agent.appserver.protocol.AtomicMap
 import cc.noharry.agent.appserver.protocol.transport.BoundedMessageChannel
 import cc.noharry.agent.appserver.protocol.transport.MessageChannel
+import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicLong
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.ClosedReceiveChannelException
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonElement
@@ -61,13 +66,16 @@ class JsonRpcPeer(
         }
     }.also { loop = it }
 
+    internal fun pendingRequestCountForTest(): Int = pending.size
+
     suspend fun <P, R> request(method: RequestMethod<P, R>, params: P): R {
         val id = JsonPrimitive(nextId.fetchAndAdd(1L))
+        val key = id.idKey()
         val answer = CompletableDeferred<JsonElement>()
-        pending[id.idKey()] = answer
+        pending[key] = answer
         try {
             send(JsonRpcRequest(id, method.name, ProtocolJson.encodeToJsonElement(method.params, params)))
-            val result = answer.await()
+            val result = awaitAnswer(key, answer)
             return try {
                 ProtocolJson.decodeFromJsonElement(method.result, result)
             } catch (unreadable: IllegalArgumentException) {
@@ -75,9 +83,29 @@ class JsonRpcPeer(
                 throw JsonRpcException(JsonRpcErrorCodes.INVALID_PARAMS, "unreadable answer to ${method.name}: ${unreadable.message}")
             }
         } finally {
-            pending.remove(id.idKey())
+            pending.remove(key)
+            if (!answer.isCompleted) answer.cancel()
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun awaitAnswer(key: String, answer: CompletableDeferred<JsonElement>): JsonElement =
+        suspendCancellableCoroutine { cont ->
+            val settled = AtomicBoolean(false)
+            cont.invokeOnCancellation {
+                settled.store(true)
+                pending.remove(key)
+                answer.cancel()
+            }
+            answer.invokeOnCompletion { cause ->
+                if (!settled.compareAndSet(expectedValue = false, newValue = true)) return@invokeOnCompletion
+                if (cause != null) {
+                    cont.resumeWithException(cause)
+                } else {
+                    cont.resume(answer.getCompleted())
+                }
+            }
+        }
 
     suspend fun <P> notify(method: NotificationMethod<P>, params: P) {
         send(JsonRpcNotification(method.name, ProtocolJson.encodeToJsonElement(method.params, params)))

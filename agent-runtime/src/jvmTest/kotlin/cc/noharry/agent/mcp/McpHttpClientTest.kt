@@ -297,4 +297,50 @@ class McpHttpClientTest {
         assertEquals(listOf("get_weather"), listMcpToolsCatalog(autoFallbackClient).map { it.name })
         assertEquals(listOf("tools/list", "initialize", "notifications/initialized", "tools/list"), legacyServer.methods())
     }
+
+    @Test
+    fun legacySessionDeleteUsesSessionSnapshotNotMutatedCredentialCallbacks() = runBlocking {
+        var currentHeaders = mapOf("Authorization" to "Bearer token-a", "X-Custom" to "header-a")
+        var currentQuery = mapOf("key" to "query-a")
+        val observed = mutableListOf<HttpRequest>()
+        val server = object : HttpTransport {
+            override fun stream(request: HttpRequest): Flow<HttpEvent> = emptyFlow()
+
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                observed += request
+                if (request.method == "DELETE") return HttpResponse(200)
+                val body = Json.parseToJsonElement(request.body!!.decodeToString()).jsonObject
+                val id = body["id"]?.jsonPrimitive?.content
+                return when (body["method"]?.jsonPrimitive?.content) {
+                    "initialize" -> json("""{"jsonrpc":"2.0","id":$id,"result":{"protocolVersion":"2025-06-18"}}""", "Mcp-Session-Id" to "sess-a")
+                    "notifications/initialized" -> HttpResponse(202)
+                    else -> HttpResponse(200)
+                }
+            }
+        }
+        val client = McpHttpClient(
+            url = "https://origin-a.test/mcp",
+            headers = { currentHeaders },
+            http = server,
+            clientName = "sample",
+            clientVersion = "1.0",
+            query = { currentQuery },
+            protocolMode = McpProtocolMode.LEGACY_2025,
+        )
+        assertTrue(client.connect().ok)
+
+        // Mutate the backing credential callbacks to origin B's replacement secrets BEFORE session teardown.
+        currentHeaders = mapOf("Authorization" to "Bearer token-b", "X-Custom" to "header-b", "X-Only-B" to "secret-b")
+        currentQuery = mapOf("key" to "query-b", "extra" to "secret-qb")
+        client.closeSession()
+
+        val deleteReq = observed.single { it.method == "DELETE" }
+        assertEquals("sess-a", deleteReq.headers["Mcp-Session-Id"])
+        assertEquals("Bearer token-a", deleteReq.headers["Authorization"])
+        assertEquals("header-a", deleteReq.headers["X-Custom"])
+        assertFalse(deleteReq.headers.containsKey("X-Only-B"))
+        assertTrue(deleteReq.url.contains("key=query-a"))
+        assertFalse(deleteReq.url.contains("query-b"))
+        assertFalse(deleteReq.url.contains("secret-qb"))
+    }
 }

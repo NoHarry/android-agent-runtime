@@ -73,6 +73,7 @@ object AppServerTesting {
     /** Tests dispose the in-process server and its stores; debug sockets stay off in these simulated restarts. */
     fun reset() {
         cc.noharry.agent.appserver.runtime.RuntimeSessionStoreReset.run()
+        cc.noharry.agent.appserver.mcp.McpHttpClients.closeAll()
         AppServer.resetForTests()
         cc.noharry.agent.appserver.usage.UsageStore.resetForTests()
         kotlinx.coroutines.runBlocking(Dispatchers.IO) { cc.noharry.agent.appserver.usage.PluginUsageBuffers.closeAll() }

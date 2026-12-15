@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
@@ -140,6 +141,23 @@ class ServerClientTest {
         client.follow("t1")
         assertEquals(listOf(header, whole), client.state.value.items)
         assertEquals(listOf(header, whole), client.state.value.threads["t1"])
+    }
+
+    @Test
+    fun cancellingPeerRequestImmediatelyReleasesPendingWaiter() = runTest {
+        val (serverEnd, clientEnd) = InProcessChannels.pair()
+        val peer = JsonRpcPeer(serverEnd, backgroundScope, onRequest = { null }, onNotification = {})
+        peer.start()
+        val waiting = backgroundScope.launch {
+            peer.request(ServerRequests.APPROVAL_REQUEST, ApprovalRequest("t1", 1, "p-cancel", mode = ConfirmationMode.ASK_EVERY_TIME))
+        }
+        withTimeout(TIMEOUT_MS) { clientEnd.incoming.receive() }
+        assertEquals(1, peer.pendingRequestCountForTest())
+        waiting.cancel()
+        assertEquals(0, peer.pendingRequestCountForTest())
+        waiting.join()
+        peer.close()
+        clientEnd.close()
     }
 
     private fun summary(id: String) = SessionSummary(id, id, updatedAtEpochMillis = 0, turnCount = 1, compactedSummary = "")

@@ -1,5 +1,6 @@
 package cc.noharry.agent.appserver.server
 
+import cc.noharry.agent.appserver.protocol.ApprovalDecision
 import cc.noharry.agent.appserver.protocol.ClientCapabilities
 import cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi
 import cc.noharry.agent.appserver.protocol.PluginNotifications
@@ -7,6 +8,7 @@ import cc.noharry.agent.appserver.protocol.PresentationReports
 import cc.noharry.agent.appserver.protocol.PresentationState
 import cc.noharry.agent.appserver.protocol.ServerFeaturesParams
 import cc.noharry.agent.appserver.protocol.ServerInfo
+import cc.noharry.agent.appserver.protocol.ServerNotifications
 import cc.noharry.agent.appserver.protocol.ServerSnapshot
 import cc.noharry.agent.appserver.protocol.ThreadSnapshot
 import cc.noharry.agent.appserver.protocol.TrajectorySection
@@ -106,12 +108,31 @@ class CoreServerHub internal constructor(
 
     fun publish(state: ServerState) {
         val publication = publisher.publish(state)
-        connectionSnapshot().forEach { it.deliver(publication) }
+        val activePendingIds = state.pendingApprovalIds()
+        connectionSnapshot().forEach { connection ->
+            connection.retainPendingApprovals(activePendingIds)
+            connection.deliver(publication)
+        }
     }
 
     fun broadcast(notification: JsonRpcNotification) {
+        if (notification.method == ServerNotifications.APPROVAL_RESOLVED.name) {
+            runCatching { notification.paramsOf(ServerNotifications.APPROVAL_RESOLVED).pendingId }
+                .getOrNull()
+                ?.let { cancelPendingApprovals(setOf(it)) }
+        }
         val publication = Publication(listOf(Outgoing(notification)), emptyList(), published?.activeSessionId.orEmpty())
         connectionSnapshot().forEach { it.deliver(publication) }
+    }
+
+    internal fun respondApproval(pendingId: String, decision: ApprovalDecision) {
+        cancelPendingApprovals(setOf(pendingId))
+        backend.respondApproval(pendingId, decision)
+    }
+
+    internal fun deleteThread(threadId: String) {
+        cancelPendingApprovalsForThread(threadId)
+        backend.deleteThread(threadId)
     }
 
     /** Attaches a client [channel] (such as a [BoundedMessageChannel]) with explicit [queueLimit]. */
@@ -148,6 +169,9 @@ class CoreServerHub internal constructor(
 
     internal fun unfollow(connection: ServerConnection, threadId: String) {
         connection.removeFollowed(threadId)
+        if (threadId != published?.activeSessionId) {
+            connection.cancelPendingApprovalsForThread(threadId)
+        }
         if (!isFollowed(threadId)) backend.unfollowThread(threadId)
     }
 
@@ -245,6 +269,14 @@ class CoreServerHub internal constructor(
         if (!caps.interactions) return false
         val focus = published?.activeSessionId.orEmpty()
         return threadId.isEmpty() || focus.isEmpty() || threadId == focus || connection.isFollowing(threadId)
+    }
+
+    private fun cancelPendingApprovals(pendingIds: Set<String>) {
+        connectionSnapshot().forEach { it.cancelPendingApprovals(pendingIds) }
+    }
+
+    private fun cancelPendingApprovalsForThread(threadId: String) {
+        connectionSnapshot().forEach { it.cancelPendingApprovalsForThread(threadId) }
     }
 
     private fun connectionSnapshot(): List<ServerConnection> = lock.withLock { connections.toList() }
