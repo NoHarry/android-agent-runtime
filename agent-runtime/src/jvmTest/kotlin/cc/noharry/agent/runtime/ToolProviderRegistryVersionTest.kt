@@ -184,7 +184,8 @@ class ToolProviderRegistryVersionTest {
         }
         assertEquals(listOf(64, 64, 64, 64), snapshots.map { it.tools.size })
         val totalListings = providers.sumOf { it.listings.get() }
-        assertTrue("Expected bounded listings without livelock, got $totalListings", totalListings <= 64 * 8)
+        // Each publication leaves one fewer build that can retry after eviction.
+        assertTrue("Expected bounded listings without livelock, got $totalListings", totalListings <= 64 * (4 + 3 + 2 + 1))
     }
 
     @Test
@@ -289,6 +290,62 @@ class ToolProviderRegistryVersionTest {
         assertEquals("recovered", recovered.descriptor.description)
         assertSame(recovered, registry.toolRef(name, context))
         assertNull(registry.currentConfirmationVersion(initial))
+    }
+
+    @Test
+    fun sameKeyRefillSurvivesAConflictOnAnotherProvider() = runBlocking {
+        checkRefillAfterConflict(primeA = false)
+        checkRefillAfterConflict(primeA = true)
+    }
+
+    private suspend fun checkRefillAfterConflict(primeA: Boolean) = withTimeout(5_000) {
+        val release = CompletableDeferred<Unit>()
+        val pausedA = CompletableDeferred<Unit>()
+        val pausedB = CompletableDeferred<Unit>()
+        val a = object : ListingProvider() {
+            override suspend fun listTools(): List<ToolDescriptor> {
+                val listing = super.listTools()
+                if (primeA && listings.get() == 1) return listing
+                if (!pausedA.complete(Unit)) error("temporary outage")
+                release.await()
+                return listing
+            }
+        }
+        val b = object : ListingProvider("other") {
+            override suspend fun listTools(): List<ToolDescriptor> {
+                val listing = super.listTools()
+                if (pausedB.complete(Unit)) release.await()
+                return listing
+            }
+        }
+        // An A-only confirmation isolates invalidation by A from the earlier publication of B.
+        val prior = ToolProviderRegistry(listOf(a))
+        val initial = if (primeA) checkNotNull(prior.resolveForConfirmation(name, context)) else null
+        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+        val aVersion = if (primeA) 1L else 0L
+        val registry = ToolProviderRegistry(listOf(a, b))
+        val recovering = async { registry.snapshot(context) }
+        pausedA.await()
+        pausedB.await()
+
+        val partial = registry.snapshot(context)
+        assertNull(partial.tool(name))
+        val publishedB = partial.tools.single().descriptor
+        assertEquals(listOf(aVersion, 1L), partial.version.providers.values.toList())
+        assertSame(partial, registry.snapshot(context))
+        if (initial != null) assertNotNull(prior.currentConfirmationVersion(initial))
+
+        release.complete(Unit)
+        val recovered = recovering.await()
+        val recoveredA = recovered.tool(name)?.descriptor
+        assertEquals("listing ${aVersion + 1}", recoveredA?.description)
+        assertSame(publishedB, recovered.servers[1].tools.single().descriptor)
+        assertEquals(listOf(aVersion + 1, 1L), recovered.version.providers.values.toList())
+        assertSame(recovered, registry.snapshot(context))
+        if (initial != null) assertNull(prior.currentConfirmationVersion(initial))
+        assertSame(recoveredA, prior.toolRef(name, context)?.descriptor)
+        assertEquals(aVersion.toInt() + 2, a.listings.get())
+        assertEquals(2, b.listings.get())
     }
 
     private suspend fun refreshAndClose(provider: ToolProvider) {

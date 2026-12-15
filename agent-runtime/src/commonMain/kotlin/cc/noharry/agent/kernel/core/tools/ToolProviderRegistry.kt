@@ -262,29 +262,35 @@ internal class ToolProviderRegistry(
         refresh: Boolean = false,
     ): McpCatalogSnapshot {
         val key = context.catalogSnapshotKey()
+        var refills = emptyMap<SharedProviderSlot, CatalogFetchResult>()
         while (true) {
             val version = if (refresh) currentSnapshotVersion() else withCatalogLocks {
-                currentSnapshotLocked(key)?.let { return it }
+                // A competing snapshot can omit a provider whose refill is still current.
+                if (refills.isNotEmpty()) {
+                    refills = refills.filter { (slot, result) -> slot.version == result.observedVersion }
+                }
+                if (refills.isEmpty()) currentSnapshotLocked(key)?.let { return it }
                 snapshotVersion
             }
-            val built = buildSnapshot(context, version, refresh)
+            val built = buildSnapshot(context, version, refresh, refills)
             val published = withCatalogLocks {
                 if (version != snapshotVersion) return@withCatalogLocks false
+                if (!refresh && built.staged.updates.isEmpty()) currentSnapshotLocked(key)?.let { return it }
+                if (!publishStagedLocked(built.staged)) return@withCatalogLocks false
                 if (refresh) {
-                    if (!publishStagedLocked(built.staged)) return@withCatalogLocks false
                     snapshotVersion++
                     snapshotCache.clear()
                     snapshotKeysBySession.clear()
-                } else {
-                    if (built.staged.updates.isEmpty()) currentSnapshotLocked(key)?.let { return it }
-                    if (!publishStagedLocked(built.staged)) return@withCatalogLocks false
                 }
                 snapshotCache[key] = built.snapshot
                 rememberSnapshotKey(context.sessionId, key)
                 evictOldSnapshots()
                 true
             }
-            if (!published) continue
+            if (!published) {
+                if (!refresh) refills = built.staged.updates
+                continue
+            }
             timings?.record(built.snapshot.preparationTimingsMs - "catalogSnapshotMs")
             return built.snapshot
         }
@@ -293,7 +299,12 @@ internal class ToolProviderRegistry(
     private fun currentSnapshotLocked(key: CatalogSnapshotKey): McpCatalogSnapshot? =
         snapshotCache[key]?.takeIf { it.version.isCurrentLocked() }
 
-    private suspend fun buildSnapshot(context: MaterializerContext, local: Long, refresh: Boolean): BuiltCatalogSnapshot {
+    private suspend fun buildSnapshot(
+        context: MaterializerContext,
+        local: Long,
+        refresh: Boolean,
+        refills: Map<SharedProviderSlot, CatalogFetchResult>,
+    ): BuiltCatalogSnapshot {
         val started = PlatformClock.monotonicNanos()
         val timings = linkedMapOf<String, Long>()
         val qualifiedCounts = linkedMapOf<String, Int>()
@@ -304,7 +315,8 @@ internal class ToolProviderRegistry(
         val fetched = coroutineScope {
             requests.distinct().map { request ->
                 async(KernelIoDispatcher) {
-                    request to providerCatalog(request, context, refresh)
+                    val refill = request.slot?.let(refills::get)
+                    request to (refill ?: providerCatalog(request, context, refresh))
                 }
             }.awaitAll().toMap()
         }
@@ -338,11 +350,11 @@ internal class ToolProviderRegistry(
         refresh: Boolean,
     ): Pair<StagedCatalogBuild, McpCatalogVersion> {
         val observed = linkedMapOf<SharedProviderSlot, Long>()
-        val updates = linkedMapOf<SharedProviderSlot, McpProviderCatalog?>()
+        val updates = linkedMapOf<SharedProviderSlot, CatalogFetchResult>()
         fetched.forEach { result ->
             val slot = result.slot ?: return@forEach
             observed[slot] = result.observedVersion
-            if (result.hasUpdate) updates[slot] = result.cachedCatalog
+            if (result.hasUpdate) updates[slot] = result
         }
         val nextVersions = observed.mapValues { (slot, version) ->
             if (slot in updates) version + 1 else version
@@ -536,7 +548,7 @@ internal class ToolProviderRegistry(
         // invalidating each other mid-build; failed refreshes still invalidate cached entries.
         private class StagedCatalogBuild(
             val observedVersions: Map<SharedProviderSlot, Long>,
-            val updates: Map<SharedProviderSlot, McpProviderCatalog?>,
+            val updates: Map<SharedProviderSlot, CatalogFetchResult>,
         )
 
         private class CatalogFetchResult(
@@ -554,10 +566,10 @@ internal class ToolProviderRegistry(
 
         private fun publishStagedLocked(staged: StagedCatalogBuild): Boolean {
             if (staged.observedVersions.any { (slot, version) -> slot.version != version }) return false
-            staged.updates.forEach { (slot, catalog) ->
+            staged.updates.forEach { (slot, result) ->
                 slot.version++
                 environmentProviderCatalogCache.remove(slot)
-                if (catalog != null) environmentProviderCatalogCache[slot] = catalog
+                result.cachedCatalog?.let { environmentProviderCatalogCache[slot] = it }
             }
             evictOldProviderCatalogsLocked()
             return true
