@@ -5,9 +5,14 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import cc.noharry.agent.appserver.protocol.ClientInfo
 import cc.noharry.agent.appserver.protocol.ConversationItem
+import cc.noharry.agent.appserver.protocol.RunOutcome
+import cc.noharry.agent.appserver.protocol.ServerNotifications
+import cc.noharry.agent.appserver.protocol.TurnCompleted
 import cc.noharry.agent.appserver.protocol.client.ServerClient
 import cc.noharry.agent.appserver.protocol.client.ServerState
+import cc.noharry.agent.appserver.protocol.jsonrpc.paramsOf
 import cc.noharry.agent.appserver.runtime.RuntimeSession
+import cc.noharry.agent.appserver.session.AppConversationStores
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelRequest
@@ -15,6 +20,7 @@ import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -23,6 +29,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -146,6 +153,43 @@ class PluginTurnsReceiptsTest {
         assertNull(onMain { turns.submit("after close") })
         assertNull(onMain { turns.replaceTurn("after close", live = false) })
         assertFalse(onMain { turns.stopTurn(active) })
+    }
+
+    @Test
+    fun prepareFailureAfterReceiptEndsThatTurnAndClearsPendingSubmission() {
+        start()
+        val turns = probe.ctx.turns
+        val completed = mutableListOf<TurnCompleted>()
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            client.notifications.collect { note ->
+                if (note.method == ServerNotifications.TURN_COMPLETED.name) {
+                    completed += note.paramsOf(ServerNotifications.TURN_COMPLETED)
+                }
+            }
+        }
+        // Keep the store unavailable across prepareExecutionConfiguration's dispatcher hand-off.
+        onMain { AppConversationStores.close(app) }
+        try {
+            val receipt = onMain {
+                val issued = checkNotNull(turns.submit("fail while preparing"))
+                assertEquals(1, RuntimeSession.pendingSubmissionCountForTest())
+                issued
+            }
+            onMain {
+                withTimeout(WAIT_MS) {
+                    while (completed.isEmpty() || RuntimeSession.pendingSubmissionCountForTest() > 0) delay(IDLE_MS)
+                }
+            }
+            val failure = completed.single()
+            assertEquals(receipt.threadId, failure.threadId)
+            assertEquals(receipt.turnId, failure.requestId)
+            assertEquals(RunOutcome.FAILED, failure.result?.outcome)
+            assertFalse(model.started.isCompleted)
+            assertFalse(onMain { turns.stopTurn(receipt) })
+            assertEquals(0, onMain { RuntimeSession.pendingSubmissionCountForTest() })
+        } finally {
+            AppConversationStores.reopen(app)
+        }
     }
 
     @Test

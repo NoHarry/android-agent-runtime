@@ -23,8 +23,12 @@ import cc.noharry.agent.TurnResult
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.kernel.core.loop.RuntimeSteeringQueue
 import cc.noharry.agent.kernel.core.tools.InputOriginState
+import cc.noharry.agent.runtime.log.JdbcDriver
 import cc.noharry.agent.runtime.log.LogFixture
+import cc.noharry.agent.runtime.log.RecordType
 import cc.noharry.agent.runtime.log.SpanRef
+import cc.noharry.agent.runtime.log.TurnLog
+import cc.noharry.agent.runtime.log.all
 import cc.noharry.agent.runtime.log.projections.ItemsProjection
 import cc.noharry.agent.runtime.log.records.LoggedUsage
 import cc.noharry.agent.runtime.log.records.RunFinishedRecord
@@ -38,6 +42,7 @@ import cc.noharry.agent.runtime.log.store.LogStorageDrivers
 import cc.noharry.agent.runtime.log.store.LogStorageFactory
 import cc.noharry.agent.runtime.log.store.SnapshotRow
 import cc.noharry.agent.runtime.thread.DefaultAgentThread
+import cc.noharry.agent.runtime.thread.DefaultThreadRuntime
 import cc.noharry.agent.runtime.thread.ThreadCoordination
 import cc.noharry.agent.runtime.thread.ThreadReads
 import cc.noharry.agent.spi.HookContext
@@ -56,11 +61,20 @@ import cc.noharry.agent.spi.ToolUseResult
 import cc.noharry.agent.spi.model.ModelEvent
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlin.concurrent.withLock
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -72,6 +86,51 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Wave2OriginFencingPreemptionFixesTest {
+    @Test
+    fun firstPostAtAdmissionMergesOriginAndWaitsForTheCanonicalReceiptBeforeAcceptance() = runBlocking {
+        val queue = RuntimeSteeringQueue()
+        val fixture = LogFixture(JdbcDriver, LogFixture.QUICK)
+        val turn = TurnLog(fixture.create("session"), SpanRef("run", "turn"))
+        turn.append(RunStartedRecord(RunKind.MODEL, 1, approvalPolicy = ApprovalPolicy.ASK))
+        val origin = InputOriginState(InputOrigin.Typed())
+        val waiting = CompletableDeferred<Unit>()
+        val received = CompletableDeferred<Pair<String, InputOrigin?>>()
+        val allowReceipt = CountDownLatch(1)
+        val request = PostUserInputRequest("run", "first", "steer", "session", origin = InputOrigin.External("other"))
+        val post = async(Dispatchers.Default) {
+            var result = queue.post(request)
+            assertEquals(PostUserInputResult.NotFound, result)
+            waiting.complete(Unit)
+            withTimeout(5_000) {
+                while (result == PostUserInputResult.NotFound) {
+                    kotlinx.coroutines.yield()
+                    result = queue.post(request)
+                }
+            }
+            result
+        }
+        try {
+            waiting.await()
+            queue.admit("run", "session", log = { fact, callId ->
+                turn.interaction(fact, callId)
+                received.complete(fact.state to origin.current())
+                check(allowReceipt.await(5, TimeUnit.SECONDS))
+            }, originState = origin)
+            val mixed = InputOrigin.Ambiguous(InputOrigin.MIXED_INPUT_ORIGINS_REASON)
+            assertEquals("RECEIVED" to mixed, withTimeout(2_000) { received.await() })
+            assertFalse(post.isCompleted)
+            allowReceipt.countDown()
+            assertEquals(PostUserInputResult.Accepted, post.await())
+            turn.flush()
+            val receipt = turn.log.all().single { it.recordType == RecordType.INPUT_RECEIVED }
+            assertEquals("run", receipt.span)
+            assertTrue(turn.log.durableSeq >= receipt.seq)
+        } finally {
+            allowReceipt.countDown()
+            fixture.close()
+        }
+    }
+
     @Test
     fun steeringQueueMergesOriginAtomicallyInsidePostBeforeReceiptAndCleansUpOnClose() {
         val initial = InputOrigin.Typed(mapOf("client" to "cli"))
@@ -291,6 +350,50 @@ class Wave2OriginFencingPreemptionFixesTest {
             }
             val reopened = fixture.reopen().open(LogFixture.THREAD)!!
             assertEquals("done", ThreadReads(TraceRedactor { it }).finished(reopened, "t-1")?.finalResponse)
+        }
+    }
+
+    @Test
+    fun duplicatePausedAfterLookupReplaysInsteadOfPreemptingTheNextActiveAndQueuedTurns() = runBlocking {
+        for (policy in listOf(SessionRunConflictPolicy.REPLACE_LATEST, SessionRunConflictPolicy.CANCEL_AND_REPLACE)) {
+            val model = GatedThreadModel()
+            limitedThreadBuilder(model, perThread = 2, total = 3).build().use { runtime ->
+                val thread = runtime.startThread()
+                val first = async { thread.run("A", TurnOptions(turnId = "a")) }
+                model.entered.receive()
+                val next = async { thread.run("B", TurnOptions(turnId = "b")) }
+                runtime.awaitQueued(1)
+                val last = async { thread.run("C", TurnOptions(turnId = "c")) }
+                runtime.awaitQueued(2)
+
+                // Drive the duplicate's channelFlow producer to its IO lookup, then hold the return continuation.
+                val paused = AtomicBoolean(true)
+                val dispatches = LinkedBlockingQueue<Runnable>()
+                val dispatcher = Executor { if (paused.get()) dispatches.add(it) else it.run() }.asCoroutineDispatcher()
+                val duplicate = async(dispatcher, start = CoroutineStart.UNDISPATCHED) {
+                    thread.run("duplicate", TurnOptions(turnId = "a", onConflict = policy))
+                }
+                val log = checkNotNull((runtime as DefaultThreadRuntime).threadLogOrNull(thread.id))
+                log.lock.withLock { dispatches.remove().run() }
+                val resumeAfterRead = checkNotNull(dispatches.poll(5, TimeUnit.SECONDS))
+                paused.set(false)
+
+                model.release.send(Unit)
+                val completed = first.await()
+                model.entered.receive()
+                runtime.awaitQueued(1)
+                assertEquals("b", thread.activeTurnHandle()?.turnId)
+                resumeAfterRead.run()
+                assertEquals(completed.finalResponse, withTimeout(5_000) { duplicate.await() }.finalResponse)
+                assertFalse(next.isCompleted)
+                assertFalse(last.isCompleted)
+                model.release.send(Unit)
+                assertEquals(TurnStatus.COMPLETED, next.await().status)
+                model.entered.receive()
+                model.release.send(Unit)
+                assertEquals(TurnStatus.COMPLETED, last.await().status)
+                assertEquals(3, model.requests.size)
+            }
         }
     }
 

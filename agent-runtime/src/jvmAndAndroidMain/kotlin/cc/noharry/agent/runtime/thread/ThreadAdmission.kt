@@ -27,6 +27,7 @@ internal class ThreadAdmission(
 
     fun owners(): List<DefaultThreadRuntime> = synchronized(coordination.lock) { owners.keys.toList() }
 
+    /** A null result asks the caller to repeat its finished-turn lookup before preempting anyone. */
     suspend fun enter(
         owner: DefaultThreadRuntime,
         threadId: String,
@@ -34,9 +35,18 @@ internal class ThreadAdmission(
         policy: SessionRunConflictPolicy? = null,
         turnId: String? = null,
         expectedGeneration: Long? = null,
-    ): ThreadAdmissionResult {
+        observedVersion: Long? = null,
+    ): ThreadAdmissionResult? {
         val ticket = ThreadTicket(owner, threadId, generation, expectedGeneration, turnId)
-        val activeTurnToCancel = synchronized(coordination.lock) { enqueue(ticket, policy) }
+        val activeTurnToCancel = synchronized(coordination.lock) {
+            val slot = coordination.slot(threadId)
+            // Check deletion and generation first. A retry must never look for the id in a replacement thread.
+            validatePreconditions(ticket, slot, policy)?.let { return it }
+            if (policy == SessionRunConflictPolicy.REPLACE_LATEST || policy == SessionRunConflictPolicy.CANCEL_AND_REPLACE) {
+                if (slot.completionVersion != checkNotNull(observedVersion)) return null
+            }
+            enqueue(ticket, slot, policy)
+        }
         activeTurnToCancel?.cancel()
         return try {
             ticket.result.await()
@@ -48,14 +58,9 @@ internal class ThreadAdmission(
 
     private fun enqueue(
         ticket: ThreadTicket,
+        slot: ThreadExecutionSlot,
         policy: SessionRunConflictPolicy?,
     ): ActiveThreadTurn? {
-        val slot = coordination.slot(ticket.threadId)
-        val error = validatePreconditions(ticket, slot, policy)
-        if (error != null) {
-            ticket.result.complete(error)
-            return null
-        }
         if (isDuplicateActiveTurn(ticket, slot)) {
             enqueueStandard(ticket)
             return null
@@ -175,6 +180,7 @@ internal class ThreadAdmission(
         queued.remove(ticket)
         if (active[ticket.threadId] === ticket) {
             active.remove(ticket.threadId)
+            coordination.slot(ticket.threadId).completionVersion++
             drains.remove(ticket.threadId)?.complete(Unit)
         }
         drain()

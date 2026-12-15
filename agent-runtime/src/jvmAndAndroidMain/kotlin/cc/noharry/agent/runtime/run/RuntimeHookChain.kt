@@ -22,12 +22,14 @@ import cc.noharry.agent.policy.PolicyDecision
 import cc.noharry.agent.policy.PolicyEngine
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -38,6 +40,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -55,11 +58,14 @@ internal class RuntimeHookChain(
     private val observationSink: (suspend (HookObservationRecord) -> Unit)? = null,
     defaultRuntimeObservationSink: (suspend (HookObservationRecord) -> Unit)? = null,
     threadGenerationProvider: ((String) -> Long?)? = null,
+    cancellationDispatcher: CoroutineDispatcher = hookCancellationDispatcher,
 ) : HookChainPort {
     private val hooks: List<RuntimeHookRegistration> = normalizeRegistrations(hooks)
     private val hookExceptionHandler = CoroutineExceptionHandler { _, _ ->
         // Hook cancellation/completion handler failures and orphaned child errors must never crash the host.
     }
+    // Independent of the caller and the hooks. A settlement timeout must never discard queued cancellations.
+    private val cancellations = CoroutineScope(SupervisorJob() + cancellationDispatcher + hookExceptionHandler)
     private val scopeJob = SupervisorJob(parentContext[Job])
     private val observationScope = CoroutineScope(parentContext.minusKey(Job) + hookExceptionHandler + scopeJob)
     private val lifecycleLock = Any()
@@ -114,7 +120,7 @@ internal class RuntimeHookChain(
             try {
                 withContext(NonCancellable) {
                     try {
-                        cancelAndSettle(jobsToDrain)
+                        cancelAndSettle(jobsToDrain + scopeJob)
                     } finally {
                         inFlightPostToolJobs.clear()
                     }
@@ -360,17 +366,15 @@ internal class RuntimeHookChain(
             }
         }
 
-    private suspend fun cancelAndSettle(jobsToDrain: List<Job>) {
-        val cancelJob = SupervisorJob()
-        val cancelScope = CoroutineScope(cancelJob + Dispatchers.IO + hookExceptionHandler)
-        val cancelTasks = jobsToDrain.map { job ->
-            cancelScope.launch { runCatching { job.cancel() } }
-        } + cancelScope.launch { runCatching { scopeJob.cancel() } }
+    private suspend fun cancelAndSettle(jobs: List<Job>) {
+        // Job.cancel invokes arbitrary cancellation handlers synchronously. Give each job an independent worker.
+        val pending = jobs.filterNot { it.isCompleted }
+        if (pending.isEmpty()) return
+        val tasks = pending.map { job -> cancellations.launch { job.cancel() } }
         withTimeoutOrNull(CANCEL_SETTLE_TIMEOUT_MILLIS) {
-            cancelTasks.forEach { it.join() }
-            jobsToDrain.filter { !it.isCompleted }.forEach { it.join() }
+            tasks.forEach { it.join() }
+            pending.forEach { it.join() }
         }
-        cancelJob.cancel()
     }
 
     private suspend fun RuntimeHookRegistration.preToolUseSafely(
@@ -387,7 +391,7 @@ internal class RuntimeHookChain(
             try {
                 withTimeout(timeoutMillis) { deferred.await() }
             } finally {
-                deferred.cancel()
+                cancelAndSettle(listOf(deferred))
             }
         }
     } catch (error: TimeoutCancellationException) {
@@ -476,7 +480,7 @@ internal class RuntimeHookChain(
         } catch (error: Throwable) {
             HookObservationStatus.FAILED to hookErrorTypeName(error)
         } finally {
-            deferred.cancel()
+            cancelAndSettle(listOf(deferred))
         }
     }
 
@@ -559,6 +563,11 @@ private fun List<String>.nonBlankDistinct(): List<String> =
     map { it.trim() }.filter { it.isNotBlank() }.distinct()
 
 private const val CONFIRMATION_PROMPT_SEPARATOR = "\n\n"
+// Hook code may itself saturate Dispatchers.IO. Idle daemon workers expire and are shared across runtimes.
+private val hookCancellationDispatcher = Executors.newCachedThreadPool { task ->
+    Thread(task, "agent-hook-cancellation").apply { isDaemon = true }
+}.asCoroutineDispatcher()
+
 private const val HEAD_START_CAP_MILLIS = 25L
 private const val CANCEL_SETTLE_TIMEOUT_MILLIS = 50L
 

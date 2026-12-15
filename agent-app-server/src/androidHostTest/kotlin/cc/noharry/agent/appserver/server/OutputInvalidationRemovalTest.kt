@@ -26,6 +26,7 @@ import cc.noharry.agent.appserver.protocol.client.after
 import cc.noharry.agent.appserver.protocol.jsonrpc.paramsOf
 import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.session.LoadedTranscripts
+import cc.noharry.agent.appserver.session.PublicTranscriptPage
 import cc.noharry.agent.appserver.session.TranscriptState
 import cc.noharry.agent.appserver.session.TranscriptStore
 import cc.noharry.agent.appserver.session.sdkTranscriptId
@@ -144,6 +145,36 @@ class OutputInvalidationRemovalTest {
         val pub = publisher.publish(ServerState(activeSessionId = FOREGROUND, items = store.snapshot()), removed)
         client = applyForClient(client, pub, emptySet())
         assertTrue(client.items.none { it.id == rowId })
+    }
+
+    @Test
+    fun staleRefreshAfterInvalidationCannotSuppressRemovalOrRestoreThePublishedRow() {
+        val store = TranscriptStore()
+        val publisher = StatePublisher()
+        val rowId = sdkTranscriptId("12.1")
+        recordFailedAttempt(store, "12.1", "discarded")
+        val stale = ThreadSnapshot(FOREGROUND, store.snapshot())
+        var client = ServerState(activeSessionId = FOREGROUND, items = stale.items)
+        publisher.publish(client)
+        assertTrue(client.items.any { it.id == rowId })
+
+        store.recordThreadEvent(ThreadEvent.OutputInvalidated("turn-1", "r1-a1", listOf("12.1"), "retry"), MODE)
+        store.reconcile(stale, TranscriptState(threadId = FOREGROUND))
+        val removals = mapOf(FOREGROUND to store.drainInvalidatedItemIds())
+        val publication = publisher.publish(client.copy(items = store.snapshot()), removals)
+        assertEquals(listOf(null to ItemRemoved(FOREGROUND, rowId)), removedItemEvents(publication))
+        client = applyForClient(client, publication, emptySet())
+        assertTrue(client.items.none { it.id == rowId })
+
+        // A second old page can arrive after the publisher has drained its notifications.
+        val cached = store.reconcilePublic(PublicTranscriptPage(stale, store.currentView()), TranscriptState(threadId = FOREGROUND))
+        assertTrue(cached.snapshot.items.none { it.id == rowId })
+        LoadedTranscripts(store).select(FOREGROUND, FOREGROUND, keepPrevious = false) { stale.items }
+        recordFailedAttempt(store, "12.1", "delayed update")
+        val refresh = publisher.publish(client.copy(items = store.snapshot()))
+        assertTrue(store.drainInvalidatedItemIds().isEmpty())
+        assertTrue(store.snapshot().none { it.id == rowId })
+        assertTrue(applyForClient(client, refresh, emptySet()).items.none { it.id == rowId })
     }
 
     @Test

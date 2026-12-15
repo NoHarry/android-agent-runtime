@@ -10,6 +10,7 @@ import cc.noharry.agent.runtime.TraceRedactor
 import cc.noharry.agent.runtime.log.LogErrorCodes
 import cc.noharry.agent.runtime.log.LogFailedException
 import cc.noharry.agent.runtime.log.RuntimeLogs
+import cc.noharry.agent.runtime.log.SpanRef
 import cc.noharry.agent.runtime.log.projections.ThreadProjection
 import cc.noharry.agent.runtime.log.ThreadLog
 import cc.noharry.agent.runtime.log.records.OptionsChange
@@ -535,15 +536,8 @@ internal class DefaultThreadRuntime(
         if (threadId.isNullOrBlank()) return false
         return withLateLog(threadId) { log ->
             val span = cc.noharry.agent.runtime.reliability.RunRecords.span(log, runId) ?: return@withLateLog false
-            if (countSpanDiagnostics(log, span) >= cc.noharry.agent.runtime.log.TurnLog.MAX_DIAGNOSTICS) {
-                return@withLateLog false
-            }
-            val bounded = cc.noharry.agent.runtime.log.TurnLog.boundDiagnosticBody(body)
-            log.append(
-                cc.noharry.agent.runtime.log.records.DiagRecord(kind, bounded),
-                cc.noharry.agent.runtime.log.SpanRef(runId, span.turn),
-            )
-            log.flushBlocking()
+            val record = log.appendDiagnostic(SpanRef(runId, span.turn), kind, body, span.from) ?: return@withLateLog false
+            log.flushBlocking(record.seq)
             true
         } == true
     }
@@ -582,17 +576,6 @@ internal class DefaultThreadRuntime(
         } else {
             logs.unpin(threadId)
         }
-    }
-
-    private fun countSpanDiagnostics(log: ThreadLog, span: cc.noharry.agent.runtime.log.projections.SpanRun): Int {
-        var count = 0
-        log.records(span.from, log.lastSeq).use { cursor ->
-            while (true) {
-                val record = cursor.next() ?: break
-                if (record.span == span.span && record.recordType == cc.noharry.agent.runtime.log.RecordType.DIAG) count++
-            }
-        }
-        return count
     }
 
     private fun closeLogsIfIdle() {

@@ -7,6 +7,7 @@ import cc.noharry.agent.appserver.evidence.isInternalToolName
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
 import cc.noharry.agent.appserver.protocol.ConfirmationStatus
 import cc.noharry.agent.appserver.protocol.ConversationItem
+import cc.noharry.agent.appserver.protocol.ThreadSnapshot
 import cc.noharry.agent.appserver.protocol.ToolCallStatus
 import cc.noharry.agent.appserver.protocol.TranscriptRole
 import cc.noharry.agent.appserver.protocol.foldedByDefault
@@ -26,6 +27,8 @@ internal class TranscriptStore(
     private val sdkSnapshots = mutableMapOf<String, cc.noharry.agent.ThreadItem>()
     private val liveRows = mutableMapOf<Long, cc.noharry.agent.ThreadItem>()
     private val invalidatedItemIds = LinkedHashSet<Long>()
+    // Positive ids come from log seqs. An older refresh can arrive even after the removal was published.
+    private val tombstones = HashSet<Long>()
     private val foldedItems = mutableMapOf<Long, Boolean>()
     private var currentTurnId: Long = 0
     private var currentSdkTurnId: String? = null
@@ -63,6 +66,7 @@ internal class TranscriptStore(
         swapMap(sdkSnapshots, other.sdkSnapshots)
         swapMap(liveRows, other.liveRows)
         swapSet(invalidatedItemIds, other.invalidatedItemIds)
+        swapSet(tombstones, other.tombstones)
         currentTurnId = other.currentTurnId.also { other.currentTurnId = currentTurnId }
         currentSdkTurnId = other.currentSdkTurnId.also { other.currentSdkTurnId = currentSdkTurnId }
         hasOlder = other.hasOlder.also { other.hasOlder = hasOlder }
@@ -79,16 +83,19 @@ internal class TranscriptStore(
     internal fun waitsFor(pendingId: String): Boolean =
         items.any { it is ConversationItem.ConfirmationItem && it.pendingId == pendingId && it.status == ConfirmationStatus.PENDING }
 
-    internal fun replaceAll(restored: List<ConversationItem>) {
+    internal fun replaceAll(restored: List<ConversationItem>, sameSession: Boolean = false) {
         publicRows = PublicTranscriptRows()
         publicPage = null
         metadata = null
         items.clear()
-        items += restored
+        if (!sameSession) {
+            invalidatedItemIds.clear()
+            tombstones.clear()
+        }
+        items += withoutInvalidated(restored)
         sdkItems.clear()
         sdkSnapshots.clear()
         liveRows.clear()
-        invalidatedItemIds.clear()
         currentTurnId = items.lastOrNull { it.isTurnStart }?.id ?: 0L
         currentSdkTurnId = items.lastOrNull { it.isTurnStart }?.turnId
         ephemeralAfter.clear()
@@ -99,26 +106,30 @@ internal class TranscriptStore(
     }
 
     /** Replace the rebuildable window while retaining unsaved deltas and anchored ephemeral rows. */
-    internal fun reconcile(snapshot: cc.noharry.agent.appserver.protocol.ThreadSnapshot, state: TranscriptState, view: ((String) -> String)? = null) {
+    internal fun reconcile(snapshot: ThreadSnapshot, state: TranscriptState, view: ((String) -> String)? = null) {
         if (view != null) currentView = { TranscriptView(view, 0) }
         publicPage = null
         reconcileWindow(snapshot, state)
     }
 
-    internal fun reconcilePublic(page: PublicTranscriptPage, state: TranscriptState) {
-        publicPage = page
-        reconcileWindow(page.snapshot, state)
+    /** The page cached for later selection must exclude the same invalidated rows as the live window. */
+    internal fun reconcilePublic(page: PublicTranscriptPage, state: TranscriptState): PublicTranscriptPage {
+        val filtered = reconcileWindow(page.snapshot, state)
+        val kept = if (filtered === page.snapshot) page else PublicTranscriptPage(filtered, page.view)
+        publicPage = kept
+        return kept
     }
 
-    private fun reconcileWindow(
-        snapshot: cc.noharry.agent.appserver.protocol.ThreadSnapshot,
-        state: TranscriptState,
-    ) {
+    private fun withoutInvalidated(rows: List<ConversationItem>): List<ConversationItem> =
+        if (tombstones.isEmpty() || rows.none { it.id in tombstones }) rows else rows.filterNot { it.id in tombstones }
+
+    private fun reconcileWindow(snapshot: ThreadSnapshot, state: TranscriptState): ThreadSnapshot {
         metadata = state
         val before = items.toList()
         val previous = before.associateBy { it.id }
-        val newestLogged = snapshot.items.maxOfOrNull { it.id }
-        val joined = snapshot.items.map { row ->
+        val logged = withoutInvalidated(snapshot.items)
+        val newestLogged = logged.maxOfOrNull { it.id }
+        val joined = logged.map { row ->
             val sdk = liveRows[row.id]
             val sameTurn = row.turnId == null || row.turnId == sdk?.turnId
             if (sdk != null && sameTurn) retainTranscriptProgress(previous[row.id], row) else row
@@ -153,6 +164,7 @@ internal class TranscriptStore(
         currentTurnId = items.lastOrNull { it.isTurnStart }?.id ?: currentTurnId
         currentSdkTurnId = state.previous?.turnId ?: currentSdkTurnId
         trimItems()
+        return if (logged === snapshot.items) snapshot else snapshot.copy(items = logged)
     }
 
     private fun insertPending(joined: MutableList<ConversationItem>, row: ConversationItem, before: List<ConversationItem>) {
@@ -182,7 +194,6 @@ internal class TranscriptStore(
         sdkItems.clear()
         sdkSnapshots.clear()
         liveRows.clear()
-        invalidatedItemIds.clear()
         lastAssistantItemId = null
         lastThinkingItemId = null
         items += ConversationItem.TurnHeader(
@@ -444,7 +455,9 @@ internal class TranscriptStore(
     private fun invalidateSdkItems(itemIds: List<String>) {
         for (itemId in itemIds) {
             sdkSnapshots.remove(itemId)
-            val rowId = sdkItems.remove(itemId) ?: continue
+            // A page can have shown the row even if a refresh already dropped the live SDK mapping.
+            val rowId = sdkItems.remove(itemId) ?: runCatching { sdkTranscriptId(itemId) }.getOrNull() ?: continue
+            if (rowId >= 0 && !tombstones.add(rowId)) continue
             liveRows.remove(rowId)
             items.removeAll { it.id == rowId }
             invalidatedItemIds += rowId
@@ -459,6 +472,7 @@ internal class TranscriptStore(
         // Plan reminders, delegation reports and the like: their runtime line already says what went in.
         if (display != null && display.shown == null) return
         val id = sdkItems.getOrPut(item.id) { runCatching { sdkTranscriptId(item.id) }.getOrElse { ephemeralId() } }
+        if (id in tombstones) return
         liveRows[id] = item
         val previous = items.firstOrNull { it.id == id }
         val known = metadata?.let { state -> state.turn(item.turnId)?.let { projectTranscriptItem(item, id, it, state) } }

@@ -42,7 +42,7 @@ internal class LoadedTranscripts(
      */
     internal fun select(previous: String, next: String, keepPrevious: Boolean, stored: () -> List<ConversationItem>) {
         if (previous == next) {
-            if (!keepPrevious) focus.replaceAll(stored())
+            if (!keepPrevious) focus.replaceAll(stored(), sameSession = true)
             return
         }
         val incoming = background.remove(next)

@@ -32,7 +32,13 @@ internal class RuntimeSteeringQueue(
         log: ((InteractionFact, String?) -> Unit)? = null,
         originState: InputOriginState? = null,
     ) {
-        val run = runsLock.withLock { runs.getOrPut(runId) { InputRun(sessionId) } }
+        val run = runsLock.withLock {
+            runs[runId] ?: run {
+                // The first post can win the per-run lock as soon as the map lock is released.
+                runs[runId] = InputRun(sessionId, log, originState, open = true)
+                return
+            }
+        }
         run.lock.withLock {
             if (log != null) run.log = log
             if (originState != null) run.originState = originState
@@ -155,12 +161,14 @@ internal class RuntimeSteeringQueue(
         return run.lock.withLock { run.block() }
     }
 
-    private class InputRun(val sessionId: String) {
+    private class InputRun(
+        val sessionId: String,
+        var log: ((InteractionFact, String?) -> Unit)? = null,
+        var originState: InputOriginState? = null,
+        var open: Boolean = false,
+    ) {
         val lock = PlatformReentrantLock()
-        var open = true
-        var originState: InputOriginState? = null
         var recorder: ((InteractionFact) -> Unit)? = null
-        var log: ((InteractionFact, String?) -> Unit)? = null
         val buffered = mutableListOf<InteractionFact>()
         val publicPending = mutableListOf<InteractionFact>()
         val accepted = linkedMapOf<String, RuntimeSteeringInput>()

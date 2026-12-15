@@ -2,17 +2,18 @@ package cc.noharry.agent.appserver.runtime
 
 import android.content.Context
 import cc.noharry.agent.appserver.model.ProviderConfig
+import cc.noharry.agent.appserver.server.ServerFaults
 import cc.noharry.agent.appserver.server.TurnSubmissionReceipt
 import cc.noharry.agent.appserver.session.BACKEND_LIVE
 import cc.noharry.agent.appserver.session.LEGACY_BACKEND_LIVE_ALIAS
 import cc.noharry.agent.appserver.session.SessionCoordinator
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-/** Tracks in-flight submissions before [RuntimeSessionRunner.start] installs their [ActiveRunRecord]. */
+/** Tracks in-flight submissions before [RuntimeSessionRunner.startInSession] installs their [ActiveRunRecord]. */
 internal class PendingTurnSubmissions {
     private val lock = Any()
     private val pending = LinkedHashMap<TurnSubmissionReceipt, Job>()
@@ -103,15 +104,23 @@ internal fun launchTurnSubmission(
     lateinit var created: Job
     created = scope.launch(start = CoroutineStart.LAZY) {
         try {
-            if (replaceActive && runner.isRunningIn(targetSessionId)) runner.stopSession(targetSessionId).join()
-            prepare()
-            applyFlags()
-            // A run started on the device itself: the plugins hear it (one may take the focus back from another agent's task).
-            AppHost.additions.localTurnStarted()
-            val startJob = runner.start(appContext, text, RunIntake(receipt.turnId, sessionId = targetSessionId), modelText, targetSessionId = targetSessionId)
-            try { startJob.join() } catch (cancelled: CancellationException) { startJob.cancel(); throw cancelled }
-        } finally {
+            val handled = try {
+                if (replaceActive && runner.isRunningIn(targetSessionId)) runner.stopForReplacement(targetSessionId)
+                prepare()
+                applyFlags()
+                // A run started on the device itself: the plugins hear it (one may take the focus back from another agent's task).
+                AppHost.additions.localTurnStarted()
+                val intake = RunIntake(receipt.turnId, sessionId = targetSessionId)
+                runner.startInSession(appContext, text, intake, modelText, targetSessionId)
+            } catch (failure: Throwable) {
+                if (ServerFaults.isFatal(failure)) throw failure
+                ensureActive() // Explicit cancellation still belongs to the caller.
+                ServerFaults.report("Turn submission", failure)
+                false
+            }
             pending.complete(receipt, created)
+            if (!handled) runner.failedSubmission(targetSessionId, receipt.turnId)
+        } finally {
             onFinally()
         }
     }

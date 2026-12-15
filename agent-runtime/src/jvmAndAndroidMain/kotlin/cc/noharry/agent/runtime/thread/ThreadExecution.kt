@@ -43,6 +43,8 @@ internal class ThreadCoordination {
 
 internal class ThreadExecutionSlot {
     val deletionMutex = Mutex()
+    /** Incremented under coordination.lock before a released ticket can be replaced. */
+    var completionVersion = 0L
     @Volatile var generation = 0L
     @Volatile var deleting = false
     /** Briefly held by idle-empty deletion to pause new turn grants without rejecting them (V3). Under coordination.lock. */

@@ -48,7 +48,9 @@ internal class AcpTurn(
             is ThreadEvent.ItemUpdated -> (event.item as? ThreadItem.ToolCall)?.let { flushAttempt(); tool(it.copy(output = null)) }
             is ThreadEvent.ItemCompleted -> completed(event.item, replay = false)
             is ThreadEvent.OutputInvalidated -> invalidate(event.attemptId, event.itemIds)
-            is ThreadEvent.UsageUpdated, is ThreadEvent.TurnCompleted -> flushAttempt()
+            // Usage can close a failed response before the loop invalidates it for retry.
+            is ThreadEvent.UsageUpdated -> Unit
+            is ThreadEvent.TurnCompleted -> flushAttempt()
             is ThreadEvent.TurnFailed -> pendingCompleted.clear()
             else -> Unit
         }
@@ -72,8 +74,8 @@ internal class AcpTurn(
     private suspend fun started(item: ThreadItem) {
         if (item.id in invalidated) return
         when (item) {
-            is ThreadItem.AgentMessage -> text(MESSAGE, item.id, item.text)
-            is ThreadItem.Reasoning -> text(THOUGHT, item.id, item.text)
+            is ThreadItem.AgentMessage -> startText(MESSAGE, item.id, item.text)
+            is ThreadItem.Reasoning -> startText(THOUGHT, item.id, item.text)
             is ThreadItem.ToolCall -> { flushAttempt(); tool(item) }
             is Approval -> { flushAttempt(); askPermission(item) }
             // A question asked while the turn goes on shows when it is asked, not when it has lapsed.
@@ -83,6 +85,12 @@ internal class AcpTurn(
             }
             else -> Unit
         }
+    }
+
+    private suspend fun startText(kind: String, itemId: String, full: String) {
+        // Provisional streams start empty. A materialized message can follow buffered commentary.
+        if (full.isNotEmpty()) flushAttempt()
+        text(kind, itemId, full)
     }
 
     private suspend fun delta(itemId: String, text: String, attemptId: String?) {
@@ -103,14 +111,13 @@ internal class AcpTurn(
         when (item) {
             is ThreadItem.AgentMessage -> completeText(MESSAGE, item.id, item.text, item.status, replay)
             is ThreadItem.Reasoning -> completeText(THOUGHT, item.id, item.text, item.status, replay)
+            // Steering and provider search can arrive while the model response is still provisional.
             is ThreadItem.UserMessage -> {
-                if (!replay) flushAttempt()
                 if (replay || item.steer) chunk(USER, item.id, item.text())
             }
             is ThreadItem.ToolCall -> { if (!replay) flushAttempt(); tool(item) }
             // A provider's own search reports some steps without a query; those say nothing to show.
             is ThreadItem.WebSearch -> if (item.query.isNotBlank()) {
-                if (!replay) flushAttempt()
                 finishedTool(item.id, "${messages.search}: ${item.query}", "search")
             }
             is ThreadItem.FileChange -> {
@@ -133,6 +140,7 @@ internal class AcpTurn(
             pendingCompleted += PendingText(kind, itemId, full, attemptId)
             return
         }
+        if (!replay) flushAttempt()
         text(kind, itemId, full)
         if (kind == MESSAGE) saidByItem[itemId] = full.trim()
     }

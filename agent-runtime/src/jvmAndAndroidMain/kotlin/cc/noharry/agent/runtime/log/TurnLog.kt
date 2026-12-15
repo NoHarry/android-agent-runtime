@@ -25,7 +25,6 @@ import cc.noharry.agent.runtime.log.records.ApprovalDecidedRecord
 import cc.noharry.agent.runtime.log.records.ApprovalDecision
 import cc.noharry.agent.runtime.log.records.CompletionJson
 import cc.noharry.agent.runtime.log.records.DiagKind
-import cc.noharry.agent.runtime.log.records.DiagRecord
 import cc.noharry.agent.runtime.log.records.DecidedBy
 import cc.noharry.agent.runtime.log.records.EditOp
 import cc.noharry.agent.runtime.log.records.EditReason
@@ -152,9 +151,6 @@ internal class TurnLog(
     /** Whether `run.finished` is appended: the writers that keep quiet stop. */
     @Volatile
     private var finished = false
-
-    /** The diagnostics this span logged ([diagnostic]). */
-    private val diagnostics = java.util.concurrent.atomic.AtomicInteger()
 
     /** Owned by the loop until F2. A retry, resume or later tool cannot contribute another sample. */
     private val activePreparation = AtomicReference<PreparationTimings?>()
@@ -510,8 +506,15 @@ internal class TurnLog(
      * A diagnostic the runtime kept of the run (`diag`, 1.12, D10): log-only, never-to-model, ignorable, bounded to
      * [MAX_DIAGNOSTICS] per span and [MAX_DIAG_BYTES] per payload; a failure is kept for the next flush point.
      */
-    fun diagnostic(kind: DiagKind, body: JsonObject) = quietly {
-        if (diagnostics.incrementAndGet() <= MAX_DIAGNOSTICS) append(DiagRecord(kind, boundDiagnosticBody(body)))
+    fun diagnostic(kind: DiagKind, body: JsonObject) {
+        synchronized(appendLock) {
+            if (failure != null || finished) return
+            try {
+                log.appendDiagnostic(span, kind, body)?.let { live?.record(it) }
+            } catch (failed: LogFailedException) {
+                failure = failed
+            }
+        }
     }
 
     /**

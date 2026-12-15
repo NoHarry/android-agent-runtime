@@ -94,11 +94,16 @@ internal class DefaultAgentThread(
             checkCurrent()
             emitAll(
                 channelFlow {
-                    finished(turnId)?.let { onTerminal(it); replay(it); return@channelFlow }
-                    val admitted = runtime.admission.enter(runtime, id, generation, options.onConflict, turnId)
-                    when (admitted) {
-                        is ThreadAdmissionResult.Granted -> collectAdmitted(snapshotInput, options, turnId, admitted.ticket, onTerminal)
-                        is ThreadAdmissionResult.Rejected -> reject(turnId, admitted)
+                    while (true) {
+                        val version = synchronized(runtime.coordination.lock) { execution.completionVersion }
+                        finished(turnId)?.let { onTerminal(it); replay(it); return@channelFlow }
+                        val admitted = runtime.admission.enter(runtime, id, generation, options.onConflict, turnId, observedVersion = version)
+                            ?: continue
+                        when (admitted) {
+                            is ThreadAdmissionResult.Granted -> collectAdmitted(snapshotInput, options, turnId, admitted.ticket, onTerminal)
+                            is ThreadAdmissionResult.Rejected -> reject(turnId, admitted)
+                        }
+                        return@channelFlow
                     }
                 },
             )

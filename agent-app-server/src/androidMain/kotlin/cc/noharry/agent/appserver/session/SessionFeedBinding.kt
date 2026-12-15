@@ -29,8 +29,8 @@ internal class SessionFeedBinding(
         cache.refreshOne(id)
         synchronized(fields) {
             if (!current() || fields.isDeleted(id)) return
-            fields.pages[id] = page
-            fields.transcripts.of(id, fields.activeSessionId)?.reconcilePublic(page, state)
+            val transcript = fields.transcripts.of(id, fields.activeSessionId)
+            fields.pages[id] = transcript?.reconcilePublic(page, state) ?: page
             fields.list = cache.list()
             fields.changed()
         }

@@ -7,6 +7,7 @@ import cc.noharry.agent.runtime.LoopLimits
 import cc.noharry.agent.runtime.functionTools
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
+import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.ToolMatcher
 import cc.noharry.agent.spi.ToolUse
@@ -159,6 +160,50 @@ class AcpAgentTest {
         client.send(buildJsonObject { put("jsonrpc", "2.0"); put("id", 999); put("result", JsonObject(emptyMap())) })
         assertNull(client.call("authenticate", JsonObject(emptyMap()))["error"])
         assertFalse(client.updates("tool_call").any())
+    }
+
+    @Test fun failedAttemptUsageNeverPublishesDiscardedTextOrReasoning() {
+        val calls = AtomicInteger()
+        val model = object : ModelClient {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
+                if (calls.incrementAndGet() == 1) {
+                    emit(ModelEvent.TextDelta("discarded"))
+                    emit(ModelEvent.ThinkingDelta("thought"))
+                    emit(ModelEvent.UsageDelta(10, 3))
+                    throw ModelClientException(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, recoverable = true, message = "dropped")
+                }
+                emit(ModelEvent.TextDelta("accepted"))
+                emit(ModelEvent.Completed)
+            }
+        }
+        acpWithModel(model, LoopLimits(modelRetryAttempts = 2, retryInitialBackoffMillis = 0L, retryMaxBackoffMillis = 0L)) { client ->
+            assertEquals("end_turn", client.prompt(client.newSession(), "retry").text("stopReason"))
+            assertEquals(2, calls.get())
+            assertEquals("accepted", client.said())
+            assertEquals("", client.thoughts())
+        }
+    }
+
+    @Test fun failedReasoningOnlyWithRetryDisabledSendsNoChunks() {
+        val calls = AtomicInteger()
+        val model = object : ModelClient {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
+                calls.incrementAndGet()
+                emit(ModelEvent.ThinkingDelta("discarded"))
+                emit(ModelEvent.UsageDelta(10, 3))
+                throw ModelClientException(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, recoverable = true, message = "dropped")
+            }
+        }
+        acpWithModel(model, LoopLimits(modelRetryAttempts = 2, retryAfterVisibleOutput = false)) { client ->
+            val session = client.newSession()
+            val prompt = buildJsonObject { put("sessionId", session); put("prompt", buildJsonArray { add(textBlock("fail")) }) }
+            assertEquals(INTERNAL_ERROR, client.error("session/prompt", prompt).getValue("code").jsonPrimitive.int)
+            assertEquals(1, calls.get())
+            assertEquals("", client.said())
+            assertEquals("", client.thoughts())
+        }
     }
 
     @Test fun retriedStreamingAttemptDoesNotConcatenateDiscardedOutputOrSuppressQuestion() = runBlocking {

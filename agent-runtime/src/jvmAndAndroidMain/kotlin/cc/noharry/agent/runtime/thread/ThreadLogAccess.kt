@@ -148,13 +148,13 @@ internal class ThreadLogAccess(
         return writing(thread, turn.expectedGeneration) {
             checkNotFromItsOwnTurn(thread)
             val turnId = turn.turnId ?: UUID.randomUUID().toString()
-            val admitted = runtime.admission.enter(
+            val admitted = checkNotNull(runtime.admission.enter(
                 owner = runtime,
                 threadId = thread.id,
                 generation = thread.handleGeneration,
                 turnId = turnId,
                 expectedGeneration = turn.expectedGeneration,
-            )
+            ))
             val ticket = when (admitted) {
                 is ThreadAdmissionResult.Granted -> admitted.ticket
                 is ThreadAdmissionResult.Rejected -> throw IllegalStateException("${admitted.code}: ${admitted.message}")

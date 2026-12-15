@@ -10,6 +10,7 @@ import cc.noharry.agent.Question
 import cc.noharry.agent.RespondResult
 import cc.noharry.agent.ThreadEvent
 import cc.noharry.agent.ThreadItem
+import cc.noharry.agent.Usage
 import cc.noharry.agent.spi.ToolSource
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
@@ -206,6 +207,37 @@ class AcpContentAndTurnTest {
         assertEquals(listOf("Pick one", "Which color?\n1. Red\n2. Blue", "Still running?"), agentMsgs)
         peer.close()
         local.close()
+    }
+
+    @Test
+    fun usageKeepsCommentaryBufferedUntilACommittedToolOrMessageInTheNextRound() = runTest {
+        val (peer, local) = ChannelAcpTransport.pair()
+        val turn = AcpTurn(AcpConnection(local), "s1", AcpAgentMessages(), backgroundScope)
+        val first = ThreadItem.AgentMessage("m1", "t1", "")
+        turn.on(ThreadEvent.ItemStarted(first))
+        turn.on(ThreadEvent.ItemDelta(first.id, "Checking", attemptId = "r1-a1"))
+        turn.on(ThreadEvent.ItemCompleted(first.copy(text = "Checking", status = ItemStatus.COMPLETED)))
+        turn.on(ThreadEvent.UsageUpdated("t1", Usage(2, 1)))
+        val call = ThreadItem.ToolCall("c1", "t1", "read_file", ToolSource.NATIVE_READ, status = ItemStatus.IN_PROGRESS)
+        turn.on(ThreadEvent.ItemStarted(call))
+        turn.on(ThreadEvent.ItemCompleted(call.copy(status = ItemStatus.COMPLETED)))
+        val thought = ThreadItem.Reasoning("r2", "t1", "")
+        turn.on(ThreadEvent.ItemStarted(thought))
+        turn.on(ThreadEvent.ItemDelta(thought.id, "Checked", attemptId = "r2-a1"))
+        turn.on(ThreadEvent.ItemCompleted(thought.copy(text = "Checked", status = ItemStatus.COMPLETED)))
+        turn.on(ThreadEvent.UsageUpdated("t1", Usage(4, 2)))
+        val final = ThreadItem.AgentMessage("m2", "t1", "Done", status = ItemStatus.COMPLETED)
+        turn.on(ThreadEvent.ItemStarted(final))
+        turn.on(ThreadEvent.ItemCompleted(final))
+        local.close()
+
+        val updates = drainUpdates(peer)
+        assertEquals(
+            listOf("agent_message_chunk", "tool_call", "tool_call_update", "agent_thought_chunk", "agent_message_chunk"),
+            updates.map { it.text("sessionUpdate") },
+        )
+        assertEquals(listOf("Checking", "Checked", "Done"), updates.mapNotNull { it["content"]?.jsonObject?.text("text") })
+        peer.close()
     }
 
     @Test

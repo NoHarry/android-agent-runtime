@@ -18,6 +18,8 @@ internal class ProjectionHost(
     var viewClosers: List<LogRecord> = emptyList()
     val tail = ArrayDeque<LogRecord>()
     var openSpan: SpanRef? = null
+    var openDiagnostics = 0
+        private set
     private var spanStart = -1L
     private var previousSpanStart = -1L
 
@@ -55,6 +57,9 @@ internal class ProjectionHost(
             previousSpanStart = spanStart
             spanStart = record.seq
             openSpan = SpanRef(record.span, record.turn)
+            openDiagnostics = 0
+        } else if (record.type == RecordType.DIAG.wireName && record.span != null && record.span == openSpan?.span) {
+            openDiagnostics++
         } else if (record.type == RecordType.RUN_FINISHED.wireName && record.span == openSpan?.span) {
             openSpan = null
         }

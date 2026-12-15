@@ -36,6 +36,9 @@ import cc.noharry.agent.spi.model.ModelRequest
 import java.io.File
 import java.nio.file.Files
 import java.sql.DriverManager
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -62,6 +65,40 @@ import org.junit.Test
  *   leaves request rebuild, `LogRepair`, `updatedAt`, core items, event reads, and subsequent turns intact.
  */
 class DiagnosticRecordIndependenceTest {
+    @Test
+    fun concurrentLiveAndLateWritersShareOneDiagnosticBudgetPerSpan() {
+        val workers = Executors.newFixedThreadPool(8)
+        try {
+            LogFixture(JdbcDriver, LogFixture.QUICK, registered = { listOf(HistoryProjection) }).use { fixture ->
+                val history = fixture.historyLog("d10-race")
+                val log = history.log
+                repeat(4) { round ->
+                    val from = history.start("span-$round").seq
+                    val ref = checkNotNull(history.span)
+                    val turn = TurnLog(log, ref)
+                    val body = buildJsonObject { put("round", round) }
+                    repeat(16) { turn.diagnostic(DiagKind.TRACE, body) }
+                    if (round % 2 == 0) history.finish()
+                    val gate = CyclicBarrier(8)
+                    val tasks = List(8) { worker ->
+                        workers.submit {
+                            gate.await(5, TimeUnit.SECONDS)
+                            repeat(8) {
+                                if (round % 2 != 0 && worker % 2 == 0) turn.diagnostic(DiagKind.TRACE, body)
+                                else log.appendDiagnostic(ref, DiagKind.TRACE, body, from)
+                            }
+                        }
+                    }
+                    tasks.forEach { it.get(10, TimeUnit.SECONDS) }
+                    if (round % 2 != 0) history.finish()
+                    assertEquals(TurnLog.MAX_DIAGNOSTICS, log.all().count { it.span == ref.span && it.recordType == RecordType.DIAG })
+                }
+            }
+        } finally {
+            workers.shutdownNow()
+        }
+    }
+
     @Test
     fun diagnosticAndDisplayRecordsAreIgnorableBoundedPreserveEnvelopeAndRedacted() {
         val fixture = LogFixture(JdbcDriver, LogFixture.QUICK, repair = LogRepair, registered = { listOf(HistoryProjection) })

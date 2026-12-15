@@ -4,6 +4,7 @@ package cc.noharry.agent.runtime
 
 import cc.noharry.agent.AgentRuntime
 import cc.noharry.agent.InputPart
+import cc.noharry.agent.RecordedTurn
 import cc.noharry.agent.ThreadEvent
 import cc.noharry.agent.ThreadItem
 import cc.noharry.agent.ThreadOptions
@@ -12,11 +13,16 @@ import cc.noharry.agent.TurnOptions
 import cc.noharry.agent.TurnResult
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.runtime.run.HOOK_OBSERVATION_EVENT_NAME
+import cc.noharry.agent.runtime.run.HookObservationStatus
 import cc.noharry.agent.runtime.run.RuntimeHookChain
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.RuntimeHookRegistration
+import cc.noharry.agent.spi.SessionEventPayload
+import cc.noharry.agent.spi.SessionEventQuery
+import cc.noharry.agent.spi.SessionEventType
+import cc.noharry.agent.spi.SessionJson
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
@@ -33,6 +39,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
@@ -40,6 +47,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -58,6 +66,105 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Wave1LifecycleHookSnapshotFixesTest {
+    @Test
+    fun lifecycleTimeoutDeliversTerminalEventWhileBothCancellationHandlersBlock() = runBlocking {
+        val cancelling = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val hook = object : RuntimeHook {
+            override suspend fun onTurnStarted(context: HookContext) = blockOnCancel()
+            override suspend fun onTurnFinished(result: TurnResult, context: HookContext) = blockOnCancel()
+
+            private suspend fun blockOnCancel() = suspendCancellableCoroutine<Unit> { continuation ->
+                continuation.invokeOnCancellation {
+                    cancelling.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                }
+            }
+        }
+        AgentRuntimeBuilder.create().inMemory().hook(hook, timeoutMillis = 200L).model(simpleFinishModel()).build().use {
+            try {
+                val thread = it.startThread()
+                val events = async(Dispatchers.Default) { thread.runStreamed("hello").toList() }
+                assertTrue(cancelling.await(3, TimeUnit.SECONDS))
+                val terminal = withTimeout(2_000L) { events.await().last() } as ThreadEvent.TurnCompleted
+                assertEquals(TurnStatus.COMPLETED, terminal.result.status)
+            } finally {
+                release.countDown()
+            }
+        }
+    }
+
+    @Test
+    fun postToolTimeoutReportsWhileItsCancellationHandlerBlocks() = runBlocking {
+        val cancelling = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val observed = CompletableDeferred<HookObservationStatus>()
+        val hook = object : RuntimeHook {
+            override suspend fun onPostToolUse(call: ToolUse, result: ToolUseResult, context: HookContext) {
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    continuation.invokeOnCancellation {
+                        cancelling.complete(Unit)
+                        release.await(10, TimeUnit.SECONDS)
+                    }
+                }
+            }
+        }
+        val chain = RuntimeHookChain(
+            hooks = listOf(RuntimeHookRegistration(hook = hook, timeoutMillis = 200L)),
+            observationSink = { observed.complete(it.status) },
+        )
+        try {
+            chain.postToolUse(
+                ToolUse("echo", "{}", ToolSource.BACKEND), ToolUseResult(ok = true, resultJson = "{}"),
+                HookContext(sessionId = "s", runId = "r", requestId = "req"),
+            )
+            withTimeout(2_000L) {
+                cancelling.await()
+                assertEquals(HookObservationStatus.TIMED_OUT, observed.await())
+            }
+        } finally {
+            release.countDown()
+            chain.closeAndJoin()
+        }
+    }
+
+    @Test
+    fun shutdownCancellationStillRunsWhenDispatcherOnlyResumesAfterClose() = runBlocking {
+        val queued = LinkedBlockingQueue<Runnable>()
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val hook = object : RuntimeHook {
+            override suspend fun onPostToolUse(call: ToolUse, result: ToolUseResult, context: HookContext) {
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    continuation.invokeOnCancellation { cancelled.complete(Unit) }
+                    started.complete(Unit)
+                }
+            }
+        }
+        val chain = RuntimeHookChain(
+            hooks = listOf(RuntimeHookRegistration(hook = hook, timeoutMillis = 30_000L)),
+            cancellationDispatcher = java.util.concurrent.Executor { queued.add(it) }.asCoroutineDispatcher(),
+        )
+        chain.postToolUse(
+            ToolUse("echo", "{}", ToolSource.BACKEND), ToolUseResult(ok = true, resultJson = "{}"),
+            HookContext(sessionId = "s", runId = "r", requestId = "req"),
+        )
+        withTimeout(2_000L) {
+            started.await()
+            chain.closeAndJoin(0)
+            chain.awaitClosed()
+        }
+        assertFalse(chain.isScopeCancelledForTest())
+        assertEquals(2, queued.size)
+        // First cancel the observation owner. Its finally must still schedule cancellation of the hook itself.
+        queued.remove().run()
+        val scopeCancellation = queued.remove()
+        checkNotNull(queued.poll(2, TimeUnit.SECONDS)).run()
+        withTimeout(2_000L) { cancelled.await() }
+        scopeCancellation.run()
+        assertTrue(chain.isScopeCancelledForTest())
+    }
+
     @Test
     fun lifecycleHookLaunchingLongLivedChildCoroutineStillHitsTimeout() = runBlocking {
         val startChildCancelled = CompletableDeferred<Unit>()
@@ -204,6 +311,7 @@ class Wave1LifecycleHookSnapshotFixesTest {
 
     private suspend fun verifyLateFinishTracesAfterRestart(storage: File) {
         AgentRuntimeBuilder.create().storage(storage).model(simpleFinishModel()).build().use { reopened ->
+            assertLateEvents(reopened, "t-late-fin", "turn-late-fin", "turn_finished")
             val events = reopened.diagnostics.getRuntimeTraceEvents("t-late-fin", "turn-late-fin")
                 .filter { it.eventName == HOOK_OBSERVATION_EVENT_NAME && it.details["phase"] == "turn_finished" }
             val failEv = events.firstOrNull { it.details["hookId"] == "finish-fail" }
@@ -239,9 +347,10 @@ class Wave1LifecycleHookSnapshotFixesTest {
                 .model(echoThenFinishModel(firstEntered, secondEntered))
                 .build()
             try {
-                val result = runtime.startThread(ThreadOptions(threadId = "t-late-post"))
-                    .run("echo", TurnOptions(turnId = "turn-late-post"))
+                val thread = runtime.startThread(ThreadOptions(threadId = "t-late-post"))
+                val result = thread.run("echo", TurnOptions(turnId = "turn-late-post"))
                 assertEquals(TurnStatus.COMPLETED, result.status)
+                thread.record(RecordedTurn("later", "unrelated", "host", turnId = "another-turn"))
                 allowFail.complete(Unit)
             } finally {
                 runtime.closeAndJoin()
@@ -249,6 +358,31 @@ class Wave1LifecycleHookSnapshotFixesTest {
             verifyLatePostTraceAfterRestart(storage, workspace)
         } finally {
             root.deleteRecursively()
+        }
+    }
+
+    private suspend fun assertLateEvents(runtime: AgentRuntime, thread: String, turn: String, phase: String) {
+        val diagnostics = runtime.diagnostics
+        val all = diagnostics.querySessionEvents(SessionEventQuery(thread)).filter { it.turnId == turn }
+        val end = all.single { it.type == SessionEventType.RUN_FINISHED }
+        val late = all.filter { it.seq > end.seq && it.type == SessionEventType.DIAG }
+        val phases = late.mapNotNull {
+            val body = (it.payload as SessionEventPayload.Diagnostic).body as SessionJson.Object
+            val details = body.values["details"] as? SessionJson.Object
+            details?.values?.get("phase")
+        }
+        assertEquals(2, phases.count { it == SessionJson.Text(phase) })
+        val span = checkNotNull(end.spanId)
+        assertEquals(all, diagnostics.replaySessionEvents(thread, turn))
+        for (query in listOf(
+            SessionEventQuery(thread, turnId = turn),
+            SessionEventQuery(thread, spanId = span),
+            SessionEventQuery(thread, turnId = turn, spanId = span),
+        )) {
+            assertEquals(all, diagnostics.querySessionEvents(query))
+            val page = query.copy(types = setOf(SessionEventType.DIAG), afterSeq = end.seq, limit = 1)
+            assertEquals(late.take(1), diagnostics.querySessionEvents(page))
+            assertEquals(late.drop(1).take(1), diagnostics.querySessionEvents(page.copy(afterSeq = late.first().seq)))
         }
     }
 
@@ -268,6 +402,7 @@ class Wave1LifecycleHookSnapshotFixesTest {
 
     private suspend fun verifyLatePostTraceAfterRestart(storage: File, workspace: File) {
         AgentRuntimeBuilder.create().storage(storage).workspaceRoot(workspace).model(simpleFinishModel()).build().use { reopened ->
+            assertLateEvents(reopened, "t-late-post", "turn-late-post", "post_tool_use")
             val events = reopened.diagnostics.getRuntimeTraceEvents("t-late-post", "turn-late-post")
                 .filter { it.eventName == HOOK_OBSERVATION_EVENT_NAME && it.details["phase"] == "post_tool_use" }
             val ev1 = events.firstOrNull { it.details["hookId"] == "late-post-1" }

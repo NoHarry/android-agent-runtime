@@ -1,5 +1,8 @@
 package cc.noharry.agent.runtime.log
 
+import cc.noharry.agent.runtime.log.records.DiagKind
+import cc.noharry.agent.runtime.log.records.DiagRecord
+import cc.noharry.agent.runtime.log.records.append
 import cc.noharry.agent.runtime.log.records.RunStartedRecord
 import cc.noharry.agent.runtime.log.records.StartedSubagentReport
 import cc.noharry.agent.runtime.log.records.UserMessageRecord
@@ -106,6 +109,26 @@ internal class ThreadLog internal constructor(
             checkSpanNotEnded(span)
             appendLoaded(current, type, data, span, cause)
         }
+    }
+
+    /** D10 is shared by the live turn and late callbacks. Count and append under the same log lock. */
+    fun appendDiagnostic(span: SpanRef, kind: DiagKind, body: JsonObject, from: Long = 0): LogRecord? = lock.withLock {
+        val current = use()
+        // Live writes never need a storage read. After run.finished the span may have left the in-memory tail.
+        val count = if (current.openSpan?.span == span.span) current.openDiagnostics else diagnosticCount(span.span, from)
+        if (count >= TurnLog.MAX_DIAGNOSTICS) return null
+        append(DiagRecord(kind, TurnLog.boundDiagnosticBody(body)), span)
+    }
+
+    private fun diagnosticCount(span: String, from: Long): Int {
+        var count = 0
+        records(from).use { cursor ->
+            while (count < TurnLog.MAX_DIAGNOSTICS) {
+                val record = cursor.next() ?: break
+                if (record.span == span && record.recordType == RecordType.DIAG) count++
+            }
+        }
+        return count
     }
 
     /** An append whose items go to [into], for a group that commits together; under the log's lock. */

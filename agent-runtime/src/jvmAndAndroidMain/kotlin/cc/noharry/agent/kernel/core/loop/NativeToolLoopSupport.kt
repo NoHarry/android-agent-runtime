@@ -257,8 +257,8 @@ internal sealed interface RoundOutcome {
         val toolResultsCommitted: Boolean = false,
         /** The calls this round ran before it failed, with their results: they happened, so the history keeps them. */
         val messages: List<ModelMessage> = emptyList(),
-        val visibleTextEmitted: Boolean = false,
         val attemptId: String? = null,
+        /** Nonempty text and reasoning blocks already streamed to the host. */
         val provisionalItemIds: List<String> = emptyList(),
     ) : RoundOutcome
 
@@ -373,7 +373,7 @@ internal fun RoundOutcome.Failed.isRetryableModelFailure(
     retryAfterVisibleOutput: Boolean = true,
 ): Boolean =
     modelFailure && failure.recoverable && !toolResultsCommitted &&
-        (retryAfterVisibleOutput || !visibleTextEmitted)
+        (retryAfterVisibleOutput || provisionalItemIds.isEmpty())
 
 /** An output directive, as distinct from a mention of JSON in the data being processed. */
 private val JSON_ANSWER_DIRECTIVE = Regex(

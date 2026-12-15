@@ -107,15 +107,31 @@ class Wave2StreamingAttemptTest {
     }
 
     @Test
-    fun retryAfterVisibleOutputFalseStillRetriesAndFallsBackBeforeAnyVisibleText() = runBlocking {
+    fun retryAfterVisibleOutputFalseStopsRetryAndFallbackAfterReasoningAlone() = runBlocking {
+        val calls = AtomicInteger()
+        val model = scriptedStreamModel {
+            calls.incrementAndGet()
+            emit(ModelEvent.ThinkingDelta("reasoning only"))
+            throw retryableStreamFailure("dropped during thinking")
+        }
+        val limits = LoopLimits(modelRetryAttempts = 2, fallbackModels = listOf(fallback), retryAfterVisibleOutput = false)
+        threadBuilder(model).limits(limits).build().use { runtime ->
+            val events = runtime.startThread(ThreadOptions(model = primary)).runStreamed("reason").toList()
+            assertTurnEvents(events)
+            assertEquals(1, calls.get())
+            assertTrue(events.none { it is ThreadEvent.OutputInvalidated })
+            assertEquals("reasoning only", events.filterIsInstance<ThreadEvent.ItemDelta>().joinToString("") { it.text })
+            assertTrue(events.last() is ThreadEvent.TurnFailed)
+        }
+    }
+
+    @Test
+    fun retryAfterVisibleOutputFalseStillRetriesAndFallsBackBeforeAnyOutput() = runBlocking {
         val calls = AtomicInteger(0)
         val model = scriptedStreamModel { _ ->
             when (calls.incrementAndGet()) {
                 1 -> throw retryableStreamFailure("timeout before first token")
-                2 -> {
-                    emit(ModelEvent.ThinkingDelta("internal reasoning only"))
-                    throw retryableStreamFailure("dropped during thinking")
-                }
+                2 -> throw retryableStreamFailure("dropped before streaming")
                 else -> {
                     emit(ModelEvent.TextDelta("Recovered cleanly."))
                     emit(ModelEvent.Completed)
@@ -135,9 +151,7 @@ class Wave2StreamingAttemptTest {
             assertTurnEvents(events)
 
             assertEquals(3, calls.get())
-            val invalidations = events.filterIsInstance<ThreadEvent.OutputInvalidated>()
-            assertEquals(1, invalidations.size)
-            assertEquals("r1-a2", invalidations.single().attemptId)
+            assertTrue(events.none { it is ThreadEvent.OutputInvalidated })
             val completed = events.last() as ThreadEvent.TurnCompleted
             assertEquals("Recovered cleanly.", completed.result.finalResponse)
             assertTrue(completed.result.items.filterIsInstance<ThreadItem.Reasoning>().isEmpty())
