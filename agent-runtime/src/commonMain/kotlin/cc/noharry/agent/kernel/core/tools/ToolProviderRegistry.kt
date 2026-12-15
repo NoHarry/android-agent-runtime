@@ -276,7 +276,7 @@ internal class ToolProviderRegistry(
                     snapshotCache.clear()
                     snapshotKeysBySession.clear()
                 } else {
-                    currentSnapshotLocked(key)?.let { return it }
+                    if (built.staged.updates.isEmpty()) currentSnapshotLocked(key)?.let { return it }
                     if (!publishStagedLocked(built.staged)) return@withCatalogLocks false
                 }
                 snapshotCache[key] = built.snapshot

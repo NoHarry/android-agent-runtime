@@ -257,6 +257,40 @@ class ToolProviderRegistryVersionTest {
         assertSame(newer.descriptor, checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context)).descriptor)
     }
 
+    @Test
+    fun sameKeyConcurrentRefillReplacesEarlierFailedSnapshot() = runBlocking {
+        val paused = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val provider = object : ListingProvider() {
+            override suspend fun listTools(): List<ToolDescriptor> = when (listings.incrementAndGet()) {
+                1 -> listOf(ToolDescriptor(name = "echo", description = "initial", inputSchemaJson = "{}"))
+                2 -> {
+                    paused.complete(Unit)
+                    release.await()
+                    listOf(ToolDescriptor(name = "echo", description = "recovered", inputSchemaJson = "{}"))
+                }
+                else -> error("temporary outage")
+            }
+        }
+        val registry = ToolProviderRegistry(listOf(provider))
+        val initial = checkNotNull(registry.resolveForConfirmation(name, context))
+        registry.closeSession(context.sessionId)
+        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+        val recovering = async { registry.toolRef(name, context) }
+        try {
+            withTimeout(5_000) {
+                paused.await()
+                assertNull(registry.toolRef(name, context))
+            }
+        } finally {
+            release.complete(Unit)
+        }
+        val recovered = checkNotNull(recovering.await())
+        assertEquals("recovered", recovered.descriptor.description)
+        assertSame(recovered, registry.toolRef(name, context))
+        assertNull(registry.currentConfirmationVersion(initial))
+    }
+
     private suspend fun refreshAndClose(provider: ToolProvider) {
         val registry = ToolProviderRegistry(listOf(provider))
         checkNotNull(registry.resolveForConfirmation(name, context))
