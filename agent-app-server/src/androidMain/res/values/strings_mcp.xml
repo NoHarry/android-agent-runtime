@@ -30,6 +30,7 @@
     <string name="mcp_token_spaces">The token can\'t contain spaces</string>
     <string name="mcp_key_spaces">The key can\'t contain spaces</string>
     <string name="mcp_token_save_failed">Couldn\'t save the token</string>
+    <string name="mcp_server_save_failed">Couldn\'t save server settings</string>
     <string name="mcp_secrets_read_failed">Couldn\'t read the saved credentials</string>
     <string name="mcp_secrets_clear_failed">Couldn\'t clear the saved credentials</string>
     <string name="mcp_secrets_migration_required">Saved credentials use an older format and must be re-entered or cleared</string>

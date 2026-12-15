@@ -119,6 +119,7 @@ class McpToolCatalogCache(
 object McpToolCatalogs {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + cc.noharry.agent.appserver.server.ServerFaults.handler("The MCP tool catalog"))
     private val caches = java.util.concurrent.ConcurrentHashMap<String, McpToolCatalogCache>()
+    @Volatile internal var onServerSwitchForTest: ((McpServer, Boolean) -> Unit)? = null
 
     fun cache(serverId: String): McpToolCatalogCache = caches.getOrPut(serverId) { McpToolCatalogCache(scope) }
 
@@ -136,6 +137,7 @@ object McpToolCatalogs {
 
     /** A server's switch: turning it on fetches a fresh catalog, turning it off drops the cached one and the connection. */
     internal fun onServerSwitch(context: Context, server: McpServer, enabled: Boolean) {
+        onServerSwitchForTest?.invoke(server, enabled)
         if (enabled) {
             val appContext = context.applicationContext
             cache(server.id).refresh { fetch(appContext, server) }
@@ -153,8 +155,16 @@ object McpToolCatalogs {
     /** Drops cached connection, tool catalog, and resources for [serverId] without triggering a network refresh. */
     internal fun invalidate(serverId: String) = forget(serverId)
 
+    internal fun hasCacheForTest(serverId: String): Boolean = caches.containsKey(serverId)
+
+    internal fun resetForTests() {
+        onServerSwitchForTest = null
+        caches.values.forEach { it.invalidate() }
+        caches.clear()
+    }
+
     private fun forget(serverId: String) {
-        cache(serverId).invalidate()
+        caches.remove(serverId)?.invalidate()
         McpResourceCatalog.forget(serverId)
         McpHttpClients.close(serverId)
     }

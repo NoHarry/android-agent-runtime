@@ -2,6 +2,8 @@ package cc.noharry.agent.appserver.mcp
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import cc.noharry.agent.appserver.R
+import cc.noharry.agent.appserver.protocol.EnabledParams
+import cc.noharry.agent.appserver.protocol.Finding
 import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.IdParams
 import cc.noharry.agent.appserver.protocol.McpRequests
@@ -10,6 +12,8 @@ import cc.noharry.agent.appserver.protocol.McpServer
 import cc.noharry.agent.appserver.protocol.McpServerDraft
 import cc.noharry.agent.appserver.protocol.McpServerKind
 import cc.noharry.agent.appserver.protocol.Empty
+import cc.noharry.agent.appserver.protocol.ServerInfo
+import cc.noharry.agent.appserver.protocol.SettingsRequests
 import cc.noharry.agent.appserver.protocol.text
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
@@ -21,13 +25,19 @@ import cc.noharry.agent.appserver.protocol.jsonrpc.resultOf
 import cc.noharry.agent.appserver.runtime.AppHost
 import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.server.AppServerTesting
+import cc.noharry.agent.appserver.server.CoreServerRoutes
 import cc.noharry.agent.appserver.server.McpRoutes
 import cc.noharry.agent.appserver.server.PluginAdditions
 import cc.noharry.agent.appserver.server.PluginToolServer
 import cc.noharry.agent.appserver.server.RouteTable
 import cc.noharry.agent.appserver.server.RuntimeBackend
+import cc.noharry.agent.appserver.server.ServerHub
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
@@ -608,6 +618,171 @@ class McpServerConfigTest {
         assertTrue(saveMcpServerDraft(context, migrated) is McpSaveResult.Saved)
         val afterStatus = routes.call(McpRequests.STATUS, Empty)
         assertEquals(McpSecretsView(token = true, headers = 1, query = true), afterStatus.secrets[id])
+    }
+
+    @Test
+    fun failedEnableCommitReturnsStorageFailedWithoutRefreshingDisabledServer() = runBlocking {
+        assertNull(RuntimeSession.saveMcpServer(context, McpServerDraft(null, "Weather", McpServerKind.HTTP, url = "https://weather.test/mcp")))
+        val id = loadMcpServers(context).single().id
+        RuntimeSession.setMcpProviderEnabled(context, id, false)
+        assertFalse(loadMcpServers(context).single { it.id == id }.enabled)
+        assertFalse(McpToolCatalogs.hasCacheForTest(id))
+
+        val switches = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        McpToolCatalogs.onServerSwitchForTest = { server, on -> switches += server.id to on }
+
+        val error = withCoreServerRoutes(commitServers = ::mutatePrefsInMemoryThenFailCommit) { routes ->
+            runCatching { callSetMcpEnabled(routes, id, true) }.exceptionOrNull() as? JsonRpcException
+        }
+        assertStorageFailureWithMessage(error, context.getString(R.string.mcp_server_save_failed))
+        assertFalse(loadMcpServers(context).single { it.id == id }.enabled)
+        assertFalse(RuntimeSession.chosen(context).second.single { it.id == id }.enabled)
+        assertTrue("Failed enable commit must not trigger catalog refresh", switches.isEmpty())
+        assertFalse("Failed enable commit must not allocate catalog cache", McpToolCatalogs.hasCacheForTest(id))
+
+        // Positive control: a committed enable succeeds and triggers onServerSwitch with committed state.
+        withCoreServerRoutes { routes -> assertEquals(Empty, callSetMcpEnabled(routes, id, true)) }
+        assertTrue(loadMcpServers(context).single { it.id == id }.enabled)
+        assertTrue(RuntimeSession.chosen(context).second.single { it.id == id }.enabled)
+        assertEquals(listOf(id to true), switches)
+        assertTrue(McpToolCatalogs.hasCacheForTest(id))
+    }
+
+    @Test
+    fun failedDisableCommitCannotReportSuccessfulDisable() = runBlocking {
+        assertNull(RuntimeSession.saveMcpServer(context, McpServerDraft(null, "Weather", McpServerKind.HTTP, url = "https://weather.test/mcp")))
+        val id = loadMcpServers(context).single().id
+        assertTrue(RuntimeSession.chosen(context).second.single { it.id == id }.enabled)
+
+        val switches = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        McpToolCatalogs.onServerSwitchForTest = { server, on -> switches += server.id to on }
+
+        val commitFail = withCoreServerRoutes(commitServers = ::mutatePrefsInMemoryThenFailCommit) { routes ->
+            runCatching { callSetMcpEnabled(routes, id, false) }.exceptionOrNull() as? JsonRpcException
+        }
+        assertStorageFailureWithMessage(commitFail, context.getString(R.string.mcp_server_save_failed))
+        assertTrue(loadMcpServers(context).single { it.id == id }.enabled)
+        assertTrue(RuntimeSession.chosen(context).second.single { it.id == id }.enabled)
+        assertTrue("Failed disable commit must not call onServerSwitch", switches.isEmpty())
+
+        // Even when rollback also fails, the route fails and live provider state stays enabled.
+        val doubleFail = withCoreServerRoutes(
+            commitServers = ::mutatePrefsInMemoryThenFailCommit,
+            restoreRawServers = { _, _ -> false },
+        ) { routes ->
+            runCatching { callSetMcpEnabled(routes, id, false) }.exceptionOrNull() as? JsonRpcException
+        }
+        assertStorageFailureWithMessage(doubleFail, context.getString(R.string.mcp_server_rollback_failed))
+        assertTrue(RuntimeSession.chosen(context).second.single { it.id == id }.enabled)
+        assertTrue(switches.isEmpty())
+    }
+
+    @Test
+    fun failedEnablePreferenceRollbackReportsRollbackFailure() = runBlocking {
+        assertNull(RuntimeSession.saveMcpServer(context, McpServerDraft(null, "Weather", McpServerKind.HTTP, url = "https://weather.test/mcp")))
+        val id = loadMcpServers(context).single().id
+        RuntimeSession.setMcpProviderEnabled(context, id, false)
+
+        val direct = setMcpServerEnabled(
+            context, id, true,
+            commitServers = ::mutatePrefsInMemoryThenFailCommit,
+            restoreRawServers = { _, _ -> false },
+        ) as McpToggleResult.Failed
+        assertEquals(context.getString(R.string.mcp_server_rollback_failed), direct.reason)
+
+        // Restore clean disabled preference before exercising the full route/session path.
+        assertTrue(setMcpServerEnabled(context, id, false) is McpToggleResult.Updated)
+        assertFalse(RuntimeSession.chosen(context).second.single { it.id == id }.enabled)
+        val switches = CopyOnWriteArrayList<Pair<String, Boolean>>()
+        McpToolCatalogs.onServerSwitchForTest = { server, on -> switches += server.id to on }
+
+        val rpcError = withCoreServerRoutes(
+            commitServers = ::mutatePrefsInMemoryThenFailCommit,
+            restoreRawServers = { _, _ -> false },
+        ) { routes ->
+            runCatching { callSetMcpEnabled(routes, id, true) }.exceptionOrNull() as? JsonRpcException
+        }
+        assertStorageFailureWithMessage(rpcError, context.getString(R.string.mcp_server_rollback_failed))
+        assertFalse("Live provider state must not flip on failed enable rollback", RuntimeSession.chosen(context).second.single { it.id == id }.enabled)
+        assertTrue(switches.isEmpty())
+        assertFalse(McpToolCatalogs.hasCacheForTest(id))
+    }
+
+    @Test
+    fun unknownServerEditDoesNotAllocateCatalogEntry() {
+        val unknownEditId = "unknown-server-edit"
+        val unknownOpsId = "unknown-server-ops"
+        assertFalse(McpToolCatalogs.hasCacheForTest(unknownEditId))
+        assertFalse(McpToolCatalogs.hasCacheForTest(unknownOpsId))
+
+        val finding = RuntimeSession.saveMcpServer(
+            context,
+            McpServerDraft(unknownEditId, "Ghost", McpServerKind.HTTP, url = "https://ghost.test/mcp"),
+        )
+        assertEquals(text(context.getString(R.string.mcp_server_deleted)), finding)
+        assertFalse(McpToolCatalogs.hasCacheForTest(unknownEditId))
+
+        McpToolCatalogs.invalidate(unknownOpsId)
+        McpToolCatalogs.onServerChanged(context, unknownOpsId)
+        RuntimeSession.setMcpProviderEnabled(context, unknownOpsId, false)
+        RuntimeSession.deleteMcpServer(context, unknownOpsId)
+        assertFalse(McpToolCatalogs.hasCacheForTest(unknownOpsId))
+    }
+
+    @Test
+    fun configOnlyCommitFailureDoesNotReportTokenSaveFailure() {
+        val id = saveSeededServer()
+        val tokenFailed = context.getString(R.string.mcp_token_save_failed)
+        val serverFailed = context.getString(R.string.mcp_server_save_failed)
+        assertFalse(tokenFailed == serverFailed)
+
+        val configOnly = McpServerDraft(id, "Renamed", McpServerKind.HTTP, url = "https://weather.test/v2")
+        val configRejected = saveMcpServerDraft(context, configOnly, commitServers = ::mutatePrefsInMemoryThenFailCommit) as McpSaveResult.Rejected
+        assertEquals(serverFailed, configRejected.reason)
+        assertEquals(text(serverFailed), RuntimeSession.saveMcpServer(context, configOnly, commitServers = ::mutatePrefsInMemoryThenFailCommit))
+
+        val deleteFailed = deleteMcpServerChecked(context, id, commitServers = ::mutatePrefsInMemoryThenFailCommit) as McpDeleteResult.Failed
+        assertEquals(serverFailed, deleteFailed.reason)
+
+        val toggleFailed = setMcpServerEnabled(context, id, false, commitServers = ::mutatePrefsInMemoryThenFailCommit) as McpToggleResult.Failed
+        assertEquals(serverFailed, toggleFailed.reason)
+
+        val clearDraft = McpServerDraft(id, "Cleared", McpServerKind.HTTP, url = "https://weather.test/v2", clearSecrets = true)
+        val clearRejected = saveMcpServerDraft(context, clearDraft, commitServers = ::mutatePrefsInMemoryThenFailCommit) as McpSaveResult.Rejected
+        assertEquals(serverFailed, clearRejected.reason)
+
+        // Credential-save operations still report mcp_token_save_failed.
+        val tokenMove = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://other.test/mcp", token = "secret-2")
+        val tokenRejected = saveMcpServerDraft(context, tokenMove, commitServers = ::mutatePrefsInMemoryThenFailCommit) as McpSaveResult.Rejected
+        assertEquals(tokenFailed, tokenRejected.reason)
+    }
+
+    private suspend fun <T> withCoreServerRoutes(
+        commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+        restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
+        block: suspend (CoreServerRoutes) -> T,
+    ): T {
+        val backend = RuntimeBackend(context, commitMcpServers = commitServers, restoreMcpServers = restoreRawServers)
+        val hub = ServerHub(backend, backend, Dispatchers.Unconfined, CoroutineScope(Job()), ServerInfo("test"))
+        return try {
+            block(hub.routes)
+        } finally {
+            hub.closeForTests()
+        }
+    }
+
+    private suspend fun callSetMcpEnabled(routes: CoreServerRoutes, id: String, enabled: Boolean): Empty {
+        val params = ProtocolJson.encodeToJsonElement(EnabledParams.serializer(), EnabledParams(id, enabled))
+        val result = routes.handle(JsonRpcRequest(JsonPrimitive(1), SettingsRequests.MCP_SET_ENABLED.name, params))
+        return ProtocolJson.decodeFromJsonElement(Empty.serializer(), result)
+    }
+
+    private fun assertStorageFailureWithMessage(error: JsonRpcException?, expectedMessage: String) {
+        assertNotNull("Expected JsonRpcException", error)
+        assertEquals(JsonRpcErrorCodes.STORAGE_FAILED, error!!.code)
+        assertEquals(expectedMessage, error.message)
+        assertNotNull("Expected Finding data on JsonRpcException", error.data)
+        assertEquals(text(expectedMessage), ProtocolJson.decodeFromJsonElement(Finding.serializer(), error.data!!))
     }
 
     private fun mutatePrefsInMemoryThenFailCommit(ctx: Context, servers: List<McpServer>): Boolean {

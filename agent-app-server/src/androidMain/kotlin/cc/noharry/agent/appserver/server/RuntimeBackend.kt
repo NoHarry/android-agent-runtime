@@ -5,9 +5,12 @@ package cc.noharry.agent.appserver.server
 import android.content.Context
 import android.net.Uri
 import cc.noharry.agent.appserver.mcp.McpToolCatalogs
+import cc.noharry.agent.appserver.mcp.restoreRawMcpServersPreference
+import cc.noharry.agent.appserver.mcp.storeMcpServers
 import cc.noharry.agent.appserver.model.ProviderConfig
 import cc.noharry.agent.appserver.protocol.ApprovalDecision
 import cc.noharry.agent.appserver.protocol.Finding
+import cc.noharry.agent.appserver.protocol.McpServer
 import cc.noharry.agent.appserver.protocol.McpServerDraft
 import cc.noharry.agent.appserver.protocol.ModelSelectParams
 import cc.noharry.agent.appserver.protocol.ProviderCreateParams
@@ -52,7 +55,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /** The backend over [RuntimeSession]: each request as the console's buttons do it. */
-internal class RuntimeBackend(private val app: Context) : ServerBackend, SettingsBackend {
+internal class RuntimeBackend(
+    private val app: Context,
+    private val commitMcpServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+    private val restoreMcpServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
+) : ServerBackend, SettingsBackend {
     override suspend fun ready() {
         val store = cc.noharry.agent.appserver.session.AppConversationStores.forContext(app)
         store.begin()
@@ -164,11 +171,14 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
     override fun saveProviderModels(params: ProviderModelsParams) =
         RuntimeSession.saveProviderModels(app, params.editor, params.models)
 
-    override fun setMcpEnabled(id: String, enabled: Boolean) = RuntimeSession.setMcpProviderEnabled(app, id, enabled)
+    override fun setMcpEnabled(id: String, enabled: Boolean) =
+        RuntimeSession.setMcpProviderEnabled(app, id, enabled, commitServers = commitMcpServers, restoreRawServers = restoreMcpServers)
 
-    override fun saveMcp(draft: McpServerDraft): Finding? = RuntimeSession.saveMcpServer(app, draft)
+    override fun saveMcp(draft: McpServerDraft): Finding? =
+        RuntimeSession.saveMcpServer(app, draft, commitServers = commitMcpServers, restoreRawServers = restoreMcpServers)
 
-    override fun deleteMcp(id: String) = RuntimeSession.deleteMcpServer(app, id)
+    override fun deleteMcp(id: String) =
+        RuntimeSession.deleteMcpServer(app, id, commitServers = commitMcpServers, restoreRawServers = restoreMcpServers)
 
     override fun selectWorkspace(uri: String) = RuntimeSession.selectSafWorkspace(app, Uri.parse(uri))
 

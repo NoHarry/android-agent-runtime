@@ -1,8 +1,10 @@
 package cc.noharry.agent.appserver.mcp
 import android.content.Context
 import cc.noharry.agent.appserver.R
+import cc.noharry.agent.appserver.protocol.Finding
 import cc.noharry.agent.appserver.protocol.McpProviderState
 import cc.noharry.agent.appserver.protocol.McpServer
+import cc.noharry.agent.appserver.protocol.text
 import cc.noharry.agent.appserver.runtime.AppHost
 import cc.noharry.agent.appserver.server.PluginToolServer
 
@@ -16,13 +18,47 @@ fun loadMcpProviders(context: Context): List<McpProviderState> {
 internal fun defaultMcpProviders(): List<McpProviderState> =
     providerRows(emptyList()) { _, onAtFirst -> onAtFirst }
 
-internal fun saveMcpProviderEnabled(context: Context, id: String, enabled: Boolean): List<McpProviderState> {
+internal sealed interface McpProviderToggleResult {
+    data class Updated(
+        val providers: List<McpProviderState>,
+        val server: McpServer? = null,
+    ) : McpProviderToggleResult
+
+    data class Missing(val providers: List<McpProviderState>) : McpProviderToggleResult
+
+    data class Failed(val reason: String, val finding: Finding = text(reason)) : McpProviderToggleResult
+}
+
+internal fun saveMcpProviderEnabled(
+    context: Context,
+    id: String,
+    enabled: Boolean,
+    commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+    restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
+): McpProviderToggleResult {
     if (id == DEBUG_MCP_PROVIDER_TOOLS_JSON || AppHost.additions.toolServers.any { it.id == id }) {
-        context.getSharedPreferences(MCP_PREFS_NAME, Context.MODE_PRIVATE).edit().putBoolean(switchKey(id), enabled).apply()
-    } else {
-        setMcpServerEnabled(context, id, enabled)
+        return saveFixedProviderEnabled(context, id, enabled)
     }
-    return loadMcpProviders(context)
+    return when (val result = setMcpServerEnabled(context, id, enabled, commitServers, restoreRawServers)) {
+        is McpToggleResult.Updated -> McpProviderToggleResult.Updated(loadMcpProviders(context), result.server)
+        McpToggleResult.Missing -> McpProviderToggleResult.Missing(loadMcpProviders(context))
+        is McpToggleResult.Failed -> McpProviderToggleResult.Failed(result.reason, result.finding)
+    }
+}
+
+private fun saveFixedProviderEnabled(context: Context, id: String, enabled: Boolean): McpProviderToggleResult {
+    val prefs = context.getSharedPreferences(MCP_PREFS_NAME, Context.MODE_PRIVATE)
+    val key = switchKey(id)
+    val hadPrevious = prefs.contains(key)
+    val previous = prefs.getBoolean(key, false)
+    if (!prefs.edit().putBoolean(key, enabled).commit()) {
+        val restored = runCatching {
+            prefs.edit().apply { if (hadPrevious) putBoolean(key, previous) else remove(key) }.commit()
+        }.getOrDefault(false)
+        val reason = context.getString(if (restored) R.string.mcp_server_save_failed else R.string.mcp_server_rollback_failed)
+        return McpProviderToggleResult.Failed(reason)
+    }
+    return McpProviderToggleResult.Updated(loadMcpProviders(context))
 }
 
 internal fun List<McpProviderState>.enabledProviderLabels(): List<String> =

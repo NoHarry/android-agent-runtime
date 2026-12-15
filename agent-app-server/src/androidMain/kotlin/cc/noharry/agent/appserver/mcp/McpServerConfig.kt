@@ -51,6 +51,14 @@ internal sealed interface McpDeleteResult {
     data class Failed(val reason: String, val finding: Finding = text(reason)) : McpDeleteResult
 }
 
+internal sealed interface McpToggleResult {
+    data class Updated(val server: McpServer) : McpToggleResult
+
+    data object Missing : McpToggleResult
+
+    data class Failed(val reason: String, val finding: Finding = text(reason)) : McpToggleResult
+}
+
 private data class McpUpdateContext(
     val existing: McpServer?,
     val server: McpServer,
@@ -126,9 +134,11 @@ private fun persistWithExplicitClear(context: Context, update: McpUpdateContext)
         ?: return McpSaveResult.Rejected(context.getString(R.string.mcp_secrets_clear_failed))
     val attempt = McpSecrets.clearCheckedWithDeleted(context, serverId, update.deleteSecretFile, update.allServerIds)
     if (attempt.error != null) {
-        restoreDeletedSubset(context, serverId, backups, attempt.deletedFiles, update.deleteSecretFile, update.writeSecretBytes)
-            ?.let { return McpSaveResult.Rejected(it) }
-        return McpSaveResult.Rejected(attempt.error)
+        val rollbackError = restoreDeletedSubset(
+            context, serverId, backups, attempt.deletedFiles, update.deleteSecretFile, update.writeSecretBytes,
+        )
+        McpToolCatalogs.invalidate(serverId)
+        return McpSaveResult.Rejected(rollbackError ?: attempt.error)
     }
     if (!update.commitServers(context, update.updatedServers)) {
         val reason = rollbackFailedServerCommit(context, serverId, update.previousRaw, update.restoreRawServers) {
@@ -194,7 +204,10 @@ private fun persistWithReplacementSecrets(
     McpSecrets.saveForOrigin(context, serverId, update.targetOrigin, secrets, update.writeSecretBytes)
         ?.let { return McpSaveResult.Rejected(it) }
     if (!update.commitServers(context, update.updatedServers)) {
-        val reason = rollbackFailedServerCommit(context, serverId, update.previousRaw, update.restoreRawServers) {
+        val reason = rollbackFailedServerCommit(
+            context, serverId, update.previousRaw, update.restoreRawServers,
+            failureMessageRes = R.string.mcp_token_save_failed,
+        ) {
             McpSecrets.rollbackOriginWrite(
                 context, serverId, update.targetOrigin, backup.bytes, update.deleteSecretFile, update.writeSecretBytes,
             )
@@ -240,6 +253,7 @@ private fun rollbackFailedServerCommit(
     serverId: String,
     previousRaw: String?,
     restoreRawServers: (Context, String?) -> Boolean,
+    failureMessageRes: Int = R.string.mcp_server_save_failed,
     rollbackSecrets: () -> String? = { null },
 ): String {
     val prefsRestored = runCatching { restoreRawServers(context, previousRaw) }.getOrDefault(false)
@@ -248,7 +262,7 @@ private fun rollbackFailedServerCommit(
     return when {
         secretsRollbackError != null -> secretsRollbackError
         !prefsRestored -> context.getString(R.string.mcp_server_rollback_failed)
-        else -> context.getString(R.string.mcp_token_save_failed)
+        else -> context.getString(failureMessageRes)
     }
 }
 
@@ -269,9 +283,9 @@ internal fun deleteMcpServerChecked(
         ?: return McpDeleteResult.Failed(context.getString(R.string.mcp_secrets_clear_failed))
     val attempt = McpSecrets.clearCheckedWithDeleted(context, id, deleteSecretFile, configuredIds)
     if (attempt.error != null) {
-        restoreDeletedSubset(context, id, backups, attempt.deletedFiles, deleteSecretFile, writeSecretBytes)
-            ?.let { return McpDeleteResult.Failed(it) }
-        return McpDeleteResult.Failed(attempt.error)
+        val rollbackError = restoreDeletedSubset(context, id, backups, attempt.deletedFiles, deleteSecretFile, writeSecretBytes)
+        McpToolCatalogs.invalidate(id)
+        return McpDeleteResult.Failed(rollbackError ?: attempt.error)
     }
     if (!commitServers(context, servers.filterNot { it.id == id })) {
         val reason = rollbackFailedServerCommit(context, id, previousRaw, restoreRawServers) {
@@ -293,23 +307,24 @@ internal fun deleteMcpServerConfig(
     restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
 ): Boolean = deleteMcpServerChecked(context, id, commitServers, deleteSecretFile, writeSecretBytes, restoreRawServers) is McpDeleteResult.Deleted
 
-/** False when [id] is not a configured server. */
+/** Persists [enabled] for the configured server [id], rolling back preferences and reporting failures explicitly. */
 internal fun setMcpServerEnabled(
     context: Context,
     id: String,
     enabled: Boolean,
     commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
     restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
-): Boolean {
+): McpToggleResult {
     val previousRaw = readRawMcpServersPreference(context)
     val servers = previousRaw?.let(::parseMcpServers).orEmpty()
-    if (servers.none { it.id == id }) return false
-    val committed = commitServers(context, servers.map { if (it.id == id) it.copy(enabled = enabled) else it })
-    if (!committed) {
-        runCatching { restoreRawServers(context, previousRaw) }
-        McpToolCatalogs.invalidate(id)
+    val current = servers.firstOrNull { it.id == id } ?: return McpToggleResult.Missing
+    val updated = current.copy(enabled = enabled)
+    val nextServers = servers.map { if (it.id == id) updated else it }
+    if (!commitServers(context, nextServers)) {
+        val reason = rollbackFailedServerCommit(context, id, previousRaw, restoreRawServers)
+        return McpToggleResult.Failed(reason)
     }
-    return committed
+    return McpToggleResult.Updated(updated)
 }
 
 internal fun validateMcpDraft(context: Context, draft: McpServerDraft, existing: McpServer?): String? = when {

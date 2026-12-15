@@ -30,6 +30,7 @@
     <string name="mcp_token_spaces">令牌不能有空格</string>
     <string name="mcp_key_spaces">密钥不能有空格</string>
     <string name="mcp_token_save_failed">令牌没能保存</string>
+    <string name="mcp_server_save_failed">服务器设置没能保存</string>
     <string name="mcp_secrets_read_failed">没能读取已保存的凭据</string>
     <string name="mcp_secrets_clear_failed">没能清除已保存的凭据</string>
     <string name="mcp_secrets_migration_required">已保存的凭据是旧格式，需要重新填写或清除</string>
