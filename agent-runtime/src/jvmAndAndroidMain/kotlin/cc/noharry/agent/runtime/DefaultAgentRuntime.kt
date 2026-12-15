@@ -72,6 +72,8 @@ import cc.noharry.agent.runtime.reliability.InternalRuntimeEvidenceConfig
 import cc.noharry.agent.runtime.reliability.LogBackedReliabilityStorage
 import cc.noharry.agent.runtime.reliability.RunSpans
 import cc.noharry.agent.runtime.log.TurnLog
+import cc.noharry.agent.runtime.run.HOOK_OBSERVATION_EVENT_NAME
+import cc.noharry.agent.runtime.run.HookObservationRecord
 import cc.noharry.agent.runtime.run.NativeLoopFactory
 import cc.noharry.agent.runtime.run.RuntimeControlResumeCoordinator
 import cc.noharry.agent.runtime.run.RuntimeHookChain
@@ -270,6 +272,7 @@ internal class DefaultAgentRuntime(
                 nativeLoopFactory.finishProbeRun(runId, status, reason)
             },
         )
+        hookChain.bindRuntimeObservationSink { record -> recordHookObservation(record) }
     }
 
     override fun run(request: AgentRequest): Flow<AgentEvent> = flow {
@@ -290,6 +293,7 @@ internal class DefaultAgentRuntime(
      * the store found no such thread: also while another deletion of it is still pending (open, see spec section 7).
      */
     internal suspend fun deleteThreadData(threadId: String, knownExecutionIds: Set<String>): Set<String> {
+        hookChain.cancelSession(threadId)
         subagents?.drainSession(threadId, deleted = true)
         val executions = runStateController.deleteSession(threadId, knownExecutionIds)
         terminalCoordinator.probeRetention?.deleteSession(threadId, executions)
@@ -372,23 +376,66 @@ internal class DefaultAgentRuntime(
             ?.redactedForPublic(traceRedactor)
     }
 
+    internal fun bindThreadGenerationProvider(provider: (String) -> Long?) = hookChain.bindThreadGenerationProvider(provider)
+
+    internal fun markHookChainClosing() = hookChain.markClosing()
+
+    internal fun hookChainForTest(): RuntimeHookChain = hookChain
+
     @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         try {
-            runBlocking { sessionAdmission.closeScheduledRuns() }
-        } catch (_: Throwable) {
+            beginEngineClose()
+        } finally {
+            try { hookChain.close() } catch (_: Throwable) { }
+            finishEngineClose()
         }
+    }
+
+    internal suspend fun closeAndJoin() {
+        if (!closed.compareAndSet(false, true)) {
+            awaitHookChainClosed()
+            return
+        }
+        try {
+            beginEngineClose()
+        } finally {
+            withContext(kotlinx.coroutines.NonCancellable) {
+                try { hookChain.closeAndJoin() } catch (_: Throwable) { }
+                finishEngineClose()
+            }
+        }
+    }
+
+    internal suspend fun awaitHookChainClosed() {
+        try { hookChain.awaitClosed() } catch (_: Throwable) { }
+    }
+
+    private fun beginEngineClose() {
+        hookChain.markClosing()
+        try { runBlocking { sessionAdmission.closeScheduledRuns() } } catch (_: Throwable) { }
         terminalCoordinator.cancelNotifyJobs()
         // Persist paused/waiting CANCELLED probe evidence before loop/plugin drain.
-        try {
-            nativeLoopFactory.persistRemainingProbes()
-        } catch (_: Exception) {
-        }
+        try { nativeLoopFactory.persistRemainingProbes() } catch (_: Exception) { }
+    }
+
+    private fun finishEngineClose() {
         closeLoopAndPlugins()
         // Cancel/close paths must not leak delivery or request indices.
         terminalCoordinator.clearDeliveryState()
         sessionAdmission.clearLeases()
+    }
+
+    private suspend fun recordHookObservation(record: HookObservationRecord) {
+        if (!record.shouldRecordTrace()) return
+        runtimeIo {
+            runStateController.recordObservation(
+                runId = record.runId,
+                name = HOOK_OBSERVATION_EVENT_NAME,
+                details = record.toRedactedDetails(traceRedactor),
+            )
+        }
     }
 
     internal fun runtimeBlueprintForTest(): RuntimeBlueprint? = blueprint
@@ -401,8 +448,7 @@ internal class DefaultAgentRuntime(
         mcpRegistry.cachedLimiterEntryCountForTests()
 
     override suspend fun getRuntimeTraceEvents(runId: String) = runtimeIo {
-        runStateController.traceEvents(runId)
-            .distinctBy { "${it.eventName}:${it.createdAtEpochMillis}:${it.evidenceId}" }
+        runStateController.traceEvents(runId).distinctBy(::traceEventDedupKey)
     }
     internal suspend fun getRunEnvelope(runId: String) = runtimeIo { runStateController.envelope(runId) }
     internal suspend fun getRuntimeWorkpad(runId: String) = runtimeIo {
@@ -417,8 +463,7 @@ internal class DefaultAgentRuntime(
                 handoff = runStateController.handoff(runId),
                 openConfusion = runStateController.openConfusion(runId),
                 result = runStateController.result(runId),
-                traceEvents = runStateController.traceEvents(runId)
-                    .distinctBy { "${it.eventName}:${it.createdAtEpochMillis}:${it.evidenceId}" },
+                traceEvents = runStateController.traceEvents(runId).distinctBy(::traceEventDedupKey),
             )
         }
     internal fun allowsModelTraceSummary(): Boolean = traceVisibilityConfig.exposeModelTraceSummary
@@ -898,6 +943,13 @@ internal class DefaultAgentRuntime(
         this == RuntimeRunStatus.COMPLETED ||
             this == RuntimeRunStatus.FAILED ||
             this == RuntimeRunStatus.CANCELLED
+
+    private fun traceEventDedupKey(event: cc.noharry.agent.spi.reliability.RuntimeTraceEvent): Any =
+        if (event.details.isEmpty()) {
+            "${event.eventName}:${event.createdAtEpochMillis}:${event.evidenceId}"
+        } else {
+            listOf(event.eventName, event.createdAtEpochMillis, event.evidenceId, event.details)
+        }
 
     /** [cancelledObligationCompletion] for a run whose loop took a round; unknown for one that never did. */
     private fun cancelledObligationOrUnknown(runId: String): RuntimeCompletionSummary =

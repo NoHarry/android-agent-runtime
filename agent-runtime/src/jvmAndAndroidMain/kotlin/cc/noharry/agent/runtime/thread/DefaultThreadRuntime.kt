@@ -65,7 +65,15 @@ internal class DefaultThreadRuntime(
     override val diagnostics: RuntimeDiagnostics = DefaultRuntimeDiagnostics(this, engine, logs.logs, reads)
     internal val admission = coordination.admission
 
-    init { admission.register(this, concurrency) }
+    init {
+        admission.register(this, concurrency)
+        engine.bindThreadGenerationProvider(::threadGeneration)
+    }
+
+    internal fun threadGeneration(threadId: String): Long? = synchronized(coordination.lock) {
+        val slot = coordination.slot(threadId)
+        if (slot.deleting) null else slot.generation
+    }
 
     internal fun isCurrent(threadId: String, generation: Long): Boolean = synchronized(coordination.lock) {
         val slot = coordination.slot(threadId)
@@ -389,29 +397,40 @@ internal class DefaultThreadRuntime(
     internal fun isOpen(): Boolean = !closed.get()
     internal fun checkOpen() { check(isOpen()) { "${LogErrorCodes.STORAGE_FAILED}: Runtime is closed" } }
 
+    private fun claimClose(): Boolean =
+        synchronized(coordination.lock) { closed.compareAndSet(false, true) }
+
     /**
      * Cancels the active turns and returns; the log store closes on a thread of its own once the last log operation
      * or admitted diagnostic read ends, after turns close their spans (F4), commits, checkpoints and lock release (1.9).
      */
     override fun close() {
         // Diagnostics accept their store hold under this same monitor, before any cold open can begin.
-        synchronized(coordination.lock) { if (!closed.compareAndSet(false, true)) return }
+        if (!claimClose()) return
         try {
+            engine.markHookChainClosing()
             admission.unregister(this)
             threads.values.forEach { it.cancel() }
             engine.close()
         } finally {
-            try {
-                closeRegisteredCloseables()
-            } finally {
-                if (turnsWriting.get() == 0) closeLogs()
-            }
+            finishClose()
         }
     }
 
     override suspend fun closeAndJoin() {
         try {
-            close()
+            if (claimClose()) {
+                try {
+                    engine.markHookChainClosing()
+                    admission.unregister(this)
+                    threads.values.forEach { it.cancel() }
+                    engine.closeAndJoin()
+                } finally {
+                    finishClose()
+                }
+            } else {
+                engine.awaitHookChainClosed()
+            }
             // Wait briefly for cooperative turns to finish closing their spans (F4); if a non-cancellable tool or
             // external caller refuses to leave turnsWriting, force-close storage so closeAndJoin stays bounded and
             // releases writer.lock for the next runtime on the same root (R2 / C5 / i7).
@@ -421,6 +440,14 @@ internal class DefaultThreadRuntime(
             }
         } finally {
             closeRegisteredCloseables()
+        }
+    }
+
+    private fun finishClose() {
+        try {
+            closeRegisteredCloseables()
+        } finally {
+            if (turnsWriting.get() == 0) closeLogs()
         }
     }
 

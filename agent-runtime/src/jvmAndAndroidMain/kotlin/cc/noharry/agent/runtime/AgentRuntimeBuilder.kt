@@ -68,6 +68,7 @@ import cc.noharry.agent.policy.PolicyRule
 import cc.noharry.agent.runtime.reliability.InternalRuntimeEvidenceConfig
 import cc.noharry.agent.runtime.reliability.validateRuntimeEvidenceConfig
 import cc.noharry.agent.runtime.run.BlueprintCapabilities
+import cc.noharry.agent.runtime.run.DEFAULT_HOOK_DRAIN_TIMEOUT_MILLIS
 import cc.noharry.agent.runtime.run.DEFAULT_HOOK_TIMEOUT_MILLIS
 import cc.noharry.agent.runtime.run.PolicyConfigException
 import cc.noharry.agent.runtime.run.PolicyConfigLoader
@@ -122,6 +123,7 @@ class AgentRuntimeBuilder {
     internal val policyConfigPaths = mutableListOf<String>()
     internal val hooks = mutableListOf<PendingRuntimeHookRegistration>()
     internal var hookTimeoutMillis: Long = DEFAULT_HOOK_TIMEOUT_MILLIS
+    internal var hookDrainTimeoutMillis: Long = DEFAULT_HOOK_DRAIN_TIMEOUT_MILLIS
     internal var hostSystemPrompt: String? = null
     internal var runContext: String = ""
     internal var loopBudget: LoopBudgetConfig = LoopBudgetConfig()
@@ -348,13 +350,16 @@ class AgentRuntimeBuilder {
         matcher: ToolMatcher = ToolMatcher.All,
         timeoutMillis: Long? = null,
         failurePolicy: HookFailurePolicy = HookFailurePolicy.FAIL_CLOSED,
+        id: String? = null,
     ): AgentRuntimeBuilder = apply {
         timeoutMillis?.let { require(it > 0) { "timeoutMillis must be positive." } }
+        id?.let { require(it.isNotBlank()) { "hook id must not be blank." } }
         hooks += PendingRuntimeHookRegistration(
             hook = hook,
             matcher = matcher,
             timeoutMillis = timeoutMillis,
             failurePolicy = failurePolicy,
+            registrationId = id?.trim(),
         )
     }
 
@@ -363,6 +368,12 @@ class AgentRuntimeBuilder {
     internal fun hookTimeoutMillis(timeoutMillis: Long): AgentRuntimeBuilder = apply {
         require(timeoutMillis > 0) { "hookTimeoutMillis must be positive." }
         hookTimeoutMillis = timeoutMillis
+    }
+
+    /** Sets the bounded close drain timeout for in-flight async post-tool hooks. */
+    internal fun hookDrainTimeoutMillis(timeoutMillis: Long): AgentRuntimeBuilder = apply {
+        require(timeoutMillis >= 0) { "hookDrainTimeoutMillis must be non-negative." }
+        hookDrainTimeoutMillis = timeoutMillis
     }
 
     /** Appends host instructions after the internal protocol prompt. */
@@ -870,13 +881,15 @@ internal data class PendingRuntimeHookRegistration(
     val matcher: ToolMatcher,
     val timeoutMillis: Long?,
     val failurePolicy: HookFailurePolicy,
+    val registrationId: String? = null,
 ) {
-    fun toRegistration(defaultTimeoutMillis: Long): RuntimeHookRegistration =
+    fun toRegistration(defaultTimeoutMillis: Long, defaultId: String): RuntimeHookRegistration =
         RuntimeHookRegistration(
             hook = hook,
             matcher = matcher,
             timeoutMillis = timeoutMillis ?: defaultTimeoutMillis,
             failurePolicy = failurePolicy,
+            registrationId = registrationId?.takeIf { it.isNotBlank() } ?: defaultId,
         )
 }
 

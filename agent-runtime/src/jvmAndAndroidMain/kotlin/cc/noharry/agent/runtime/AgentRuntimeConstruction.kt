@@ -70,6 +70,8 @@ import cc.noharry.agent.runtime.reliability.InternalRuntimeEvidenceConfig
 import cc.noharry.agent.runtime.reliability.validateRuntimeEvidenceConfig
 import cc.noharry.agent.runtime.run.BlueprintCapabilities
 import cc.noharry.agent.runtime.run.DEFAULT_HOOK_TIMEOUT_MILLIS
+import cc.noharry.agent.runtime.run.HOOK_OBSERVATION_EVENT_NAME
+import cc.noharry.agent.runtime.run.POLICY_HOOK_REGISTRATION_ID
 import cc.noharry.agent.runtime.run.PolicyConfigException
 import cc.noharry.agent.runtime.run.PolicyConfigLoader
 import cc.noharry.agent.runtime.run.PolicyHookAdapter
@@ -111,7 +113,7 @@ internal fun AgentRuntimeBuilder.buildRuntimeInfrastructure(
         mcpRegistry = mcpRegistry,
         providerConcurrencyLimiter = providerConcurrencyLimiter,
         workspaceRegistry = RuntimeWorkspaceRegistry(runtimeWorkspaces.values.toList(), defaultWorkspaceId),
-        hookChain = buildHookChain(policyEngine, capabilities.hooks),
+        hookChain = buildHookChain(policyEngine, capabilities.hooks, storage.reliabilityStorage),
         storage = storage,
         context = buildContextInfrastructure(storage, mcpRegistry),
     )
@@ -216,23 +218,43 @@ internal fun AgentRuntimeBuilder.buildStorageInfrastructure(): StorageInfrastruc
 internal fun AgentRuntimeBuilder.buildHookChain(
     policyEngine: PolicyEngine,
     pluginHooks: List<RuntimeHook>,
+    reliabilityStorage: ReliabilityStorage? = null,
 ): RuntimeHookChain =
     RuntimeHookChain(
-        listOf(
+        hooks = listOf(
             RuntimeHookRegistration(
                 hook = PolicyHookAdapter(policyEngine),
                 timeoutMillis = hookTimeoutMillis,
                 failurePolicy = HookFailurePolicy.FAIL_CLOSED,
+                registrationId = POLICY_HOOK_REGISTRATION_ID,
             ),
         ) +
-            hooks.map { it.toRegistration(hookTimeoutMillis) } +
-            pluginHooks.map {
+            hooks.mapIndexed { index, pending ->
+                pending.toRegistration(hookTimeoutMillis, defaultId = "hook-$index")
+            } +
+            pluginHooks.mapIndexed { index, pluginHook ->
                 RuntimeHookRegistration(
-                    hook = it,
+                    hook = pluginHook,
                     timeoutMillis = hookTimeoutMillis,
                     failurePolicy = HookFailurePolicy.FAIL_CLOSED,
+                    registrationId = "plugin-hook-$index",
                 )
             },
+        drainTimeoutMillis = hookDrainTimeoutMillis,
+        defaultRuntimeObservationSink = reliabilityStorage?.let { storage ->
+            { record ->
+                if (record.shouldRecordTrace()) {
+                    storage.appendTrace(
+                        cc.noharry.agent.spi.reliability.RuntimeTraceEvent(
+                            runId = record.runId,
+                            eventName = HOOK_OBSERVATION_EVENT_NAME,
+                            createdAtEpochMillis = nowEpochMillis(),
+                            details = record.toRedactedDetails(traceRedactor),
+                        ),
+                    )
+                }
+            }
+        },
     )
 
 internal fun AgentRuntimeBuilder.buildContextInfrastructure(
