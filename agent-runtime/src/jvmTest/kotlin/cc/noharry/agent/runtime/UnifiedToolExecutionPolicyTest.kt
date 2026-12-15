@@ -113,6 +113,18 @@ class UnifiedToolExecutionPolicyTest {
     }
 
     @Test
+    fun trustedOpenWorldReadDurablyRecordsReadOnlyFalseBeforeDispatch() = runBlocking {
+        val spec = matrixCase(
+            "trusted_mcp_open_world_read", ToolExecutionTrustLevel.TRUSTED_MCP, RuntimeEffectKind.READ_ONLY,
+            readOnly = true, openWorld = true,
+        )
+        val expected = ToolExecutionPolicyResolver.resolve(spec.descriptor("alpha"), spec.trust)
+        assertEquals(RuntimeEffectKind.READ_ONLY, expected.effectKind)
+        assertTrue(expected.flushBeforeCall)
+        verifyApprovalAndFlushSite(spec, expected)
+    }
+
+    @Test
     fun allFourLiveExecutionSitesAgreeAcrossTrustLevelsAndAnnotations() = runBlocking {
         for (spec in livePolicyMatrix()) {
             val expected = ToolExecutionPolicyResolver.resolve(spec.descriptor("alpha"), spec.trust)

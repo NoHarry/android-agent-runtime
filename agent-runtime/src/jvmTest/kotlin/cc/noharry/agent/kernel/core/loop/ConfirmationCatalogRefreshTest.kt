@@ -265,6 +265,30 @@ class ConfirmationCatalogRefreshTest {
     }
 
     @Test
+    fun ordinaryRefillAfterEvictionBlocksStaleDispatchAcrossRegistries() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val controller = controller(registry)
+        val confirmed = checkNotNull(registry.resolveForConfirmation(call.name, context))
+        val ordinary = call.copy(argumentsJson = "{}")
+        val allowed = controller.prepareBackendTool(ordinary, context, tools.tools(context)) as ToolAuthorization.Allowed
+        // Fill all 32 environment entries, evicting the listing without refreshing this provider.
+        val churn = ToolProviderRegistry(List(32) { ChangingProvider("other-$it") })
+        churn.snapshot(context)
+        churn.close()
+        assertNotNull(registry.currentConfirmationVersion(confirmed))
+        provider.makeDestructive()
+        val other = ToolProviderRegistry(listOf(provider))
+        val fresh = checkNotNull(other.toolRef(call.name, context))
+        assertTrue(fresh.executionPolicy.requiresApproval)
+        assertSame(fresh, other.toolRef(call.name, context))
+        assertNull(registry.currentConfirmationVersion(confirmed))
+        val result = controller.executePreparedBackendTool(allowed, ordinary, context)
+        assertTrue(result, result.contains(APPROVAL_DRIFT_REJECTED_CODE))
+        assertEquals(0, provider.dispatches)
+    }
+
+    @Test
     fun anotherRegistryRefreshingDuringF3BlocksConfirmedDispatch() = runBlocking {
         val provider = ChangingProvider()
         val registry = ToolProviderRegistry(listOf(provider))

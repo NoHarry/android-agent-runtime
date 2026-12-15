@@ -1,0 +1,198 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
+package cc.noharry.agent.runtime
+
+import cc.noharry.agent.kernel.core.tools.MaterializerContext
+import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
+import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.ToolCallContext
+import cc.noharry.agent.spi.ToolCallResult
+import cc.noharry.agent.spi.ToolCatalogCacheIdentity
+import cc.noharry.agent.spi.ToolDescriptor
+import cc.noharry.agent.spi.ToolProvider
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Before
+import org.junit.Test
+
+class ToolProviderRegistryVersionTest {
+    private val context = MaterializerContext(sessionId = "s", runId = "r")
+    private val name = "mcp__probe__echo"
+
+    @Before
+    fun clearCache() = runBlocking {
+        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+    }
+
+    @Test
+    fun changingDisplayNamePreservesCacheHitsAndCrossRegistryInvalidation() = runBlocking {
+        val provider = ListingProvider()
+        val first = ToolProviderRegistry(listOf(provider))
+        val other = ToolProviderRegistry(listOf(provider))
+        val original = checkNotNull(first.resolveForConfirmation(name, context))
+        provider.displayName = "renamed"
+        assertEquals("listing 1", other.toolRef(name, context)!!.descriptor.description)
+        assertEquals(1, provider.listings.get())
+        assertNotNull(first.currentConfirmationVersion(original))
+        val fresh = checkNotNull(other.resolveForConfirmation(name, context))
+        assertNull(first.currentConfirmationVersion(original))
+        assertEquals("listing 2", first.toolRef(name, context)!!.descriptor.description)
+        assertSame(original.version.providers.keys.single(), fresh.version.providers.keys.single())
+    }
+
+    @Test
+    fun equalInstancesWithMatchingPropertiesAndBlankIdentityStayIndependent() = runBlocking {
+        val left = StableProvider(" ")
+        val right = StableProvider(" ")
+        assertEquals(left, right)
+        assertNotSame(left, right)
+        val first = ToolProviderRegistry(listOf(left))
+        val other = ToolProviderRegistry(listOf(right))
+        val original = checkNotNull(first.resolveForConfirmation(name, context))
+        val separate = checkNotNull(other.toolRef(name, context))
+        assertNotSame(original.version.providers.keys.single(), separate.version.providers.keys.single())
+        assertEquals(1, right.listings.get())
+        other.resolveForConfirmation(name, context)
+        assertNotNull(first.currentConfirmationVersion(original))
+        assertSame(original, first.toolRef(name, context))
+    }
+
+    @Test
+    fun duplicateRegistrationsReuseOneListingPerBuildInRegistrationOrder() = runBlocking {
+        val provider = ListingProvider()
+        val middle = ListingProvider("probe..2")
+        val registry = ToolProviderRegistry(listOf(provider, middle, provider))
+        for (listing in 1..2) {
+            if (listing == 2) registry.resolveForConfirmation(name, context)
+            val servers = registry.snapshot(context).servers
+            assertEquals(listing, provider.listings.get())
+            assertEquals(listing, middle.listings.get())
+            assertEquals(listOf("probe", "probe..2", "probe__2"), servers.map { it.serverId })
+            val tools = servers.map { it.tools.single() }
+            assertEquals(listOf(name, "mcp__probe__2__echo", "mcp__probe__2__echo_2"), tools.map { it.qualifiedName })
+            assertSame(tools.first().descriptor, tools.last().descriptor)
+            assertEquals("listing $listing", tools.last().descriptor.description)
+        }
+    }
+
+    @Test
+    fun sharedExplicitIdentityFetchesFromFirstRegistrationAndRoutesToEachProvider() = runBlocking {
+        val first = StableProvider("same")
+        val second = StableProvider("same")
+        val registry = ToolProviderRegistry(listOf(first, second))
+        val original = checkNotNull(registry.resolveForConfirmation(name, context))
+        val duplicate = checkNotNull(registry.toolRef("mcp__probe__1__echo", context))
+        assertEquals(1, first.listings.get())
+        assertEquals(0, second.listings.get())
+        assertSame(first, original.provider)
+        assertSame(second, duplicate.provider)
+        assertSame(original.descriptor, duplicate.descriptor)
+        assertEquals(1, original.version.providers.size)
+    }
+
+    @Test
+    fun competingOrdinaryMissesKeepTheInflightSlotAndAdvanceItOnlyOnce() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val provider = object : ListingProvider() {
+            override suspend fun listTools(): List<ToolDescriptor> {
+                val descriptors = super.listTools()
+                if (entered.complete(Unit)) release.await()
+                return descriptors
+            }
+        }
+        val slow = ToolProviderRegistry(listOf(provider))
+        val other = ToolProviderRegistry(listOf(provider))
+        val pending = async { checkNotNull(slow.toolRef(name, context)) }
+        val winner = try {
+            withTimeout(5_000) {
+                entered.await()
+                assertSlotCountAfterGc(1)
+                checkNotNull(other.toolRef(name, context))
+            }
+        } finally {
+            release.complete(Unit)
+        }
+        val late = pending.await()
+        assertEquals(2, provider.listings.get())
+        assertEquals("listing 2", winner.descriptor.description)
+        assertEquals(1L, winner.version.providers.values.single())
+        assertSame(winner.descriptor, late.descriptor)
+        assertSame(winner, other.toolRef(name, context))
+    }
+
+    @Test
+    fun collecting512ClosedProvidersPreservesAnEvictedLiveSnapshot() = runBlocking {
+        val provider = ListingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val snapshot = registry.snapshot(context)
+        repeat(512) { refreshAndClose(ListingProvider()) }
+        assertSlotCountAfterGc(1)
+        assertSame(snapshot, registry.snapshot(context))
+        val other = ToolProviderRegistry(listOf(provider))
+        val fresh = checkNotNull(other.resolveForConfirmation(name, context))
+        assertSame(snapshot.version.providers.keys.single(), fresh.version.providers.keys.single())
+        assertEquals("listing 2", registry.toolRef(name, context)!!.descriptor.description)
+    }
+
+    @Test
+    fun explicitSlotsSurviveWhileCachedOrHeldByADetachedRef() = runBlocking {
+        val first = ToolProviderRegistry(listOf(StableProvider("detached")))
+        val detached = checkNotNull(first.resolveForConfirmation(name, context))
+        first.closeSession(context.sessionId)
+        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+        repeat(64) { refreshAndClose(StableProvider("unused-$it")) }
+        refreshAndClose(StableProvider("cached"))
+        assertSlotCountAfterGc(33) // The 32 cached catalogs and the detached ref.
+        val cached = StableProvider("cached")
+        ToolProviderRegistry(listOf(cached)).snapshot(context)
+        assertEquals(0, cached.listings.get())
+        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+        assertSlotCountAfterGc(1)
+        assertNotNull(first.currentConfirmationVersion(detached))
+        ToolProviderRegistry(listOf(StableProvider("detached"))).resolveForConfirmation(name, context)
+        assertNull(first.currentConfirmationVersion(detached))
+    }
+
+    private suspend fun refreshAndClose(provider: ToolProvider) {
+        val registry = ToolProviderRegistry(listOf(provider))
+        checkNotNull(registry.resolveForConfirmation(name, context))
+        registry.close()
+    }
+
+    private suspend fun assertSlotCountAfterGc(expected: Int) {
+        repeat(30) {
+            System.gc()
+            delay(20)
+            if (ToolProviderRegistry.providerSlotCountForTests() == expected) return
+        }
+        assertEquals(expected, ToolProviderRegistry.providerSlotCountForTests())
+    }
+
+    private open class ListingProvider(override val providerId: String = "probe") : ToolProvider {
+        override var displayName = "label"
+        override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe(2)
+        val listings = AtomicInteger()
+
+        override suspend fun listTools() = listOf(
+            ToolDescriptor(name = "echo", description = "listing ${listings.incrementAndGet()}", inputSchemaJson = "{}"),
+        )
+
+        override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext) =
+            ToolCallResult(success = true, resultJson = "{}")
+
+        override fun equals(other: Any?): Boolean = other is ListingProvider && providerId == other.providerId
+        override fun hashCode(): Int = providerId.hashCode()
+    }
+
+    private class StableProvider(override val catalogCacheIdentity: String) : ListingProvider(), ToolCatalogCacheIdentity
+}

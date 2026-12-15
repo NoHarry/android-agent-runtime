@@ -757,7 +757,7 @@ internal class NativeToolUseController(
         }
         val policy = executionPolicy ?: resolvedRef?.executionPolicy ?: mcpRegistry.executionPolicy(qualifiedName, context)
         val operationId = nextLogicalOperationId(context.runId, toolUse.toolCallId, qualifiedName)
-        sessionRecorder.recordBackendReadOnly(toolUse.toolCallId, policy?.effectKind == RuntimeEffectKind.READ_ONLY)
+        sessionRecorder.recordBackendReadOnly(toolUse.toolCallId, policy?.flushBeforeCall == false)
         var bodyContext: CoroutineContext? = null
         val acquireBody: suspend () -> CoroutineContext = {
             bodyContext ?: beforeToolBody(toolUse.toolCallId, policy?.flushBeforeCall != false).also { bodyContext = it }
