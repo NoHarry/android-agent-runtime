@@ -23,6 +23,7 @@ import cc.noharry.agent.policy.PolicyEngine
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
@@ -58,14 +59,16 @@ internal class RuntimeHookChain(
     private val observationSink: (suspend (HookObservationRecord) -> Unit)? = null,
     defaultRuntimeObservationSink: (suspend (HookObservationRecord) -> Unit)? = null,
     threadGenerationProvider: ((String) -> Long?)? = null,
-    cancellationDispatcher: CoroutineDispatcher = hookCancellationDispatcher,
+    cancellationDispatcher: CoroutineDispatcher? = null,
 ) : HookChainPort {
     private val hooks: List<RuntimeHookRegistration> = normalizeRegistrations(hooks)
     private val hookExceptionHandler = CoroutineExceptionHandler { _, _ ->
         // Hook cancellation/completion handler failures and orphaned child errors must never crash the host.
     }
     // Independent of the caller and the hooks. A settlement timeout must never discard queued cancellations.
-    private val cancellations = CoroutineScope(SupervisorJob() + cancellationDispatcher + hookExceptionHandler)
+    private val cancellations = CoroutineScope(SupervisorJob() + (cancellationDispatcher ?: hookCancellationDispatcher) + hookExceptionHandler)
+    private val shutdown = CoroutineScope(SupervisorJob() + (cancellationDispatcher ?: hookShutdownDispatcher) + hookExceptionHandler)
+    private val unsettled = ConcurrentHashMap.newKeySet<UnsettledHook>()
     private val scopeJob = SupervisorJob(parentContext[Job])
     private val observationScope = CoroutineScope(parentContext.minusKey(Job) + hookExceptionHandler + scopeJob)
     private val lifecycleLock = Any()
@@ -367,14 +370,36 @@ internal class RuntimeHookChain(
         }
 
     private suspend fun cancelAndSettle(jobs: List<Job>) {
-        // Job.cancel invokes arbitrary cancellation handlers synchronously. Give each job an independent worker.
+        // Shutdown has reserved capacity even when every timeout worker is in a host cancellation handler.
         val pending = jobs.filterNot { it.isCompleted }
         if (pending.isEmpty()) return
-        val tasks = pending.map { job -> cancellations.launch { job.cancel() } }
+        val tasks = pending.map { job -> shutdown.launch { job.cancel() } }
         withTimeoutOrNull(CANCEL_SETTLE_TIMEOUT_MILLIS) {
             tasks.forEach { it.join() }
             pending.forEach { it.join() }
         }
+    }
+
+    // A null phase denotes pre-tool authorization. Other callbacks on the same registration remain independent.
+    private class UnsettledHook(val registration: RuntimeHookRegistration, val phase: HookObservationPhase?)
+
+    private fun isUnsettled(registration: RuntimeHookRegistration, phase: HookObservationPhase?): Boolean =
+        unsettled.any { it.registration === registration && it.phase == phase }
+
+    private suspend fun cancelHook(registration: RuntimeHookRegistration, phase: HookObservationPhase?, job: Job) {
+        if (job.isCompleted) return
+        val pending = UnsettledHook(registration, phase)
+        unsettled.add(pending)
+        // Both cancel() itself and the hook's finally can block indefinitely. Quarantine until both settle.
+        val task = cancellations.launch {
+            try {
+                job.cancel()
+            } finally {
+                job.invokeOnCompletion { unsettled.remove(pending) }
+            }
+            job.join()
+        }
+        withTimeoutOrNull(CANCEL_SETTLE_TIMEOUT_MILLIS) { task.join() }
     }
 
     private suspend fun RuntimeHookRegistration.preToolUseSafely(
@@ -382,16 +407,19 @@ internal class RuntimeHookChain(
         context: HookContext,
         arguments: JsonObject,
     ): HookDecision = try {
-        val currentHook = hook
-        if (currentHook is PolicyHookAdapter) {
-            withTimeout(timeoutMillis) { currentHook.onPreToolUse(call, context, arguments) }
+        if (isUnsettled(this, null)) {
+            failureDecision("A previous runtime hook invocation has not stopped.")
         } else {
             val execContext = currentCoroutineContext()[ThreadExecutionContext] ?: EmptyCoroutineContext
-            val deferred = observationScope.async(Dispatchers.IO + execContext) { currentHook.onPreToolUse(call, context) }
+            val deferred = observationScope.async(hookWorkers + execContext) {
+                val currentHook = hook
+                if (currentHook is PolicyHookAdapter) currentHook.onPreToolUse(call, context, arguments)
+                else currentHook.onPreToolUse(call, context)
+            }
             try {
                 withTimeout(timeoutMillis) { deferred.await() }
             } finally {
-                cancelAndSettle(listOf(deferred))
+                cancelHook(this, null, deferred)
             }
         }
     } catch (error: TimeoutCancellationException) {
@@ -423,8 +451,16 @@ internal class RuntimeHookChain(
         val startedNanos = System.nanoTime()
         val done = if (allowHeadStart) CountDownLatch(1) else null
         val execContext = currentCoroutineContext()[ThreadExecutionContext] ?: EmptyCoroutineContext
-        val deferred = launchHookDeferred(ownerJob, done, execContext) { registration.hook.block() }
-        val (status, errorType) = awaitHookDeferred(deferred, done, registration.timeoutMillis, startedNanos)
+        val (status, errorType) = if (isUnsettled(registration, phase)) {
+            HookObservationStatus.SKIPPED_UNSETTLED to null
+        } else {
+            val deferred = launchHookDeferred(ownerJob, done, execContext) { registration.hook.block() }
+            try {
+                awaitHookDeferred(deferred, done, registration.timeoutMillis, startedNanos)
+            } finally {
+                cancelHook(registration, phase, deferred)
+            }
+        }
         emitObservation(
             HookObservationRecord(
                 runId = context.runId,
@@ -447,7 +483,7 @@ internal class RuntimeHookChain(
         execContext: CoroutineContext,
         block: suspend () -> Unit,
     ): Deferred<Unit> =
-        observationScope.async(Dispatchers.IO + execContext) {
+        observationScope.async(hookWorkers + execContext) {
             val selfJob = ownerJob ?: coroutineContext[Job]
             withContext(activeHookJob.asContextElement(selfJob)) {
                 block()
@@ -479,8 +515,6 @@ internal class RuntimeHookChain(
             throw error
         } catch (error: Throwable) {
             HookObservationStatus.FAILED to hookErrorTypeName(error)
-        } finally {
-            cancelAndSettle(listOf(deferred))
         }
     }
 
@@ -506,8 +540,21 @@ internal class RuntimeHookChain(
     }
 
     private suspend fun emitObservation(record: HookObservationRecord) {
-        invokeObservationSink(observationSink, record)
-        invokeObservationSink(runtimeObservationSink.get(), record)
+        val runtimeSink = runtimeObservationSink.get()?.takeIf { record.shouldRecordTrace() }
+        if (runtimeSink == null && observationSink == null) return
+        if (record.phase == HookObservationPhase.POST_TOOL_USE) {
+            invokeObservationSink(observationSink, record)
+            if (runtimeSink != null) withContext(diagnosticWorkers) { invokeObservationSink(runtimeSink, record) }
+            return
+        }
+        // A slow log or sink must not hold terminal delivery. Bound both waiting and outstanding writes.
+        if (!diagnosticSlots.tryAcquire()) return
+        val write = diagnosticScope.launch {
+            invokeObservationSink(observationSink, record)
+            invokeObservationSink(runtimeSink, record)
+        }
+        write.invokeOnCompletion { diagnosticSlots.release() }
+        withTimeoutOrNull(DIAGNOSTIC_WAIT_MILLIS) { write.join() }
     }
 
     private suspend fun invokeObservationSink(
@@ -563,10 +610,19 @@ private fun List<String>.nonBlankDistinct(): List<String> =
     map { it.trim() }.filter { it.isNotBlank() }.distinct()
 
 private const val CONFIRMATION_PROMPT_SEPARATOR = "\n\n"
-// Hook code may itself saturate Dispatchers.IO. Idle daemon workers expire and are shared across runtimes.
-private val hookCancellationDispatcher = Executors.newCachedThreadPool { task ->
-    Thread(task, "agent-hook-cancellation").apply { isDaemon = true }
+// Separate elastic IO views keep blocking hook bodies off the runtime's IO permits, even at IO parallelism 1.
+private val hookWorkers = Dispatchers.IO.limitedParallelism(16)
+private val diagnosticWorkers = Dispatchers.IO.limitedParallelism(2)
+private val diagnosticScope = CoroutineScope(SupervisorJob() + diagnosticWorkers)
+private val diagnosticSlots = Semaphore(32)
+private const val DIAGNOSTIC_WAIT_MILLIS = 100L
+
+private fun cancellationPool(size: Int, name: String) = Executors.newFixedThreadPool(size) { task ->
+    Thread(task, name).apply { isDaemon = true }
 }.asCoroutineDispatcher()
+
+private val hookCancellationDispatcher = cancellationPool(4, "agent-hook-cancellation")
+private val hookShutdownDispatcher = cancellationPool(2, "agent-hook-shutdown")
 
 private const val HEAD_START_CAP_MILLIS = 25L
 private const val CANCEL_SETTLE_TIMEOUT_MILLIS = 50L

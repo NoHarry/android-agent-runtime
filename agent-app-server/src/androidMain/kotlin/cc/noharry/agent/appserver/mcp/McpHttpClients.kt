@@ -109,7 +109,7 @@ internal fun httpMcpToolProvider(context: Context, server: McpServer): McpToolPr
         client = McpHttpClients.get(context, server),
         serverId = server.id,
         displayName = server.label,
-        catalog = McpToolCatalogs.cache(server.id),
+        catalog = McpToolCatalogs.cache(server.id).forProvider(),
         describe = { AppHost.runs.describeTool(it) },
     )
 

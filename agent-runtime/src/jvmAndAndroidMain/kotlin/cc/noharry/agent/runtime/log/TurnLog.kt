@@ -506,16 +506,19 @@ internal class TurnLog(
      * A diagnostic the runtime kept of the run (`diag`, 1.12, D10): log-only, never-to-model, ignorable, bounded to
      * [MAX_DIAGNOSTICS] per span and [MAX_DIAG_BYTES] per payload; a failure is kept for the next flush point.
      */
-    fun diagnostic(kind: DiagKind, body: JsonObject) {
+    fun diagnostic(kind: DiagKind, body: JsonObject): DiagnosticAppend =
         synchronized(appendLock) {
-            if (failure != null || finished) return
+            if (failure != null) return@synchronized DiagnosticAppend.FAILED
+            if (finished) return@synchronized DiagnosticAppend.SPAN_FINISHED
             try {
-                log.appendDiagnostic(span, kind, body)?.let { live?.record(it) }
+                val record = log.appendDiagnostic(span, kind, body) ?: return@synchronized DiagnosticAppend.BUDGET_EXHAUSTED
+                live?.record(record)
+                DiagnosticAppend.RECORDED
             } catch (failed: LogFailedException) {
                 failure = failed
+                DiagnosticAppend.FAILED
             }
         }
-    }
 
     /**
      * A display-only loop notice (`loop.notice`, 1.12, D10): log-only, never-to-model, ignorable, bounded to
@@ -772,7 +775,7 @@ internal class TurnLog(
         finalResponse: String,
         error: TurnError?,
         fallbackCompletion: RuntimeCompletionSummary? = null,
-    ): Boolean {
+    ): Boolean = synchronized(appendLock) {
         if (failure != null || finished || !synchronized(lock) { started }) return false
         finished = true
         val (counted, toolCalls, usage) = synchronized(lock) { Triple(rounds, toolCalls, usage) }
@@ -933,3 +936,5 @@ internal fun runStatus(status: RuntimeRunStatus, previous: RuntimeRunStatus?): R
     status == RuntimeRunStatus.WAITING_USER_INPUT -> RunStatus.WAITING_FOR_ANSWER
     else -> null
 }
+
+internal enum class DiagnosticAppend { RECORDED, BUDGET_EXHAUSTED, SPAN_FINISHED, FAILED }

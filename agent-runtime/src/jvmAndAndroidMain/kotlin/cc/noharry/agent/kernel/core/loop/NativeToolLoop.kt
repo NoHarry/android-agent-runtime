@@ -119,6 +119,7 @@ internal class NativeToolLoop(
         beforeToolBody = log::beforeToolBody,
         searchHistory = turnLog::searchHistory,
         confirmedStart = log::confirmed,
+        activationStore = activationStore,
     )
     private val roundRunner = NativeRoundRunner(
         toolRegistry,

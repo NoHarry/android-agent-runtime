@@ -197,6 +197,13 @@ class Wave1SafetyAuditFixesTest {
     }
 
     @Test
+    fun duplicateTodoContentIsRejectedDirectlyAndThroughStringEncodedCallTool() = runBlocking {
+        val todo = """{"items":[{"content":"first","content":"second","status":"pending"}]}"""
+        assertWrittenDuplicatesRejected(todo, "update_todo")
+        assertWrittenDuplicatesRejected("""{"name":"update_todo","arguments":${JsonPrimitive(todo)}}""")
+    }
+
+    @Test
     fun w1P1_2_hasDuplicateJsonKeysDetectsRecursiveAndEscapedDuplicatesWithoutFalsePositives() {
         assertTrue(hasDuplicateJsonKeys("""{"a":1,"a":2}"""))
         assertTrue(hasDuplicateJsonKeys("""{"a":1,"\u0061":2}"""))
@@ -376,6 +383,23 @@ class Wave1SafetyAuditFixesTest {
     }
 
     @Test
+    fun refusalWithoutReceiptDoesNotSettleAnEarlierLostMutation() = runBlocking {
+        for (throws in listOf(false, true)) {
+            val denied = if (throws) ToolCallResult(true, """{"code":"DENIED"}""")
+                else ToolCallResult(false, """{"ok":false,"code":"DENIED"}""")
+            val result = runMutation(denied, first = {
+                if (throws) throw IOException("lost reply")
+                ToolCallResult(false, """{"ok":false,"code":"MCP_TRANSPORT_ERROR"}""", retryable = true)
+            })
+            assertEquals(2, result.calls)
+            assertEquals(RuntimeActionStatus.UNKNOWN, result.action.status)
+            assertEquals(RuntimeCommitStatus.UNKNOWN, result.action.commitStatus)
+            assertFalse(result.action.retryable)
+            assertFailedReceipt(result, RuntimeCommitStatus.UNKNOWN)
+        }
+    }
+
+    @Test
     fun w1P1_6_booleanReceiptsSurviveFailureAndSuppressRetries() = runBlocking {
         val cases = listOf(
             """{"ok":false,"code":"POST_NOTIFY_ERR","committed":true,"retryable":true}""" to RuntimeCommitStatus.COMMITTED,
@@ -403,6 +427,25 @@ class Wave1SafetyAuditFixesTest {
         assertEquals(1, result.calls)
         assertEquals(RuntimeCommitStatus.UNKNOWN, result.action.commitStatus)
         assertFailedReceipt(result, RuntimeCommitStatus.UNKNOWN)
+    }
+
+    @Test
+    fun allContradictoryReceiptPairsBlockRetriesAndReachHookAndModelAsUnknown() = runBlocking {
+        val cases = listOf(
+            """{"committed":false,"writeCommitted":true}""" to null,
+            """{"commitStatus":"NOT_COMMITTED","committed":true}""" to null,
+            """{"commitStatus":"NOT_COMMITTED","commit":"UNKNOWN"}""" to null,
+            """{"committed":false}""" to RuntimeCommitStatus.COMMITTED,
+            """{"commit":"COMMITTED","writeCommitted":false}""" to null,
+        )
+        for ((json, explicit) in cases) {
+            val result = runMutation(ToolCallResult(false, json, retryable = true, commitStatus = explicit))
+            assertEquals(json, 1, result.calls)
+            assertEquals(RuntimeActionStatus.UNKNOWN, result.action.status)
+            assertEquals(RuntimeCommitStatus.UNKNOWN, result.action.commitStatus)
+            assertFalse(result.action.retryable)
+            assertFailedReceipt(result, RuntimeCommitStatus.UNKNOWN)
+        }
     }
 
     @Test
@@ -436,9 +479,13 @@ class Wave1SafetyAuditFixesTest {
     private suspend fun runMutation(
         result: ToolCallResult,
         serviceAnswer: ServiceAnswerCheck = ServiceAnswerCheck.NONE,
+        first: () -> ToolCallResult = { result },
     ): MutationResult {
         val descriptor = mutatingDescriptor("write.record", SCHEMA_A, idempotent = true)
-        val provider = MutableCatalogProvider("srv", AtomicReference(listOf(descriptor))) { _, _, _ -> result }
+        var attempts = 0
+        val provider = MutableCatalogProvider("srv", AtomicReference(listOf(descriptor))) { _, _, _ ->
+            if (attempts++ == 0) first() else result
+        }
         val hooks = StubHookChain()
         val ledger = RuntimeObligationLedger()
         val controller = NativeToolUseController(

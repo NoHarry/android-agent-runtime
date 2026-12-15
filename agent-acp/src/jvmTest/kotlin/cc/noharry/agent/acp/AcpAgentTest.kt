@@ -162,6 +162,30 @@ class AcpAgentTest {
         assertFalse(client.updates("tool_call").any())
     }
 
+    @Test fun terminalToolAndUsageDoNotPublishTextFromARetriedResponse() {
+        val calls = AtomicInteger()
+        val model = object : ModelClient {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
+                if (calls.incrementAndGet() == 1) {
+                    emit(ModelEvent.TextDelta("provisional"))
+                    emit(ModelEvent.ToolCall("early", "finish", """{"response":"discarded"}"""))
+                    emit(ModelEvent.UsageDelta(10, 3))
+                    throw ModelClientException(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, recoverable = true, message = "lost")
+                }
+                emit(ModelEvent.TextDelta("accepted"))
+                emit(ModelEvent.Completed)
+            }
+        }
+        val limits = LoopLimits(modelRetryAttempts = 2, retryInitialBackoffMillis = 0L, retryMaxBackoffMillis = 0L)
+        acpWithModel(model, limits) { client ->
+            assertEquals("end_turn", client.prompt(client.newSession(), "retry").text("stopReason"))
+            assertEquals(2, calls.get())
+            assertEquals("accepted", client.said())
+            assertTrue(client.updates("tool_call").isEmpty())
+        }
+    }
+
     @Test fun failedAttemptUsageNeverPublishesDiscardedTextOrReasoning() {
         val calls = AtomicInteger()
         val model = object : ModelClient {

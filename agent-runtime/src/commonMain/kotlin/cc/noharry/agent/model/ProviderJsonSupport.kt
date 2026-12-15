@@ -1,7 +1,7 @@
 package cc.noharry.agent.model
 
+import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.spi.model.ModelClientException
-
 import cc.noharry.agent.transport.HttpEvent
 import cc.noharry.agent.transport.HttpRequest
 import cc.noharry.agent.transport.HttpResponse
@@ -136,8 +136,11 @@ internal fun requireProviderSuccess(provider: String, response: HttpResponse) {
     }
 }
 
-internal fun parseObject(text: String): JsonObject =
-    Json.parseToJsonElement(text) as JsonObject
+internal fun parseObject(text: String): JsonObject {
+    // An object-valued tool input loses duplicate keys as soon as it becomes a JsonObject.
+    require(!hasDuplicateJsonKeys(text)) { "Duplicate JSON object key in provider response." }
+    return Json.parseToJsonElement(text) as JsonObject
+}
 
 internal fun parseProviderObject(provider: String, text: String): JsonObject =
     try {

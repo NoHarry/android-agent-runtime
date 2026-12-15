@@ -30,7 +30,7 @@ internal object PluginMcpServers {
             client = entry.client,
             serverId = name,
             displayName = server.label,
-            catalog = entry.catalog,
+            catalog = entry.catalog.forProvider(),
             describe = { tool -> AppHost.runs.describeTool(entry.noted(tool)) },
         )
     }

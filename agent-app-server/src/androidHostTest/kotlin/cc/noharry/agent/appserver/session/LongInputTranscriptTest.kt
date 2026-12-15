@@ -51,6 +51,7 @@ class LongInputTranscriptTest {
         val published = CompletableDeferred<Unit>()
         val feed = TranscriptFeed(store, scope, publish = { _, page, _ ->
             if (page.snapshot.items.any { it is ConversationItem.MessageItem && it.content == "Noted." }) published.complete(Unit)
+            page
         }, failure = { _, error -> published.completeExceptionally(error) })
         try {
             val thread = runtime.startThread()

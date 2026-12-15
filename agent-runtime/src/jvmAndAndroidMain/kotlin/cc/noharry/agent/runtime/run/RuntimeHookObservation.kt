@@ -17,6 +17,7 @@ internal enum class HookObservationStatus {
     TIMED_OUT,
     FAILED,
     SKIPPED_STALE,
+    SKIPPED_UNSETTLED,
 }
 
 internal data class HookObservationRecord(

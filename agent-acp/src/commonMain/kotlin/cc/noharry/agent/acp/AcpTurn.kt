@@ -45,7 +45,7 @@ internal class AcpTurn(
             is ThreadEvent.ItemStarted -> started(event.item)
             is ThreadEvent.ItemDelta -> delta(event.itemId, event.text, event.attemptId)
             // Output so far comes with the completed call, not again with every update.
-            is ThreadEvent.ItemUpdated -> (event.item as? ThreadItem.ToolCall)?.let { flushAttempt(); tool(it.copy(output = null)) }
+            is ThreadEvent.ItemUpdated -> (event.item as? ThreadItem.ToolCall)?.let { tool(it.copy(output = null)) }
             is ThreadEvent.ItemCompleted -> completed(event.item, replay = false)
             is ThreadEvent.OutputInvalidated -> invalidate(event.attemptId, event.itemIds)
             // Usage can close a failed response before the loop invalidates it for retry.
@@ -76,7 +76,7 @@ internal class AcpTurn(
         when (item) {
             is ThreadItem.AgentMessage -> startText(MESSAGE, item.id, item.text)
             is ThreadItem.Reasoning -> startText(THOUGHT, item.id, item.text)
-            is ThreadItem.ToolCall -> { flushAttempt(); tool(item) }
+            is ThreadItem.ToolCall -> tool(item)
             is Approval -> { flushAttempt(); askPermission(item) }
             // A question asked while the turn goes on shows when it is asked, not when it has lapsed.
             is Question -> {
@@ -115,7 +115,7 @@ internal class AcpTurn(
             is ThreadItem.UserMessage -> {
                 if (replay || item.steer) chunk(USER, item.id, item.text())
             }
-            is ThreadItem.ToolCall -> { if (!replay) flushAttempt(); tool(item) }
+            is ThreadItem.ToolCall -> tool(item, replay)
             // A provider's own search reports some steps without a query; those say nothing to show.
             is ThreadItem.WebSearch -> if (item.query.isNotBlank()) {
                 finishedTool(item.id, "${messages.search}: ${item.query}", "search")
@@ -182,8 +182,10 @@ internal class AcpTurn(
         update(buildJsonObject { put("sessionUpdate", kind); put("messageId", itemId); put("content", textBlock(text)) })
     }
 
-    private suspend fun tool(call: ThreadItem.ToolCall) {
+    private suspend fun tool(call: ThreadItem.ToolCall, replay: Boolean = false) {
+        // A terminal call can complete before transport failure invalidates the response.
         if (call.hidden()) return
+        if (!replay) flushAttempt()
         if (call.source == ToolSource.NATIVE_TODO) {
             if (call.status == ItemStatus.COMPLETED) planEntries(call)?.let { entries ->
                 update(buildJsonObject { put("sessionUpdate", "plan"); put("entries", entries) })

@@ -18,6 +18,11 @@ import cc.noharry.agent.runtime.log.records.LoopNoticeKind
 import cc.noharry.agent.runtime.log.records.LoopNoticeRecord
 import cc.noharry.agent.runtime.log.records.ModelRequestCodec
 import cc.noharry.agent.runtime.log.records.RunFinishedRecord
+import cc.noharry.agent.runtime.log.records.RunStartedRecord
+import cc.noharry.agent.runtime.log.records.RunKind
+import cc.noharry.agent.runtime.reliability.LogBackedReliabilityStorage
+import cc.noharry.agent.runtime.reliability.RunSpans
+import cc.noharry.agent.spi.reliability.RuntimeTraceEvent
 import cc.noharry.agent.runtime.log.records.append
 import cc.noharry.agent.runtime.log.records.blobSource
 import cc.noharry.agent.runtime.log.store.JdbcLogStorage
@@ -65,6 +70,30 @@ import org.junit.Test
  *   leaves request rebuild, `LogRepair`, `updatedAt`, core items, event reads, and subsequent turns intact.
  */
 class DiagnosticRecordIndependenceTest {
+    @Test
+    fun finishedSpanStillVisibleToTraceWriterRedirectsExactlyOnceToLateAppend() {
+        LogFixture(JdbcDriver, LogFixture.QUICK, registered = { listOf(HistoryProjection) }).use { fixture ->
+            val log = fixture.historyLog("diagnostic-handoff").log
+            val ref = SpanRef("handoff", "turn")
+            val turn = TurnLog(log, ref)
+            val from = turn.append(RunStartedRecord(RunKind.MODEL, 1, approvalPolicy = cc.noharry.agent.ApprovalPolicy.ASK)).seq
+            val spans = RunSpans()
+            val storage = LogBackedReliabilityStorage(spans)
+            spans.attach(ref.span, turn)
+            storage.bindLateDiagnosticWriter { _, run, kind, body ->
+                spans.detach(run, turn)
+                log.appendDiagnostic(ref, kind, body, from) != null
+            }
+            // The writer retains the live reference at the boundary between finish and detach.
+            turn.close(TurnStatus.COMPLETED, "done", null)
+            storage.appendTrace(RuntimeTraceEvent(ref.span, "at-handoff", 1))
+            assertNull(spans.span(ref.span))
+            val record = log.all().single { it.recordType == RecordType.DIAG }
+            assertTrue(record.data.toString().contains("at-handoff"))
+            assertTrue(record.seq > log.all().single { it.recordType == RecordType.RUN_FINISHED }.seq)
+        }
+    }
+
     @Test
     fun concurrentLiveAndLateWritersShareOneDiagnosticBudgetPerSpan() {
         val workers = Executors.newFixedThreadPool(8)

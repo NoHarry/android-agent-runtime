@@ -232,6 +232,39 @@ class Wave2OriginFencingPreemptionFixesTest {
     }
 
     @Test
+    fun producerPausedAfterCollectionCannotReplayAnotherGenerationsTurn() = runBlocking {
+        assertStaleReplayRejected(afterLookup = false)
+        assertStaleReplayRejected(afterLookup = true)
+    }
+
+    private suspend fun assertStaleReplayRejected(afterLookup: Boolean) = kotlinx.coroutines.coroutineScope {
+        limitedThreadBuilder(GatedThreadModel()).build().use { runtime ->
+            val options = ThreadOptions(threadId = "delayed-producer")
+            val original = runtime.startThread(options)
+            if (afterLookup) original.record(RecordedTurn("old", "old reply", "host", turnId = "same"))
+            val paused = AtomicBoolean(true)
+            val dispatches = LinkedBlockingQueue<Runnable>()
+            val dispatcher = Executor { if (paused.get()) dispatches.add(it) else it.run() }.asCoroutineDispatcher()
+            val result = async(dispatcher, start = CoroutineStart.UNDISPATCHED) {
+                runCatching { original.run("original", TurnOptions(turnId = "same")) }
+            }
+            if (afterLookup) {
+                val log = checkNotNull((runtime as DefaultThreadRuntime).threadLogOrNull(original.id))
+                log.lock.withLock { dispatches.remove().run() }
+            }
+            val resume = checkNotNull(dispatches.poll(5, TimeUnit.SECONDS))
+            runtime.deleteThread(original.id)
+            val replacement = runtime.startThread(options)
+            replacement.record(RecordedTurn("new", "private reply", "host", turnId = "same"))
+            paused.set(false)
+            resume.run()
+            val failure = withTimeout(5_000) { result.await() }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException && "deleted" in failure.message.orEmpty())
+            assertEquals("private reply", replacement.run("duplicate", TurnOptions(turnId = "same")).finalResponse)
+        }
+    }
+
+    @Test
     fun fencedRecordNeverReturnsNewGenerationResultOnDeleteRecreateSameTurnId() = runBlocking {
         val root = threadRoot()
         AgentRuntimeBuilder.create().storage(File(root, "storage")).buildStore().use { runtime ->

@@ -96,7 +96,11 @@ internal class DefaultAgentThread(
                 channelFlow {
                     while (true) {
                         val version = synchronized(runtime.coordination.lock) { execution.completionVersion }
-                        finished(turnId)?.let { onTerminal(it); replay(it); return@channelFlow }
+                        finished(turnId)?.let {
+                            onTerminal(it)
+                            replay(it)
+                            return@channelFlow
+                        }
                         val admitted = runtime.admission.enter(runtime, id, generation, options.onConflict, turnId, observedVersion = version)
                             ?: continue
                         when (admitted) {
@@ -111,11 +115,17 @@ internal class DefaultAgentThread(
     }
 
     /** The turn [turnId]'s result when it ended before (a host repeating its id is given it again, 4.2); else null. */
-    private suspend fun finished(turnId: String): TurnResult? = reading {
-        withContext(Dispatchers.IO) {
-            val log = runtime.threadLogOrNull(id) ?: return@withContext null
-            runtime.reads.finished(log, turnId)
+    private suspend fun finished(turnId: String): TurnResult? {
+        // Collection, each admission retry and the IO read can all straddle deletion and id reuse.
+        checkCurrent()
+        val result = reading {
+            withContext(Dispatchers.IO) {
+                val log = runtime.threadLogOrNull(id) ?: return@withContext null
+                runtime.reads.finished(log, turnId)
+            }
         }
+        checkCurrent()
+        return result
     }
 
     private suspend fun ProducerScope<ThreadEvent>.collectAdmitted(

@@ -37,22 +37,25 @@ internal class ToolActivationStore(
     /**
      * The run's catalog: the tools it can load. An inherited tool takes its descriptor from it, and its schema when the
      * catalog's differs from the one its thread's log kept (its provider was updated): that change is logged
-     * (`tools.activation`), so the tool is offered as its provider takes it now.
+     * (`tools.activation`), so the tool is offered as its provider takes it now. A live [refresh] also replaces
+     * policies of already activated tools and withdraws missing targets before another round can use them.
      */
-    fun recordCatalog(runId: String, tools: List<McpToolRef>) {
-        if (tools.isEmpty()) {
+    fun recordCatalog(runId: String, tools: List<McpToolRef>, refresh: Boolean = false) {
+        if (tools.isEmpty() && !refresh) {
             return
         }
         val activations = run(runId)
         val refreshed = ArrayList<ToolActivationRecord>()
+        val withdrawn = ArrayList<String>()
         activations.lock.withLock {
+            if (refresh) activations.catalogTools.clear()
             tools.forEach { tool ->
                 activations.catalogTools[tool.qualifiedName] = CatalogToolRecord(
                     qualifiedName = tool.qualifiedName,
                     serverId = tool.serverId,
                     originalToolName = tool.originalToolName,
                 )
-                if (activations.undescribed.remove(tool.qualifiedName)) {
+                if (activations.undescribed.remove(tool.qualifiedName) || refresh) {
                     activations.activated[tool.qualifiedName]?.let { carried ->
                         val schema = tool.descriptor.inputSchemaJson.takeIf { it.isNotBlank() && !sameJson(it, carried.schemaJson) }
                         val described = carried.copy(
@@ -66,12 +69,15 @@ internal class ToolActivationStore(
                             providerConcurrency = tool.providerConcurrency,
                         )
                         activations.activated[tool.qualifiedName] = described
-                        if (schema != null) refreshed += described
+                        if (schema != null || (refresh && described != carried)) refreshed += described
                     }
                 }
             }
+            if (refresh) {
+                activations.activated.keys.filterTo(withdrawn) { it !in activations.catalogTools && activations.unavailable.add(it) }
+            }
         }
-        changed(runId, refreshed, emptyList())
+        changed(runId, refreshed, withdrawn)
     }
 
     /** Whether run [runId] inherited its session's tools ([inherit]): what it carries at its end is passed on. */

@@ -22,6 +22,7 @@ import cc.noharry.agent.kernel.core.trace.PreparationTimings
 import cc.noharry.agent.kernel.core.trace.RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_HITS
 import cc.noharry.agent.kernel.core.trace.RUNTIME_COUNTER_PROVIDER_CATALOG_CACHE_MISSES
 import cc.noharry.agent.kernel.core.trace.RuntimeVfsPerformanceCounters
+import cc.noharry.agent.mcp.FreshToolListing
 import cc.noharry.agent.platform.PlatformClock
 import cc.noharry.agent.platform.PlatformReentrantLock
 import cc.noharry.agent.platform.PlatformSha256
@@ -126,8 +127,28 @@ internal class ToolProviderRegistry(
 
     // Recompute qualified names in registration order, including collisions. A provider may have
     // invalidated its own listing while both the session and environment snapshots are still cached.
-    internal suspend fun resolveForConfirmation(qualifiedName: String, context: MaterializerContext): McpToolRef? =
-        buildSnapshot(context, refresh = true).tool(qualifiedName)
+    internal suspend fun resolveForConfirmation(
+        qualifiedName: String,
+        context: MaterializerContext,
+        activations: ToolActivationStore? = null,
+    ): McpToolRef? {
+        val fresh = withContext(FreshToolListing) { buildSnapshot(context, refresh = true) }
+        // Publish even a missing target before validating the frozen invocation. A rejected approval must
+        // not leave an older policy available to the next round or to a later run on the same providers.
+        val key = context.catalogSnapshotKey()
+        snapshotLock.withLock {
+            val stale = snapshotCache.filterValues { previous ->
+                previous.servers.any { old -> fresh.servers.any { it.provider === old.provider } }
+            }.keys
+            stale.forEach(snapshotCache::remove)
+            snapshotKeysBySession.values.forEach { it.removeAll(stale) }
+            snapshotCache[key] = fresh
+            rememberSnapshotKey(context.sessionId, key)
+            evictOldSnapshots()
+        }
+        activations?.recordCatalog(context.runId, fresh.tools, refresh = true)
+        return fresh.tool(qualifiedName)
+    }
 
     internal suspend fun callResolvedTool(
         ref: McpToolRef,
@@ -277,8 +298,8 @@ internal class ToolProviderRegistry(
         timings: MutableMap<String, Long>,
         refresh: Boolean,
     ): McpProviderCatalog {
-        val cacheKey = if (!refresh && usesEnvironmentCatalogCache(provider)) provider.catalogCacheKey(providerIndex) else null
-        if (cacheKey != null) {
+        val cacheKey = if (usesEnvironmentCatalogCache(provider)) provider.catalogCacheKey(providerIndex) else null
+        if (!refresh && cacheKey != null) {
             val cached = environmentProviderCatalogLock.withLock {
                 environmentProviderCatalogCache[cacheKey]
             }
@@ -303,15 +324,12 @@ internal class ToolProviderRegistry(
         }
         val catalog = fetched.first
         if (cacheKey == null) return catalog
-        if (fetched.second) {
-            environmentProviderCatalogLock.withLock {
-                if (cacheKey !in environmentProviderCatalogCache) {
-                    environmentProviderCatalogCache[cacheKey] = catalog
-                }
+        return environmentProviderCatalogLock.withLock {
+            if (refresh) environmentProviderCatalogCache.remove(cacheKey)
+            if (fetched.second) {
+                environmentProviderCatalogCache.getOrPut(cacheKey) { catalog }
                 evictOldProviderCatalogsLocked()
             }
-        }
-        return environmentProviderCatalogLock.withLock {
             environmentProviderCatalogCache[cacheKey] ?: catalog
         }
     }

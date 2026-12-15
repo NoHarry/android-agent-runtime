@@ -23,6 +23,8 @@ import cc.noharry.agent.spi.ToolInitializeResult
 import cc.noharry.agent.spi.ToolPromptDescriptor
 import cc.noharry.agent.spi.ToolResourceDescriptor
 import cc.noharry.agent.spi.mcp.McpClientProvider
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -32,6 +34,11 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
+
+/** Propagates through delegating and descriptor-enriching providers without changing the provider SPI. */
+internal object FreshToolListing : CoroutineContext.Element, CoroutineContext.Key<FreshToolListing> {
+    override val key: CoroutineContext.Key<*> get() = this
+}
 
 /**
  * Keeps an MCP server's tool list between runs, so a run need not wait on `tools/list`: [get] returns the kept list or
@@ -143,8 +150,13 @@ class McpToolProvider(
     }
 
     override suspend fun listTools(): List<ToolDescriptor> {
-        val rawTools = catalog?.get { listMcpToolsOrThrow(client, messages, maxListPages) }
-            ?: listMcpToolsOrThrow(client, messages, maxListPages)
+        val rawTools = if (coroutineContext[FreshToolListing] != null) {
+            (catalog as? InvalidatableMcpToolCatalog)?.invalidate()
+            listMcpToolsOrThrow(client, messages, maxListPages)
+        } else {
+            catalog?.get { listMcpToolsOrThrow(client, messages, maxListPages) }
+                ?: listMcpToolsOrThrow(client, messages, maxListPages)
+        }
         val described = rawTools.map(describe)
         descriptorsLock.withLock {
             knownDescriptors.clear()

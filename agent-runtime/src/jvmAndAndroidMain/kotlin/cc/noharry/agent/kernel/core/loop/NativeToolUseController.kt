@@ -36,6 +36,7 @@ internal class NativeToolUseController(
         { _, _ -> EmptyCoroutineContext },
     /** An approved call is about to run in the form its gate let through: the log starts it with who approved it. */
     private val confirmedStart: (ModelEvent.ToolCall, DynamicToolSource?) -> Unit = { _, _ -> },
+    private val activationStore: ToolActivationStore? = null,
     private val searchHistory: suspend (String) -> String = { workspaceMissingResult() },
 ) {
     private val toolResultImages = ToolResultImageStash()
@@ -363,17 +364,17 @@ internal class NativeToolUseController(
             is ParsedToolArguments.Invalid -> return ToolAuthorization.Denied(parsed.resultJson)
             is ParsedToolArguments.Valid -> parsed.arguments
         }
-        val schemaJson = toolSet.schemaJson(event.name)
-        when (val validation = validateBackendToolArguments(event.name, arguments, schemaJson)) {
+        val backendToolName = toolSet.backendToolName(event.name) ?: event.name
+        val liveRef = if (mcpRegistry.isConfigured) mcpRegistry.toolRef(backendToolName, context) else null
+        val effectiveSchema = liveRef?.descriptor?.inputSchemaJson ?: toolSet.schemaJson(event.name)
+        when (val validation = validateBackendToolArguments(event.name, arguments, effectiveSchema)) {
             is ToolArgumentValidationResult.Invalid -> return ToolAuthorization.Denied(validation.resultJson())
             is ToolArgumentValidationResult.Valid -> Unit
         }
-        val backendToolName = toolSet.backendToolName(event.name) ?: event.name
-        val liveRef = if (mcpRegistry.isConfigured) mcpRegistry.toolRef(backendToolName, context) else null
-        val executionPolicy = toolSet.executionPolicy(event.name) ?: liveRef?.executionPolicy
+        val activated = toolSet.executionPolicy(event.name)
+        val executionPolicy = activated?.takeIf { it.requiresApproval } ?: liveRef?.executionPolicy ?: activated
         val actionDescriptor = toolSet.actionDescriptor(event.name)
         val obligationId = obligationLedger.requiredObligationId(context.runId, actionDescriptor, event.argumentsJson)
-        val effectiveSchema = liveRef?.descriptor?.inputSchemaJson ?: schemaJson
         val authorized = hookChain.authorizeToolUse(
             event = event,
             source = DynamicToolSource.BACKEND,
@@ -502,7 +503,7 @@ internal class NativeToolUseController(
                 return ConfirmedAuthorization.Rejected(result)
             }
         }
-        return when (val validated = validateConfirmedCandidate(pending, candidate, toolSet, descriptor, mcpRegistry)) {
+        return when (val validated = validateConfirmedCandidate(pending, candidate, toolSet, descriptor, mcpRegistry, activationStore)) {
             is ConfirmedCandidateValidation.Rejected -> {
                 obligationLedger.recordConfirmedDeniedObligation(pending, descriptor, validated.resultJson)
                 ConfirmedAuthorization.Rejected(validated.resultJson)

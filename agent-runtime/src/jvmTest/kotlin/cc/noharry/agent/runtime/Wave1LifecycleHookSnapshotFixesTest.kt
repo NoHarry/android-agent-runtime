@@ -12,6 +12,9 @@ import cc.noharry.agent.TurnInput
 import cc.noharry.agent.TurnOptions
 import cc.noharry.agent.TurnResult
 import cc.noharry.agent.TurnStatus
+import cc.noharry.agent.policy.PolicyAction
+import cc.noharry.agent.policy.PolicyDecision
+import cc.noharry.agent.runtime.log.RecordingModel
 import cc.noharry.agent.runtime.run.HOOK_OBSERVATION_EVENT_NAME
 import cc.noharry.agent.runtime.run.HookObservationStatus
 import cc.noharry.agent.runtime.run.RuntimeHookChain
@@ -47,6 +50,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -66,6 +70,110 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class Wave1LifecycleHookSnapshotFixesTest {
+    @Test
+    fun terminalDeliverySurvivesBlockedFinallyAndDiagnosticPersistence() = runBlocking {
+        assertTerminalBeforeCleanup(blockSink = false)
+        assertTerminalBeforeCleanup(blockSink = true)
+    }
+
+    private suspend fun assertTerminalBeforeCleanup(blockSink: Boolean) = kotlinx.coroutines.coroutineScope {
+        val cleanup = CompletableDeferred<Unit>()
+        val writing = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val hook = object : RuntimeHook {
+            override suspend fun onTurnFinished(result: TurnResult, context: HookContext) {
+                try { awaitCancellation() } finally {
+                    cleanup.complete(Unit)
+                    release.await(5, TimeUnit.SECONDS)
+                }
+            }
+        }
+        AgentRuntimeBuilder.create().inMemory().hook(hook, timeoutMillis = 100).model(simpleFinishModel()).build().use { runtime ->
+            val engine = (runtime as cc.noharry.agent.runtime.thread.DefaultThreadRuntime).engine
+            if (blockSink) engine.hookChainForTest().bindRuntimeObservationSink { record ->
+                if (record.status == HookObservationStatus.TIMED_OUT) {
+                    writing.complete(Unit)
+                    release.await(5, TimeUnit.SECONDS)
+                }
+            }
+            try {
+                val result = async(Dispatchers.Default) { runtime.startThread().runStreamed("hello").toList() }
+                withTimeout(2_000) {
+                    cleanup.await()
+                    if (blockSink) writing.await()
+                    assertTrue(result.await().last() is ThreadEvent.TurnCompleted)
+                }
+            } finally { release.countDown() }
+        }
+    }
+
+    @Test
+    fun blockedPolicyCannotAuthorizeMutationAfterPreToolDeadline() = runBlocking {
+        val backend = LoopMcpProvider(exposedTools = listOf(mcpTool("write").copy(effectKind = "MUTATING")))
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val returned = CompletableDeferred<Unit>()
+        val model = RecordingModel { index, _ ->
+            when (index) {
+                0 -> emit(ModelEvent.ToolCall("search", "search_tools", """{"query":"write"}"""))
+                1 -> emit(ModelEvent.ToolCall("call", qualifiedMcpTool("write"), "{}"))
+                else -> emit(ModelEvent.TextDelta("Stopped."))
+            }
+            emit(ModelEvent.Completed)
+        }
+        AgentRuntimeBuilder.create().inMemory().tools(backend).model(model).hookTimeoutMillis(100)
+            .policyRule { action, _ ->
+                if (action is PolicyAction.Call && action.toolName == qualifiedMcpTool("write")) {
+                    entered.complete(Unit)
+                    release.await(5, TimeUnit.SECONDS)
+                    returned.complete(Unit)
+                }
+                PolicyDecision.Allow
+            }.build().use { runtime ->
+                try {
+                    val turn = async(Dispatchers.Default) { runtime.startThread().run("write") }
+                    withTimeout(2_000) { entered.await(); turn.await() }
+                    assertTrue(model.sent.last().messages.any { it.role == "tool" && "HOOK_FAILED" in it.content })
+                } finally { release.countDown() }
+                withTimeout(2_000) { returned.await() }
+                assertTrue(backend.calledTools.isEmpty())
+            }
+    }
+
+    @Test
+    fun blockedCancellationIsQuarantinedAcrossTurnsAndShutdownStillCancels() = runBlocking {
+        val cancelling = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val started = AtomicInteger()
+        val hook = object : RuntimeHook {
+            override suspend fun onTurnFinished(result: TurnResult, context: HookContext) {
+                started.incrementAndGet()
+                suspendCancellableCoroutine<Unit> { continuation ->
+                    continuation.invokeOnCancellation {
+                        cancelling.complete(Unit)
+                        release.await(10, TimeUnit.SECONDS)
+                    }
+                }
+            }
+        }
+        val chain = RuntimeHookChain(listOf(RuntimeHookRegistration(hook = hook, timeoutMillis = 100L)))
+        try {
+            withTimeout(3_000) {
+                repeat(8) { index ->
+                    val result = TurnResult("t$index", TurnStatus.COMPLETED, "done", emptyList())
+                    chain.onTurnFinished(result, HookContext("session", "r$index", result.turnId))
+                    cancelling.await()
+                }
+                assertEquals(1, started.get())
+                chain.closeAndJoin(0)
+                assertTrue(chain.isScopeCancelledForTest())
+            }
+        } finally {
+            release.countDown()
+            chain.closeAndJoin()
+        }
+    }
+
     @Test
     fun lifecycleTimeoutDeliversTerminalEventWhileBothCancellationHandlersBlock() = runBlocking {
         val cancelling = CountDownLatch(2)

@@ -88,6 +88,43 @@ class TranscriptPublicViewTest {
         assertFalse("hidden-restored" in transcript.snapshot().toString())
     }
 
+    @Test fun directRefreshUsesTheTombstonesAndCredentialViewAtPublication() = runBlocking {
+        val store = store()
+        val secret = "rotating-credential"
+        store.record("th", RecordedTurn(secret, "provisional reply", "chat", turnId = "turn"))
+        val fields = SessionFields(TranscriptStore())
+        fields.conversations = store
+        fields.activeSessionId = "th"
+        fields.store = ConversationInputsCache.forTest(store)
+        fields.publicText = store.publicView()
+        val binding = SessionFeedBinding(fields, store, coroutineContext.job, fields.generation.get())
+        var invalidate = false
+        var lease: AutoCloseable? = null
+        val feed = TranscriptFeed(store, this, publish = { id, page, state ->
+            if (invalidate) {
+                val row = page.snapshot.items.filterIsInstance<ConversationItem.MessageItem>().single { it.content == "provisional reply" }
+                val sdkId = "${transcriptSequence(row.id)}.${row.id % 4096}"
+                fields.transcript.recordThreadEvent(
+                    ThreadEvent.OutputInvalidated("turn", "attempt", listOf(sdkId), "retry"), ConfirmationMode.ASK_EVERY_TIME,
+                )
+                lease = store.registerCredentials { listOf(secret) }
+            }
+            binding.publish(id, page, state)
+        })
+        try {
+            assertTrue("provisional reply" in feed.follow("th").items.toString())
+            invalidate = true
+            val direct = feed.refresh("th").items
+            assertFalse("provisional reply" in direct.toString())
+            assertFalse(secret in direct.toString())
+            assertEquals(fields.storedItems("th"), direct)
+        } finally {
+            feed.closeAndJoin()
+            lease?.close()
+            store.closeAndJoin()
+        }
+    }
+
     @Test fun aFeedFailureAndStoredPageFollowTheCurrentStoreCredentialsWithoutAnotherRead() = runBlocking {
         val store = store()
         val secret = "fixture-rotation-value"

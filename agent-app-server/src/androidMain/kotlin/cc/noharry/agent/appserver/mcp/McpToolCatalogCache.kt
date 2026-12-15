@@ -3,6 +3,7 @@ import android.content.Context
 import android.util.Log
 import cc.noharry.agent.appserver.protocol.McpServer
 import cc.noharry.agent.spi.ToolDescriptor
+import cc.noharry.agent.mcp.InvalidatableMcpToolCatalog
 import cc.noharry.agent.mcp.McpRpcClient
 import cc.noharry.agent.mcp.McpToolCatalog
 import cc.noharry.agent.mcp.listMcpToolsCatalog
@@ -75,6 +76,12 @@ class McpToolCatalogCache(
             pending = null
             retryAtMillis = null
         }
+    }
+
+    /** Let live approval checks and server notifications retire the host's cached generation. */
+    internal fun forProvider(): InvalidatableMcpToolCatalog = object : InvalidatableMcpToolCatalog {
+        override suspend fun get(fetch: suspend () -> List<ToolDescriptor>) = this@McpToolCatalogCache.get(fetch)
+        override fun invalidate() = this@McpToolCatalogCache.invalidate()
     }
 
     internal fun cachedForTest(): List<ToolDescriptor>? = synchronized(lock) { cached }

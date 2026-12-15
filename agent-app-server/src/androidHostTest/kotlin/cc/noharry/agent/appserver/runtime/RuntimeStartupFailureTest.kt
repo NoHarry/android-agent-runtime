@@ -59,6 +59,47 @@ class RuntimeStartupFailureTest {
         assertEquals(request, recorders.request)
     }
 
+    @Test fun cancelledExternalConstructionDoesNotAffectLaterLocalUseOfTheRequestId() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = ProviderConfig.load(context)
+        val profile = config.activeProfile.copy(apiKey = "test", model = "test", baseUrl = "https://example.invalid")
+        val ready = config.copy(profiles = listOf(profile))
+        val parent = SupervisorJob()
+        val transcript = TranscriptStore()
+        val coordinator = SessionCoordinator(transcript)
+        val session = coordinator.activeSessionId
+        var cancelBeforeConstruction = false
+        val runner = RuntimeSessionRunner(
+            CoroutineScope(parent + Dispatchers.Unconfined), transcript, coordinator, { ready }, ProviderConfig::load,
+            {}, {}, { false }, { true }, { emptyList() }, { "non-stream" },
+            { if (cancelBeforeConstruction) throw CancellationException("preparing recorders") else "fixture" },
+            { ConfirmationMode.ASK_EVERY_TIME }, {},
+        )
+        val intake = RunIntake("same-id", session, external = true)
+        try {
+            AppHost.install(runs = object : RunAddOns by TestHostRuns {
+                override fun systemRules(facts: RunFacts): List<String> = throw CancellationException("during construction")
+            })
+            for (early in listOf(true, false)) {
+                cancelBeforeConstruction = early
+                val failure = runCatching { runner.startInSession(context, "hello", intake, null, session) }.exceptionOrNull()
+                assertTrue(failure is CancellationException)
+                assertNull(runner.runStartedAtEpochMillis)
+                assertEquals(0, runner.activeRunCount)
+            }
+            var simulated = false
+            AppHost.install(runs = TestHostRuns, simulatedModel = { simulated = true; error("factory failed") })
+            assertTrue(runner.startInSession(context, "local", intake.copy(external = false), null, session))
+            assertTrue(simulated)
+            assertNull(runner.runStartedAtEpochMillis)
+            assertEquals(0, runner.activeRunCount)
+        } finally {
+            parent.cancel()
+            coordinator.closeFeed()
+            AppHost.install(simulatedModel = null)
+        }
+    }
+
     @Test fun realConstructionFailureDoesNotCrashOrConsumeAdmissionAndNextRunCompletes() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         listOf("app_server_runtime_skills", "app_server_basic_tools").forEach {

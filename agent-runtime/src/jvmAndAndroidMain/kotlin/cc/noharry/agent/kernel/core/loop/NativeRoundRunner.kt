@@ -414,19 +414,21 @@ internal class NativeRoundRunner(
         calls: List<ModelEvent.ToolCall>,
         context: RoundCollectContext,
     ): RoundOutcome? {
+        // Ambiguous arguments must never enter a batch, even when the tool is marked read-only.
+        val duplicates = calls.filterTo(hashSetOf()) { hasDuplicateJsonKeys(it.argumentsJson) }
         var index = 0
         while (index < calls.size) {
             val call = calls[index]
-            if (call.isBatchableReadTool(context.toolSet)) {
-                val batch = calls.drop(index).takeWhile { it.isBatchableReadTool(context.toolSet) }
+            if (call !in duplicates && call.isBatchableReadTool(context.toolSet)) {
+                val batch = calls.drop(index).takeWhile { it !in duplicates && it.isBatchableReadTool(context.toolSet) }
                 readOnlyBatchExecutor.handle(batch, context)?.let { return it }
                 index += batch.size
-            } else if (call.isBatchableBackendTool(context.toolSet)) {
-                val batch = calls.drop(index).takeWhile { it.isBatchableBackendTool(context.toolSet) }
+            } else if (call !in duplicates && call.isBatchableBackendTool(context.toolSet)) {
+                val batch = calls.drop(index).takeWhile { it !in duplicates && it.isBatchableBackendTool(context.toolSet) }
                 handleBackendToolBatch(batch, context)?.let { return it }
                 index += batch.size
             } else {
-                handleBudgetedToolCall(call, context)?.let { return it }
+                handleBudgetedToolCall(call, context, call in duplicates)?.let { return it }
                 index += 1
             }
         }
@@ -436,12 +438,14 @@ internal class NativeRoundRunner(
     private suspend fun handleBudgetedToolCall(
         event: ModelEvent.ToolCall,
         context: RoundCollectContext,
+        duplicateKeys: Boolean,
     ): RoundOutcome? {
         // The todo tool is a management tool and does not count against the tool-call budget.
-        val isTodo = context.toolSet.sourceFor(event.name) == DynamicToolSource.NATIVE_TODO
-        if (!isTodo) {
+        val source = context.toolSet.sourceFor(event.name)
+        if (source != DynamicToolSource.NATIVE_TODO) {
             context.budgetTracker.recordToolCall()?.let { return RoundOutcome.Failed(it) }
         }
+        if (duplicateKeys) return context.rejectDuplicateCall(event, source, sessionRecorder, toolUseController)
         return handleToolCall(event, context)
     }
 
@@ -573,24 +577,22 @@ internal class NativeRoundRunner(
         event: ModelEvent.ToolCall,
         context: RoundCollectContext,
     ): RoundOutcome? {
+        val source = context.toolSet.sourceFor(event.name)
         // Hosted web_search is a provider server tool, not MCP/backend. Emitting
         // NativeToolCallStarted would redact args and fail with UNKNOWN_BACKEND_TOOL. A host's own web_search
         // (NATIVE_SEARCH_TOOLS) is in the tool set and runs like web_fetch.
-        if (event.isHostedWebSearchTool() && context.toolSet.sourceFor(event.name) == null) {
+        if (event.isHostedWebSearchTool() && source == null) {
             return handleHostedWebSearchTool(event, context)
         }
         // A wrapper left as call_tool was malformed, ambiguous, or rejected before unwrapping.
         if (event.name == CALL_TOOL_NAME && context.toolSet.defersBackendTools) {
             context.summaryBuilder.recordToolCall(event.name, event.argumentsJson)
             sessionRecorder.recordToolStarted(context.toolContext, event, source = null)
-            val result = if (hasDuplicateJsonKeys(event.argumentsJson)) {
-                duplicateJsonKeysResult(event.name)
-            } else context.toolSet.invalidCallToolResult(event)
+            val result = context.toolSet.invalidCallToolResult(event)
             sessionRecorder.recordToolFinished(context.toolContext, event, source = null, resultJson = result)
             context.toolResults.appendToolResult(event, result, context.nextReasoningContentForHistory(), context.thinkingSignature)
             return null
         }
-        val source = context.toolSet.sourceFor(event.name)
         context.summaryBuilder.recordToolCall(event.name, event.argumentsJson)
         sessionRecorder.recordToolStarted(context.toolContext, event, source)
         context.publicEvents.recordStarted(event.id, event.name, event.argumentsJson)

@@ -13,7 +13,7 @@ import kotlinx.coroutines.sync.withLock
 internal class TranscriptFeed(
     private val store: AppConversations,
     private val scope: CoroutineScope,
-    private val publish: suspend (String, PublicTranscriptPage, TranscriptState) -> Unit,
+    private val publish: suspend (String, PublicTranscriptPage, TranscriptState) -> PublicTranscriptPage,
     private val failure: (String, Throwable) -> Unit = { _, _ -> },
 ) {
     private val lifecycle = Mutex()
@@ -60,8 +60,9 @@ internal class TranscriptFeed(
             val state = store.read(id, TranscriptProjection)
             state.turns.firstOrNull()?.let { store.nameIfUntitled(id, it.userText) }
             val page = store.publicTranscript(id)
-            if (entries[id] === this) publish(id, page, state)
-            page.at(page.view.copy(credentialsKey = store.credentialsKey()))
+            if (entries[id] !== this) throw CancellationException("The transcript was released.")
+            val reconciled = publish(id, page, state)
+            reconciled.at(reconciled.view.copy(credentialsKey = store.credentialsKey()))
         }
 
         suspend fun close() {

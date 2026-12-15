@@ -22,17 +22,18 @@ internal class SessionFeedBinding(
         }
     }
 
-    suspend fun publish(id: String, page: PublicTranscriptPage, state: TranscriptState) {
-        if (!current()) return
-        val cache = fields.store ?: return
+    suspend fun publish(id: String, page: PublicTranscriptPage, state: TranscriptState): PublicTranscriptPage {
+        val cache = fields.store?.takeIf { current() } ?: throw CancellationException("The conversation owner was replaced.")
         // A change in this conversation reads this one alone: the cost of a turn does not grow with the list.
         cache.refreshOne(id)
-        synchronized(fields) {
-            if (!current() || fields.isDeleted(id)) return
+        return synchronized(fields) {
+            if (!current() || fields.isDeleted(id)) throw CancellationException("The conversation is no longer loaded.")
             val transcript = fields.transcripts.of(id, fields.activeSessionId)
-            fields.pages[id] = transcript?.reconcilePublic(page, state) ?: page
+            val reconciled = transcript?.reconcilePublic(page, state) ?: page
+            fields.pages[id] = reconciled
             fields.list = cache.list()
             fields.changed()
+            reconciled
         }
     }
 

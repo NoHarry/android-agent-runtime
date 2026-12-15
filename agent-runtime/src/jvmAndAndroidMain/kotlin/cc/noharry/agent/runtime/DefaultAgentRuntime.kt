@@ -441,14 +441,13 @@ internal class DefaultAgentRuntime(
 
     private suspend fun recordHookObservation(record: HookObservationRecord) {
         if (!record.shouldRecordTrace()) return
-        runtimeIo {
-            logStorage?.rememberSession(record.runId, record.sessionId)
-            runStateController.recordObservation(
-                runId = record.runId,
-                name = HOOK_OBSERVATION_EVENT_NAME,
-                details = record.toRedactedDetails(traceRedactor),
-            )
-        }
+        // Lifecycle observations already run on the hook chain's bounded diagnostic workers.
+        logStorage?.rememberSession(record.runId, record.sessionId)
+        runStateController.recordObservation(
+            runId = record.runId,
+            name = HOOK_OBSERVATION_EVENT_NAME,
+            details = record.toRedactedDetails(traceRedactor),
+        )
     }
 
     internal fun runtimeBlueprintForTest(): RuntimeBlueprint? = blueprint

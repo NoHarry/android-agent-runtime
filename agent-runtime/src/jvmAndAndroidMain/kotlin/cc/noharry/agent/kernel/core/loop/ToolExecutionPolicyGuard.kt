@@ -3,6 +3,7 @@
 package cc.noharry.agent.kernel.core.loop
 
 import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
+import cc.noharry.agent.kernel.core.state.isUnsatisfyingTransportCode
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.McpRoutedCallResult
 import cc.noharry.agent.kernel.core.tools.McpToolRef
@@ -144,6 +145,7 @@ internal suspend fun executeWithTransportLossRetry(
     invoke: suspend () -> McpRoutedCallResult?,
 ): BackendOutcome {
     val maxAttempts = if (allowTransportRetry) MAX_TRANSPORT_LOSS_ATTEMPTS else 1
+    var uncertain = false
     var attempt = 0
     while (true) {
         attempt += 1
@@ -153,22 +155,28 @@ internal suspend fun executeWithTransportLossRetry(
             throw cancelled
         } catch (error: Throwable) {
             if (!error.isCallFailure()) throw error
+            if (mayMutate && wasDispatched()) uncertain = true
             if (attempt < maxAttempts && error.isTransportLossFailure()) continue
             val message = error.callFailureMessage("MCP provider call failed.")
-            if (wasDispatched() && mayMutate) {
+            if (uncertain) {
                 return BackendOutcome(backendUnknownCommitResult(message), commitStatus = RuntimeCommitStatus.UNKNOWN)
             }
             return BackendOutcome(backendFailedResult(message, retryable = allowTransportRetry && error is Exception))
-        } ?: return notFound()
+        } ?: return if (uncertain) failedWithReceipt(notFound().json, RuntimeCommitStatus.UNKNOWN) else notFound()
         onAttemptRouted(routed)
         val outcome = routed.result.backendOutcome(serviceAnswer, allowRetryable = allowTransportRetry)
         val failed = !routed.result.success && !outcome.serviceAnswered
-        if (attempt < maxAttempts && failed && routed.result.retryable && !outcome.commitStatus.blocksAutomaticRetry()) continue
-        onFinalRouted(routed)
         if (failed && outcome.commitStatus == null && mayMutate && wasDispatched() &&
             backendToolCallResult(routed.result.resultJson).code == MCP_TRANSPORT_CODE
-        ) {
-            return failedWithReceipt(outcome.json, RuntimeCommitStatus.UNKNOWN)
+        ) uncertain = true
+        if (attempt < maxAttempts && failed && routed.result.retryable && !outcome.commitStatus.blocksAutomaticRetry()) continue
+        onFinalRouted(routed)
+        // A refusal on a later attempt says nothing about an earlier dispatch that lost its receipt.
+        if (uncertain && outcome.commitStatus == null) {
+            val report = backendToolCallResult(outcome.json)
+            if (!routed.result.success || !report.ok || isUnsatisfyingTransportCode(report.code)) {
+                return failedWithReceipt(outcome.json, RuntimeCommitStatus.UNKNOWN)
+            }
         }
         return outcome
     }

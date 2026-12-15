@@ -19,6 +19,7 @@ internal data class RuntimeTurnRequest(
     val currentStateKeys: Set<String> = emptySet(),
     val shown: String? = null,
     val tag: String? = null,
+    val external: Boolean = false,
 ) {
     internal fun thread(runtime: AgentRuntime, policy: ApprovalPolicy = approvalPolicy): AgentThread =
         runtime.resumeThread(sessionId, ThreadOptions(model = modelRef, workspace = workspaceId, scene = scene, approvalPolicy = policy))

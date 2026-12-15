@@ -2,6 +2,7 @@ package cc.noharry.agent.runtime.reliability
 
 import cc.noharry.agent.kernel.core.state.EvidenceIds
 import cc.noharry.agent.kernel.core.state.ReliabilityStorage
+import cc.noharry.agent.runtime.log.DiagnosticAppend
 import cc.noharry.agent.runtime.log.LogFailedException
 import cc.noharry.agent.runtime.log.LogState
 import cc.noharry.agent.runtime.log.RecordType
@@ -121,12 +122,10 @@ internal class LogBackedReliabilityStorage(private val spans: RunSpans) : Reliab
     private fun diag(runId: String, kind: DiagKind, body: String) {
         val json = Json.parseToJsonElement(body) as JsonObject
         val live = spans.span(runId)
-        if (live != null) {
-            live.diagnostic(kind, json)
-            return
-        }
+        // The span may finish between lookup and append. Only this disposition transfers ownership.
+        if (live != null && live.diagnostic(kind, json) != DiagnosticAppend.SPAN_FINISHED) return
         if (kind == DiagKind.TRACE) {
-            val sessionId = spans.log(runId)?.threadId ?: synchronized(runSessions) { runSessions[runId] }
+            val sessionId = live?.log?.threadId ?: spans.log(runId)?.threadId ?: synchronized(runSessions) { runSessions[runId] }
             lateDiagnosticWriter.get()?.invoke(sessionId, runId, kind, json)
         }
     }

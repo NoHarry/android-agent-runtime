@@ -2,6 +2,7 @@
 
 package cc.noharry.agent.model
 
+import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.spi.model.ModelClientException
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.transport.HttpEvent
@@ -577,7 +578,9 @@ private fun parseDsmlToolCalls(text: String): List<ModelEvent.ToolCall> {
                 val parameterName = parameter.groupValues[1].takeIf { it.isNotBlank() } ?: return@forEach
                 val stringFlag = parameter.groupValues[2].lowercase()
                 val rawValue = parameter.groupValues[3]
-                put(parameterName, dsmlParameterValue(rawValue, stringFlag == "true"))
+                if (put(parameterName, dsmlParameterValue(rawValue, stringFlag == "true")) != null) {
+                    throw providerMalformedResponse(ANTHROPIC_PROVIDER_NAME, IllegalArgumentException("Duplicate tool parameter."))
+                }
             }
         }
         ModelEvent.ToolCall(
@@ -591,6 +594,9 @@ private fun parseDsmlToolCalls(text: String): List<ModelEvent.ToolCall> {
 private fun dsmlParameterValue(value: String, forceString: Boolean): JsonElement {
     val trimmed = value.trim()
     if (forceString) return JsonPrimitive(trimmed)
+    if (hasDuplicateJsonKeys(trimmed)) {
+        throw providerMalformedResponse(ANTHROPIC_PROVIDER_NAME, IllegalArgumentException("Duplicate tool parameter key."))
+    }
     return runCatching { DSML_JSON.parseToJsonElement(trimmed) }
         .getOrElse { JsonPrimitive(trimmed) }
 }

@@ -4,8 +4,10 @@ package cc.noharry.agent.kernel.core.loop
 
 import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.kernel.core.tools.DynamicToolSet
+import cc.noharry.agent.kernel.core.tools.DynamicToolSource
 import cc.noharry.agent.kernel.core.tools.unwrapCallTool
 import cc.noharry.agent.kernel.core.tools.withWireCalls
+import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.runtime.ToolArguments
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelMessage
@@ -19,6 +21,32 @@ import kotlinx.serialization.json.JsonPrimitive
  * it runs, which the tool, hooks, argument checks and events get, is a call_tool call unwrapped to the tool it names,
  * with the arguments the host's [ToolArguments] gives that tool.
  */
+
+/** Reject before source-specific parsing, including native management tools and string-encoded call_tool arguments. */
+internal suspend fun RoundCollectContext.rejectDuplicateCall(
+    event: ModelEvent.ToolCall,
+    source: DynamicToolSource?,
+    recorder: LoopSessionRecorder,
+    controller: NativeToolUseController,
+): RoundOutcome? {
+    val result = duplicateJsonKeysResult(event.name)
+    summaryBuilder.recordToolCall(event.name, event.argumentsJson)
+    recorder.recordToolStarted(toolContext, event, source)
+    if (source == DynamicToolSource.BACKEND) {
+        controller.declareRequiredBackendObligation(toolContext.runId, toolSet, event)
+        controller.recordDeniedBackendObligation(toolContext.runId, toolSet, event, result)
+    }
+    if (source != null) {
+        publicEvents.recordStarted(event.id, event.name, event.argumentsJson)
+        return controller.finishDeniedToolUse(
+            event, toolResults, toolContext, publicEvents, source, result, nextReasoningContentForHistory(),
+            thinkingSignature, summaryBuilder,
+        )
+    }
+    recorder.recordToolFinished(toolContext, event, source, result)
+    toolResults.appendToolResult(event, result, nextReasoningContentForHistory(), thinkingSignature)
+    return null
+}
 
 /**
  * [written] as the runtime runs it. A call that runs in another form goes into [wireCalls] by its id, so its messages

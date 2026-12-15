@@ -53,21 +53,22 @@ private fun resolveCommitStatus(
     root: JsonObject?,
     explicitCommitStatus: RuntimeCommitStatus?,
 ): RuntimeCommitStatus? {
-    val commitToken = root.stringField("commitStatus") ?: root.stringField("commit")
-    if (explicitCommitStatus == RuntimeCommitStatus.UNKNOWN || commitToken == RuntimeCommitStatus.UNKNOWN.name) {
-        return RuntimeCommitStatus.UNKNOWN
+    val signals = buildSet {
+        explicitCommitStatus?.let(::add)
+        for (field in listOf("commitStatus", "commit")) {
+            val token = root.stringField(field) ?: continue
+            RuntimeCommitStatus.entries.firstOrNull { it.name == token }?.let(::add)
+        }
+        for (field in listOf("committed", "writeCommitted")) {
+            val committed = root.boolField(field) ?: continue
+            add(when {
+                !committed -> RuntimeCommitStatus.NOT_COMMITTED
+                root.boolField("noop") == true -> RuntimeCommitStatus.NO_CHANGE_REQUIRED
+                else -> RuntimeCommitStatus.COMMITTED
+            })
+        }
     }
-    val committed = root.boolField("committed") ?: root.boolField("writeCommitted")
-    val reported = RuntimeCommitStatus.entries.firstOrNull { it.name == commitToken } ?: when (committed) {
-        true -> if (root.boolField("noop") == true) RuntimeCommitStatus.NO_CHANGE_REQUIRED else RuntimeCommitStatus.COMMITTED
-        false -> RuntimeCommitStatus.NOT_COMMITTED
-        null -> null
-    }
-    // A conflicting negative receipt cannot make a reported write safe to repeat.
-    if (explicitCommitStatus == RuntimeCommitStatus.NOT_COMMITTED && reported != null && reported != explicitCommitStatus) {
-        return RuntimeCommitStatus.UNKNOWN
-    }
-    return explicitCommitStatus ?: reported
+    return if (signals.size > 1) RuntimeCommitStatus.UNKNOWN else signals.singleOrNull()
 }
 
 private fun resolveActionStatus(

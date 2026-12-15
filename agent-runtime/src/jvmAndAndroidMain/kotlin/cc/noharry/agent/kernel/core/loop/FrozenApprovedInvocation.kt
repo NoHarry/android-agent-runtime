@@ -9,6 +9,7 @@ import cc.noharry.agent.kernel.core.tools.DynamicToolSet
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.McpToolRef
 import cc.noharry.agent.kernel.core.tools.ToolArgumentValidationResult
+import cc.noharry.agent.kernel.core.tools.ToolActivationStore
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.kernel.core.tools.validateBackendToolArguments
 import cc.noharry.agent.platform.PlatformSha256
@@ -226,6 +227,7 @@ internal suspend fun validateConfirmedCandidate(
     toolSet: DynamicToolSet?,
     descriptor: RuntimeActionDescriptor?,
     mcpRegistry: ToolProviderRegistry,
+    activations: ToolActivationStore?,
 ): ConfirmedCandidateValidation {
     if (hasDuplicateJsonKeys(candidate.argumentsJson) || hasDuplicateJsonKeys(pending.toolUse.argumentsJson)) {
         return ConfirmedCandidateValidation.Rejected(duplicateJsonKeysResult(candidate.toolName))
@@ -233,7 +235,7 @@ internal suspend fun validateConfirmedCandidate(
     val isBackend = pending.toolUse.source == ToolSource.BACKEND || candidate.source == ToolSource.BACKEND
     val qualifiedName = pending.backendToolName ?: candidate.toolName
     val verifyBackend = isBackend && mcpRegistry.isConfigured
-    val liveRef = if (verifyBackend) mcpRegistry.resolveForConfirmation(qualifiedName, pending.context) else null
+    val liveRef = if (verifyBackend) mcpRegistry.resolveForConfirmation(qualifiedName, pending.context, activations) else null
     if (verifyBackend && liveRef == null && pending.approvedInvocation.hasFrozenBackendTarget()) {
         return ConfirmedCandidateValidation.Rejected(
             approvalDriftRejectedResult(
