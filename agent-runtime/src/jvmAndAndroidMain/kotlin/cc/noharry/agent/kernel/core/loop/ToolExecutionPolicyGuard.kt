@@ -4,6 +4,7 @@ package cc.noharry.agent.kernel.core.loop
 
 import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.kernel.core.state.isUnsatisfyingTransportCode
+import cc.noharry.agent.kernel.core.tools.CatalogVersionStaleException
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.McpRoutedCallResult
 import cc.noharry.agent.kernel.core.tools.McpToolRef
@@ -145,19 +146,22 @@ internal suspend fun executeWithTransportLossRetry(
     wasDispatched: () -> Boolean = { false },
     mayMutate: Boolean = true,
     verifyTarget: suspend () -> DispatchTargetCheck,
-    invoke: suspend (McpToolRef?) -> McpRoutedCallResult?,
+    invoke: suspend (DispatchTargetCheck.Ready) -> McpRoutedCallResult?,
 ): BackendOutcome {
     val maxAttempts = if (allowTransportRetry) MAX_TRANSPORT_LOSS_ATTEMPTS else 1
     var uncertain = false
     var attempt = 0
     while (true) {
         attempt += 1
-        val ref = when (val target = verifyTarget()) {
-            is DispatchTargetCheck.Ready -> target.ref
-            is DispatchTargetCheck.Rejected -> return target.outcome.afterLostReceipt(uncertain)
+        val target = when (val checked = verifyTarget()) {
+            is DispatchTargetCheck.Ready -> checked
+            is DispatchTargetCheck.Rejected -> return checked.outcome.afterLostReceipt(uncertain)
         }
         val routed = try {
-            invoke(ref)
+            invoke(target)
+        } catch (_: CatalogVersionStaleException) {
+            attempt -= 1
+            continue
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
@@ -249,7 +253,7 @@ private fun String.asJsonObjectLiteral(): String {
 private fun String.escapeJsonAttr(): String = replace("\\", "\\\\").replace("\"", "\\\"")
 
 internal sealed interface DispatchTargetCheck {
-    data class Ready(val ref: McpToolRef?) : DispatchTargetCheck
+    data class Ready(val ref: McpToolRef?, val snapshotVersion: Long? = null) : DispatchTargetCheck
     data class Rejected(val outcome: BackendOutcome) : DispatchTargetCheck
 }
 
@@ -260,9 +264,11 @@ internal suspend fun ToolProviderRegistry.verifyAuthorizedDispatchTarget(
     verifyAuthorizedRef: Boolean,
 ): DispatchTargetCheck {
     if (resolvedRef == null) return DispatchTargetCheck.Ready(null)
-    if (!verifyAuthorizedRef && isCurrentConfirmation(resolvedRef)) return DispatchTargetCheck.Ready(resolvedRef)
-    val current = toolRef(qualifiedName, context)
-        ?: return DispatchTargetCheck.Rejected(BackendOutcome(unknownBackendToolResult(qualifiedName)))
+    if (!verifyAuthorizedRef) {
+        currentConfirmationVersion(resolvedRef)?.let { return DispatchTargetCheck.Ready(resolvedRef, it) }
+    }
+    val (current, version) = toolRefWithVersion(qualifiedName, context)
+    if (current == null) return DispatchTargetCheck.Rejected(BackendOutcome(unknownBackendToolResult(qualifiedName)))
     if (current !== resolvedRef && !current.matchesAuthorizedTarget(resolvedRef)) {
         val rejected = approvalDriftRejectedResult(
             qualifiedName,
@@ -270,7 +276,7 @@ internal suspend fun ToolProviderRegistry.verifyAuthorizedDispatchTarget(
         )
         return DispatchTargetCheck.Rejected(BackendOutcome(rejected))
     }
-    return DispatchTargetCheck.Ready(current)
+    return DispatchTargetCheck.Ready(current, version)
 }
 
 private fun McpToolRef.matchesAuthorizedTarget(authorized: McpToolRef): Boolean =

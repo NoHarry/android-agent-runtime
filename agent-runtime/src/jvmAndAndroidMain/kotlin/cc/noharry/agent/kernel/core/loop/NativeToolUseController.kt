@@ -771,9 +771,9 @@ internal class NativeToolUseController(
                 wasDispatched = { localDispatched || wasDispatched() },
                 mayMutate = policy?.effectKind != RuntimeEffectKind.READ_ONLY,
                 verifyTarget = { mcpRegistry.verifyAuthorizedDispatchTarget(qualifiedName, context, resolvedRef, verifyAuthorizedRef) },
-                invoke = { dispatchRef ->
+                invoke = { target ->
                     mcpRegistry.dispatchBackendCall(
-                        dispatchRef, qualifiedName, toolUse.argumentsJson, context, operationId, acquireBody,
+                        target.ref, qualifiedName, toolUse.argumentsJson, context, operationId, acquireBody, target.snapshotVersion,
                     ) {
                         localDispatched = true
                         onBeforeDispatch()

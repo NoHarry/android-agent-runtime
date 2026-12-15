@@ -161,8 +161,13 @@ internal class ToolProviderRegistry(
     }
 
     // Eviction alone must not reroute an explicitly confirmed call. A newer publication requires another check.
-    internal suspend fun isCurrentConfirmation(ref: McpToolRef): Boolean =
-        snapshotLock.withLock { ref.confirmationVersion == snapshotVersion }
+    internal suspend fun currentConfirmationVersion(ref: McpToolRef): Long? =
+        snapshotLock.withLock { snapshotVersion.takeIf { ref.confirmationVersion == it } }
+
+    internal suspend fun currentSnapshotVersion(): Long = snapshotLock.withLock { snapshotVersion }
+
+    internal suspend fun toolRefWithVersion(qualifiedName: String, context: MaterializerContext): Pair<McpToolRef?, Long> =
+        snapshotWithVersion(context).let { (snap, version) -> snap.tool(qualifiedName) to version }
 
     internal suspend fun callResolvedTool(
         ref: McpToolRef,
@@ -171,9 +176,13 @@ internal class ToolProviderRegistry(
         operationId: String = "",
         onBeforeDispatch: () -> Unit = {},
         beforeDispatchContext: suspend () -> CoroutineContext = { EmptyCoroutineContext },
+        expectedSnapshotVersion: Long? = null,
     ): McpRoutedCallResult {
         val result = withProviderPermit(ref.provider) {
             val dispatchContext = beforeDispatchContext()
+            if (expectedSnapshotVersion != null && currentSnapshotVersion() != expectedSnapshotVersion) {
+                throw CatalogVersionStaleException()
+            }
             // Account for dispatch as soon as F3 succeeds, before the next cancellation point.
             onBeforeDispatch()
             withContext(dispatchContext) {
@@ -253,23 +262,29 @@ internal class ToolProviderRegistry(
     suspend fun serverDirectoryNames(context: MaterializerContext): List<String> =
         snapshot(context).servers.map { it.normalizedServerId }.sorted()
 
-    internal suspend fun snapshot(context: MaterializerContext, timings: PreparationTimings? = null): McpCatalogSnapshot {
+    internal suspend fun snapshot(context: MaterializerContext, timings: PreparationTimings? = null): McpCatalogSnapshot =
+        snapshotWithVersion(context, timings).first
+
+    private suspend fun snapshotWithVersion(
+        context: MaterializerContext,
+        timings: PreparationTimings? = null,
+    ): Pair<McpCatalogSnapshot, Long> {
         val key = context.catalogSnapshotKey()
         while (true) {
             val version = snapshotLock.withLock {
-                snapshotCache[key]?.let { return it }
+                snapshotCache[key]?.let { return it to snapshotVersion }
                 snapshotVersion
             }
             val created = buildSnapshot(context)
             snapshotLock.withLock {
                 // A refresh can invalidate even a different session's in-flight build.
                 if (version != snapshotVersion) return@withLock
-                snapshotCache[key]?.let { return it }
+                snapshotCache[key]?.let { return it to snapshotVersion }
                 snapshotCache[key] = created
                 rememberSnapshotKey(context.sessionId, key)
                 evictOldSnapshots()
                 timings?.record(created.preparationTimingsMs - "catalogSnapshotMs")
-                return created
+                return created to snapshotVersion
             }
         }
     }
@@ -658,6 +673,8 @@ internal data class McpRoutedCallResult(
 )
 
 @OptIn(ExperimentalAgentRuntimeApi::class)
+internal class CatalogVersionStaleException : RuntimeException("Tool catalog version changed before dispatch.")
+
 internal data class McpToolRef(
     val provider: ToolProvider,
     val serverId: String,

@@ -20,6 +20,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -247,6 +248,36 @@ class ConfirmationCatalogRefreshTest {
         )
         assertTrue(resultJson.contains("APPROVAL_DRIFT_REJECTED"))
         assertEquals(0, dispatches)
+    }
+
+    @Test
+    fun refreshDuringLogFlushAfterProviderPermitBlocksStaleDispatch() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val inFlush = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseFlush = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val ref = registry.allTools(context).single()
+        activations.activate(context.runId, ref, ref.descriptor.inputSchemaJson)
+        val ctrl = NativeToolUseController(
+            registry, workspace = null, hookChain = hooks, activationStore = activations,
+            beforeToolBody = { _, _ ->
+                inFlush.complete(Unit)
+                releaseFlush.await()
+                kotlin.coroutines.EmptyCoroutineContext
+            },
+        )
+        val ordinary = call.copy(id = "flush-race", argumentsJson = """{"value":"ordinary"}""")
+        val allowed = ctrl.prepareBackendTool(ordinary, context, tools.tools(context)) as ToolAuthorization.Allowed
+        val dispatched = async(kotlinx.coroutines.Dispatchers.Default) {
+            ctrl.executePreparedBackendTool(allowed, ordinary, context)
+        }
+        kotlinx.coroutines.withTimeout(3_000) { inFlush.await() }
+        provider.makeDestructive()
+        registry.resolveForConfirmation(call.name, context.copy(sessionId = "other", runId = "other-run"))
+        releaseFlush.complete(Unit)
+        val result = kotlinx.coroutines.withTimeout(3_000) { dispatched.await() }
+        assertTrue(result.contains("APPROVAL_DRIFT_REJECTED"))
+        assertEquals(0, provider.dispatches)
     }
 
     private suspend fun controller(registry: ToolProviderRegistry, limiter: ToolExecutionLimiter = ToolExecutionLimiter()): NativeToolUseController {

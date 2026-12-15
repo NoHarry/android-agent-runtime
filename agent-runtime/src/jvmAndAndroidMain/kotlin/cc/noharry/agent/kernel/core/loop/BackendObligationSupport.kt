@@ -180,9 +180,12 @@ internal suspend fun ToolProviderRegistry.dispatchBackendCall(
     context: MaterializerContext,
     operationId: String,
     beforeDispatchContext: suspend () -> CoroutineContext,
+    expectedSnapshotVersion: Long? = null,
     onBeforeDispatch: () -> Unit,
 ): McpRoutedCallResult? = if (resolvedRef != null) {
-    callResolvedTool(resolvedRef, argumentsJson, context, operationId, onBeforeDispatch, beforeDispatchContext)
+    callResolvedTool(
+        resolvedRef, argumentsJson, context, operationId, onBeforeDispatch, beforeDispatchContext, expectedSnapshotVersion,
+    )
 } else {
     callTool(qualifiedName, argumentsJson, context, operationId, onBeforeDispatch, beforeDispatchContext)
 }
