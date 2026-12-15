@@ -5,8 +5,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** Identity survives catalog eviction. Only the environment catalog lock protects the mutable version. */
-internal class SharedProviderSlot(var version: Long = 0L)
+/** Identity survives catalog eviction. Only the environment catalog lock protects its mutable state. */
+internal class SharedProviderSlot(
+    var version: Long = 0L,
+    var publishedDigest: String? = null,
+)
 
 /** Shared by a snapshot and its refs. Qualified names can depend on other providers in the same listing. */
 internal data class McpCatalogVersion(

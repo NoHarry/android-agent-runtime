@@ -12,15 +12,19 @@ import cc.noharry.agent.spi.ToolDescriptor
 import cc.noharry.agent.spi.ToolProvider
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -163,6 +167,56 @@ class ToolProviderRegistryVersionTest {
         assertNull(first.currentConfirmationVersion(detached))
     }
 
+    @Test
+    fun concurrentSnapshotsExceedingCacheCapacityCompleteWithoutLivelock() = runBlocking {
+        val providers = List(64) { StaticProvider("shared-$it") }
+        val primary = ToolProviderRegistry(providers)
+        val secondary = ToolProviderRegistry(providers)
+        val snapshots = withTimeout(10_000) {
+            listOf(
+                async(Dispatchers.Default) { primary.snapshot(MaterializerContext(sessionId = "s1", runId = "r1")) },
+                async(Dispatchers.Default) { primary.snapshot(MaterializerContext(sessionId = "s2", runId = "r2")) },
+                async(Dispatchers.Default) { secondary.snapshot(MaterializerContext(sessionId = "s3", runId = "r3")) },
+                async(Dispatchers.Default) { secondary.snapshot(MaterializerContext(sessionId = "s4", runId = "r4")) },
+            ).awaitAll()
+        }
+        assertEquals(listOf(64, 64, 64, 64), snapshots.map { it.tools.size })
+        val totalListings = providers.sumOf { it.listings.get() }
+        assertTrue("Expected bounded listings without livelock, got $totalListings", totalListings <= 64 * 8)
+        assertSame(snapshots[0], primary.snapshot(MaterializerContext(sessionId = "s1", runId = "r1")))
+    }
+
+    @Test
+    fun concurrentSnapshotsExceedingCacheCapacityFinishEvenWhenListingsChange() = runBlocking {
+        val providers = List(64) { ListingProvider("mut-$it") }
+        val registry = ToolProviderRegistry(providers)
+        val snapshots = withTimeout(10_000) {
+            listOf(
+                async(Dispatchers.Default) { registry.snapshot(MaterializerContext(sessionId = "m1", runId = "r1")) },
+                async(Dispatchers.Default) { registry.snapshot(MaterializerContext(sessionId = "m2", runId = "r2")) },
+            ).awaitAll()
+        }
+        assertEquals(listOf(64, 64), snapshots.map { it.tools.size })
+        val totalListings = providers.sumOf { it.listings.get() }
+        assertTrue("Expected bounded listings for 2 changing sessions, got $totalListings", totalListings <= 64 * 4)
+    }
+
+    @Test
+    fun ordinaryRefillAfterEvictionPreservesVersionWhenUnchangedAndAdvancesOnChange() = runBlocking {
+        val provider = StaticProvider("probe")
+        val first = ToolProviderRegistry(listOf(provider))
+        val confirmed = checkNotNull(first.resolveForConfirmation(name, context))
+        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+        val unchanged = checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context))
+        assertEquals(confirmed.version.providers, unchanged.version.providers)
+        assertNotNull(first.currentConfirmationVersion(confirmed))
+        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
+        provider.description = "changed"
+        val changed = checkNotNull(ToolProviderRegistry(listOf(provider)).toolRef(name, context))
+        assertEquals("changed", changed.descriptor.description)
+        assertNull(first.currentConfirmationVersion(confirmed))
+    }
+
     private suspend fun refreshAndClose(provider: ToolProvider) {
         val registry = ToolProviderRegistry(listOf(provider))
         checkNotNull(registry.resolveForConfirmation(name, context))
@@ -195,4 +249,15 @@ class ToolProviderRegistryVersionTest {
     }
 
     private class StableProvider(override val catalogCacheIdentity: String) : ListingProvider(), ToolCatalogCacheIdentity
+
+    private class StaticProvider(override val providerId: String) : ListingProvider(providerId) {
+        override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe(4)
+        @Volatile var description = "stable"
+
+        override suspend fun listTools(): List<ToolDescriptor> {
+            listings.incrementAndGet()
+            yield()
+            return listOf(ToolDescriptor(name = "echo", description = description, inputSchemaJson = "{}"))
+        }
+    }
 }
