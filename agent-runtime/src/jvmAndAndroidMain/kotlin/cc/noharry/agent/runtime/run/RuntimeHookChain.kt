@@ -544,7 +544,13 @@ internal class RuntimeHookChain(
         if (runtimeSink == null && observationSink == null) return
         if (record.phase == HookObservationPhase.POST_TOOL_USE) {
             invokeObservationSink(observationSink, record)
-            if (runtimeSink != null) withContext(diagnosticWorkers) { invokeObservationSink(runtimeSink, record) }
+            if (runtimeSink != null && diagnosticSlots.tryAcquire()) {
+                try {
+                    withContext(diagnosticWorkers) { invokeObservationSink(runtimeSink, record) }
+                } finally {
+                    diagnosticSlots.release()
+                }
+            }
             return
         }
         // A slow log or sink must not hold terminal delivery. Bound both waiting and outstanding writes.

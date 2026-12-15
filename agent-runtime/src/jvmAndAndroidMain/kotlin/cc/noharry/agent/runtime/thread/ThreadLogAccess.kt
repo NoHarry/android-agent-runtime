@@ -109,7 +109,9 @@ internal class ThreadLogAccess(
 
     /** The blob [sha256] of [thread]'s log; null when it holds none. */
     suspend fun readBlob(thread: DefaultAgentThread, sha256: String): ByteArray? = writing(thread) {
-        withContext(Dispatchers.IO) { logged { readable(thread)?.readBlob(sha256) } }
+        val bytes = withContext(Dispatchers.IO) { logged { readable(thread)?.readBlob(sha256) } }
+        thread.checkHandle()
+        bytes
     }
 
     /**
@@ -121,10 +123,12 @@ internal class ThreadLogAccess(
         runtime.checkOpen()
         thread.checkHandle()
         val registered = HostProjections.registered(runtime.logs.logs, projection, thread.id)
-        return withContext(Dispatchers.IO) {
+        val result = withContext(Dispatchers.IO) {
             val log = logged { readable(thread) } ?: return@withContext projection.initial()
             logged { log.read(registered) { state -> registered.stateOf(state) } }
         }
+        thread.checkHandle()
+        return result
     }
 
     /** Usage per local day and model across the store's logs (P6's rows). */

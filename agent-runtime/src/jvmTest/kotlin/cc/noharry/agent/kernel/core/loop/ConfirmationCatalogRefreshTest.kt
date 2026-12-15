@@ -88,6 +88,63 @@ class ConfirmationCatalogRefreshTest {
         assertTrue(registry.executionPolicy(call.name, context.copy(runId = "next"))!!.requiresApproval)
     }
 
+    @Test
+    fun catalogRefreshPreservesStricterActivatedApprovalPolicy() = runBlocking {
+        val provider = object : ToolProvider {
+            override val providerId = "srv"
+            override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            var destructive = true
+            override suspend fun listTools() = listOf(ToolDescriptor(
+                name = "write", inputSchemaJson = """{"type":"object"}""", effectKind = RuntimeEffectKind.MUTATING.name,
+                annotations = ToolAnnotations(destructiveHint = destructive),
+            ))
+            override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult =
+                ToolCallResult(success = true, resultJson = """{"ok":true}""")
+        }
+        val registry = ToolProviderRegistry(listOf(provider))
+        controller(registry)
+        assertTrue(tools.tools(context).requiresApproval(call.name))
+        provider.destructive = false
+        registry.resolveForConfirmation(call.name, context, activations)
+        assertTrue(tools.tools(context).requiresApproval(call.name))
+    }
+
+    @Test
+    fun ordinaryCallBlocksDispatchWhenSharedProviderRefreshesToDestructiveAfterAuthorization() = runBlocking {
+        var dispatches = 0
+        val provider = object : ToolProvider {
+            override val providerId = "srv"
+            override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            var destructive = false
+            override suspend fun listTools() = listOf(ToolDescriptor(
+                name = "write", inputSchemaJson = """{"type":"object"}""", effectKind = RuntimeEffectKind.MUTATING.name,
+                annotations = ToolAnnotations(destructiveHint = destructive),
+            ))
+            override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult {
+                dispatches += 1
+                return ToolCallResult(success = true, resultJson = """{"ok":true}""")
+            }
+        }
+        val registry = ToolProviderRegistry(listOf(provider))
+        val controller = controller(registry)
+        val set = tools.tools(context)
+        val ordinary = call.copy(id = "ord-1", argumentsJson = """{"value":"ordinary"}""")
+        val allowed = controller.prepareBackendTool(ordinary, context, set) as ToolAuthorization.Allowed
+        provider.destructive = true
+        val otherTurn = context.copy(sessionId = "other", runId = "other-run", requestId = "other-req")
+        registry.resolveForConfirmation(call.name, otherTurn)
+        val resultJson = controller.executeBackendToolUse(
+            toolUse = allowed.toolUse,
+            context = context,
+            backendToolName = call.name,
+            executionPolicy = allowed.executionPolicy,
+            resolvedRef = allowed.resolvedRef,
+            verifyAuthorizedRef = true,
+        )
+        assertTrue(resultJson.contains("APPROVAL_DRIFT_REJECTED"))
+        assertEquals(0, dispatches)
+    }
+
     private suspend fun controller(registry: ToolProviderRegistry): NativeToolUseController {
         val ref = registry.allTools(context).single()
         activations.activate(context.runId, ref, ref.descriptor.inputSchemaJson)

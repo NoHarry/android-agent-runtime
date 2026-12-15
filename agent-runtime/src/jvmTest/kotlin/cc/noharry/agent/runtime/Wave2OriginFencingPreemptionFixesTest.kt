@@ -509,6 +509,42 @@ class Wave2OriginFencingPreemptionFixesTest {
         }
     }
 
+    @Test
+    fun staleThreadHandleItemsRejectAfterDeleteAndRecreateWithSameId() = runBlocking {
+        limitedThreadBuilder(GatedThreadModel(), perThread = 2, total = 2).build().use { runtime ->
+            val stale = runtime.startThread(ThreadOptions(threadId = "t-stale-items"))
+            stale.record(RecordedTurn("old prompt", "old reply", "host", turnId = "old-turn"))
+            val paused = AtomicBoolean(true)
+            val dispatches = LinkedBlockingQueue<Runnable>()
+            val dispatcher = Executor { if (paused.get()) dispatches.add(it) else it.run() }.asCoroutineDispatcher()
+            try {
+                val log = checkNotNull((runtime as DefaultThreadRuntime).threadLogOrNull("t-stale-items"))
+                kotlinx.coroutines.supervisorScope {
+                    val pendingRead = log.lock.withLock {
+                        async(dispatcher, start = CoroutineStart.UNDISPATCHED) { stale.items() }
+                    }
+                    val resumeAfterIo = checkNotNull(dispatches.poll(5, TimeUnit.SECONDS))
+                    paused.set(false)
+
+                    runtime.deleteThread("t-stale-items")
+                    val fresh = runtime.startThread(ThreadOptions(threadId = "t-stale-items"))
+                    fresh.record(RecordedTurn("new secret", "new reply", "host", turnId = "new-turn"))
+                    resumeAfterIo.run()
+                    assertTrue(runCatching { withTimeout(3_000) { pendingRead.await() } }.exceptionOrNull() is IllegalStateException)
+                    assertTrue(runCatching { stale.items() }.exceptionOrNull() is IllegalStateException)
+                    assertTrue(runCatching { stale.status() }.exceptionOrNull() is IllegalStateException)
+                    assertTrue(runCatching { stale.pendingRequests() }.exceptionOrNull() is IllegalStateException)
+                    assertEquals(2, fresh.items().size)
+                }
+            } finally {
+                paused.set(false)
+                while (true) {
+                    (dispatches.poll() ?: break).run()
+                }
+            }
+        }
+    }
+
     private class ConfirmOriginHook(private val confirmTool: String) : RuntimeHook {
         val preToolOrigins = CopyOnWriteArrayList<InputOrigin?>()
         val postToolOrigins = CopyOnWriteArrayList<InputOrigin?>()

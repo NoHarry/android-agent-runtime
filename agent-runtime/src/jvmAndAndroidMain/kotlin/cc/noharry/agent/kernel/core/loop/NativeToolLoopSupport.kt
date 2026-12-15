@@ -14,6 +14,8 @@ import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import cc.noharry.agent.kernel.core.context.TodoItem
 import cc.noharry.agent.kernel.core.context.TodoStatus
 import cc.noharry.agent.kernel.core.tools.DynamicToolSource
+import cc.noharry.agent.kernel.core.tools.McpToolRef
+import cc.noharry.agent.spi.EffectiveToolExecutionPolicy
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.ParsedToolArguments
 import cc.noharry.agent.kernel.core.tools.backendToolCallResult
@@ -285,7 +287,11 @@ internal sealed interface RoundOutcome {
 }
 
 internal sealed interface ToolAuthorization {
-    data class Allowed(val toolUse: ToolUse) : ToolAuthorization
+    data class Allowed(
+        val toolUse: ToolUse,
+        val resolvedRef: McpToolRef? = null,
+        val executionPolicy: EffectiveToolExecutionPolicy? = null,
+    ) : ToolAuthorization
 
     data class Denied(val resultJson: String) : ToolAuthorization
 

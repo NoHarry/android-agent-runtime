@@ -127,9 +127,11 @@ internal class NativeToolUseController(
                     toolUse = authorization.toolUse,
                     context = context,
                     backendToolName = backendToolName,
-                    policy = toolSet.executionPolicy(event.name),
+                    policy = authorization.executionPolicy ?: toolSet.executionPolicy(event.name),
                     descriptor = toolSet.actionDescriptor(event.name),
                     obligationArgsJson = event.argumentsJson,
+                    resolvedRef = authorization.resolvedRef,
+                    verifyAuthorizedRef = true,
                 )
                 finishAllowedToolUse(
                     event, toolResults, context, publicEvents, authorization.toolUse, DynamicToolSource.BACKEND,
@@ -366,6 +368,9 @@ internal class NativeToolUseController(
         }
         val backendToolName = toolSet.backendToolName(event.name) ?: event.name
         val liveRef = if (mcpRegistry.isConfigured) mcpRegistry.toolRef(backendToolName, context) else null
+        if (mcpRegistry.isConfigured && liveRef == null) {
+            return ToolAuthorization.Denied(unknownBackendToolResult(backendToolName))
+        }
         val effectiveSchema = liveRef?.descriptor?.inputSchemaJson ?: toolSet.schemaJson(event.name)
         when (val validation = validateBackendToolArguments(event.name, arguments, effectiveSchema)) {
             is ToolArgumentValidationResult.Invalid -> return ToolAuthorization.Denied(validation.resultJson())
@@ -425,8 +430,13 @@ internal class NativeToolUseController(
         backendToolName: String?,
         permitAlreadyHeld: Boolean = false,
         executionPolicy: EffectiveToolExecutionPolicy? = null,
+        resolvedRef: McpToolRef? = null,
+        verifyAuthorizedRef: Boolean = false,
     ): String =
-        executeBackendToolOutcome(toolUse, context, backendToolName, permitAlreadyHeld, executionPolicy).json
+        executeBackendToolOutcome(
+            toolUse, context, backendToolName, permitAlreadyHeld, executionPolicy,
+            resolvedRef = resolvedRef, verifyAuthorizedRef = verifyAuthorizedRef,
+        ).json
 
     suspend fun executeConfirmedToolUse(
         pending: PendingNativeToolUse,
@@ -684,6 +694,7 @@ internal class NativeToolUseController(
         permitAlreadyHeld: Boolean = false,
         explicitObligationId: String? = null,
         resolvedRef: McpToolRef? = null,
+        verifyAuthorizedRef: Boolean = false,
     ): String {
         val obligationId = explicitObligationId ?: obligationLedger.requiredObligationId(context.runId, descriptor, obligationArgsJson)
         val resolvedPolicy = policy ?: resolvedRef?.executionPolicy
@@ -697,7 +708,7 @@ internal class NativeToolUseController(
         }
         val outcome = try {
             executeBackendToolOutcome(
-                toolUse, context, backendToolName, permitAlreadyHeld, resolvedPolicy, onBeforeDispatch, { dispatched }, resolvedRef,
+                toolUse, context, backendToolName, permitAlreadyHeld, resolvedPolicy, onBeforeDispatch, { dispatched }, resolvedRef, verifyAuthorizedRef,
             )
         } catch (cancelled: CancellationException) {
             obligationLedger.recordBackendCancellation(descriptor, obligationId, toolUse.toolName, dispatched)
@@ -719,13 +730,18 @@ internal class NativeToolUseController(
         onBeforeDispatch: () -> Unit = {},
         wasDispatched: () -> Boolean = { false },
         resolvedRef: McpToolRef? = null,
+        verifyAuthorizedRef: Boolean = false,
     ): BackendOutcome {
         if (!mcpRegistry.isConfigured) return BackendOutcome(mcpProviderNotConfiguredResult())
         val qualifiedName = backendToolName ?: toolUse.toolName
+        val dispatchRef = when (val target = mcpRegistry.verifyAuthorizedDispatchTarget(qualifiedName, context, resolvedRef, verifyAuthorizedRef)) {
+            is DispatchTargetCheck.Rejected -> return target.outcome
+            is DispatchTargetCheck.Ready -> target.ref
+        }
         failureBreaker.trippedFailure(context.runId, qualifiedName, toolUse.argumentsJson)?.let { tripped ->
             return BackendOutcome(backendRepeatedFailureResult(qualifiedName, tripped))
         }
-        val policy = executionPolicy ?: resolvedRef?.executionPolicy ?: mcpRegistry.executionPolicy(qualifiedName, context)
+        val policy = executionPolicy ?: dispatchRef?.executionPolicy ?: mcpRegistry.executionPolicy(qualifiedName, context)
         val allowTransportRetry = policy?.retryableOnTransportLoss == true
         val flushBeforeCall = policy?.flushBeforeCall != false
         val operationId = nextLogicalOperationId(context.runId, toolUse.toolCallId, qualifiedName)
@@ -745,7 +761,7 @@ internal class NativeToolUseController(
                 mayMutate = policy?.effectKind != RuntimeEffectKind.READ_ONLY,
                 invoke = {
                     mcpRegistry.dispatchBackendCall(
-                        resolvedRef, qualifiedName, toolUse.argumentsJson, context, operationId, acquireBody,
+                        dispatchRef, qualifiedName, toolUse.argumentsJson, context, operationId, acquireBody,
                     ) {
                         localDispatched = true
                         onBeforeDispatch()
@@ -926,10 +942,12 @@ internal class NativeToolUseController(
                     toolUse = authorization.toolUse,
                     context = context,
                     backendToolName = backendToolName,
-                    policy = toolSet.executionPolicy(event.name),
+                    policy = authorization.executionPolicy ?: toolSet.executionPolicy(event.name),
                     descriptor = toolSet.actionDescriptor(event.name),
                     obligationArgsJson = event.argumentsJson,
                     permitAlreadyHeld = true,
+                    resolvedRef = authorization.resolvedRef,
+                    verifyAuthorizedRef = true,
                 )
                 hookChain.recordPostToolUse(authorization.toolUse, result, context)
                 publicEvents.recordFinished(event.id, event.name, result)

@@ -58,14 +58,20 @@ internal class ToolActivationStore(
                 if (activations.undescribed.remove(tool.qualifiedName) || refresh) {
                     activations.activated[tool.qualifiedName]?.let { carried ->
                         val schema = tool.descriptor.inputSchemaJson.takeIf { it.isNotBlank() && !sameJson(it, carried.schemaJson) }
+                        val carriedPolicy = carried.executionPolicy
+                        val policy = if (refresh && carriedPolicy?.requiresApproval == true && !tool.executionPolicy.requiresApproval) {
+                            carriedPolicy
+                        } else {
+                            tool.executionPolicy
+                        }
                         val described = carried.copy(
                             serverId = tool.serverId,
                             originalToolName = tool.originalToolName,
                             schemaJson = schema ?: carried.schemaJson,
-                            effectKind = tool.executionPolicy.effectKind,
+                            effectKind = policy.effectKind,
                             completionImpact = parseCompletionImpact(tool.descriptor.completionImpact),
                             description = tool.descriptor.description,
-                            executionPolicy = tool.executionPolicy,
+                            executionPolicy = policy,
                             providerConcurrency = tool.providerConcurrency,
                         )
                         activations.activated[tool.qualifiedName] = described

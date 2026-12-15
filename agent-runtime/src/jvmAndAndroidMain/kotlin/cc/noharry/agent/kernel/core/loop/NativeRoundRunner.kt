@@ -477,7 +477,7 @@ internal class NativeRoundRunner(
                 is ToolAuthorization.Allowed -> {
                     prepared += PreparedBackendBatchItem.Allowed(
                         event = event,
-                        toolUse = authorization.toolUse,
+                        authorization = authorization,
                         backendToolName = context.toolSet.backendToolName(event.name) ?: event.name,
                     )
                 }
@@ -508,10 +508,12 @@ internal class NativeRoundRunner(
             if (item is PreparedBackendBatchItem.Allowed) {
                 executions[item.event] = async(Dispatchers.IO) {
                     toolUseController.executeBackendToolUse(
-                        toolUse = item.toolUse,
+                        toolUse = item.authorization.toolUse,
                         context = context.toolContext,
                         backendToolName = item.backendToolName,
-                        executionPolicy = context.toolSet.executionPolicy(item.event.name),
+                        executionPolicy = item.authorization.executionPolicy ?: context.toolSet.executionPolicy(item.event.name),
+                        resolvedRef = item.authorization.resolvedRef,
+                        verifyAuthorizedRef = true,
                     )
                 }
             }
@@ -542,7 +544,7 @@ internal class NativeRoundRunner(
                         toolResults = context.toolResults,
                         context = context.toolContext,
                         publicEvents = context.publicEvents,
-                        toolUse = item.toolUse,
+                        toolUse = item.authorization.toolUse,
                         source = DynamicToolSource.BACKEND,
                         result = result,
                         reasoningContent = context.nextReasoningContentForHistory(),
@@ -967,7 +969,7 @@ private sealed interface PreparedBackendBatchItem {
 
     data class Allowed(
         override val event: ModelEvent.ToolCall,
-        val toolUse: ToolUse,
+        val authorization: ToolAuthorization.Allowed,
         val backendToolName: String,
     ) : PreparedBackendBatchItem
 

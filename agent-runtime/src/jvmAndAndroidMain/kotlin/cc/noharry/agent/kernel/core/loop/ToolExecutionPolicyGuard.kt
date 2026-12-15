@@ -8,6 +8,7 @@ import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.McpRoutedCallResult
 import cc.noharry.agent.kernel.core.tools.McpToolRef
 import cc.noharry.agent.kernel.core.tools.ToolArgumentValidationResult
+import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.kernel.core.tools.backendToolCallResult
 import cc.noharry.agent.kernel.core.tools.callFailureMessage
 import cc.noharry.agent.kernel.core.tools.isCallFailure
@@ -91,8 +92,9 @@ internal fun applyExecutionPolicyAuthorization(
     obligationId: String? = null,
 ): ToolAuthorization {
     if (authorization !is ToolAuthorization.Allowed) return authorization
+    val effectivePolicy = policy ?: liveRef?.executionPolicy
     val approvalPolicy = policy?.takeIf { it.requiresApproval } ?: liveRef?.executionPolicy?.takeIf { it.requiresApproval }
-        ?: return authorization
+        ?: return authorization.copy(resolvedRef = liveRef, executionPolicy = effectivePolicy)
     val frozenPolicy = liveRef?.executionPolicy ?: policy
     return ToolAuthorization.RequiresConfirmation(
         prompt = executionPolicyApprovalPrompt(event.name, approvalPolicy),
@@ -239,3 +241,34 @@ private fun String.asJsonObjectLiteral(): String {
 }
 
 private fun String.escapeJsonAttr(): String = replace("\\", "\\\\").replace("\"", "\\\"")
+
+internal sealed interface DispatchTargetCheck {
+    data class Ready(val ref: McpToolRef?) : DispatchTargetCheck
+    data class Rejected(val outcome: BackendOutcome) : DispatchTargetCheck
+}
+
+internal suspend fun ToolProviderRegistry.verifyAuthorizedDispatchTarget(
+    qualifiedName: String,
+    context: MaterializerContext,
+    resolvedRef: McpToolRef?,
+    verifyAuthorizedRef: Boolean,
+): DispatchTargetCheck {
+    if (!verifyAuthorizedRef || resolvedRef == null) return DispatchTargetCheck.Ready(resolvedRef)
+    val current = toolRef(qualifiedName, context)
+        ?: return DispatchTargetCheck.Rejected(BackendOutcome(unknownBackendToolResult(qualifiedName)))
+    if (current !== resolvedRef && !current.matchesAuthorizedTarget(resolvedRef)) {
+        val rejected = approvalDriftRejectedResult(
+            qualifiedName,
+            "Tool descriptor or execution policy changed before dispatch; re-authorization is required.",
+        )
+        return DispatchTargetCheck.Rejected(BackendOutcome(rejected))
+    }
+    return DispatchTargetCheck.Ready(current)
+}
+
+private fun McpToolRef.matchesAuthorizedTarget(authorized: McpToolRef): Boolean =
+    provider === authorized.provider &&
+        serverId == authorized.serverId &&
+        originalToolName == authorized.originalToolName &&
+        executionPolicy == authorized.executionPolicy &&
+        canonicalSchemaJson(descriptor.inputSchemaJson) == canonicalSchemaJson(authorized.descriptor.inputSchemaJson)

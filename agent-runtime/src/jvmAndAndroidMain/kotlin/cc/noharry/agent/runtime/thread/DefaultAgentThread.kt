@@ -524,8 +524,10 @@ internal class DefaultAgentThread(
 
     internal fun cancel() { active?.takeIf { it.owner === runtime }?.cancel() }
     override suspend fun status(): ThreadStatus {
-        checkCurrent()
-        val turn = active
+        val turn = synchronized(runtime.coordination.lock) {
+            checkCurrent()
+            active
+        }
         return when {
             turn?.approval?.bound == true -> ThreadStatus.WAITING_FOR_APPROVAL
             turn != null -> ThreadStatus.RUNNING
@@ -539,23 +541,32 @@ internal class DefaultAgentThread(
     /** [block], which reads the thread's log; a log that cannot be read fails it as the API documents, code first. */
     private inline fun <T> reading(block: () -> T): T {
         runtime.checkOpen()
+        checkCurrent()
         runtime.enterLog(id)
-        try { return block() } catch (failure: LogFailedException) {
+        try {
+            val result = block()
+            checkCurrent()
+            return result
+        } catch (failure: LogFailedException) {
             throw IllegalStateException("${failure.code}: the thread's log could not be read. ${failure.message}", failure)
         } finally { runtime.leaveLog(id) }
     }
 
     override suspend fun pendingRequests(): List<PendingRequest> {
-        checkCurrent()
-        val turn = active
+        val turn = synchronized(runtime.coordination.lock) {
+            checkCurrent()
+            active
+        }
         if (turn != null) return listOfNotNull(turn.approval?.takeIf { it.bound }?.let { PublicApproval(it, runtime.reads::publicText) }) + turn.live?.openQuestions().orEmpty()
         return reading { withContext(Dispatchers.IO) { listOfNotNull(runtime.threadLogOrNull(id)?.let { runtime.reads.record(it).pendingQuestion }) } }
     }
 
     override suspend fun items(afterTurnId: String?): List<ThreadItem> {
-        checkCurrent()
         val items = reading { withContext(Dispatchers.IO) { runtime.threadLogOrNull(id)?.let { runtime.reads.items(it, afterTurnId) }.orEmpty() } }
-        val waiting = active?.approval?.takeIf { it.bound && it.state == ApprovalState.PENDING } ?: return items
+        val waiting = synchronized(runtime.coordination.lock) {
+            checkCurrent()
+            active?.approval?.takeIf { it.bound && it.state == ApprovalState.PENDING }
+        } ?: return items
         return items.map { if (it is Approval && it.id == waiting.id && it.status == ItemStatus.IN_PROGRESS) PublicApproval(waiting, runtime.reads::publicText) else it }
     }
 

@@ -175,6 +175,39 @@ class Wave1LifecycleHookSnapshotFixesTest {
     }
 
     @Test
+    fun postToolDiagnosticsStayBoundedWhenDiagnosticWorkersAreBlocked() = runBlocking {
+        val workersBusy = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val delivered = AtomicInteger()
+        val failingHook = object : RuntimeHook {
+            override suspend fun onPostToolUse(call: ToolUse, result: ToolUseResult, context: HookContext) {
+                throw IllegalStateException("post-tool fail")
+            }
+        }
+        val chain = RuntimeHookChain(listOf(RuntimeHookRegistration(hook = failingHook, timeoutMillis = 2_000L)))
+        chain.bindRuntimeObservationSink {
+            delivered.incrementAndGet()
+            workersBusy.countDown()
+            release.await(5, TimeUnit.SECONDS)
+        }
+        try {
+            val use = ToolUse("echo", "{}", ToolSource.BACKEND)
+            val res = ToolUseResult(ok = true, resultJson = "{}")
+            repeat(80) { i ->
+                chain.postToolUse(use, res, HookContext("s", "r-$i", "req-$i"))
+            }
+            assertTrue(workersBusy.await(3, TimeUnit.SECONDS))
+            delay(150L)
+            release.countDown()
+            chain.closeAndJoin(2_000L)
+            assertTrue("Expected bounded post-tool diagnostic backlog (<=32), got ${delivered.get()}", delivered.get() in 2..32)
+        } finally {
+            release.countDown()
+            chain.closeAndJoin(1_000L)
+        }
+    }
+
+    @Test
     fun lifecycleTimeoutDeliversTerminalEventWhileBothCancellationHandlersBlock() = runBlocking {
         val cancelling = CountDownLatch(2)
         val release = CountDownLatch(1)
