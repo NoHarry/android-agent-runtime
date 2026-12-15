@@ -127,12 +127,11 @@ class CoreServerHub internal constructor(
     }
 
     internal fun respondApproval(pendingId: String, decision: ApprovalDecision) {
-        val id = pendingId.trim()
-        if (id.isEmpty()) return
-        cancelPendingApprovals(setOf(id))
+        if (pendingId.isBlank()) return
+        cancelPendingApprovals(setOf(pendingId))
         approvalLock.withLock {
-            if (published?.stillPending(id) != true) return
-            backend.respondApproval(id, decision)
+            if (published?.stillPending(pendingId) != true) return
+            backend.respondApproval(pendingId, decision)
         }
     }
 

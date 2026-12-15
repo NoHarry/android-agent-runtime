@@ -35,5 +35,6 @@
     <string name="mcp_secrets_migration_required">Saved credentials use an older format and must be re-entered or cleared</string>
     <string name="mcp_secrets_ambiguous_legacy">Saved credentials from an older format conflict with another server and must be re-entered</string>
     <string name="mcp_secrets_rollback_failed">Couldn\'t save the server and failed to restore the previous credentials</string>
+    <string name="mcp_server_rollback_failed">Couldn\'t save the server and failed to restore the previous server settings</string>
     <string name="mcp_secrets_old_origin_cleanup_failed">Server saved, but couldn\'t remove old credentials</string>
 </resources>

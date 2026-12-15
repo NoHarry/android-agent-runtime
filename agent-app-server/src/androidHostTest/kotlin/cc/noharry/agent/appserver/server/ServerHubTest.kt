@@ -597,18 +597,75 @@ class ServerHubTest {
         }
     }
 
-    private fun startInMemoryApprovalServer(turnEntered: CompletableDeferred<Unit>): AppServerInstance {
+    @Test
+    fun approvalDecisionCannotAliasDistinctPendingIdsThroughWhitespace() = runBlocking {
+        val turnEntered = CompletableDeferred<Unit>()
+        val server = startInMemoryApprovalServer(turnEntered, pendingIds = listOf(" p ", "p"))
+        val (clientEnd, serverEnd) = InProcessChannels.pair()
+        val connection = server.hub.connect(serverEnd)
+        val asks = ConcurrentHashMap<String, JsonRpcRequest>()
+        val wrapped = SuppressingReverseReplyChannel(clientEnd) { req ->
+            asks[req.paramsOf(ServerRequests.APPROVAL_REQUEST).pendingId] = req
+        }
+        val pump = wrapped.pumpFrom(scope)
+        val client = ServerClient(wrapped, ClientInfo("ws-test"), ClientCapabilities(state = true, approvals = true), scope).apply {
+            approvals = { awaitCancellation() }
+        }
+        try {
+            client.connect()
+            client.request(ClientRequests.THREAD_START, Empty)
+            client.request(ClientRequests.TURN_START, TurnStartParams("two approvals"))
+            withTimeout(TIMEOUT_MS) { turnEntered.await() }
+            withTimeout(TIMEOUT_MS) { while (asks.size < 2 || connection.pendingApprovalCountForTest() < 2) delay(10) }
+            assertEquals(2, peerPendingCount(connection))
+
+            client.request(ClientRequests.APPROVAL_RESPOND, ApprovalRespondParams(" p ", ApprovalDecision.APPROVE))
+            withTimeout(TIMEOUT_MS) {
+                while (connection.pendingApprovalCountForTest() != 1 || peerPendingCount(connection) != 1) delay(10)
+            }
+            val spaced = findConfirmation(server.hub.published!!.items, " p ")
+            val plain = findConfirmation(server.hub.published!!.items, "p")
+            assertEquals(ConfirmationStatus.APPROVED, spaced.status)
+            assertNotNull(spaced.resolvedAt)
+            assertEquals(ConfirmationStatus.PENDING, plain.status)
+            assertNull(plain.resolvedAt)
+
+            // Unmatched whitespace or blank IDs must leave "p" and its reverse waiter untouched.
+            client.request(ClientRequests.APPROVAL_RESPOND, ApprovalRespondParams("  p  ", ApprovalDecision.DENY))
+            client.request(ClientRequests.APPROVAL_RESPOND, ApprovalRespondParams("   ", ApprovalDecision.DENY))
+            assertEquals(ConfirmationStatus.PENDING, findConfirmation(server.hub.published!!.items, "p").status)
+            assertNull(findConfirmation(server.hub.published!!.items, "p").resolvedAt)
+            assertEquals(1, connection.pendingApprovalCountForTest())
+            assertEquals(1, peerPendingCount(connection))
+
+            // Answering "p"'s still-live reverse waiter resolves only "p" while keeping " p "'s decision intact.
+            val plainAsk = requireNotNull(asks["p"])
+            wrapped.sendRaw(JsonRpcResponse(plainAsk.id, result = resultOf(ServerRequests.APPROVAL_REQUEST, ApprovalResponse(ApprovalDecision.DENY))))
+            withTimeout(TIMEOUT_MS) { while (findConfirmation(server.hub.published!!.items, "p").status == ConfirmationStatus.PENDING) delay(10) }
+            assertEquals(ConfirmationStatus.DENIED, findConfirmation(server.hub.published!!.items, "p").status)
+            assertEquals(spaced.resolvedAt, findConfirmation(server.hub.published!!.items, " p ").resolvedAt)
+        } finally {
+            client.close(); pump.cancel(); server.close()
+        }
+    }
+
+    private fun startInMemoryApprovalServer(
+        turnEntered: CompletableDeferred<Unit>,
+        pendingIds: List<String> = listOf("p-race"),
+    ): AppServerInstance {
         val executor = CoreTurnExecutor { _, _, _, emit ->
-            emit(
-                CoreTurnEvent.Item(
-                    ConversationItem.ConfirmationItem(
-                        id = 0,
-                        pendingId = "p-race",
-                        mode = ConfirmationMode.ASK_EVERY_TIME,
-                        createdAt = 1L,
+            pendingIds.forEachIndexed { index, pendingId ->
+                emit(
+                    CoreTurnEvent.Item(
+                        ConversationItem.ConfirmationItem(
+                            id = 0,
+                            pendingId = pendingId,
+                            mode = ConfirmationMode.ASK_EVERY_TIME,
+                            createdAt = index + 1L,
+                        ),
                     ),
-                ),
-            )
+                )
+            }
             turnEntered.complete(Unit)
             awaitCancellation()
         }

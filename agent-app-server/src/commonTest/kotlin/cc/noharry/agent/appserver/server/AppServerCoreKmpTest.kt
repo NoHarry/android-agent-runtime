@@ -663,6 +663,84 @@ class AppServerCoreKmpTest {
         }
     }
 
+    @Test
+    fun followingActiveThreadCannotOverwriteApprovedTranscriptWithStaleCopy() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val turnStarted = CompletableDeferred<Unit>()
+        val emitApproval = CompletableDeferred<Unit>()
+        val emitted = CompletableDeferred<Unit>()
+        val executor = CoreTurnExecutor { _, _, _, emit ->
+            turnStarted.complete(Unit)
+            emitApproval.await()
+            emit(CoreTurnEvent.Item(ConversationItem.ConfirmationItem(0, "p-follow", mode = ConfirmationMode.ASK_EVERY_TIME, createdAt = 1L)))
+            emitted.complete(Unit)
+            awaitCancellation()
+        }
+        val server = AppServer.start(testPlatform(dispatcher), CoreAppServerConfig("follow-active-approval", turnExecutor = executor))
+        try {
+            val clientA = server.connect(ClientInfo("a"), ClientCapabilities(state = true, approvals = true), backgroundScope)
+            val clientB = server.connect(ClientInfo("b"), ClientCapabilities(state = true), backgroundScope)
+            clientA.approvals = { ApprovalDecision.APPROVE }
+            clientA.connect(); clientB.connect()
+            val threadA = clientA.request(ClientRequests.THREAD_START, Empty).threadId
+            val threadB = clientA.request(ClientRequests.THREAD_START, Empty).threadId
+            clientA.request(ClientRequests.THREAD_SELECT, ThreadIdParams(threadA))
+            clientA.request(ClientRequests.TURN_START, TurnStartParams("need approval"))
+            turnStarted.await()
+
+            // Follow the already-active thread after turn start; it must not create a stale background copy.
+            clientB.follow(threadA)
+            assertFalse(threadA in server.hub.published!!.threads)
+            emitApproval.complete(Unit)
+            emitted.await()
+
+            val approved = clientB.state.first { state ->
+                state.items.any { it is ConversationItem.ConfirmationItem && it.pendingId == "p-follow" && it.status == ConfirmationStatus.APPROVED }
+            }.items.filterIsInstance<ConversationItem.ConfirmationItem>().single { it.pendingId == "p-follow" }
+            val approvedAt = approved.resolvedAt
+            assertTrue(approvedAt != null)
+            assertApprovedTranscriptConsistent(server, clientB, threadA, threadB, "p-follow", approvedAt, dispatcher)
+            clientA.close(); clientB.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    private suspend fun assertApprovedTranscriptConsistent(
+        server: AppServerInstance,
+        client: ServerClient,
+        threadA: String,
+        threadB: String,
+        pendingId: String,
+        approvedAt: Long,
+        dispatcher: CoroutineDispatcher,
+    ) {
+        fun check(items: List<ConversationItem>) {
+            val item = items.filterIsInstance<ConversationItem.ConfirmationItem>().single { it.pendingId == pendingId }
+            assertEquals(ConfirmationStatus.APPROVED, item.status)
+            assertEquals(approvedAt, item.resolvedAt)
+        }
+        assertFalse(threadA in server.hub.published!!.threads)
+        check(server.hub.published!!.items)
+        check(client.request(ClientRequests.THREAD_READ, ThreadIdParams(threadA)).items)
+
+        client.request(ClientRequests.THREAD_SELECT, ThreadIdParams(threadB))
+        assertEquals(threadB, server.hub.published!!.activeSessionId)
+        check(server.hub.published!!.threads.getValue(threadA))
+        check(client.request(ClientRequests.THREAD_READ, ThreadIdParams(threadA)).items)
+
+        client.request(ClientRequests.THREAD_SELECT, ThreadIdParams(threadA))
+        assertFalse(threadA in server.hub.published!!.threads)
+        check(server.hub.published!!.items)
+        check(client.state.first { it.activeSessionId == threadA }.items)
+        check(client.request(ClientRequests.THREAD_READ, ThreadIdParams(threadA)).items)
+
+        client.request(ClientRequests.APPROVAL_RESPOND, ApprovalRespondParams(pendingId, ApprovalDecision.DENY))
+        withContext(dispatcher) { server.hub.backend.respondApproval(pendingId, ApprovalDecision.DENY) }
+        check(server.hub.published!!.items)
+        check(client.request(ClientRequests.THREAD_READ, ThreadIdParams(threadA)).items)
+    }
+
     private fun echoPlugin(log: MutableList<String>, feed: MutableStateFlow<String>) = object : CoreAppServerPlugin {
         override val id = "echo-plugin"
         override fun apply(ctx: CorePluginContext) {

@@ -50,15 +50,14 @@ internal object McpSecretsStore {
     fun legacyKey(id: String): String = id.filter { it.isLetterOrDigit() || it == '_' }
 
     fun legacyFile(context: Context, id: String): File? {
-        val stripped = legacyKey(id)
-        if (stripped.isEmpty()) return null
-        return File(secretsDir(context), "$stripped.json")
+        if (id.isEmpty()) return null
+        return File(secretsDir(context), "${legacyKey(id)}.json")
     }
 
     fun isLegacyFilenameColliding(id: String, configuredServerIds: Set<String>): Boolean {
+        if (id.isEmpty()) return false
         val key = legacyKey(id)
-        if (key.isEmpty()) return false
-        return (configuredServerIds + id).count { legacyKey(it) == key } >= 2
+        return (configuredServerIds + id).filter { it.isNotEmpty() }.count { legacyKey(it) == key } >= 2
     }
 
     fun serverFiles(context: Context, id: String): List<File>? {

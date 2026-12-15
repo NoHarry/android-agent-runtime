@@ -150,6 +150,9 @@ object McpToolCatalogs {
         loadMcpServers(context).firstOrNull { it.id == serverId && it.enabled }?.let { onServerSwitch(context, it, true) }
     }
 
+    /** Drops cached connection, tool catalog, and resources for [serverId] without triggering a network refresh. */
+    internal fun invalidate(serverId: String) = forget(serverId)
+
     private fun forget(serverId: String) {
         cache(serverId).invalidate()
         McpResourceCatalog.forget(serverId)

@@ -261,10 +261,9 @@ internal class RuntimeSessionRunner(
     }
 
     internal fun resolveConfirmation(pendingId: String, approve: Boolean) {
-        val id = pendingId.trim()
-        if (id.isEmpty()) return
+        if (pendingId.isBlank()) return
         val active = sessionCoordinator.activeSessionId
-        val record = registry.get(sessionCoordinator.transcripts.sessionWaitingFor(id, active) ?: active)
+        val record = registry.get(sessionCoordinator.transcripts.sessionWaitingFor(pendingId, active) ?: active)
         val runtime = record?.runtime
         val runId = record?.runId
         val sessionId = record?.sessionId
@@ -276,7 +275,7 @@ internal class RuntimeSessionRunner(
         }
         scope.launch {
             val external = record.request.requestId in externalRuns
-            val result = postRuntimeConfirmation(record.thread, id, approve,
+            val result = postRuntimeConfirmation(record.thread, pendingId, approve,
                 if (external) cc.noharry.agent.ApprovalScope.ONCE else confirmationMode().approvalScope())
             if (registry.getExact(sessionId, runId) == null) return@launch
             handleConfirmationPostResult(sessionId, result)

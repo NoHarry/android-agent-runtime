@@ -249,14 +249,21 @@ internal class InMemoryCoreBackend(
         followedThreads += threadId
         val items = readThread(threadId)
         val now = currentState()
-        publishState(now.copy(threads = now.threads + (threadId to items)))
+        val nextThreads = if (threadId == now.activeSessionId) {
+            now.threads - threadId
+        } else {
+            now.threads + (threadId to items)
+        }
+        if (nextThreads != now.threads) {
+            publishState(now.copy(threads = nextThreads))
+        }
         return items
     }
 
     override fun unfollowThread(threadId: String) {
         followedThreads -= threadId
         val now = currentState()
-        if (threadId in now.threads && threadId !in activeTurns) {
+        if (threadId in now.threads && (threadId == now.activeSessionId || threadId !in activeTurns)) {
             publishState(now.copy(threads = now.threads - threadId))
         }
     }
@@ -364,31 +371,50 @@ internal class InMemoryCoreBackend(
     }
 
     override fun respondApproval(pendingId: String, decision: ApprovalDecision) {
+        if (pendingId.isBlank()) return
         approvalLock.withLock {
             val status = if (decision == ApprovalDecision.APPROVE) ConfirmationStatus.APPROVED else ConfirmationStatus.DENIED
             val resolvedAt = PlatformClock.currentTimeMillis()
             val now = currentState()
-            var changed = false
-            val update = { items: List<ConversationItem> ->
-                items.map { item ->
-                    if (item is ConversationItem.ConfirmationItem &&
-                        item.pendingId == pendingId &&
-                        item.status == ConfirmationStatus.PENDING
-                    ) {
-                        changed = true
-                        item.copy(status = status, resolvedAt = resolvedAt)
-                    } else {
-                        item
-                    }
-                }
+            val activeId = now.activeSessionId
+            val activeSource = if (activeId.isNotEmpty() && activeId in threadItems) readThread(activeId) else now.items
+            val updatedActive = updatePendingConfirmation(activeSource, pendingId, status, resolvedAt)
+            val updatedThreads = LinkedHashMap<String, List<ConversationItem>>()
+            val changedBackground = LinkedHashSet<String>()
+            now.threads.forEach { (tid, fallbackItems) ->
+                if (tid == activeId) return@forEach
+                val source = if (tid in threadItems) readThread(tid) else fallbackItems
+                val updated = updatePendingConfirmation(source, pendingId, status, resolvedAt)
+                if (updated !== source) changedBackground += tid
+                updatedThreads[tid] = updated
             }
-            val updatedActive = update(now.items)
-            val updatedThreads = now.threads.mapValues { (_, items) -> update(items) }
-            if (!changed) return@withLock
-            if (now.activeSessionId.isNotEmpty()) threadItems[now.activeSessionId] = updatedActive.toMutableList()
-            updatedThreads.forEach { (tid, items) -> threadItems[tid] = items.toMutableList() }
+            val activeChanged = updatedActive !== activeSource
+            if (!activeChanged && changedBackground.isEmpty()) return@withLock
+            if (activeId.isNotEmpty() && activeChanged) threadItems[activeId] = updatedActive.toMutableList()
+            changedBackground.forEach { tid -> threadItems[tid] = updatedThreads.getValue(tid).toMutableList() }
             publishState(now.copy(items = updatedActive, threads = updatedThreads))
         }
+    }
+
+    private fun updatePendingConfirmation(
+        items: List<ConversationItem>,
+        pendingId: String,
+        status: ConfirmationStatus,
+        resolvedAt: Long,
+    ): List<ConversationItem> {
+        var changed = false
+        val updated = items.map { item ->
+            if (item is ConversationItem.ConfirmationItem &&
+                item.pendingId == pendingId &&
+                item.status == ConfirmationStatus.PENDING
+            ) {
+                changed = true
+                item.copy(status = status, resolvedAt = resolvedAt)
+            } else {
+                item
+            }
+        }
+        return if (changed) updated else items
     }
 
     override fun setRun(params: RunSettingsParams) {
@@ -666,7 +692,7 @@ internal class InMemoryCoreBackend(
         }
         val isActive = turn.threadId == now.activeSessionId
         val liveItems = readThread(turn.threadId)
-        val nextThreads = if (isActive) liveBackgroundThreads(now.activeSessionId, now.threads) else now.threads + (turn.threadId to liveItems)
+        val nextThreads = liveBackgroundThreads(now.activeSessionId, now.threads)
         publishState(
             now.copy(
                 sessions = sessions,
@@ -688,7 +714,11 @@ internal class InMemoryCoreBackend(
         val now = currentState()
         val isActive = threadId == now.activeSessionId
         val liveItems = readThread(threadId)
-        val nextThreads = if (isActive) now.threads else now.threads + (threadId to liveItems)
+        val nextThreads = if (isActive) {
+            now.threads - threadId
+        } else {
+            (now.threads - now.activeSessionId) + (threadId to liveItems)
+        }
         publishState(
             now.copy(
                 items = if (isActive) liveItems else now.items,
@@ -715,8 +745,8 @@ internal class InMemoryCoreBackend(
         val runResult = RunResult(outcome, (completedAt - turn.startedAt).coerceAtLeast(0L))
         val nextThreads = when {
             isActive -> liveBackgroundThreads(now.activeSessionId, now.threads)
-            turn.threadId in followedThreads -> now.threads + (turn.threadId to readThread(turn.threadId))
-            else -> now.threads - turn.threadId
+            turn.threadId in followedThreads -> (now.threads - now.activeSessionId) + (turn.threadId to readThread(turn.threadId))
+            else -> now.threads - turn.threadId - now.activeSessionId
         }
         publishState(
             now.copy(

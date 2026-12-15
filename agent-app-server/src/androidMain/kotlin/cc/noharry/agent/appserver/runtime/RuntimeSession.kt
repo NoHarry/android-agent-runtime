@@ -722,23 +722,22 @@ internal object RuntimeSession {
         notifyChanged()
     }
     /** Adds or edits a configured MCP server; returns why it was refused or cleanup failed, or null once saved. */
-    fun saveMcpServer(context: Context, draft: McpServerDraft): Finding? {
+    fun saveMcpServer(
+        context: Context,
+        draft: McpServerDraft,
+        commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+        restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
+    ): Finding? {
         val app = context.applicationContext
-        return when (val result = saveMcpServerDraft(app, draft)) {
-            is McpSaveResult.Rejected -> result.finding
+        return when (val result = saveMcpServerDraft(app, draft, commitServers = commitServers, restoreRawServers = restoreRawServers)) {
+            is McpSaveResult.Rejected -> { draft.id?.let(McpToolCatalogs::invalidate); result.finding }
             is McpSaveResult.CleanupFailed -> {
-                mcpProviders = loadMcpProviders(app)
-                McpToolCatalogs.onServerChanged(app, result.id)
-                status = "MCP saved with cleanup failure: ${draft.label.trim()}"
-                notifyChanged()
-                result.finding
+                mcpProviders = loadMcpProviders(app); McpToolCatalogs.onServerChanged(app, result.id)
+                status = "MCP saved with cleanup failure: ${draft.label.trim()}"; notifyChanged(); result.finding
             }
             is McpSaveResult.Saved -> {
-                mcpProviders = loadMcpProviders(app)
-                McpToolCatalogs.onServerChanged(app, result.id)
-                status = "MCP saved: ${draft.label.trim()}"
-                notifyChanged()
-                null
+                mcpProviders = loadMcpProviders(app); McpToolCatalogs.onServerChanged(app, result.id)
+                status = "MCP saved: ${draft.label.trim()}"; notifyChanged(); null
             }
         }
     }
@@ -746,27 +745,28 @@ internal object RuntimeSession {
     internal fun reloadMcpProviders(context: Context) { mcpProviders = loadMcpProviders(context.applicationContext); notifyChanged() }
     internal fun invalidateMcpProviders() { mcpProviders = emptyList() }
     /** Deletes a configured MCP server and its stored token; throws STORAGE_FAILED if credential deletion fails. */
-    fun deleteMcpServer(context: Context, id: String) {
+    fun deleteMcpServer(
+        context: Context,
+        id: String,
+        commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+        restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
+    ) {
         val app = context.applicationContext
         val label = mcpProviders.firstOrNull { it.id == id }?.label ?: id
-        when (val result = deleteMcpServerChecked(app, id)) {
+        when (val result = deleteMcpServerChecked(app, id, commitServers = commitServers, restoreRawServers = restoreRawServers)) {
             McpDeleteResult.NotFound -> return
             is McpDeleteResult.Failed -> {
-                McpToolCatalogs.onServerChanged(app, id)
-                mcpProviders = loadMcpProviders(app)
-                status = "MCP delete failed: $label"
-                notifyChanged()
+                McpToolCatalogs.invalidate(id)
+                val reloaded = loadMcpProviders(app)
+                if (mcpProviders.none { it.id == id } || reloaded.any { it.id == id }) mcpProviders = reloaded
+                status = "MCP delete failed: $label"; notifyChanged()
                 throw cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException(
-                    cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes.STORAGE_FAILED,
-                    result.reason,
-                    findingData(result.finding),
+                    cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes.STORAGE_FAILED, result.reason, findingData(result.finding),
                 )
             }
             McpDeleteResult.Deleted -> {
-                McpToolCatalogs.onServerChanged(app, id)
-                mcpProviders = loadMcpProviders(app)
-                status = "MCP removed: $label"
-                notifyChanged()
+                McpToolCatalogs.onServerChanged(app, id); mcpProviders = loadMcpProviders(app)
+                status = "MCP removed: $label"; notifyChanged()
             }
         }
     }

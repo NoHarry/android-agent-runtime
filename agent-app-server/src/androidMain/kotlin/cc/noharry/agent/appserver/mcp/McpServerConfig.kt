@@ -57,9 +57,11 @@ private data class McpUpdateContext(
     val targetOrigin: String,
     val draft: McpServerDraft,
     val headers: Map<String, String>,
+    val previousRaw: String?,
     val updatedServers: List<McpServer>,
     val allServerIds: Set<String>,
     val commitServers: (Context, List<McpServer>) -> Boolean,
+    val restoreRawServers: (Context, String?) -> Boolean,
     val deleteSecretFile: (File) -> Boolean,
     val writeSecretBytes: (File, ByteArray) -> Unit,
 )
@@ -71,8 +73,10 @@ internal fun saveMcpServerDraft(
     commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
     deleteSecretFile: (File) -> Boolean = File::delete,
     writeSecretBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
+    restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
 ): McpSaveResult {
-    val servers = loadMcpServers(context)
+    val previousRaw = readRawMcpServersPreference(context)
+    val servers = previousRaw?.let(::parseMcpServers).orEmpty()
     val existing = draft.id?.let { id ->
         servers.firstOrNull { it.id == id }
             ?: return McpSaveResult.Rejected(context.getString(R.string.mcp_server_deleted))
@@ -81,8 +85,9 @@ internal fun saveMcpServerDraft(
     val headers = parseMcpHeaders(context, draft.headers)
         .getOrElse { return McpSaveResult.Rejected(it.message.orEmpty()) }
     val server = McpServer(
-        id = existing?.id ?: draft.preferredId?.takeIf { id -> servers.none { it.id == id } && id !in fixedProviderIds() && id !in packagesToolServers() }
-            ?: newMcpServerId(draft.label, servers),
+        id = existing?.id ?: draft.preferredId?.takeIf { id ->
+            id.isNotEmpty() && servers.none { it.id == id } && id !in fixedProviderIds() && id !in packagesToolServers()
+        } ?: newMcpServerId(draft.label, servers),
         label = draft.label.trim(),
         kind = draft.kind,
         enabled = existing?.enabled ?: true,
@@ -93,8 +98,8 @@ internal fun saveMcpServerDraft(
     val updatedServers = if (existing == null) servers + server else servers.map { if (it.id == server.id) server else it }
     val allServerIds = (servers.map { it.id } + server.id).toSet()
     val update = McpUpdateContext(
-        existing, server, targetOrigin, draft, headers, updatedServers, allServerIds,
-        commitServers, deleteSecretFile, writeSecretBytes,
+        existing, server, targetOrigin, draft, headers, previousRaw, updatedServers, allServerIds,
+        commitServers, restoreRawServers, deleteSecretFile, writeSecretBytes,
     )
     return persistMcpServerUpdate(context, update)
 }
@@ -126,10 +131,10 @@ private fun persistWithExplicitClear(context: Context, update: McpUpdateContext)
         return McpSaveResult.Rejected(attempt.error)
     }
     if (!update.commitServers(context, update.updatedServers)) {
-        val rollbackError = McpSecrets.rollbackBackups(
-            context, serverId, backups, update.deleteSecretFile, update.writeSecretBytes,
-        )
-        return McpSaveResult.Rejected(rollbackError ?: context.getString(R.string.mcp_token_save_failed))
+        val reason = rollbackFailedServerCommit(context, serverId, update.previousRaw, update.restoreRawServers) {
+            McpSecrets.rollbackBackups(context, serverId, backups, update.deleteSecretFile, update.writeSecretBytes)
+        }
+        return McpSaveResult.Rejected(reason)
     }
     McpHttpClients.close(serverId)
     return McpSaveResult.Saved(serverId)
@@ -159,7 +164,7 @@ private fun persistWithoutSecretMutation(
         }
         McpSecrets.ReadResult.Missing -> Unit
     }
-    return commitOrReject(context, update.server.id, update.updatedServers, update.commitServers)
+    return commitOrReject(context, update)
 }
 
 private fun persistWithReplacementSecrets(
@@ -189,10 +194,12 @@ private fun persistWithReplacementSecrets(
     McpSecrets.saveForOrigin(context, serverId, update.targetOrigin, secrets, update.writeSecretBytes)
         ?.let { return McpSaveResult.Rejected(it) }
     if (!update.commitServers(context, update.updatedServers)) {
-        val rollbackError = McpSecrets.rollbackOriginWrite(
-            context, serverId, update.targetOrigin, backup.bytes, update.deleteSecretFile, update.writeSecretBytes,
-        )
-        return McpSaveResult.Rejected(rollbackError ?: context.getString(R.string.mcp_token_save_failed))
+        val reason = rollbackFailedServerCommit(context, serverId, update.previousRaw, update.restoreRawServers) {
+            McpSecrets.rollbackOriginWrite(
+                context, serverId, update.targetOrigin, backup.bytes, update.deleteSecretFile, update.writeSecretBytes,
+            )
+        }
+        return McpSaveResult.Rejected(reason)
     }
     McpHttpClients.close(serverId)
     val cleanupError = McpSecrets.clearOtherOrigins(
@@ -219,15 +226,30 @@ private fun restoreDeletedSubset(
     return McpSecrets.rollbackBackups(context, serverId, toRestore, deleteSecretFile, writeSecretBytes)
 }
 
-private fun commitOrReject(
+private fun commitOrReject(context: Context, update: McpUpdateContext): McpSaveResult =
+    if (update.commitServers(context, update.updatedServers)) {
+        McpSaveResult.Saved(update.server.id)
+    } else {
+        McpSaveResult.Rejected(
+            rollbackFailedServerCommit(context, update.server.id, update.previousRaw, update.restoreRawServers),
+        )
+    }
+
+private fun rollbackFailedServerCommit(
     context: Context,
     serverId: String,
-    updatedServers: List<McpServer>,
-    commitServers: (Context, List<McpServer>) -> Boolean,
-): McpSaveResult = if (commitServers(context, updatedServers)) {
-    McpSaveResult.Saved(serverId)
-} else {
-    McpSaveResult.Rejected(context.getString(R.string.mcp_token_save_failed))
+    previousRaw: String?,
+    restoreRawServers: (Context, String?) -> Boolean,
+    rollbackSecrets: () -> String? = { null },
+): String {
+    val prefsRestored = runCatching { restoreRawServers(context, previousRaw) }.getOrDefault(false)
+    val secretsRollbackError = rollbackSecrets()
+    McpToolCatalogs.invalidate(serverId)
+    return when {
+        secretsRollbackError != null -> secretsRollbackError
+        !prefsRestored -> context.getString(R.string.mcp_server_rollback_failed)
+        else -> context.getString(R.string.mcp_token_save_failed)
+    }
 }
 
 /** Removes a server and its stored credentials, checking and reporting deletion or rollback failures. */
@@ -237,8 +259,10 @@ internal fun deleteMcpServerChecked(
     commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
     deleteSecretFile: (File) -> Boolean = File::delete,
     writeSecretBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
+    restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
 ): McpDeleteResult {
-    val servers = loadMcpServers(context)
+    val previousRaw = readRawMcpServersPreference(context)
+    val servers = previousRaw?.let(::parseMcpServers).orEmpty()
     if (servers.none { it.id == id && it.deletable }) return McpDeleteResult.NotFound
     val configuredIds = servers.mapTo(HashSet()) { it.id }
     val backups = McpSecrets.captureAllBackups(context, id, configuredIds)
@@ -250,8 +274,10 @@ internal fun deleteMcpServerChecked(
         return McpDeleteResult.Failed(attempt.error)
     }
     if (!commitServers(context, servers.filterNot { it.id == id })) {
-        val rollbackError = McpSecrets.rollbackBackups(context, id, backups, deleteSecretFile, writeSecretBytes)
-        return McpDeleteResult.Failed(rollbackError ?: context.getString(R.string.mcp_token_save_failed))
+        val reason = rollbackFailedServerCommit(context, id, previousRaw, restoreRawServers) {
+            McpSecrets.rollbackBackups(context, id, backups, deleteSecretFile, writeSecretBytes)
+        }
+        return McpDeleteResult.Failed(reason)
     }
     McpHttpClients.close(id)
     return McpDeleteResult.Deleted
@@ -264,13 +290,26 @@ internal fun deleteMcpServerConfig(
     commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
     deleteSecretFile: (File) -> Boolean = File::delete,
     writeSecretBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
-): Boolean = deleteMcpServerChecked(context, id, commitServers, deleteSecretFile, writeSecretBytes) is McpDeleteResult.Deleted
+    restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
+): Boolean = deleteMcpServerChecked(context, id, commitServers, deleteSecretFile, writeSecretBytes, restoreRawServers) is McpDeleteResult.Deleted
 
 /** False when [id] is not a configured server. */
-internal fun setMcpServerEnabled(context: Context, id: String, enabled: Boolean): Boolean {
-    val servers = loadMcpServers(context)
+internal fun setMcpServerEnabled(
+    context: Context,
+    id: String,
+    enabled: Boolean,
+    commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+    restoreRawServers: (Context, String?) -> Boolean = ::restoreRawMcpServersPreference,
+): Boolean {
+    val previousRaw = readRawMcpServersPreference(context)
+    val servers = previousRaw?.let(::parseMcpServers).orEmpty()
     if (servers.none { it.id == id }) return false
-    return storeMcpServers(context, servers.map { if (it.id == id) it.copy(enabled = enabled) else it })
+    val committed = commitServers(context, servers.map { if (it.id == id) it.copy(enabled = enabled) else it })
+    if (!committed) {
+        runCatching { restoreRawServers(context, previousRaw) }
+        McpToolCatalogs.invalidate(id)
+    }
+    return committed
 }
 
 internal fun validateMcpDraft(context: Context, draft: McpServerDraft, existing: McpServer?): String? = when {
@@ -319,24 +358,33 @@ internal fun newMcpServerId(label: String, servers: List<McpServer>, packages: S
     return generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base$it" }.first { it !in taken }
 }
 
-private fun storeMcpServers(context: Context, servers: List<McpServer>): Boolean {
-    val json = buildJsonArray {
-        servers.forEach { server ->
-            add(
-                buildJsonObject {
-                    put("id", server.id)
-                    put("label", server.label)
-                    put("kind", server.kind.name)
-                    put("enabled", server.enabled)
-                    put("url", server.url)
-                },
-            )
-        }
+internal fun encodeMcpServers(servers: List<McpServer>): String = buildJsonArray {
+    servers.forEach { server ->
+        add(
+            buildJsonObject {
+                put("id", server.id)
+                put("label", server.label)
+                put("kind", server.kind.name)
+                put("enabled", server.enabled)
+                put("url", server.url)
+            },
+        )
     }
-    return context.getSharedPreferences(MCP_SERVER_PREFS, Context.MODE_PRIVATE)
+}.toString()
+
+internal fun storeMcpServers(context: Context, servers: List<McpServer>): Boolean =
+    context.getSharedPreferences(MCP_SERVER_PREFS, Context.MODE_PRIVATE)
         .edit()
-        .putString(KEY_SERVERS, json.toString())
+        .putString(KEY_SERVERS, encodeMcpServers(servers))
         .commit()
+
+private fun readRawMcpServersPreference(context: Context): String? =
+    context.getSharedPreferences(MCP_SERVER_PREFS, Context.MODE_PRIVATE).getString(KEY_SERVERS, null)
+
+internal fun restoreRawMcpServersPreference(context: Context, previousRaw: String?): Boolean {
+    val editor = context.getSharedPreferences(MCP_SERVER_PREFS, Context.MODE_PRIVATE).edit()
+    if (previousRaw == null) editor.remove(KEY_SERVERS) else editor.putString(KEY_SERVERS, previousRaw)
+    return editor.commit()
 }
 
 internal fun parseMcpServers(text: String): List<McpServer>? {

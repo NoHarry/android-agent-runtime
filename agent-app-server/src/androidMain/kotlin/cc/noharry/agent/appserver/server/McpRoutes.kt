@@ -50,9 +50,9 @@ internal class McpRoutes(private val app: Context) : RouteModule {
     private fun secretsOf(server: cc.noharry.agent.appserver.protocol.McpServer, configuredIds: Set<String>): McpSecretsView =
         when (val inspected = McpSecrets.inspectForServer(app, server.id, server.url, configuredIds)) {
             is McpSecrets.ReadResult.Loaded -> inspected.stored.toSecretsView()
-            is McpSecrets.ReadResult.LegacyMigrationRequired ->
-                if (inspected.colliding) McpSecretsView() else inspected.stored.toSecretsView()
-            is McpSecrets.ReadResult.Unreadable, McpSecrets.ReadResult.Missing -> McpSecretsView()
+            is McpSecrets.ReadResult.LegacyMigrationRequired,
+            is McpSecrets.ReadResult.Unreadable,
+            McpSecrets.ReadResult.Missing -> McpSecretsView()
         }
 
     private fun McpSecrets.Stored.toSecretsView(): McpSecretsView =

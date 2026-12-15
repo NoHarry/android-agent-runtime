@@ -35,5 +35,6 @@
     <string name="mcp_secrets_migration_required">已保存的凭据是旧格式，需要重新填写或清除</string>
     <string name="mcp_secrets_ambiguous_legacy">旧格式凭据与其他服务器冲突，请重新填写凭据</string>
     <string name="mcp_secrets_rollback_failed">服务器保存失败，且没能恢复原来的凭据</string>
+    <string name="mcp_server_rollback_failed">服务器保存失败，且没能恢复原来的服务器设置</string>
     <string name="mcp_secrets_old_origin_cleanup_failed">服务器已保存，但没能清除旧的凭据</string>
 </resources>
