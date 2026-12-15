@@ -124,8 +124,10 @@ internal class ToolProviderRegistry(
         )
     }
 
-    internal suspend fun resolveToolRef(qualifiedName: String, context: MaterializerContext): McpToolRef? =
-        snapshot(context).tool(qualifiedName)
+    // Recompute qualified names in registration order, including collisions. A provider may have
+    // invalidated its own listing while both the session and environment snapshots are still cached.
+    internal suspend fun resolveForConfirmation(qualifiedName: String, context: MaterializerContext): McpToolRef? =
+        buildSnapshot(context, refresh = true).tool(qualifiedName)
 
     internal suspend fun callResolvedTool(
         ref: McpToolRef,
@@ -137,8 +139,9 @@ internal class ToolProviderRegistry(
     ): McpRoutedCallResult {
         val result = withProviderPermit(ref.provider) {
             val dispatchContext = beforeDispatchContext()
+            // Account for dispatch as soon as F3 succeeds, before the next cancellation point.
+            onBeforeDispatch()
             withContext(dispatchContext) {
-                onBeforeDispatch()
                 ref.provider.callTool(ref.originalToolName, argumentsJson, context.toMcpCallContext(operationId))
             }
         }
@@ -229,7 +232,7 @@ internal class ToolProviderRegistry(
         }
     }
 
-    private suspend fun buildSnapshot(context: MaterializerContext): McpCatalogSnapshot {
+    private suspend fun buildSnapshot(context: MaterializerContext, refresh: Boolean = false): McpCatalogSnapshot {
         val started = PlatformClock.monotonicNanos()
         val timings = linkedMapOf<String, Long>()
         val qualifiedCounts = linkedMapOf<String, Int>()
@@ -240,7 +243,7 @@ internal class ToolProviderRegistry(
             providers.mapIndexed { index, provider ->
                 async(KernelIoDispatcher) {
                     val measurements = linkedMapOf<String, Long>()
-                    providerCatalog(index, provider, context, measurements) to measurements
+                    providerCatalog(index, provider, context, measurements, refresh) to measurements
                 }
             }.awaitAll()
         }
@@ -272,10 +275,10 @@ internal class ToolProviderRegistry(
         provider: ToolProvider,
         context: MaterializerContext,
         timings: MutableMap<String, Long>,
+        refresh: Boolean,
     ): McpProviderCatalog {
-        val useEnvironmentCache = usesEnvironmentCatalogCache(provider)
-        val cacheKey = provider.catalogCacheKey(providerIndex)
-        if (useEnvironmentCache) {
+        val cacheKey = if (!refresh && usesEnvironmentCatalogCache(provider)) provider.catalogCacheKey(providerIndex) else null
+        if (cacheKey != null) {
             val cached = environmentProviderCatalogLock.withLock {
                 environmentProviderCatalogCache[cacheKey]
             }
@@ -299,9 +302,7 @@ internal class ToolProviderRegistry(
             ) to (descriptors != null)
         }
         val catalog = fetched.first
-        if (!useEnvironmentCache) {
-            return catalog
-        }
+        if (cacheKey == null) return catalog
         if (fetched.second) {
             environmentProviderCatalogLock.withLock {
                 if (cacheKey !in environmentProviderCatalogCache) {

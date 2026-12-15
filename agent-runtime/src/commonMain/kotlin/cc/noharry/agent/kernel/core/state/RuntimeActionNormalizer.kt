@@ -31,7 +31,7 @@ internal fun normalizeTransportResult(
         root.boolField("ok") != false &&
         root.boolField("isError") != true &&
         !isUnsatisfyingTransportCode(code)
-    val resolvedCommit = resolveCommitStatus(root, resolvedOk, explicitCommitStatus)
+    val resolvedCommit = resolveCommitStatus(root, explicitCommitStatus) ?: RuntimeCommitStatus.NOT_COMMITTED
     val status = resolveActionStatus(resolvedOk, resolvedCommit)
     val effectiveRetryable = if (resolvedCommit != RuntimeCommitStatus.NOT_COMMITTED) {
         false
@@ -48,41 +48,26 @@ internal fun normalizeTransportResult(
     )
 }
 
+/** A receipt is independent of the operation's success. Keep absence distinct from a negative receipt until retries end. */
 private fun resolveCommitStatus(
     root: JsonObject?,
-    resolvedOk: Boolean,
     explicitCommitStatus: RuntimeCommitStatus?,
-): RuntimeCommitStatus {
+): RuntimeCommitStatus? {
     val commitToken = root.stringField("commitStatus") ?: root.stringField("commit")
     if (explicitCommitStatus == RuntimeCommitStatus.UNKNOWN || commitToken == RuntimeCommitStatus.UNKNOWN.name) {
         return RuntimeCommitStatus.UNKNOWN
     }
-    val settledExplicit = when (explicitCommitStatus) {
-        RuntimeCommitStatus.COMMITTED,
-        RuntimeCommitStatus.NO_CHANGE_REQUIRED,
-        -> explicitCommitStatus
-        RuntimeCommitStatus.NOT_COMMITTED -> null
-        RuntimeCommitStatus.UNKNOWN -> RuntimeCommitStatus.UNKNOWN
-        null -> parseSettledCommitToken(commitToken)
-    }
-    if (settledExplicit != null) return settledExplicit
-    if (!resolvedOk) return RuntimeCommitStatus.NOT_COMMITTED
-    if (explicitCommitStatus != null) return explicitCommitStatus
     val committed = root.boolField("committed") ?: root.boolField("writeCommitted")
-    val noop = root.boolField("noop")
-    return when {
-        noop == true && committed == true -> RuntimeCommitStatus.NO_CHANGE_REQUIRED
-        committed == false || commitToken == RuntimeCommitStatus.NOT_COMMITTED.name ->
-            RuntimeCommitStatus.NOT_COMMITTED
-        committed == true -> RuntimeCommitStatus.COMMITTED
-        else -> RuntimeCommitStatus.NOT_COMMITTED
+    val reported = RuntimeCommitStatus.entries.firstOrNull { it.name == commitToken } ?: when (committed) {
+        true -> if (root.boolField("noop") == true) RuntimeCommitStatus.NO_CHANGE_REQUIRED else RuntimeCommitStatus.COMMITTED
+        false -> RuntimeCommitStatus.NOT_COMMITTED
+        null -> null
     }
-}
-
-private fun parseSettledCommitToken(token: String?): RuntimeCommitStatus? = when (token) {
-    RuntimeCommitStatus.COMMITTED.name -> RuntimeCommitStatus.COMMITTED
-    RuntimeCommitStatus.NO_CHANGE_REQUIRED.name -> RuntimeCommitStatus.NO_CHANGE_REQUIRED
-    else -> null
+    // A conflicting negative receipt cannot make a reported write safe to repeat.
+    if (explicitCommitStatus == RuntimeCommitStatus.NOT_COMMITTED && reported != null && reported != explicitCommitStatus) {
+        return RuntimeCommitStatus.UNKNOWN
+    }
+    return explicitCommitStatus ?: reported
 }
 
 private fun resolveActionStatus(
@@ -96,11 +81,8 @@ private fun resolveActionStatus(
     else -> RuntimeActionStatus.FAILED
 }
 
-internal fun jsonCommitStatus(resultJson: String): RuntimeCommitStatus? {
-    val root = resultJson.asJsonObject() ?: return null
-    val token = root.stringField("commitStatus") ?: root.stringField("commit") ?: return null
-    return RuntimeCommitStatus.entries.firstOrNull { it.name == token }
-}
+internal fun jsonCommitStatus(resultJson: String, explicitCommitStatus: RuntimeCommitStatus? = null): RuntimeCommitStatus? =
+    resolveCommitStatus(resultJson.asJsonObject(), explicitCommitStatus)
 
 internal fun TurnInputObservation.toRequiredOutcome(
     obligationId: String,
@@ -150,7 +132,7 @@ internal fun canonicalJsonElement(element: JsonElement): String = when (element)
 private fun String.asJsonObject(): JsonObject? =
     runCatching { Json.parseToJsonElement(this) as? JsonObject }.getOrNull()
 
-private fun isUnsatisfyingTransportCode(code: String?): Boolean {
+internal fun isUnsatisfyingTransportCode(code: String?): Boolean {
     val token = code?.uppercase() ?: return false
     return token in UNSATISFYING_TRANSPORT_CODES
 }

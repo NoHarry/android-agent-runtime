@@ -232,12 +232,9 @@ internal suspend fun validateConfirmedCandidate(
     }
     val isBackend = pending.toolUse.source == ToolSource.BACKEND || candidate.source == ToolSource.BACKEND
     val qualifiedName = pending.backendToolName ?: candidate.toolName
-    val liveRef = if (isBackend && mcpRegistry.isConfigured) {
-        mcpRegistry.resolveToolRef(qualifiedName, pending.context)
-    } else {
-        null
-    }
-    if (isBackend && mcpRegistry.isConfigured && liveRef == null && pending.approvedInvocation.hasFrozenBackendTarget()) {
+    val verifyBackend = isBackend && mcpRegistry.isConfigured
+    val liveRef = if (verifyBackend) mcpRegistry.resolveForConfirmation(qualifiedName, pending.context) else null
+    if (verifyBackend && liveRef == null && pending.approvedInvocation.hasFrozenBackendTarget()) {
         return ConfirmedCandidateValidation.Rejected(
             approvalDriftRejectedResult(
                 candidate.toolName,

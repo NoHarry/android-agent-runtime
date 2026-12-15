@@ -10,6 +10,7 @@ import cc.noharry.agent.TurnOptions
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.kernel.core.state.normalizeTransportResult
+import cc.noharry.agent.kernel.core.tools.ConcurrencyLimitedExecEngine
 import cc.noharry.agent.kernel.core.tools.DynamicToolEntry
 import cc.noharry.agent.kernel.core.tools.DynamicToolSet
 import cc.noharry.agent.kernel.core.tools.DynamicToolSource
@@ -20,21 +21,29 @@ import cc.noharry.agent.kernel.core.trace.NativePublicEventBuffer
 import cc.noharry.agent.runtime.AgentRuntimeBuilder
 import cc.noharry.agent.runtime.DefaultTraceRedactor
 import cc.noharry.agent.runtime.log.RecordBook
+import cc.noharry.agent.runtime.log.RecordingModel
 import cc.noharry.agent.runtime.log.RoundSurface
 import cc.noharry.agent.runtime.log.SpanRef
 import cc.noharry.agent.runtime.log.records.BlobSource
 import cc.noharry.agent.runtime.log.records.LoggedText
 import cc.noharry.agent.runtime.log.records.ToolCallRecord
+import cc.noharry.agent.runtime.log.records.ToolStartedRecord
 import cc.noharry.agent.runtime.log.toolNotStartedResult
 import cc.noharry.agent.spi.CompletionImpact
 import cc.noharry.agent.spi.EffectiveToolExecutionPolicy
+import cc.noharry.agent.spi.ExecEngine
+import cc.noharry.agent.spi.ExecRequest
+import cc.noharry.agent.spi.ExecResult
+import cc.noharry.agent.spi.ExecToolBridge
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.RuntimeActionOutcome
 import cc.noharry.agent.spi.RuntimeActionStatus
 import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.RuntimeHook
+import cc.noharry.agent.spi.ServiceAnswerCheck
 import cc.noharry.agent.spi.ToolAnnotations
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
@@ -58,14 +67,20 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -75,15 +90,19 @@ import org.junit.Test
 class Wave1SafetyAuditFixesTest {
 
     @Test
-    fun w1P1_1_confirmedExecutionRejectsRoutedTargetDriftAfterCatalogRebuild() = runBlocking {
-        assertCatalogDriftRejected("originalToolName") { provider ->
-            provider.descriptors.set(listOf(mutatingDescriptor("write/record", SCHEMA_A)))
-        }
+    fun w1P1_1_confirmationDetectsDriftWithBothRegistryCachesWarm() = runBlocking {
         assertCatalogDriftRejected("schemaSemantic") { provider ->
             provider.descriptors.set(listOf(mutatingDescriptor("write.record", SCHEMA_DIFFERENT)))
         }
         assertCatalogDriftRejected("policyDestructive") { provider ->
             provider.descriptors.set(listOf(mutatingDescriptor("write.record", SCHEMA_A, destructive = true)))
+        }
+    }
+
+    @Test
+    fun w1P1_1_confirmedExecutionRejectsRoutedTargetDrift() = runBlocking {
+        assertCatalogDriftRejected("originalToolName") { provider ->
+            provider.descriptors.set(listOf(mutatingDescriptor("write/record", SCHEMA_A)))
         }
         assertCatalogDriftRejected("toolEvicted") { provider ->
             provider.descriptors.set(emptyList())
@@ -129,6 +148,52 @@ class Wave1SafetyAuditFixesTest {
         assertTrue(res.resultJson, res.parsed.ok)
         assertEquals(1, originalCalls.get())
         assertEquals(0, swappedCalls.get())
+    }
+
+    @Test
+    fun w1P1_2_deferredDuplicateWrapperKeysAreRejectedBeforeHostRewrite() = runBlocking {
+        assertWrittenDuplicatesRejected("""{"name":"other","name":"$QUALIFIED_WRITE","arguments":{"value":"a"}}""")
+        assertWrittenDuplicatesRejected("""{"name":"$QUALIFIED_WRITE","arguments":{},"arguments":{"value":"a"}}""")
+    }
+
+    @Test
+    fun w1P1_2_deferredDuplicateArgumentKeysAreRejectedBeforeHostRewrite() = runBlocking {
+        assertWrittenDuplicatesRejected("""{"name":"$QUALIFIED_WRITE","arguments":{"value":"a","value":"b"}}""")
+        assertWrittenDuplicatesRejected("""{"name":"$QUALIFIED_WRITE","arguments":"{\"value\":\"a\",\"value\":\"b\"}"}""")
+    }
+
+    @Test
+    fun w1P1_2_directDuplicateKeysCannotBeHiddenByHostRewrite() = runBlocking {
+        assertWrittenDuplicatesRejected("""{"value":"a","value":"b"}""", QUALIFIED_WRITE)
+    }
+
+    private suspend fun assertWrittenDuplicatesRejected(raw: String, name: String = "call_tool") {
+        val provider = MutableCatalogProvider("srv", AtomicReference(listOf(mutatingDescriptor("write.record", SCHEMA_A)))) { _, _, _ ->
+            ToolCallResult(true, """{"ok":true,"committed":true}""")
+        }
+        val model = RecordingModel { index, _ ->
+            when (index) {
+                0 -> emit(ModelEvent.ToolCall("search", "search_tools", """{"query":"write.record"}"""))
+                1 -> emit(ModelEvent.ToolCall("duplicate", name, raw))
+                else -> emit(ModelEvent.TextDelta("Stopped."))
+            }
+            emit(ModelEvent.Completed)
+        }
+        val rewrites = AtomicInteger()
+        AgentRuntimeBuilder.create().model(model).inMemory().tools(provider).deferredBackendTools()
+            .toolArguments { call, written, _ ->
+                if (written.id == "duplicate") {
+                    rewrites.incrementAndGet()
+                    """{"value":"rewritten"}"""
+                } else call.argumentsJson
+            }.build().use { it.startThread().run("Write a record") }
+        assertEquals(0, rewrites.get())
+        assertEquals(0, provider.calls.get())
+        val messages = model.sent[2].messages.filter { it.toolCallId == "duplicate" }
+        assertEquals(raw, messages.single { it.role == "assistant" }.toolArgumentsJson)
+        val failure = messages.single { it.role == "tool" }.content
+        assertTrue(failure, failure.contains(RuntimeErrorCode.SCHEMA_VALIDATION_FAILED.wireCode))
+        assertTrue(failure, failure.contains("duplicate JSON"))
     }
 
     @Test
@@ -290,6 +355,107 @@ class Wave1SafetyAuditFixesTest {
     }
 
     @Test
+    fun w1P1_5_returnedTransportLossIsUnknownAfterRetryExhaustion() = runBlocking {
+        val loss = ToolCallResult(false, """{"ok":false,"code":"MCP_TRANSPORT_ERROR"}""", retryable = true)
+        val exhausted = runMutation(loss)
+        assertEquals(2, exhausted.calls)
+        assertEquals(RuntimeActionStatus.UNKNOWN, exhausted.action.status)
+        assertEquals(RuntimeCommitStatus.UNKNOWN, exhausted.action.commitStatus)
+        assertFalse(exhausted.action.retryable)
+        assertFailedReceipt(exhausted, RuntimeCommitStatus.UNKNOWN)
+
+        val negative = loss.copy(commitStatus = RuntimeCommitStatus.NOT_COMMITTED)
+        val jsonNegative = loss.copy(resultJson = """{"ok":false,"code":"MCP_TRANSPORT_ERROR","committed":false}""")
+        val denied = loss.copy(resultJson = """{"ok":false,"code":"DENIED"}""", retryable = false)
+        val answered = runMutation(loss, ServiceAnswerCheck { true })
+        assertEquals(1, answered.calls)
+        for (refusal in listOf(runMutation(negative), runMutation(jsonNegative), runMutation(denied), answered)) {
+            assertEquals(RuntimeActionStatus.FAILED, refusal.action.status)
+            assertEquals(RuntimeCommitStatus.NOT_COMMITTED, refusal.action.commitStatus)
+        }
+    }
+
+    @Test
+    fun w1P1_6_booleanReceiptsSurviveFailureAndSuppressRetries() = runBlocking {
+        val cases = listOf(
+            """{"ok":false,"code":"POST_NOTIFY_ERR","committed":true,"retryable":true}""" to RuntimeCommitStatus.COMMITTED,
+            """{"ok":false,"code":"POST_NOTIFY_ERR","writeCommitted":true,"retryable":true}""" to RuntimeCommitStatus.COMMITTED,
+            """{"ok":false,"code":"POST_NOTIFY_ERR","committed":true,"noop":true,"retryable":true}""" to RuntimeCommitStatus.NO_CHANGE_REQUIRED,
+        )
+        for ((json, expected) in cases) {
+            val normalized = normalizeTransportResult("o", "write.record", false, json, retryable = true)
+            assertEquals(RuntimeActionStatus.FAILED, normalized.status)
+            assertEquals(expected, normalized.commitStatus)
+            assertFalse(normalized.retryable)
+            val result = runMutation(ToolCallResult(false, json, retryable = true))
+            assertEquals(1, result.calls)
+            assertEquals(RuntimeActionStatus.FAILED, result.action.status)
+            assertEquals(expected, result.action.commitStatus)
+            assertFalse(result.action.retryable)
+            assertFailedReceipt(result, expected)
+        }
+    }
+
+    @Test
+    fun w1P1_6_conflictingReceiptsCannotEnableAnAutomaticRetry() = runBlocking {
+        val json = """{"ok":false,"code":"POST_NOTIFY_ERR","committed":true,"retryable":true}"""
+        val result = runMutation(ToolCallResult(false, json, retryable = true, commitStatus = RuntimeCommitStatus.NOT_COMMITTED))
+        assertEquals(1, result.calls)
+        assertEquals(RuntimeCommitStatus.UNKNOWN, result.action.commitStatus)
+        assertFailedReceipt(result, RuntimeCommitStatus.UNKNOWN)
+    }
+
+    @Test
+    fun w1P1_6_modelAndPostToolHookSeeNonRetryableReceiptsOnTransportSuccess() = runBlocking {
+        val failed = ToolCallResult(true, """{"ok":false,"code":"POST_NOTIFY_ERR","retryable":true}""")
+        for (status in listOf(RuntimeCommitStatus.COMMITTED, RuntimeCommitStatus.NO_CHANGE_REQUIRED, RuntimeCommitStatus.UNKNOWN)) {
+            assertFailedReceipt(runMutation(failed.copy(commitStatus = status)), status)
+        }
+        val booleanReceipt = failed.copy(resultJson = """{"ok":false,"code":"POST_NOTIFY_ERR","committed":true,"retryable":true}""")
+        assertFailedReceipt(runMutation(booleanReceipt), RuntimeCommitStatus.COMMITTED)
+        val timeout = failed.copy(resultJson = """{"code":"TIMEOUT","writeCommitted":true,"retryable":true}""")
+        assertFailedReceipt(runMutation(timeout), RuntimeCommitStatus.COMMITTED)
+    }
+
+    private fun assertFailedReceipt(result: MutationResult, expected: RuntimeCommitStatus) {
+        assertFalse(result.hook.ok)
+        assertFalse(result.hook.retryable)
+        assertEquals(result.modelJson, result.hook.resultJson)
+        val json = Json.parseToJsonElement(result.modelJson).jsonObject
+        assertEquals(JsonPrimitive(false), json["retryable"])
+        assertEquals(JsonPrimitive(expected.name), json["commitStatus"])
+    }
+
+    private data class MutationResult(
+        val calls: Int,
+        val action: RuntimeActionOutcome,
+        val modelJson: String,
+        val hook: ToolUseResult,
+    )
+
+    private suspend fun runMutation(
+        result: ToolCallResult,
+        serviceAnswer: ServiceAnswerCheck = ServiceAnswerCheck.NONE,
+    ): MutationResult {
+        val descriptor = mutatingDescriptor("write.record", SCHEMA_A, idempotent = true)
+        val provider = MutableCatalogProvider("srv", AtomicReference(listOf(descriptor))) { _, _, _ -> result }
+        val hooks = StubHookChain()
+        val ledger = RuntimeObligationLedger()
+        val controller = NativeToolUseController(
+            mcpRegistry = ToolProviderRegistry(listOf(provider)), workspace = null, hookChain = hooks,
+            obligationLedger = ledger, serviceAnswer = serviceAnswer,
+        )
+        val ctx = baseContext()
+        val toolSet = backendToolSet("srv", "write.record", QUALIFIED_WRITE, SCHEMA_A, requiresApproval = false, retryable = true)
+        val messages = mutableListOf<ModelMessage>()
+        controller.handleBackendTool(
+            ModelEvent.ToolCall("c", QUALIFIED_WRITE, """{"value":"ok"}"""), messages, ctx, NativeLoopSummaryBuilder(),
+            NativePublicEventBuffer(ctx.runId, DefaultTraceRedactor), toolSet, null,
+        )
+        return MutationResult(provider.calls.get(), ledger.snapshot().single(), messages.single { it.role == "tool" }.content, hooks.post.single())
+    }
+
+    @Test
     fun w1P1_6_explicitCommittedAndNoChangeRequiredRetainedOnFailureAndSuppressAutoRetry() = runBlocking {
         val cases = listOf(
             ToolCallResult(false, """{"ok":false,"code":"POST_NOTIFY_ERR","retryable":true}""", retryable = true, commitStatus = RuntimeCommitStatus.COMMITTED) to RuntimeCommitStatus.COMMITTED,
@@ -355,6 +521,53 @@ class Wave1SafetyAuditFixesTest {
             val replayedCodes = requireNotNull(replayed.completion).unresolvedCodes
             assertEquals(liveCodes.second, replayedCodes)
             assertTrue("replayed unresolvedCodes must redact secret: $replayedCodes", replayedCodes.none { it.contains("1234567890abcdef") })
+        }
+    }
+
+    @Test
+    fun w1P2_2_cancelledExecQueuedBehindSerializedEngineHasNoStartOrUnknownCloser() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val calls = AtomicInteger()
+        val engine = object : ExecEngine {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            override suspend fun run(request: ExecRequest, bridge: ExecToolBridge): ExecResult {
+                calls.incrementAndGet()
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        val book = RecordBook()
+        val span = SpanRef("exec", "turn")
+        val args = """{"code":"test"}"""
+        val controller = NativeToolUseController(
+            mcpRegistry = ToolProviderRegistry(), workspace = null, hookChain = StubHookChain(),
+            execEngine = ConcurrencyLimitedExecEngine(engine), toolExecutionLimiter = ToolExecutionLimiter(2),
+            beforeToolBody = { id, flush ->
+                assertTrue(flush)
+                book.append(ToolStartedRecord(id, "exec_js", source = DynamicToolSource.EXEC, readOnly = false), span)
+                EmptyCoroutineContext
+            },
+        )
+        fun exec(id: String) = launch(start = CoroutineStart.UNDISPATCHED) {
+            controller.handleExecTool(
+                ModelEvent.ToolCall(id, "exec_js", args), mutableListOf(), baseContext(), NativeLoopSummaryBuilder(),
+                NativePublicEventBuffer(baseContext().runId, DefaultTraceRedactor), DynamicToolSet(emptyList()),
+                LoopBudgetTracker(LoopBudgetConfig(), { 0L }), null,
+            )
+        }
+        val holder = exec("first")
+        try {
+            withTimeout(5_000) { entered.await() }
+            val call = book.append(ToolCallRecord(1L, 1, "queued", name = "exec_js", arguments = args), span)
+            val queued = exec("queued")
+            assertTrue(queued.isActive)
+            queued.cancelAndJoin()
+            assertEquals(1, calls.get())
+            assertEquals(1, book.records.count { it.type == "tool.started" })
+            val result = RoundSurface.result(call, book.records, cancelled = true, BlobSource.NONE)
+            assertFalse((result.content as LoggedText.Inline).text.contains("UNKNOWN"))
+        } finally {
+            holder.cancelAndJoin()
         }
     }
 
@@ -438,7 +651,6 @@ class Wave1SafetyAuditFixesTest {
     }
 
     private suspend fun assertCatalogDriftRejected(label: String, mutate: (MutableCatalogProvider) -> Unit) {
-        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
         val provider = MutableCatalogProvider(
             providerId = "srv",
             descriptors = AtomicReference(listOf(mutatingDescriptor("write.record", SCHEMA_A))),
@@ -454,8 +666,6 @@ class Wave1SafetyAuditFixesTest {
         val auth = controller.prepareBackendTool(event, ctx, toolSet) as ToolAuthorization.RequiresConfirmation
 
         mutate(provider)
-        registry.closeSession(ctx.sessionId)
-        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
 
         val res = controller.executeConfirmedToolUse(auth.pending, NativePublicEventBuffer(ctx.runId, DefaultTraceRedactor), toolSet)
         assertFalse("$label should be rejected", res.parsed.ok)
@@ -465,7 +675,6 @@ class Wave1SafetyAuditFixesTest {
     }
 
     private suspend fun assertServerIdDriftRejected() {
-        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
         val p1 = MutableCatalogProvider("srv.1", AtomicReference(listOf(mutatingDescriptor("op", SCHEMA_A)))) { _, _, _ -> ToolCallResult(true, """{"ok":true}""") }
         val p2 = MutableCatalogProvider("srv/1", AtomicReference(emptyList())) { _, _, _ -> ToolCallResult(true, """{"ok":true}""") }
         val registry = ToolProviderRegistry(listOf(p1, p2), trustLevels = mapOf("srv.1" to ToolExecutionTrustLevel.TRUSTED_FIRST_PARTY, "srv/1" to ToolExecutionTrustLevel.TRUSTED_FIRST_PARTY))
@@ -477,8 +686,6 @@ class Wave1SafetyAuditFixesTest {
 
         p1.descriptors.set(emptyList())
         p2.descriptors.set(listOf(mutatingDescriptor("op", SCHEMA_A)))
-        registry.closeSession(ctx.sessionId)
-        ToolProviderRegistry.clearEnvironmentProviderCatalogCacheForTests()
 
         val res = controller.executeConfirmedToolUse(auth.pending, NativePublicEventBuffer(ctx.runId, DefaultTraceRedactor), toolSet)
         assertFalse(res.parsed.ok)
@@ -700,7 +907,10 @@ class Wave1SafetyAuditFixesTest {
         private val onPre: suspend (ToolUse, HookContext) -> PreToolUseOutcome = { call, _ -> PreToolUseOutcome.Allowed(call) },
     ) : HookChainPort {
         override suspend fun preToolUseOutcome(call: ToolUse, context: HookContext): PreToolUseOutcome = onPre(call, context)
-        override suspend fun postToolUse(call: ToolUse, result: ToolUseResult, context: HookContext) = Unit
+        val post = mutableListOf<ToolUseResult>()
+        override suspend fun postToolUse(call: ToolUse, result: ToolUseResult, context: HookContext) {
+            post += result
+        }
         override suspend fun onRunStarted(context: HookContext) = Unit
         override suspend fun onRunFinished(result: cc.noharry.agent.spi.reliability.RuntimeResult, context: HookContext) = Unit
     }

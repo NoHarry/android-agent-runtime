@@ -231,22 +231,17 @@ internal class NativeToolUseController(
         thinkingSignature: String?,
     ): RoundOutcome? {
         val engine = execEngine ?: return finishDeniedToolUse(
-            event,
-            toolResults,
-            context,
-            publicEvents,
-            DynamicToolSource.EXEC,
-            execEngineNotConfiguredResult(),
-            reasoningContent,
-            thinkingSignature = thinkingSignature,
-            summaryBuilder,
+            event, toolResults, context, publicEvents, DynamicToolSource.EXEC, execEngineNotConfiguredResult(),
+            reasoningContent, thinkingSignature, summaryBuilder,
         )
         val request = execRequest(context.runId, toolUse.argumentsJson)
         val bridge = RuntimeExecToolBridge(context, summaryBuilder, publicEvents, toolSet, budgetTracker)
         val resultJson = try {
             val result = toolExecutionLimiter.withPermit {
-                val body = beforeToolBody(event.id, true)
-                publicEvents.inToolContext(body) { engine.run(request, bridge) }
+                engine.withEnginePermit { delegate ->
+                    val body = beforeToolBody(event.id, true)
+                    publicEvents.inToolContext(body) { delegate.run(request, bridge) }
+                }
             }
             if (result.ok) {
                 execSucceededResult(result.output)
@@ -266,15 +261,8 @@ internal class NativeToolUseController(
             summaryBuilder.recordBackendToolResult(event.name, resultJson)
         }
         return finishAllowedToolUse(
-            event = event,
-            toolResults = toolResults,
-            context = context,
-            publicEvents = publicEvents,
-            toolUse = toolUse,
-            source = DynamicToolSource.EXEC,
-            result = resultJson,
-            reasoningContent = reasoningContent,
-            thinkingSignature = thinkingSignature,
+            event, toolResults, context, publicEvents, toolUse, DynamicToolSource.EXEC, resultJson,
+            reasoningContent, thinkingSignature = thinkingSignature,
         )
     }
 
@@ -381,7 +369,7 @@ internal class NativeToolUseController(
             is ToolArgumentValidationResult.Valid -> Unit
         }
         val backendToolName = toolSet.backendToolName(event.name) ?: event.name
-        val liveRef = if (mcpRegistry.isConfigured) mcpRegistry.resolveToolRef(backendToolName, context) else null
+        val liveRef = if (mcpRegistry.isConfigured) mcpRegistry.toolRef(backendToolName, context) else null
         val executionPolicy = toolSet.executionPolicy(event.name) ?: liveRef?.executionPolicy
         val actionDescriptor = toolSet.actionDescriptor(event.name)
         val obligationId = obligationLedger.requiredObligationId(context.runId, actionDescriptor, event.argumentsJson)

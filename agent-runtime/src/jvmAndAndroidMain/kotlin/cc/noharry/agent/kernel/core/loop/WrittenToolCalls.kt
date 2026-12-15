@@ -2,6 +2,7 @@
 
 package cc.noharry.agent.kernel.core.loop
 
+import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.kernel.core.tools.DynamicToolSet
 import cc.noharry.agent.kernel.core.tools.unwrapCallTool
 import cc.noharry.agent.kernel.core.tools.withWireCalls
@@ -31,8 +32,15 @@ internal fun ToolArguments.takeUp(
     wireCalls: MutableMap<String, ModelEvent.ToolCall>,
     compared: MutableMap<String, ModelEvent.ToolCall>,
 ): ModelEvent.ToolCall {
+    // Keep ambiguous input intact for rejection. Parsing an object or rewriting it can erase duplicates.
+    if (hasDuplicateJsonKeys(written.argumentsJson)) return written
     val unwrapped = toolSet.unwrapCallTool(written)
     val asCalled = unwrapped ?: written
+    // call_tool also accepts a JSON string, whose keys were opaque to the outer scan.
+    if (unwrapped != null && hasDuplicateJsonKeys(unwrapped.argumentsJson)) {
+        wireCalls[written.id] = written
+        return unwrapped
+    }
     val arguments = forTool(asCalled, written, toolSet.schemaJson(asCalled.name))
     val call = if (arguments == asCalled.argumentsJson) asCalled else asCalled.copy(argumentsJson = arguments)
     if (call != written) wireCalls[call.id] = written

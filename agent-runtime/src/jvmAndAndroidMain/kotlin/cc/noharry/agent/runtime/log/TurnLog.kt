@@ -10,6 +10,7 @@ import cc.noharry.agent.kernel.core.loop.LoopBudgetSnapshot
 import cc.noharry.agent.kernel.core.tools.DynamicToolSet
 import cc.noharry.agent.kernel.core.tools.DynamicToolSource
 import cc.noharry.agent.kernel.core.tools.ToolActivationRecord
+import cc.noharry.agent.kernel.core.tools.cancelledToolResult
 import cc.noharry.agent.kernel.core.trace.PreparationTimings
 import cc.noharry.agent.runtime.ACTING_SUBAGENT_TOOL_NAMES
 import cc.noharry.agent.runtime.log.projections.HistoryProjection
@@ -65,6 +66,7 @@ import cc.noharry.agent.runtime.log.records.blobSource
 import cc.noharry.agent.runtime.log.records.putImage
 import cc.noharry.agent.runtime.reliability.ReliabilityJsonCodecs
 import cc.noharry.agent.spi.RuntimeActionOutcome
+import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelImage
 import cc.noharry.agent.spi.model.ModelMessage
@@ -74,6 +76,9 @@ import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.withLock
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -561,8 +566,8 @@ internal class TurnLog(
         )
     }
 
-    /** Appends the waiting `tool.started` of [callId], if any; the record, when it acts on something. */
-    private fun started(callId: String): LogRecord? {
+    /** Appends and returns the waiting `tool.started` of [callId], if any. */
+    private fun started(callId: String): ToolStartedRecord? {
         val start = synchronized(lock) { pendingStarts.remove(callId) } ?: return null
         // Prefetch has no tool body. Its pending start is actually appended here, at toolFinished.
         if (start.name == "prefetch_tools") preparation?.firstPrefetch()
@@ -571,32 +576,36 @@ internal class TurnLog(
             startedAt[callId] = System.nanoTime()
             startedSeqs[callId] = record.seq
         }
-        return record.takeIf { !start.readOnly }
+        return start
     }
 
     /** [event] returned [result] (`tool.result`), the raw content the model reads; its waiting start goes first. */
     fun toolFinished(event: ModelEvent.ToolCall, result: String, images: List<ModelImage> = emptyList()) = quietly {
         started(event.id)
+        toolResult(event.id, event.name, result, images)
+    }
+
+    private fun toolResult(callId: String, name: String, result: String, images: List<ModelImage>) {
         val started = synchronized(lock) {
-            startedSeqs.remove(event.id)
-            startedAt.remove(event.id)
+            startedSeqs.remove(callId)
+            startedAt.remove(callId)
         }
         val parsed = runCatching { Json.parseToJsonElement(result) as? JsonObject }.getOrNull()
         val record = append(
             ToolResultRecord(
-                callId = event.id,
-                name = event.name,
+                callId = callId,
+                name = name,
                 content = result,
                 images = images.map(::putImage),
                 ok = parsed.flag("ok") != false && parsed.flag("isError") != true,
                 code = parsed.text("code"),
                 status = parsed.text("status"),
                 durationMs = started?.let { (System.nanoTime() - it) / NANOS_PER_MILLI } ?: 0,
-                network = synchronized(lock) { networks.remove(event.id) },
-                file = fileChange(event.name, parsed),
+                network = synchronized(lock) { networks.remove(callId) },
+                file = fileChange(name, parsed),
             ),
         )
-        synchronized(lock) { results[event.id] = record.seq to result }
+        synchronized(lock) { results[callId] = record.seq to result }
     }
 
     /**
@@ -604,16 +613,23 @@ internal class TurnLog(
      * committed before the body runs (F3). The context the body runs in: the call ([ToolCallElement]), which a fact or
      * usage the tool's own code appends names (6.1).
      */
-    suspend fun beforeToolBody(callId: String): ToolCallElement {
+    suspend fun beforeToolBody(callId: String, flushBeforeCall: Boolean = false): ToolCallElement {
         failure?.let { throw it }
-        var target: LogRecord? = null
+        currentCoroutineContext().ensureActive()
+        var target: ToolStartedRecord? = null
         quietly { target = started(callId) }
         failure?.let { throw it }
         val element = ToolCallElement(log.store, log.threadId, span.span, span.turn, callId, synchronized(lock) { startedSeqs[callId] } ?: -1)
-        val acting = target ?: return element
-        if (log.durableSeq >= acting.seq) return element
+        val start = target ?: return element
         try {
-            log.flush(acting.seq)
+            if ((flushBeforeCall || !start.readOnly) && log.durableSeq < element.startedSeq) log.flush(element.startedSeq)
+            currentCoroutineContext().ensureActive()
+        } catch (cancelled: CancellationException) {
+            // F3 recorded intent, but the body never ran. Give live cancellation and repair an explicit result
+            // so neither infers an unknown outcome from the otherwise unpaired start.
+            val result = cancelledToolResult(start.name, RuntimeCommitStatus.NOT_COMMITTED.name)
+            quietly { toolResult(callId, start.name, result, emptyList()) }
+            throw cancelled
         } catch (failed: LogFailedException) {
             failure = failed
             throw failed

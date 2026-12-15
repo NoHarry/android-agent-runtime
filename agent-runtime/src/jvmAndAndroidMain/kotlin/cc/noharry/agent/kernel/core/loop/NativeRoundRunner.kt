@@ -19,6 +19,7 @@ import cc.noharry.agent.kernel.core.state.SESSION_MODEL_CALL_STATUS_CANCELLED
 import cc.noharry.agent.kernel.core.state.SESSION_MODEL_CALL_STATUS_COMPLETED
 import cc.noharry.agent.kernel.core.state.SESSION_MODEL_CALL_STATUS_FAILED
 import cc.noharry.agent.kernel.core.state.StoredModelCall
+import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
 import cc.noharry.agent.kernel.core.tools.BackendToolClassification
 import cc.noharry.agent.kernel.core.tools.CALL_TOOL_NAME
 import cc.noharry.agent.kernel.core.tools.DynamicToolRegistry
@@ -581,11 +582,13 @@ internal class NativeRoundRunner(
         if (event.isHostedWebSearchTool() && context.toolSet.sourceFor(event.name) == null) {
             return handleHostedWebSearchTool(event, context)
         }
-        // A call_tool call left as itself could not be unwrapped: no tool name, or arguments that are not an object.
+        // A wrapper left as call_tool was malformed, ambiguous, or rejected before unwrapping.
         if (event.name == CALL_TOOL_NAME && context.toolSet.defersBackendTools) {
             context.summaryBuilder.recordToolCall(event.name, event.argumentsJson)
             sessionRecorder.recordToolStarted(context.toolContext, event, source = null)
-            val result = context.toolSet.invalidCallToolResult(event)
+            val result = if (hasDuplicateJsonKeys(event.argumentsJson)) {
+                duplicateJsonKeysResult(event.name)
+            } else context.toolSet.invalidCallToolResult(event)
             sessionRecorder.recordToolFinished(context.toolContext, event, source = null, resultJson = result)
             context.toolResults.appendToolResult(event, result, context.nextReasoningContentForHistory(), context.thinkingSignature)
             return null

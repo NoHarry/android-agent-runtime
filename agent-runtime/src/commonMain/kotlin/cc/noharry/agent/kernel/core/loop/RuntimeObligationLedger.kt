@@ -35,6 +35,7 @@ internal class RuntimeObligationLedger(
     private var runSecret: String = Uuid.random().toString(),
     /** Hears every entry the ledger declares or changes, after the change (the run's log records it, `obligation`). */
     private val onChange: (RuntimeActionOutcome) -> Unit = {},
+    private val redactCode: (String) -> String = { it },
 ) {
     private val lock = PlatformReentrantLock()
     private val obligations = linkedMapOf<String, RuntimeActionOutcome>()
@@ -65,6 +66,8 @@ internal class RuntimeObligationLedger(
     }
 
     fun recordOutcome(outcome: RuntimeActionOutcome): RuntimeActionOutcome {
+        // Match credentials on the complete code. Filtering or cutting it first can leave an unrecognizable prefix.
+        val safeCode = outcome.safeCode?.let(redactCode)?.let { boundedToken(it, MAX_SAFE_CODE_CHARS) }
         var changed = false
         val recorded = lock.withLock {
             val prior = obligations[outcome.obligationId]
@@ -74,7 +77,7 @@ internal class RuntimeObligationLedger(
             val merged = outcome.copy(
                 obligationId = boundedToken(outcome.obligationId, MAX_OBLIGATION_ID_CHARS),
                 actionName = boundedToken(outcome.actionName.ifBlank { prior?.actionName.orEmpty() }, MAX_ACTION_NAME_CHARS),
-                safeCode = outcome.safeCode?.let { boundedToken(it, MAX_SAFE_CODE_CHARS) },
+                safeCode = safeCode,
             )
             changed = obligations.put(merged.obligationId, merged) != merged
             merged
@@ -101,14 +104,11 @@ internal class RuntimeObligationLedger(
     fun markCancelled() {
         val cancelled = lock.withLock {
             obligations.entries.filter { it.value.isRequiredUnresolved() }.mapNotNull { entry ->
-                val nextCommit = when {
-                    entry.value.commitStatus == RuntimeCommitStatus.UNKNOWN ||
-                        entry.value.status == RuntimeActionStatus.STARTED -> RuntimeCommitStatus.UNKNOWN
-                    else -> RuntimeCommitStatus.NOT_COMMITTED
-                }
-                val updated = entry.value.copy(
+                val current = entry.value
+                val inFlight = current.status == RuntimeActionStatus.STARTED && current.commitStatus == RuntimeCommitStatus.NOT_COMMITTED
+                val updated = current.copy(
                     status = RuntimeActionStatus.CANCELLED,
-                    commitStatus = nextCommit,
+                    commitStatus = if (inFlight) RuntimeCommitStatus.UNKNOWN else current.commitStatus,
                 )
                 if (updated == entry.value) null else updated.also { entry.setValue(it) }
             }

@@ -157,10 +157,16 @@ internal class ConcurrencyLimitedExecEngine(
     }
 
     override suspend fun run(request: ExecRequest, bridge: ExecToolBridge): ExecResult =
-        limiter.withPermit(delegate) {
-            delegate.run(request, bridge)
-        }
+        withDelegate { it.run(request, bridge) }
+
+    suspend fun <T> withDelegate(action: suspend (ExecEngine) -> T): T =
+        limiter.withPermit(delegate) { action(delegate) }
 }
+
+/** Run the start/flush and the body under one permit, including when the host supplies a serialized engine. */
+@OptIn(ExperimentalAgentRuntimeApi::class)
+internal suspend fun <T> ExecEngine.withEnginePermit(action: suspend (ExecEngine) -> T): T =
+    if (this is ConcurrencyLimitedExecEngine) withDelegate(action) else action(this)
 
 internal const val DEFAULT_MAX_CONCURRENT_MODEL_CALLS = 4
 

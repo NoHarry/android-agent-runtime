@@ -3,7 +3,6 @@
 package cc.noharry.agent.kernel.core.loop
 
 import cc.noharry.agent.kernel.core.state.hasDuplicateJsonKeys
-import cc.noharry.agent.kernel.core.state.jsonCommitStatus
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.tools.McpRoutedCallResult
 import cc.noharry.agent.kernel.core.tools.McpToolRef
@@ -13,12 +12,12 @@ import cc.noharry.agent.kernel.core.tools.callFailureMessage
 import cc.noharry.agent.kernel.core.tools.isCallFailure
 import cc.noharry.agent.kernel.core.tools.toolUseResult
 import cc.noharry.agent.kernel.core.tools.validateBackendToolArguments
+import cc.noharry.agent.mcp.MCP_TRANSPORT_CODE
 import cc.noharry.agent.spi.EffectiveToolExecutionPolicy
 import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
 import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ServiceAnswerCheck
-import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolSource
 import cc.noharry.agent.spi.ToolUse
@@ -162,24 +161,18 @@ internal suspend fun executeWithTransportLossRetry(
             return BackendOutcome(backendFailedResult(message, retryable = allowTransportRetry && error is Exception))
         } ?: return notFound()
         onAttemptRouted(routed)
-        val blocksRetry = routed.result.blocksAutomaticRetry()
-        val rawOutcome = routed.result.backendOutcome(serviceAnswer, allowRetryable = allowTransportRetry && !blocksRetry)
-        val settledCommit = rawOutcome.commitStatus ?: jsonCommitStatus(routed.result.resultJson)
-        val outcome = if (settledCommit != rawOutcome.commitStatus) rawOutcome.copy(commitStatus = settledCommit) else rawOutcome
-        val shouldRetryResult = !blocksRetry && !routed.result.success && !outcome.serviceAnswered && routed.result.retryable
-        if (attempt < maxAttempts && shouldRetryResult) continue
+        val outcome = routed.result.backendOutcome(serviceAnswer, allowRetryable = allowTransportRetry)
+        val failed = !routed.result.success && !outcome.serviceAnswered
+        if (attempt < maxAttempts && failed && routed.result.retryable && !outcome.commitStatus.blocksAutomaticRetry()) continue
         onFinalRouted(routed)
+        if (failed && outcome.commitStatus == null && mayMutate && wasDispatched() &&
+            backendToolCallResult(routed.result.resultJson).code == MCP_TRANSPORT_CODE
+        ) {
+            return failedWithReceipt(outcome.json, RuntimeCommitStatus.UNKNOWN)
+        }
         return outcome
     }
 }
-
-private fun ToolCallResult.blocksAutomaticRetry(): Boolean =
-    commitStatus.blocksRetry() || jsonCommitStatus(resultJson).blocksRetry()
-
-private fun RuntimeCommitStatus?.blocksRetry(): Boolean =
-    this == RuntimeCommitStatus.UNKNOWN ||
-        this == RuntimeCommitStatus.COMMITTED ||
-        this == RuntimeCommitStatus.NO_CHANGE_REQUIRED
 
 private fun Throwable.isTransportLossFailure(): Boolean = this is IOException
 

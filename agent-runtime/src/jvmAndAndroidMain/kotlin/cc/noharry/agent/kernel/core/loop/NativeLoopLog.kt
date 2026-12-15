@@ -55,8 +55,12 @@ internal class NativeLoopLog(
     var ended = false
         private set
 
-    /** The salt of the run's obligation ids, as its span records it. */
-    val ledgerSalt: String get() = log.ledgerSalt
+    fun newObligationLedger(): RuntimeObligationLedger =
+        RuntimeObligationLedger(
+            runSecret = log.ledgerSalt,
+            onChange = ::obligation,
+            redactCode = log.log.store.encoder.redactor::redactViewText,
+        )
 
     /** The run's own messages so far (`HistoryState.run`), images left out: what the loop's checks of its history read. */
     fun own(): List<ModelMessage> = log.history { state -> state.run(log.span.span).nodes.map { it.textMessage() } }
@@ -289,13 +293,7 @@ internal class NativeLoopLog(
     suspend fun beforeToolBody(
         callId: String,
         flushBeforeCall: Boolean = false,
-    ): kotlin.coroutines.CoroutineContext {
-        val element = log.beforeToolBody(callId)
-        if (flushBeforeCall && element.startedSeq >= 0 && log.log.durableSeq < element.startedSeq) {
-            log.log.flush(element.startedSeq)
-        }
-        return element
-    }
+    ): kotlin.coroutines.CoroutineContext = log.beforeToolBody(callId, flushBeforeCall)
 
     private fun ended(round: List<ModelMessage>, last: Pair<MessageOrigin, ModelMessage>?) {
         ended = true

@@ -87,7 +87,7 @@ internal class NativeToolLoop(
         ),
     )
     // The run's obligation ids take the salt its span records; every change of the ledger is logged.
-    private val obligationLedger = RuntimeObligationLedger(log.ledgerSalt, log::obligation)
+    private val obligationLedger = log.newObligationLedger()
 
     /**
      * Todo state must survive without a host-configured store: `update_todo` is a
