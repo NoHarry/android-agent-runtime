@@ -31,6 +31,7 @@ internal class SessionFields(val transcript: TranscriptStore) {
     fun storedItems(id: String) = pages[id]?.at(transcriptView())?.items.orEmpty()
     val admittedSessionIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val generation = java.util.concurrent.atomic.AtomicLong()
+    val ownershipGeneration = java.util.concurrent.atomic.AtomicLong() // selection/new/clear/active-delete only
     val deletedSessionIds = java.util.Collections.synchronizedSet(mutableSetOf<String>())
     val deletingDraftIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     val deletedDraftIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
@@ -79,6 +80,7 @@ internal fun defaultSessionScope() = CoroutineScope(SupervisorJob() + Dispatcher
 @OptIn(cc.noharry.agent.spi.InternalAgentRuntimeApi::class)
 internal fun sessionInvalidate(fields: SessionFields) = synchronized(fields) {
     fields.generation.incrementAndGet()
+    fields.ownershipGeneration.incrementAndGet()
     fields.scope?.coroutineContext?.get(Job)?.cancel()
     fields.scope = null
     fields.parentScope = null
@@ -102,7 +104,12 @@ internal fun sessionInvalidate(fields: SessionFields) = synchronized(fields) {
 }
 
 internal class SessionAdmin(private val fields: SessionFields) {
-    fun adoptActive(sessionId: String) { fields.activeSessionId = sessionId }
+    fun adoptActive(sessionId: String) {
+        if (fields.activeSessionId != sessionId) {
+            fields.activeSessionId = sessionId
+            fields.ownershipGeneration.incrementAndGet()
+        }
+    }
     fun attachStore(store: ConversationInputsCache) { fields.store = store; fields.list = store.list() }
     fun markDeleted(sessionId: String) { fields.deletedSessionIds.add(sessionId); fields.admittedSessionIds.remove(sessionId) }
     fun isDeleted(sessionId: String): Boolean = fields.isDeleted(sessionId)
@@ -150,6 +157,7 @@ internal fun sessionNew(fields: SessionFields, context: Context) {
     val previousDraft = fields.draftSession
     val createdId = newSessionId()
     fields.activeSessionId = createdId
+    fields.ownershipGeneration.incrementAndGet()
     fields.deletedSessionIds.remove(createdId)
     fields.abandonedDraftIds.remove(createdId)
     fields.draftSession = SessionSummary(createdId, NEW_SESSION_TITLE, System.currentTimeMillis(), turnCount = 0, compactedSummary = "")
@@ -168,6 +176,7 @@ internal fun sessionSelect(fields: SessionFields, context: Context, sessionId: S
     fields.deletedDraftIds.remove(sessionId)
     fields.abandonedDraftIds.remove(sessionId)
     fields.activeSessionId = sessionId
+    if (previous != sessionId) fields.ownershipGeneration.incrementAndGet()
     fields.transcripts.select(previous, sessionId, fields.transcripts.keepLoaded(previous)) { fields.storedItems(sessionId) }
     releasePrevious(fields, previous)
     if (abandoned != null) cleanupAbandonedDraft(fields, abandoned.sessionId)
@@ -277,6 +286,7 @@ internal fun sessionClearAll(fields: SessionFields, context: Context): RuntimeDa
 internal fun sessionSelectFallback(fields: SessionFields) {
     val previous = fields.activeSessionId
     fields.activeSessionId = fields.sessions.firstOrNull()?.sessionId ?: newSessionId()
+    fields.ownershipGeneration.incrementAndGet()
     fields.transcripts.select(previous, fields.activeSessionId, keepPrevious = false) { fields.storedItems(fields.activeSessionId) }
     startSelected(fields)
 }

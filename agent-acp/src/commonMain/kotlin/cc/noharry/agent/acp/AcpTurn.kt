@@ -28,9 +28,14 @@ internal class AcpTurn(
     private val messages: AcpAgentMessages,
     private val scope: CoroutineScope,
 ) {
+    private data class PendingText(val kind: String, val itemId: String, val text: String, val attemptId: String)
+
     private val streamed = mutableMapOf<String, Int>()
+    private val itemAttempts = mutableMapOf<String, String>()
+    private val pendingCompleted = mutableListOf<PendingText>()
     private val announced = mutableSetOf<String>()
-    private val said = mutableSetOf<String>()
+    private val saidByItem = mutableMapOf<String, String>()
+    private val invalidated = mutableSetOf<String>()
     private val asked = mutableSetOf<String>()
     private val toolStates = mutableMapOf<String, Pair<ItemStatus, Boolean>>()
     private var lastTool: ThreadItem.ToolCall? = null
@@ -38,11 +43,13 @@ internal class AcpTurn(
     suspend fun on(event: ThreadEvent) {
         when (event) {
             is ThreadEvent.ItemStarted -> started(event.item)
-            is ThreadEvent.ItemDelta -> delta(event.itemId, event.text)
+            is ThreadEvent.ItemDelta -> delta(event.itemId, event.text, event.attemptId)
             // Output so far comes with the completed call, not again with every update.
-            is ThreadEvent.ItemUpdated -> (event.item as? ThreadItem.ToolCall)?.let { tool(it.copy(output = null)) }
+            is ThreadEvent.ItemUpdated -> (event.item as? ThreadItem.ToolCall)?.let { flushAttempt(); tool(it.copy(output = null)) }
             is ThreadEvent.ItemCompleted -> completed(event.item, replay = false)
-            is ThreadEvent.OutputInvalidated -> event.itemIds.forEach { id -> kinds.remove(id); streamed.remove(id) }
+            is ThreadEvent.OutputInvalidated -> invalidate(event.attemptId, event.itemIds)
+            is ThreadEvent.UsageUpdated, is ThreadEvent.TurnCompleted -> flushAttempt()
+            is ThreadEvent.TurnFailed -> pendingCompleted.clear()
             else -> Unit
         }
     }
@@ -50,36 +57,104 @@ internal class AcpTurn(
     /** A stored item, as `session/load` replays it. */
     suspend fun replay(item: ThreadItem) = completed(item, replay = true)
 
+    private fun invalidate(attemptId: String, itemIds: List<String>) {
+        val ids = itemIds.toHashSet()
+        pendingCompleted.removeAll { it.attemptId == attemptId || it.itemId in ids }
+        ids.forEach { id ->
+            invalidated += id
+            kinds.remove(id)
+            streamed.remove(id)
+            itemAttempts.remove(id)
+            saidByItem.remove(id)
+        }
+    }
+
     private suspend fun started(item: ThreadItem) {
+        if (item.id in invalidated) return
         when (item) {
             is ThreadItem.AgentMessage -> text(MESSAGE, item.id, item.text)
             is ThreadItem.Reasoning -> text(THOUGHT, item.id, item.text)
-            is ThreadItem.ToolCall -> tool(item)
-            is Approval -> askPermission(item)
+            is ThreadItem.ToolCall -> { flushAttempt(); tool(item) }
+            is Approval -> { flushAttempt(); askPermission(item) }
             // A question asked while the turn goes on shows when it is asked, not when it has lapsed.
-            is Question -> if (item.async && asked.add(item.id)) chunk(MESSAGE, item.id, question(item))
+            is Question -> {
+                flushAttempt()
+                if (item.async && asked.add(item.id)) chunk(MESSAGE, item.id, question(item))
+            }
             else -> Unit
         }
     }
 
-    private suspend fun delta(itemId: String, text: String) {
+    private suspend fun delta(itemId: String, text: String, attemptId: String?) {
+        if (itemId in invalidated) return
         val kind = kinds[itemId] ?: return
+        if (attemptId != null) {
+            // ACP session/update notifications are append-only and cannot retract deltas if a streaming attempt fails.
+            flushOtherAttempts(attemptId)
+            itemAttempts[itemId] = attemptId
+            return
+        }
         chunk(kind, itemId, text)
         streamed[itemId] = (streamed[itemId] ?: 0) + text.length
     }
 
     private suspend fun completed(item: ThreadItem, replay: Boolean) {
+        if (!replay && item.id in invalidated) return
         when (item) {
-            is ThreadItem.AgentMessage -> { text(MESSAGE, item.id, item.text); said += item.text.trim() }
-            is ThreadItem.Reasoning -> text(THOUGHT, item.id, item.text)
-            is ThreadItem.UserMessage -> if (replay || item.steer) chunk(USER, item.id, item.text())
-            is ThreadItem.ToolCall -> tool(item)
+            is ThreadItem.AgentMessage -> completeText(MESSAGE, item.id, item.text, item.status, replay)
+            is ThreadItem.Reasoning -> completeText(THOUGHT, item.id, item.text, item.status, replay)
+            is ThreadItem.UserMessage -> {
+                if (!replay) flushAttempt()
+                if (replay || item.steer) chunk(USER, item.id, item.text())
+            }
+            is ThreadItem.ToolCall -> { if (!replay) flushAttempt(); tool(item) }
             // A provider's own search reports some steps without a query; those say nothing to show.
-            is ThreadItem.WebSearch -> if (item.query.isNotBlank()) finishedTool(item.id, "${messages.search}: ${item.query}", "search")
-            is ThreadItem.FileChange -> finishedTool(item.id, "${item.path} (+${item.added} -${item.removed})", "edit")
+            is ThreadItem.WebSearch -> if (item.query.isNotBlank()) {
+                if (!replay) flushAttempt()
+                finishedTool(item.id, "${messages.search}: ${item.query}", "search")
+            }
+            is ThreadItem.FileChange -> {
+                if (!replay) flushAttempt()
+                finishedTool(item.id, "${item.path} (+${item.added} -${item.removed})", "edit")
+            }
             // The model usually says a blocking question as its message too; say it only when it did not.
-            is Question -> if (asked.add(item.id) && (item.async || item.text.trim() !in said)) chunk(MESSAGE, item.id, question(item))
+            is Question -> {
+                if (!replay) flushAttempt()
+                if (asked.add(item.id) && (item.async || item.text.trim() !in saidByItem.values)) chunk(MESSAGE, item.id, question(item))
+            }
             else -> Unit
+        }
+    }
+
+    private suspend fun completeText(kind: String, itemId: String, full: String, status: ItemStatus, replay: Boolean) {
+        val attemptId = itemAttempts.remove(itemId)
+        if (!replay && status == ItemStatus.FAILED) return
+        if (!replay && attemptId != null) {
+            pendingCompleted += PendingText(kind, itemId, full, attemptId)
+            return
+        }
+        text(kind, itemId, full)
+        if (kind == MESSAGE) saidByItem[itemId] = full.trim()
+    }
+
+    private suspend fun flushAttempt() {
+        if (pendingCompleted.isEmpty()) return
+        val ready = pendingCompleted.toList()
+        pendingCompleted.clear()
+        emitPending(ready)
+    }
+
+    private suspend fun flushOtherAttempts(currentAttemptId: String) {
+        val ready = pendingCompleted.filter { it.attemptId != currentAttemptId }
+        if (ready.isEmpty()) return
+        pendingCompleted.removeAll { it.attemptId != currentAttemptId }
+        emitPending(ready)
+    }
+
+    private suspend fun emitPending(entries: List<PendingText>) {
+        for (entry in entries) {
+            text(entry.kind, entry.itemId, entry.text)
+            if (entry.kind == MESSAGE) saidByItem[entry.itemId] = entry.text.trim()
         }
     }
 

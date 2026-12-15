@@ -854,6 +854,9 @@ internal class RuntimeSessionRunner(
     /** Whether [sessionId] is actively running the exact [runId]. */
     internal fun isRunningExact(sessionId: String, runId: String): Boolean = registry.getExact(sessionId, runId)?.isJobActive == true
 
+    internal fun canAdmitSynchronously(sessionId: String): Boolean =
+        !draining && registry.admissionFor(sessionId) != StartRunAdmission.BUSY_MAX_ACTIVE_SESSIONS
+
     private fun refreshUsageView(runScope: RuntimeRunScope, delta: TokenDelta) {
         val record = registry.getExact(runScope.sessionId, runScope.requestId) ?: return
         record.tokenUsage = TokenUsageState().plus(delta).copy(requestCount = record.tokenUsage.requestCount + 1)

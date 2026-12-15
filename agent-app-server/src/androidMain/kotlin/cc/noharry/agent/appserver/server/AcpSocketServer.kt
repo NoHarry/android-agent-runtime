@@ -89,6 +89,7 @@ private fun acpRuntime(app: android.content.Context): cc.noharry.agent.AgentRunt
         evidenceRecorder = null,
         diagnostics = appDiagnostics(app, ACP_SESSIONS, onEntry = {}, onTokenUsage = {}),
         mcpProviders = mcpProviders,
+        retryAfterVisibleOutput = false,
     )
 }
 

@@ -25,6 +25,7 @@ internal class TranscriptStore(
     private val sdkItems = mutableMapOf<String, Long>()
     private val sdkSnapshots = mutableMapOf<String, cc.noharry.agent.ThreadItem>()
     private val liveRows = mutableMapOf<Long, cc.noharry.agent.ThreadItem>()
+    private val invalidatedItemIds = LinkedHashSet<Long>()
     private val foldedItems = mutableMapOf<Long, Boolean>()
     private var currentTurnId: Long = 0
     private var currentSdkTurnId: String? = null
@@ -38,6 +39,12 @@ internal class TranscriptStore(
     private var lastThinkingItemId: Long? = null
 
     fun snapshot(): List<ConversationItem> = publicRows.of(items, currentView(), publicPage).also { publicPage = null }
+
+    /** Drains row ids removed by explicit [cc.noharry.agent.ThreadEvent.OutputInvalidated] events since the last publish. */
+    internal fun drainInvalidatedItemIds(): Set<Long> {
+        if (invalidatedItemIds.isEmpty()) return emptySet()
+        return LinkedHashSet(invalidatedItemIds).also { invalidatedItemIds.clear() }
+    }
 
     /** An ephemeral cursor has no log seq; its following durable row marks the same source boundary. */
     internal fun persistentCursor(id: Long): Long? {
@@ -55,6 +62,7 @@ internal class TranscriptStore(
         swapMap(sdkItems, other.sdkItems)
         swapMap(sdkSnapshots, other.sdkSnapshots)
         swapMap(liveRows, other.liveRows)
+        swapSet(invalidatedItemIds, other.invalidatedItemIds)
         currentTurnId = other.currentTurnId.also { other.currentTurnId = currentTurnId }
         currentSdkTurnId = other.currentSdkTurnId.also { other.currentSdkTurnId = currentSdkTurnId }
         hasOlder = other.hasOlder.also { other.hasOlder = hasOlder }
@@ -80,6 +88,7 @@ internal class TranscriptStore(
         sdkItems.clear()
         sdkSnapshots.clear()
         liveRows.clear()
+        invalidatedItemIds.clear()
         currentTurnId = items.lastOrNull { it.isTurnStart }?.id ?: 0L
         currentSdkTurnId = items.lastOrNull { it.isTurnStart }?.turnId
         ephemeralAfter.clear()
@@ -173,6 +182,7 @@ internal class TranscriptStore(
         sdkItems.clear()
         sdkSnapshots.clear()
         liveRows.clear()
+        invalidatedItemIds.clear()
         lastAssistantItemId = null
         lastThinkingItemId = null
         items += ConversationItem.TurnHeader(
@@ -437,6 +447,7 @@ internal class TranscriptStore(
             val rowId = sdkItems.remove(itemId) ?: continue
             liveRows.remove(rowId)
             items.removeAll { it.id == rowId }
+            invalidatedItemIds += rowId
         }
     }
 
@@ -493,6 +504,14 @@ private fun <T> swapList(a: MutableList<T>, b: MutableList<T>) {
 
 private fun <K, V> swapMap(a: MutableMap<K, V>, b: MutableMap<K, V>) {
     val held = a.toMap()
+    a.clear()
+    a += b
+    b.clear()
+    b += held
+}
+
+private fun <T> swapSet(a: MutableSet<T>, b: MutableSet<T>) {
+    val held = a.toList()
     a.clear()
     a += b
     b.clear()

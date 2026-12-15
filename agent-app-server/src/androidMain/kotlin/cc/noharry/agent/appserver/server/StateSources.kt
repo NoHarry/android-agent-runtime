@@ -43,6 +43,7 @@ internal class StateSources(
 ) : PublishedState {
     private val main = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + ServerFaults.handler("The state"))
     private var runtime: ServerState? = null
+    private var pendingRemovedItemIds: Map<String, Set<Long>> = emptyMap()
     private var extras = ServerState()
     private var detachRuntime: (() -> Unit)? = null
     private var detachTurnEnded: (() -> Unit)? = null
@@ -53,7 +54,11 @@ internal class StateSources(
     @OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
     fun start() {
         check(!closed && detachRuntime == null)
-        detachRuntime = RuntimeSession.attach(app) { state -> runtime = state; publish() }
+        detachRuntime = RuntimeSession.attach(app) { state ->
+            runtime = state
+            mergeRemovedItemIds(RuntimeSession.drainInvalidatedItemIds())
+            publish()
+        }
         // A turn that ended before it ran (its runtime not built) still starts and ends for the clients waiting on it.
         detachTurnEnded = RuntimeSession.onTurnEndedUnstarted { thread, requestId, result -> unstartedTurn(thread, requestId, result).forEach(hub::broadcast) }
         follow(SessionSettings.policy) { withPreferences(app) }
@@ -78,6 +83,7 @@ internal class StateSources(
         windowPreferences = null
         main.cancel()
         runtime = null
+        pendingRemovedItemIds = emptyMap()
     }
 
     override val current: ServerState get() = extras
@@ -117,6 +123,17 @@ internal class StateSources(
         }
     }
 
+    private fun mergeRemovedItemIds(next: Map<String, Set<Long>>) {
+        if (next.isEmpty()) return
+        if (pendingRemovedItemIds.isEmpty()) {
+            pendingRemovedItemIds = next
+            return
+        }
+        val merged = LinkedHashMap<String, Set<Long>>(pendingRemovedItemIds)
+        next.forEach { (threadId, ids) -> merged[threadId] = merged[threadId].orEmpty() + ids }
+        pendingRemovedItemIds = merged
+    }
+
     private fun publish() {
         if (closed) return
         val base = runtime ?: return
@@ -124,7 +141,12 @@ internal class StateSources(
         // published, whatever it is, and the sections of an app's own from both.
         val published = extras.sections().filter { it::class !in RUNTIME_SECTIONS && it !is ExtensionSection }
             .fold(base) { state, section -> state.with(section) }
-        hub.publish(published.copy(contextUsage = contextUse.of(base, app), extensions = base.extensions + extras.extensions))
+        val removed = pendingRemovedItemIds
+        pendingRemovedItemIds = emptyMap()
+        hub.publish(
+            published.copy(contextUsage = contextUse.of(base, app), extensions = base.extensions + extras.extensions),
+            removed,
+        )
     }
 }
 

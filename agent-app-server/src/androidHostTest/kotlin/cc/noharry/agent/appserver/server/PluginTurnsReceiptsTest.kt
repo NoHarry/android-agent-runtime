@@ -5,7 +5,6 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import cc.noharry.agent.appserver.protocol.ClientInfo
 import cc.noharry.agent.appserver.protocol.ConversationItem
-import cc.noharry.agent.appserver.protocol.ServerNotifications
 import cc.noharry.agent.appserver.protocol.client.ServerClient
 import cc.noharry.agent.appserver.protocol.client.ServerState
 import cc.noharry.agent.appserver.runtime.RuntimeSession
@@ -13,16 +12,18 @@ import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelRequest
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,6 +100,82 @@ class PluginTurnsReceiptsTest {
     }
 
     @Test
+    fun submitBeforeWatchOrClientConnectionStillAllowsTargetedStopTurn() {
+        installOnly()
+        val turns = probe.ctx.turns
+        model.nextGate = CompletableDeferred()
+        val receipt = checkNotNull(onMain { turns.submit("pre-watch request") })
+        onMain { model.started.await() }
+        assertTrue(onMain { turns.running })
+
+        // Connecting a client and attaching watch() triggers feed binding, which must NOT invalidate ownership generation.
+        val detachWatch = onMain { turns.watch {} }
+        try {
+            connectClient()
+            assertTrue(onMain { turns.stopTurn(receipt) })
+            onMain { client.state.first { !it.isRunning } }
+
+            model.resetForNext(CompletableDeferred())
+            val replaced = checkNotNull(onMain { turns.replaceTurn("second run", live = false) })
+            onMain { model.started.await() }
+            onMain { turns.newConversation() }
+            assertFalse("New conversation advances ownership generation", onMain { turns.stopTurn(replaced) })
+            onMain { RuntimeSession.stopAllRuns().join() }
+        } finally {
+            onMain { detachWatch() }
+        }
+    }
+
+    @Test
+    fun synchronousPreflightRefusesUnreadyLiveModelAndClosedServerWithoutDisturbingActiveRun() {
+        start()
+        val turns = probe.ctx.turns
+        assertNull(onMain { turns.submit("needs live profile", live = true) })
+        assertEquals(0, onMain { RuntimeSession.pendingSubmissionCountForTest() })
+
+        model.nextGate = CompletableDeferred()
+        val active = checkNotNull(onMain { turns.submit("simulated active") })
+        onMain { model.started.await() }
+        assertNull("Unready live replaceTurn must refuse synchronously", onMain { turns.replaceTurn("replace live", live = true) })
+        assertTrue("Refused replaceTurn must leave active run running", onMain { turns.running })
+        assertTrue(onMain { turns.stopTurn(active) })
+        onMain { client.state.first { !it.isRunning } }
+
+        onMain { client.close() }
+        AppServer.resetForTests()
+        assertNull(onMain { turns.submit("after close") })
+        assertNull(onMain { turns.replaceTurn("after close", live = false) })
+        assertFalse(onMain { turns.stopTurn(active) })
+    }
+
+    @Test
+    fun asyncSubmissionFailureCleansUpPendingTurnSubmissions() {
+        val failFactory = AtomicBoolean(true)
+        AppServer.install(
+            app,
+            AppServerConfig(
+                name = "receipts-async-fail",
+                plugins = listOf(probe),
+                simulatedModel = { if (failFactory.get()) error("simulated factory boom") else model },
+                simulatedBackend = true,
+            ),
+        )
+        connectClient()
+        val turns = probe.ctx.turns
+        val receipt = checkNotNull(onMain { turns.submit("will fail during startup") })
+        onMain {
+            withTimeout(WAIT_MS) {
+                while (RuntimeSession.pendingSubmissionCountForTest() > 0 || turns.running) delay(IDLE_MS)
+                client.state.first { state ->
+                    state.items.filterIsInstance<ConversationItem.MessageItem>().any { "Runtime initialization" in it.content }
+                }
+            }
+        }
+        assertEquals(0, onMain { RuntimeSession.pendingSubmissionCountForTest() })
+        assertFalse(onMain { turns.stopTurn(receipt) })
+    }
+
+    @Test
     fun turnsInterfaceDefaultsRemainSourceCompatible() {
         val stub = object : Turns {
             override val running: Boolean = false
@@ -122,13 +199,21 @@ class PluginTurnsReceiptsTest {
         assertFalse(stub.stopTurn())
     }
 
-    private fun start() {
+    private fun installOnly() {
         AppServer.install(
             app,
             AppServerConfig(name = "receipts-test", plugins = listOf(probe), simulatedModel = { model }, simulatedBackend = true),
         )
+    }
+
+    private fun connectClient() {
         client = ServerClient(AppServer.connect(app), ClientInfo("receipts-test"), scope = scope)
         onMain { client.connect() }
+    }
+
+    private fun start() {
+        installOnly()
+        connectClient()
     }
 
     private fun lastAnswer(): String =

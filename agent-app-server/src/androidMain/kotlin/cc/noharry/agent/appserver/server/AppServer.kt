@@ -168,6 +168,8 @@ actual object AppServer {
     internal var packages: PackageInstaller? = null
         private set
 
+    internal fun isOpenForPlugins(): Boolean = pluginHost != null && hub?.core?.isClosed != true
+
     fun install(app: Application, config: AppServerConfig) {
         check(!config.builtIns.scripts || JsSandbox.available) {
             "builtIns.scripts: ${JsSandbox.MISSING}; add cc.noharry:agent-exec-js to the app's dependencies"

@@ -207,6 +207,51 @@ class AcpContentAndTurnTest {
         peer.close()
         local.close()
     }
+
+    @Test
+    fun outputInvalidatedDoesNotEmitProvisionalAttemptOrSuppressSubsequentQuestion() = runTest {
+        val (peer, local) = ChannelAcpTransport.pair()
+        val turn = AcpTurn(AcpConnection(local), "s1", AcpAgentMessages(), backgroundScope)
+
+        turn.on(ThreadEvent.ItemStarted(ThreadItem.Reasoning("r1", "t1", "")))
+        turn.on(ThreadEvent.ItemDelta("r1", "discarded thought", attemptId = "r1-a1"))
+        turn.on(ThreadEvent.ItemStarted(ThreadItem.AgentMessage("m1", "t1", "")))
+        turn.on(ThreadEvent.ItemDelta("m1", "Which list?", attemptId = "r1-a1"))
+        turn.on(ThreadEvent.ItemCompleted(ThreadItem.Reasoning("r1", "t1", "discarded thought", status = ItemStatus.FAILED)))
+        turn.on(ThreadEvent.ItemCompleted(ThreadItem.AgentMessage("m1", "t1", "Which list?", status = ItemStatus.FAILED)))
+        turn.on(ThreadEvent.OutputInvalidated("t1", "r1-a1", listOf("r1", "m1"), "PROVIDER_TRANSPORT_FAILED"))
+        // Late duplicate completion for an invalidated id must be ignored.
+        turn.on(ThreadEvent.ItemCompleted(ThreadItem.AgentMessage("m1", "t1", "Which list?", status = ItemStatus.COMPLETED)))
+
+        turn.on(ThreadEvent.ItemStarted(ThreadItem.Reasoning("r2", "t1", "")))
+        turn.on(ThreadEvent.ItemDelta("r2", "clean thought", attemptId = "r1-a2"))
+        turn.on(ThreadEvent.ItemCompleted(ThreadItem.Reasoning("r2", "t1", "clean thought", status = ItemStatus.COMPLETED)))
+        turn.on(ThreadEvent.ItemCompleted(Question("q1", "t1", "Which list?")))
+        local.close()
+
+        val updates = drainUpdates(peer)
+        val thoughts = updates.filter { it.text("sessionUpdate") == "agent_thought_chunk" }.map { it.getValue("content").jsonObject.text("text") }
+        val messages = updates.filter { it.text("sessionUpdate") == "agent_message_chunk" }.map { it.getValue("content").jsonObject.text("text") }
+        assertEquals(listOf("clean thought"), thoughts)
+        assertEquals(listOf("Which list?"), messages)
+        peer.close()
+    }
+
+    @Test
+    fun outputInvalidatedRemovesPreviouslyRecordedItemFromSaid() = runTest {
+        val (peer, local) = ChannelAcpTransport.pair()
+        val turn = AcpTurn(AcpConnection(local), "s1", AcpAgentMessages(), backgroundScope)
+
+        turn.on(ThreadEvent.ItemCompleted(ThreadItem.AgentMessage("m1", "t1", "Continue?", status = ItemStatus.COMPLETED)))
+        turn.on(ThreadEvent.OutputInvalidated("t1", "r1-a1", listOf("m1"), "RESET"))
+        turn.on(ThreadEvent.ItemCompleted(Question("q1", "t1", "Continue?")))
+        local.close()
+
+        val updates = drainUpdates(peer)
+        val messages = updates.filter { it.text("sessionUpdate") == "agent_message_chunk" }.map { it.getValue("content").jsonObject.text("text") }
+        assertEquals(listOf("Continue?", "Continue?"), messages)
+        peer.close()
+    }
 }
 
 private suspend fun drainUpdates(peer: AcpTransport): List<JsonObject> {

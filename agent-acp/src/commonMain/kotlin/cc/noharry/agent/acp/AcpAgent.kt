@@ -61,7 +61,10 @@ data class AcpAgentMessages(
  * ask is a permission request in every mode, approve-all included, without the "always" option.
  *
  * The client's file system, terminals and MCP servers are not used: the agent works with the runtime's own workspace
- * and tools. Audio prompts are refused.
+ * and tools. Audio prompts are refused. Because ACP `session/update` notifications are append-only, attempt-scoped
+ * provisional text deltas (`ThreadEvent.ItemDelta.attemptId != null`) are held until item completion so invalidated
+ * retry attempts are never concatenated into the client stream; hosts building a runtime for ACP may also configure
+ * `LoopLimits(retryAfterVisibleOutput = false)`.
  *
  * Experimental until it has been used with the clients it is for; its configuration may change in a minor release.
  */

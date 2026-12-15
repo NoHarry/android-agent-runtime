@@ -476,6 +476,8 @@ internal object RuntimeSession {
 
     /** Sessions beside the selected one: those a client follows, and what runs in them. */
     internal val threads = SessionThreads(sessionCoordinator, runner, ::notifyChanged)
+    internal fun drainInvalidatedItemIds(): Map<String, Set<Long>> =
+        sessionCoordinator.transcripts.drainInvalidatedItemIds(sessionCoordinator.activeSessionId)
     internal fun stopAllRuns(): Job = runner.stopAllRuns()
     internal fun postSteeringText(rawText: String) = runner.postSteeringText(rawText)
     internal fun postSteeringIn(threadId: String?, rawText: String) = runner.postSteeringIn(threadId, rawText)
@@ -804,40 +806,38 @@ internal object RuntimeSession {
     }
 
     fun submitTextReplacingRun(context: Context, rawText: String, backend: String?, stream: String? = null) {
-        submitTextReplacingRunWithReceipt(context, rawText, backend, stream)
+        submitTextJob(context, rawText, backend, stream, spoken = true, modelText = null, replaceActive = true, preflight = false)
     }
 
-    fun submitTextReplacingRunWithReceipt(context: Context, rawText: String, backend: String?, stream: String? = null): TurnSubmissionReceipt? {
-        val text = rawText.trim()
-        if (text.isEmpty()) return null
-        val receipt = TurnSubmissionReceipt(sessionCoordinator.activeSessionId, SpokenRuns.next(), sessionCoordinator.generation())
-        pendingSubmissions.cancelForThread(receipt.threadId)
-        val job = launchSubmission(context.applicationContext, text, backend, stream, modelText = null, receipt = receipt, replaceActive = true)
-        pendingSubmissions.register(receipt, job)
-        return receipt
-    }
+    fun submitTextReplacingRunWithReceipt(context: Context, rawText: String, backend: String?, stream: String? = null): TurnSubmissionReceipt? =
+        submitTextJob(context, rawText, backend, stream, spoken = true, modelText = null, replaceActive = true, preflight = true)?.first
 
     /** [modelText], when given, is what the model reads instead of [rawText], which the transcript and overlay show. */
     fun submitText(
         context: Context, rawText: String, backend: String?, stream: String? = null, spoken: Boolean = false, modelText: String? = null,
-    ): Job = submitTextJob(context, rawText, backend, stream, spoken, modelText)?.second ?: scope.launch {}
+    ): Job = submitTextJob(context, rawText, backend, stream, spoken, modelText, replaceActive = false, preflight = false)?.second ?: scope.launch {}
 
     fun submitTextWithReceipt(
         context: Context, rawText: String, backend: String?, stream: String? = null, spoken: Boolean = false, modelText: String? = null,
-    ): TurnSubmissionReceipt? = submitTextJob(context, rawText, backend, stream, spoken, modelText)?.first
+    ): TurnSubmissionReceipt? = submitTextJob(context, rawText, backend, stream, spoken, modelText, replaceActive = false, preflight = true)?.first
 
     fun stopTurn(receipt: TurnSubmissionReceipt? = null): Boolean =
         stopTurnSubmission(receipt, sessionCoordinator, pendingSubmissions, runner)
 
+    internal fun pendingSubmissionCountForTest(): Int = pendingSubmissions.count()
+
     private fun submitTextJob(
         context: Context, rawText: String, backend: String?, stream: String?, spoken: Boolean, modelText: String?,
+        replaceActive: Boolean, preflight: Boolean,
     ): Pair<TurnSubmissionReceipt, Job>? {
         val text = rawText.trim()
         if (text.isEmpty()) return null
+        val appContext = context.applicationContext
+        if (preflight && !canPreflightTurnSubmission(appContext, scope.isActive, sessionCoordinator, runner, backend, useSimulatedModel, config)) return null
         val turnId = if (spoken) SpokenRuns.next() else RequestIds.next("debug")
-        val receipt = TurnSubmissionReceipt(sessionCoordinator.activeSessionId, turnId, sessionCoordinator.generation())
-        val job = launchSubmission(context.applicationContext, text, backend, stream, modelText, receipt, replaceActive = false)
-        pendingSubmissions.register(receipt, job)
+        val receipt = TurnSubmissionReceipt(sessionCoordinator.activeSessionId, turnId, sessionCoordinator.ownershipGeneration())
+        if (replaceActive) pendingSubmissions.cancelForThread(receipt.threadId)
+        val job = launchSubmission(appContext, text, backend, stream, modelText, receipt, replaceActive)
         return receipt to job
     }
 
@@ -845,7 +845,7 @@ internal object RuntimeSession {
         appContext: Context, text: String, backend: String?, stream: String?, modelText: String?,
         receipt: TurnSubmissionReceipt, replaceActive: Boolean,
     ): Job = launchTurnSubmission(
-        scope, sessionCoordinator, runner, appContext, text, modelText, receipt, replaceActive,
+        scope, sessionCoordinator, pendingSubmissions, runner, appContext, text, modelText, receipt, replaceActive,
         prepare = { prepareExecutionConfiguration(appContext) },
         applyFlags = { applySubmissionFlags(backend, stream) },
         onFinally = { trajectoryRepository?.releaseInactiveSoon() },

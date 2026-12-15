@@ -60,7 +60,7 @@ internal class ServerHub(
 
     internal fun closeForTests() = core.close()
 
-    fun publish(state: ServerState) = core.publish(state)
+    fun publish(state: ServerState, removedItemIds: Map<String, Set<Long>> = emptyMap()) = core.publish(state, removedItemIds)
 
     fun broadcast(notification: JsonRpcNotification) = core.broadcast(notification)
 

@@ -107,8 +107,10 @@ class CoreServerHub internal constructor(
         if (started.compareAndSet(expectedValue = false, newValue = true)) startSources()
     }
 
-    fun publish(state: ServerState) {
-        val publication = publisher.publish(state)
+    fun publish(state: ServerState) = publish(state, emptyMap())
+
+    internal fun publish(state: ServerState, removedItemIds: Map<String, Set<Long>>) {
+        val publication = publisher.publish(state, removedItemIds)
         val activePendingIds = state.pendingApprovalIds()
         connectionSnapshot().forEach { connection ->
             connection.retainPendingApprovals(activePendingIds)

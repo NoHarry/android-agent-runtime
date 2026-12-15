@@ -58,6 +58,16 @@ internal class LoadedTranscripts(
     /** Every loaded session's items but the selected one's. */
     internal fun snapshots(): Map<String, List<ConversationItem>> = background.mapValues { it.value.snapshot() }
 
+    /** Drains explicitly invalidated item ids per loaded thread (selected and background/followed). */
+    internal fun drainInvalidatedItemIds(activeSessionId: String): Map<String, Set<Long>> {
+        val removed = LinkedHashMap<String, Set<Long>>()
+        focus.drainInvalidatedItemIds().takeIf { it.isNotEmpty() }?.let { removed[activeSessionId] = it }
+        background.forEach { (sessionId, store) ->
+            store.drainInvalidatedItemIds().takeIf { it.isNotEmpty() }?.let { removed[sessionId] = it }
+        }
+        return removed
+    }
+
     /** The loaded session where an approval waits under [pendingId], the selected one ([activeSessionId]) first. */
     internal fun sessionWaitingFor(pendingId: String, activeSessionId: String): String? =
         activeSessionId.takeIf { focus.waitsFor(pendingId) } ?: background.entries.firstOrNull { it.value.waitsFor(pendingId) }?.key

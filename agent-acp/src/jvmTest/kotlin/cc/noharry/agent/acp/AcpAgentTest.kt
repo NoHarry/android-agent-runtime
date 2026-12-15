@@ -3,6 +3,7 @@
 package cc.noharry.agent.acp
 
 import cc.noharry.agent.runtime.AgentRuntimeBuilder
+import cc.noharry.agent.runtime.LoopLimits
 import cc.noharry.agent.runtime.functionTools
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
@@ -10,10 +11,13 @@ import cc.noharry.agent.spi.RuntimeHook
 import cc.noharry.agent.spi.ToolMatcher
 import cc.noharry.agent.spi.ToolUse
 import cc.noharry.agent.spi.model.ModelClient
+import cc.noharry.agent.spi.model.ModelClientException
 import cc.noharry.agent.spi.model.ModelEvent
 import cc.noharry.agent.spi.model.ModelRequest
+import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -156,6 +160,44 @@ class AcpAgentTest {
         assertNull(client.call("authenticate", JsonObject(emptyMap()))["error"])
         assertFalse(client.updates("tool_call").any())
     }
+
+    @Test fun retriedStreamingAttemptDoesNotConcatenateDiscardedOutputOrSuppressQuestion() = runBlocking {
+        val calls = AtomicInteger(0)
+        val flakyModel = object : ModelClient {
+            override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
+                val prompt = request.messages.last { it.role == "user" }.content
+                val attempt = calls.incrementAndGet()
+                if ("retry reply" in prompt) {
+                    if (attempt == 1) {
+                        emit(ModelEvent.ThinkingDelta("discarded thought"))
+                        emit(ModelEvent.TextDelta("Provisional bad reply"))
+                        throw ModelClientException(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, recoverable = true, message = "dropped")
+                    }
+                    emit(ModelEvent.ThinkingDelta("clean thought"))
+                    emit(ModelEvent.TextDelta("Clean accepted reply."))
+                    emit(ModelEvent.Completed)
+                } else {
+                    if (attempt == 3) {
+                        emit(ModelEvent.TextDelta("Which list?"))
+                        throw ModelClientException(RuntimeErrorCode.PROVIDER_TRANSPORT_FAILED, recoverable = true, message = "dropped")
+                    }
+                    emit(ModelEvent.ToolCall("c-ask", "ask", """{"question":"Which list?"}"""))
+                    emit(ModelEvent.Completed)
+                }
+            }
+        }
+        val limits = LoopLimits(modelRetryAttempts = 2, retryInitialBackoffMillis = 0L, retryMaxBackoffMillis = 0L, retryAfterVisibleOutput = true)
+        acpWithModel(flakyModel, limits) { client ->
+            val session = client.newSession()
+            assertEquals("end_turn", client.prompt(session, "retry reply").text("stopReason"))
+            assertEquals("Clean accepted reply.", client.said())
+            assertEquals("clean thought", client.thoughts())
+
+            client.clear()
+            assertEquals("end_turn", client.prompt(session, "retry question").text("stopReason"))
+            assertEquals("Which list?", client.said())
+        }
+    }
 }
 
 /** Saves a note behind an approval, or asks first when told to; finishes by what the save returned. */
@@ -267,5 +309,23 @@ private suspend fun AcpTestClient.newSession(): String =
 private suspend fun AcpTestClient.prompt(session: String, text: String): JsonObject =
     call("session/prompt", buildJsonObject { put("sessionId", session); put("prompt", buildJsonArray { add(textBlock(text)) }) })
 
+private fun acpWithModel(model: ModelClient, limits: LoopLimits, body: suspend (AcpTestClient) -> Unit) = runBlocking {
+    val runtime = AgentRuntimeBuilder.create().inMemory().model(model).limits(limits).build()
+    val scope = CoroutineScope(Dispatchers.Default)
+    val client = AcpTestClient(scope)
+    val serving = scope.launch { AcpAgent(runtime, AcpAgentConfig(name = "test")).serve(client.transport) }
+    try {
+        withTimeout(30_000) { body(client) }
+    } finally {
+        client.toAgent.close()
+        withTimeout(10_000) { serving.join() }
+        scope.cancel()
+        runtime.close()
+    }
+}
+
 private fun AcpTestClient.said(): String =
     updates("agent_message_chunk").joinToString("") { it.getValue("content").jsonObject.text("text").orEmpty() }
+
+private fun AcpTestClient.thoughts(): String =
+    updates("agent_thought_chunk").joinToString("") { it.getValue("content").jsonObject.text("text").orEmpty() }

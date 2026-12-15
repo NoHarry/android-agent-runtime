@@ -103,6 +103,8 @@ internal fun buildRuntime(
     /** A test of this builder may own a separate child service; the server shares its process instance. */
     subagents: cc.noharry.agent.runtime.Subagents = AppSubagents.instance,
     carried: Set<String> = ConversationInputsCache.forContext(context).carriedSkills(sessionId),
+    /** Append-only adapters (such as ACP) disable retrying after visible streamed text is emitted. */
+    retryAfterVisibleOutput: Boolean = defaultLimits.retryAfterVisibleOutput,
 ): AgentRuntime {
     // A service's search API ([ProviderAdapter.lookup]) in place of the provider's server-side search, when the profile (or, for a subagent, the
     // subagent settings) say so.
@@ -204,7 +206,7 @@ internal fun buildRuntime(
             // Hide web_fetch only when the provider exposes a model-visible web_search server tool and no fetch fallback is on
             // (with one, the main agent opens pages that refuse the device, as subagents do).
             // Chat Completions' search options are request-side and opaque, so web_fetch remains the fallback.
-            .limits(runLimits(loadContextWindow(context, config.editState(profile)), serviceAt(profile.baseUrl)?.second?.retry))
+            .limits(runLimits(loadContextWindow(context, config.editState(profile)), serviceAt(profile.baseUrl)?.second?.retry, retryAfterVisibleOutput))
             .settings(AppHost.runs.loopSettings(LoopSettings(
                 imageInputEnabled = imageInput,
                 nativeWebFetchEnabled = subagentChild || fetchFallback != null || !profile.usesVisibleWebSearchTool(),
@@ -322,7 +324,11 @@ private fun AgentRuntimeBuilder.attachOwnedCloseables(owned: List<AutoCloseable>
 }
 
 /** A run's limits: the model's context [window], and how a failed model call is tried again when its service says ([retry]). */
-internal fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits {
+internal fun runLimits(
+    window: Long,
+    retry: RetryPolicy?,
+    retryAfterVisibleOutput: Boolean = defaultLimits.retryAfterVisibleOutput,
+): LoopLimits {
     val (newestImages, imageFoldStep) = when {
         window >= 500_000L -> 32 to 32
         window >= 200_000L -> 24 to 24
@@ -336,6 +342,7 @@ internal fun runLimits(window: Long, retry: RetryPolicy?): LoopLimits {
         modelRetryAttempts = retry?.attempts ?: defaultLimits.modelRetryAttempts,
         retryInitialBackoffMillis = retry?.initialBackoffMillis ?: defaultLimits.retryInitialBackoffMillis,
         retryMaxBackoffMillis = retry?.maxBackoffMillis ?: defaultLimits.retryMaxBackoffMillis,
+        retryAfterVisibleOutput = retryAfterVisibleOutput,
     )
 }
 

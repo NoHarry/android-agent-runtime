@@ -391,7 +391,9 @@ private class RunningPlugin(
     }
 
     override val outsideTurns: OutsideTurns = ServerOutsideTurns(app)
-    override val turns: Turns = ServerTurns(app)
+    override val turns: Turns = ServerTurns(app) {
+        scope.coroutineContext[kotlinx.coroutines.Job]?.isActive == true && AppServer.isOpenForPlugins()
+    }
     override val speech: Speech = ServerSpeech(app)
     override val assistant: Assistant get() = ServerAssistant
     override suspend fun <P, R> request(method: RequestMethod<P, R>, params: P): R = AppServer.request(app, method, params)

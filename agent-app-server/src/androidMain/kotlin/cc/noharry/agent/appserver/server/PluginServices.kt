@@ -12,7 +12,12 @@ import cc.noharry.agent.appserver.runtime.OUTSIDE_CONTEXT_TURNS
 import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.session.BACKEND_LIVE
 
-/** Receipt identifying a turn submitted through [Turns], for targeted status checks or cancellation. */
+/**
+ * Receipt identifying a locally accepted turn submission handed to asynchronous turn admission on [threadId], with
+ * stable [turnId] and conversation ownership [generation]. Callers can correlate [threadId] and [turnId] with
+ * subsequent turn state or error notifications (including if asynchronous admission or execution later fails or is
+ * rejected) and pass the receipt to [Turns.stopTurn] for targeted cancellation.
+ */
 @AppServerPluginApi
 data class TurnSubmissionReceipt(
     val threadId: String,
@@ -44,8 +49,13 @@ interface Turns {
     fun stop()
 
     /**
-     * Starts [text] as a turn of the conversation on screen, returning its [TurnSubmissionReceipt] or null when
-     * rejected or blank.
+     * Performs synchronous pre-flight checks (non-blank [text], open server/plugin, active conversation admission
+     * capacity, and live model profile readiness when [live] or the live backend is active) and hands [text] to
+     * asynchronous turn admission on the conversation on screen.
+     *
+     * Returns a [TurnSubmissionReceipt] once locally accepted for asynchronous admission (with stable `threadId`,
+     * `turnId`, and `generation` correlated with subsequent turn state or error notifications if asynchronous
+     * admission or execution later fails or is rejected), or `null` on synchronous pre-flight refusal.
      */
     fun submit(
         text: String,
@@ -56,8 +66,11 @@ interface Turns {
     ): TurnSubmissionReceipt? = null
 
     /**
-     * Stops the run going now on the active conversation, if any, then starts [text] as a spoken turn, returning its
-     * [TurnSubmissionReceipt] or null when rejected or blank.
+     * Performs the same synchronous pre-flight checks as [submit], cancels any pending or active run on the active
+     * conversation, and hands [text] to asynchronous turn admission as a spoken turn.
+     *
+     * Returns a [TurnSubmissionReceipt] once locally accepted for asynchronous admission, or `null` on synchronous
+     * pre-flight refusal (leaving any active run untouched).
      */
     fun replaceTurn(text: String, live: Boolean = true, stream: Boolean? = null): TurnSubmissionReceipt? = null
 
@@ -162,7 +175,10 @@ interface Assistant {
 }
 
 /** [Turns] over the server's runtime. */
-internal class ServerTurns(private val app: Context) : Turns {
+internal class ServerTurns(
+    private val app: Context,
+    private val isOpen: () -> Boolean = { true },
+) : Turns {
     override val running: Boolean get() = RuntimeSession.isRunning
 
     override fun start(text: String, spoken: Boolean, modelText: String?, live: Boolean, stream: Boolean?) {
@@ -182,13 +198,17 @@ internal class ServerTurns(private val app: Context) : Turns {
         modelText: String?,
         live: Boolean,
         stream: Boolean?,
-    ): TurnSubmissionReceipt? =
-        RuntimeSession.submitTextWithReceipt(app, text, backend(live), stream?.toString(), spoken, modelText)
+    ): TurnSubmissionReceipt? {
+        if (!isOpen()) return null
+        return RuntimeSession.submitTextWithReceipt(app, text, backend(live), stream?.toString(), spoken, modelText)
+    }
 
-    override fun replaceTurn(text: String, live: Boolean, stream: Boolean?): TurnSubmissionReceipt? =
-        RuntimeSession.submitTextReplacingRunWithReceipt(app, text, backend(live), stream?.toString())
+    override fun replaceTurn(text: String, live: Boolean, stream: Boolean?): TurnSubmissionReceipt? {
+        if (!isOpen()) return null
+        return RuntimeSession.submitTextReplacingRunWithReceipt(app, text, backend(live), stream?.toString())
+    }
 
-    override fun stopTurn(receipt: TurnSubmissionReceipt?): Boolean = RuntimeSession.stopTurn(receipt)
+    override fun stopTurn(receipt: TurnSubmissionReceipt?): Boolean = isOpen() && RuntimeSession.stopTurn(receipt)
 
     override fun watch(listener: (ServerState) -> Unit): () -> Unit = RuntimeSession.attach(app, listener)
 

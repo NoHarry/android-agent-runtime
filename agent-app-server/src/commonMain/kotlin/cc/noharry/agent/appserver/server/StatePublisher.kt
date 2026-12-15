@@ -56,7 +56,7 @@ internal class StatePublisher {
     var published: ServerState? = null
         private set
 
-    fun publish(next: ServerState): Publication {
+    fun publish(next: ServerState, removedItemIds: Map<String, Set<Long>> = emptyMap()): Publication {
         val before = published
         published = next
         if (before == null) {
@@ -81,19 +81,23 @@ internal class StatePublisher {
                 ),
             )
         } else {
-            out += itemChanges(next.activeSessionId, before.items, next.items).map(::Outgoing)
+            out += itemChanges(next.activeSessionId, before.items, next.items, removedItemIds[next.activeSessionId].orEmpty()).map(::Outgoing)
         }
         val previous = before.liveItems()
-        out += backgroundChanges(previous, next)
+        out += backgroundChanges(previous, next, removedItemIds)
         out += sectionChanges(before, next)
         out += turnTransitions(before, next)
         out += settledApprovals(previous, next)
         return Publication(out, pendingApprovals(next, previous), next.activeSessionId)
     }
 
-    private fun backgroundChanges(previous: Map<String, List<ConversationItem>>, next: ServerState): List<Outgoing> =
+    private fun backgroundChanges(
+        previous: Map<String, List<ConversationItem>>,
+        next: ServerState,
+        removedItemIds: Map<String, Set<Long>>,
+    ): List<Outgoing> =
         next.threads.filterKeys { it != next.activeSessionId }.flatMap { (thread, items) ->
-            itemChanges(thread, previous[thread].orEmpty(), items).map { Outgoing(it, thread = thread) }
+            itemChanges(thread, previous[thread].orEmpty(), items, removedItemIds[thread].orEmpty()).map { Outgoing(it, thread = thread) }
         }
 
     private fun recordInitialForegroundTurn(state: ServerState) {
@@ -158,11 +162,19 @@ internal class StatePublisher {
         )
     }
 
-    private fun itemChanges(threadId: String, before: List<ConversationItem>, after: List<ConversationItem>): List<JsonRpcNotification> {
+    private fun itemChanges(
+        threadId: String,
+        before: List<ConversationItem>,
+        after: List<ConversationItem>,
+        explicitRemovals: Set<Long> = emptySet(),
+    ): List<JsonRpcNotification> {
         val old = before.associateBy { it.id }
         val out = mutableListOf<JsonRpcNotification>()
         val kept = after.mapTo(HashSet()) { it.id }
-        before.filter { it.id < 0 && it.id !in kept }.forEach { out += notification(ServerNotifications.ITEM_REMOVED, ItemRemoved(threadId, it.id)) }
+        val removed = LinkedHashSet<Long>()
+        before.filter { it.id < 0 && it.id !in kept }.forEach { removed += it.id }
+        explicitRemovals.filter { it !in kept }.forEach { removed += it }
+        removed.forEach { out += notification(ServerNotifications.ITEM_REMOVED, ItemRemoved(threadId, it)) }
         after.forEach { item ->
             val was = old[item.id]
             when {
