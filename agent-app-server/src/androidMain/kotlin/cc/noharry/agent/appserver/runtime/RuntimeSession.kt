@@ -3,6 +3,7 @@ package cc.noharry.agent.appserver.runtime
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
+import cc.noharry.agent.appserver.FoundException
 import cc.noharry.agent.appserver.R
 import cc.noharry.agent.appserver.console.*
 import cc.noharry.agent.appserver.console.ui.UiObserverDispatcher
@@ -335,10 +336,13 @@ internal object RuntimeSession {
         baseUrl: String,
         endpoint: ProviderEndpoint,
     ) {
-        val profile = activeProfile(context.applicationContext) ?: return
-        val loaded = saveProviderOverrideChoice(context.applicationContext, profile, config, apiKey, model, baseUrl, endpoint, selectedProvider)
+        val app = context.applicationContext
+        val current = ProviderConfig.load(app)
+        val profile = current.activeProfile
+        savedKeyMoveFinding(profile, apiKey, baseUrl, selectedProvider)?.let { throw FoundException(it) }
+        val loaded = saveProviderOverrideChoice(app, profile, current, apiKey, model, baseUrl, endpoint, selectedProvider)
         forceLiveBackend()
-        applyLoadedConfig(context, loaded, resetStream = false)
+        applyLoadedConfig(app, loaded, resetStream = false)
         status = "Config saved"
         transcript.appendStatus("${profile.displayLabel} config saved in app settings.")
         notifyChanged()
@@ -718,9 +722,9 @@ internal object RuntimeSession {
         notifyChanged()
     }
     /** Adds or edits a configured MCP server; returns why it was refused, or null once saved. */
-    fun saveMcpServer(context: Context, draft: McpServerDraft): String? {
+    fun saveMcpServer(context: Context, draft: McpServerDraft): Finding? {
         val saved = when (val result = saveMcpServerDraft(context.applicationContext, draft)) {
-            is McpSaveResult.Rejected -> return result.reason
+            is McpSaveResult.Rejected -> return result.finding
             is McpSaveResult.Saved -> result.id
         }
         mcpProviders = loadMcpProviders(context.applicationContext)
@@ -899,10 +903,6 @@ internal object RuntimeSession {
         config = loaded
         provider = loaded.activeProfile.provider
         if (resetStream) streamEnabled = loaded.streamEnabled
-    }
-    private fun activeProfile(context: Context): ProviderProfile? {
-        ensureConfig(context)
-        return config?.activeProfile
     }
     private fun ensureMcpProviders(context: Context) {
         if (mcpProviders.isEmpty()) {

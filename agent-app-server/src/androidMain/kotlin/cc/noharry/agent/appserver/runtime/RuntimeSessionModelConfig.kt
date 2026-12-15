@@ -1,5 +1,6 @@
 package cc.noharry.agent.appserver.runtime
 import android.content.Context
+import cc.noharry.agent.appserver.FoundException
 import cc.noharry.agent.appserver.model.ConnectionKey
 import cc.noharry.agent.appserver.model.DEFAULT_LOCAL_API_KEY
 import cc.noharry.agent.appserver.model.ModelOptionsController
@@ -7,10 +8,15 @@ import cc.noharry.agent.appserver.model.ProviderConfig
 import cc.noharry.agent.appserver.model.ProviderProfile
 import cc.noharry.agent.appserver.model.connectionKey
 import cc.noharry.agent.appserver.model.isLocalBaseUrl
+import cc.noharry.agent.appserver.model.sameOrigin
+import cc.noharry.agent.appserver.model.urlHost
 import cc.noharry.agent.appserver.protocol.DEFAULT_DEBUG_VARIANT_ID
+import cc.noharry.agent.appserver.protocol.Finding
+import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.ModelProvider
 import cc.noharry.agent.appserver.protocol.ProviderEditState
 import cc.noharry.agent.appserver.protocol.ProviderEndpoint
+import cc.noharry.agent.appserver.protocol.finding
 import cc.noharry.agent.model.ModelVariantRegistry
 
 internal fun saveSelectedModel(
@@ -41,6 +47,26 @@ internal fun saveSelectedVariant(
     return ProviderConfig.load(context)
 }
 
+/**
+ * Refuses moving [profile]'s saved API key to a different origin or provider type when [apiKey] is blank.
+ * Same-origin edits keep the saved key; changing origin (scheme, host, effective port) or [provider]
+ * without retyping the key returns [FindingCode.MODEL_KEY_TYPE_AGAIN].
+ */
+internal fun savedKeyMoveFinding(
+    profile: ProviderProfile,
+    apiKey: String?,
+    baseUrl: String?,
+    provider: ModelProvider? = null,
+): Finding? {
+    if (!apiKey.isNullOrBlank()) return null
+    if (profile.apiKey.isBlank()) return null
+    val destination = (baseUrl ?: profile.baseUrl).trim()
+    val providerChanged = provider != null && provider != profile.provider
+    if (!providerChanged && profile.baseUrl.isBlank() && destination.isBlank()) return null
+    if (!providerChanged && profile.baseUrl.isNotBlank() && sameOrigin(profile.baseUrl, destination)) return null
+    return finding(FindingCode.MODEL_KEY_TYPE_AGAIN, destination.urlHost() ?: destination)
+}
+
 internal fun saveProviderOverrideChoice(
     context: Context,
     profile: ProviderProfile,
@@ -55,12 +81,14 @@ internal fun saveProviderOverrideChoice(
     val targetProvider = selectedProvider ?: profile.provider
     val targetEndpoint = (endpoint ?: editor.endpoint).takeIf { it.provider == targetProvider }
         ?: ProviderEndpoint.defaultFor(targetProvider)
+    val targetBaseUrl = baseUrl ?: editor.baseUrl
+    savedKeyMoveFinding(profile, apiKey, targetBaseUrl)?.let { throw FoundException(it) }
     ProviderConfig.saveProfileOverride(
         context,
         profile.copy(provider = targetProvider),
         apiKey = apiKey?.takeIf { it.isNotBlank() } ?: profile.apiKey,
         model = model ?: editor.model,
-        baseUrl = baseUrl ?: editor.baseUrl,
+        baseUrl = targetBaseUrl,
         endpoint = targetEndpoint,
     )
     return ProviderConfig.load(context)

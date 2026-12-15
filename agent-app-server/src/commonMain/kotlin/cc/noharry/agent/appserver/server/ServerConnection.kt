@@ -25,7 +25,11 @@ import cc.noharry.agent.appserver.protocol.transport.DEFAULT_CHANNEL_CAPACITY
 import cc.noharry.agent.appserver.protocol.transport.MessageChannel
 import cc.noharry.agent.platform.PlatformReentrantLock
 import kotlin.concurrent.Volatile
+import kotlin.concurrent.atomics.AtomicBoolean
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.DelicateCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.launch
@@ -36,6 +40,7 @@ import kotlinx.serialization.json.JsonElement
  * One client of [hub]: answers its requests through the hub's backend and routes, and sends it what each publication
  * or interaction notification holds for it, in order. Wired directly to P1-02's bounded [MessageChannel].
  */
+@OptIn(ExperimentalAtomicApi::class)
 internal class ServerConnection(
     internal val id: String,
     private val hub: CoreServerHub,
@@ -50,18 +55,20 @@ internal class ServerConnection(
     @Volatile var capabilities: ClientCapabilities? = null
         private set
 
+    private val closedFlag = AtomicBoolean(false)
+
     /** The client went away; the hub no longer counts it, or never will. */
-    @Volatile internal var isClosed: Boolean = false
-        private set
+    internal val isClosed: Boolean get() = closedFlag.load()
 
     private val outgoing = Channel<JsonRpcMessage>(queueLimit)
+    @Volatile private var senderJob: Job? = null
     private val peer = JsonRpcPeer(
         channel = channel,
         scope = hub.scope,
         onRequest = ::answer,
         onNotification = { notification -> withContext(hub.main) { hub.clientNotified(this@ServerConnection, notification) } },
         onClosed = ::closed,
-        onError = onError,
+        onError = ::reportPeerError,
     )
 
     internal fun addFollowed(threadId: String) = followLock.withLock {
@@ -82,12 +89,22 @@ internal class ServerConnection(
 
     fun start() {
         peer.start()
-        hub.scope.launch {
+        senderJob = hub.scope.launch {
             try {
                 for (message in outgoing) channel.send(message)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (gone: ClosedSendChannelException) {
-                onError(gone)
-                closed()
+                if (closedFlag.compareAndSet(expectedValue = false, newValue = true)) {
+                    onError(gone)
+                    finishClose(null)
+                }
+            } catch (failed: Throwable) {
+                if (hub.isFatalError(failed)) throw failed
+                if (closedFlag.compareAndSet(expectedValue = false, newValue = true)) {
+                    onError(failed)
+                    finishClose(null)
+                }
             }
         }
     }
@@ -107,8 +124,14 @@ internal class ServerConnection(
     }
 
     fun close(cause: Throwable? = null) {
-        if (cause != null) channel.close(cause)
-        peer.close()
+        if (closedFlag.compareAndSet(expectedValue = false, newValue = true)) {
+            finishClose(cause)
+        } else {
+            outgoing.cancel()
+            if (cause != null) channel.close(cause)
+            senderJob?.cancel()
+            peer.close()
+        }
     }
 
     suspend fun <P, R> request(method: RequestMethod<P, R>, params: P): R = peer.request(method, params)
@@ -123,10 +146,13 @@ internal class ServerConnection(
 
     @OptIn(DelicateCoroutinesApi::class)
     private fun queue(message: JsonRpcMessage) {
+        if (isClosed) return
         if (outgoing.trySend(message).isFailure && !outgoing.isClosedForSend) {
             val overflow = IllegalStateException("client stopped reading; disconnected")
-            onError(overflow)
-            close(overflow)
+            if (closedFlag.compareAndSet(expectedValue = false, newValue = true)) {
+                onError(overflow)
+                finishClose(overflow)
+            }
         }
     }
 
@@ -181,11 +207,21 @@ internal class ServerConnection(
         return resultOf(ClientRequests.INITIALIZE, InitializeResult(PROTOCOL_VERSION, hub.serverInfo, snapshot))
     }
 
+    private fun reportPeerError(error: Throwable) {
+        if (!isClosed) onError(error)
+    }
+
     private fun closed() {
-        if (isClosed) return
-        isClosed = true
-        outgoing.close()
-        channel.close()
+        if (closedFlag.compareAndSet(expectedValue = false, newValue = true)) {
+            finishClose(null)
+        }
+    }
+
+    private fun finishClose(cause: Throwable?) {
+        outgoing.cancel()
+        if (cause != null) channel.close(cause) else channel.close()
+        senderJob?.cancel()
+        peer.close()
         hub.onConnectionDisconnected(this)
         hub.scope.launch(hub.main) { hub.remove(this@ServerConnection) }
     }

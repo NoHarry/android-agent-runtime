@@ -1,9 +1,16 @@
 package cc.noharry.agent.appserver.mcp
 import android.content.Context
 import cc.noharry.agent.appserver.R
+import cc.noharry.agent.appserver.model.sameOrigin
+import cc.noharry.agent.appserver.model.urlHost
+import cc.noharry.agent.appserver.protocol.Finding
+import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.McpServer
 import cc.noharry.agent.appserver.protocol.McpServerDraft
 import cc.noharry.agent.appserver.protocol.McpServerKind
+import cc.noharry.agent.appserver.protocol.finding
+import cc.noharry.agent.appserver.protocol.logText
+import cc.noharry.agent.appserver.protocol.text
 import cc.noharry.agent.appserver.server.AppServer
 import java.io.File
 import java.io.IOException
@@ -31,7 +38,7 @@ fun loadMcpServers(context: Context): List<McpServer> {
 internal sealed interface McpSaveResult {
     data class Saved(val id: String) : McpSaveResult
 
-    data class Rejected(val reason: String) : McpSaveResult
+    data class Rejected(val reason: String, val finding: Finding = text(reason)) : McpSaveResult
 }
 
 /** Adds or replaces the server [draft] describes. */
@@ -52,18 +59,38 @@ internal fun saveMcpServerDraft(context: Context, draft: McpServerDraft): McpSav
         enabled = existing?.enabled ?: true,
         url = draft.url.trim(),
     )
-    if (draft.clearSecrets) McpSecrets.clear(context, server.id)
-    if (draft.kind == McpServerKind.HTTP && (draft.token.isNotBlank() || headers.isNotEmpty() || draft.query.isNotEmpty())) {
-        val kept = McpSecrets.read(context, server.id)
+    updateMcpSecrets(context, existing, server, draft, headers)?.let { return it }
+    storeMcpServers(context, if (existing == null) servers + server else servers.map { if (it.id == server.id) server else it })
+    return McpSaveResult.Saved(server.id)
+}
+
+private fun updateMcpSecrets(
+    context: Context,
+    existing: McpServer?,
+    server: McpServer,
+    draft: McpServerDraft,
+    headers: Map<String, String>,
+): McpSaveResult.Rejected? {
+    val token = draft.token.trim()
+    val hasNewSecrets = draft.kind == McpServerKind.HTTP && (token.isNotEmpty() || headers.isNotEmpty() || draft.query.isNotEmpty())
+    val originChanged = existing != null && !sameOrigin(existing.url, server.url)
+    val stored = if (existing == null) McpSecrets.Stored() else McpSecrets.read(context, server.id)
+    if (originChanged && !draft.clearSecrets && !hasNewSecrets && !stored.isEmpty) {
+        val refused = finding(FindingCode.MODEL_KEY_TYPE_AGAIN, server.url.urlHost() ?: server.url)
+        return McpSaveResult.Rejected(refused.logText(), refused)
+    }
+    if (hasNewSecrets) {
+        // Cross-origin edits never carry over unreplaced old token, header or query secrets.
+        val kept = if (existing == null || draft.clearSecrets || originChanged) McpSecrets.Stored() else stored
         val secrets = McpSecrets.Stored(
-            draft.token.trim().ifEmpty { kept.token },
+            token.ifEmpty { kept.token },
             headers.ifEmpty { kept.headers },
             draft.query.ifEmpty { kept.query },
         )
-        McpSecrets.save(context, server.id, secrets)?.let { return McpSaveResult.Rejected(it) }
+        return McpSecrets.save(context, server.id, secrets)?.let { McpSaveResult.Rejected(it) }
     }
-    storeMcpServers(context, if (existing == null) servers + server else servers.map { if (it.id == server.id) server else it })
-    return McpSaveResult.Saved(server.id)
+    if (draft.clearSecrets) McpSecrets.clear(context, server.id)
+    return null
 }
 
 /** Removes a server and its stored token. */

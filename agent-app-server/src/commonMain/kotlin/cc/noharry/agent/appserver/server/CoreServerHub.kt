@@ -194,6 +194,8 @@ class CoreServerHub internal constructor(
         }
     }
 
+    internal fun isFatalError(error: Throwable): Boolean = hooks.isFatalError(error)
+
     internal fun mapRequestError(method: String, error: Throwable): Throwable {
         errorMapper?.let { return it(method, error) }
         return when {
@@ -247,8 +249,8 @@ class CoreServerHub internal constructor(
 
     private fun connectionSnapshot(): List<ServerConnection> = lock.withLock { connections.toList() }
 
-    private fun defaultQueueLimit(channel: MessageChannel): Int =
-        if (channel is BoundedMessageChannel) channel.capacity else DEFAULT_CHANNEL_CAPACITY
+    internal fun defaultQueueLimit(channel: MessageChannel): Int =
+        if (channel is BoundedMessageChannel && channel.capacity > 0) channel.capacity else DEFAULT_CHANNEL_CAPACITY
 
     private companion object {
         const val TAG = "AppServer"

@@ -6,11 +6,8 @@ import android.content.Context
 import android.net.Uri
 import cc.noharry.agent.appserver.mcp.McpToolCatalogs
 import cc.noharry.agent.appserver.model.ProviderConfig
-import cc.noharry.agent.appserver.model.sameOrigin
-import cc.noharry.agent.appserver.model.urlHost
 import cc.noharry.agent.appserver.protocol.ApprovalDecision
 import cc.noharry.agent.appserver.protocol.Finding
-import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.McpServerDraft
 import cc.noharry.agent.appserver.protocol.ModelSelectParams
 import cc.noharry.agent.appserver.protocol.ProviderCreateParams
@@ -23,13 +20,15 @@ import cc.noharry.agent.appserver.protocol.SkillCheckView
 import cc.noharry.agent.appserver.protocol.SubagentSettingsView
 import cc.noharry.agent.appserver.protocol.SubagentToolKind
 import cc.noharry.agent.appserver.protocol.UserQuestion
-import cc.noharry.agent.appserver.protocol.finding
-import cc.noharry.agent.appserver.protocol.text
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
+import cc.noharry.agent.appserver.protocol.logText
 import cc.noharry.agent.appserver.runtime.RequestIds
 import cc.noharry.agent.appserver.runtime.RunIntake
 import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.runtime.safPickerUnavailableMessage
 import cc.noharry.agent.appserver.runtime.saveBasicTool
+import cc.noharry.agent.appserver.runtime.savedKeyMoveFinding
 import cc.noharry.agent.appserver.session.SessionSettings
 import cc.noharry.agent.appserver.skills.customSkillTemplate
 import cc.noharry.agent.appserver.skills.CustomSkills
@@ -133,15 +132,16 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
 
     override fun reloadConfig() = RuntimeSession.reloadConfig(app)
 
-    override fun savedKeyMoves(params: ProviderSaveParams): Finding? {
-        if (params.apiKey.isNotBlank()) return null
-        val saved = ProviderConfig.load(app).profileForProvider(params.provider)
-        if (saved.apiKey.isBlank() || saved.baseUrl.isBlank() || sameOrigin(saved.baseUrl, params.baseUrl)) return null
-        return finding(FindingCode.MODEL_KEY_TYPE_AGAIN, params.baseUrl.urlHost() ?: params.baseUrl.trim())
-    }
+    override fun savedKeyMoves(params: ProviderSaveParams): Finding? =
+        savedKeyMoveFinding(ProviderConfig.load(app).activeProfile, params.apiKey, params.baseUrl, params.provider)
 
-    override fun saveProvider(params: ProviderSaveParams) = with(params) {
-        RuntimeSession.saveProviderOverride(app, provider, apiKey, model, baseUrl, endpoint)
+    override fun saveProvider(params: ProviderSaveParams) {
+        savedKeyMoves(params)?.let { refused ->
+            throw JsonRpcException(JsonRpcErrorCodes.REJECTED, refused.logText(), findingData(refused))
+        }
+        with(params) {
+            RuntimeSession.saveProviderOverride(app, provider, apiKey, model, baseUrl, endpoint)
+        }
     }
 
     override fun createProvider(params: ProviderCreateParams): String = with(params) {
@@ -166,8 +166,7 @@ internal class RuntimeBackend(private val app: Context) : ServerBackend, Setting
 
     override fun setMcpEnabled(id: String, enabled: Boolean) = RuntimeSession.setMcpProviderEnabled(app, id, enabled)
 
-    // RuntimeSession words these refusals itself; they come through as they are until it reports them as findings.
-    override fun saveMcp(draft: McpServerDraft): Finding? = RuntimeSession.saveMcpServer(app, draft)?.let(::text)
+    override fun saveMcp(draft: McpServerDraft): Finding? = RuntimeSession.saveMcpServer(app, draft)
 
     override fun deleteMcp(id: String) = RuntimeSession.deleteMcpServer(app, id)
 

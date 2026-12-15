@@ -10,7 +10,6 @@ import cc.noharry.agent.appserver.protocol.transport.MessageChannel
 import cc.noharry.agent.appserver.runtime.AppHost
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.Channel
 
 /**
  * Android facade delegating directly to the multiplatform [CoreServerHub] in `commonMain`.
@@ -73,7 +72,7 @@ internal class ServerHub(
 
     internal fun isFollowed(threadId: String): Boolean = core.isFollowed(threadId)
 
-    fun connect(channel: MessageChannel, queueLimit: Int = Channel.UNLIMITED): ServerConnection = core.connect(channel, queueLimit)
+    fun connect(channel: MessageChannel, queueLimit: Int = core.defaultQueueLimit(channel)): ServerConnection = core.connect(channel, queueLimit)
 
     fun subscribe(connection: ServerConnection, capabilities: ClientCapabilities): ServerSnapshot = core.subscribe(connection, capabilities)
 

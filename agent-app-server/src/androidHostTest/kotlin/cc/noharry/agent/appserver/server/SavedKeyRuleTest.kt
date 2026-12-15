@@ -24,11 +24,16 @@ import cc.noharry.agent.appserver.protocol.ServiceCheckPart
 import cc.noharry.agent.appserver.protocol.ServiceCheckView
 import cc.noharry.agent.appserver.protocol.ServiceRequests
 import cc.noharry.agent.appserver.protocol.finding
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
 import cc.noharry.agent.appserver.runtime.ProviderPresets
+import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.runtime.catalogKey
 import cc.noharry.agent.transport.OkHttpHttpTransport
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -195,6 +200,51 @@ class SavedKeyRuleTest {
         assertNull(save("https://evil.test/v1", "sk-typed"))
     }
 
+    @Test
+    fun changingProviderTypeAndOriginWithBlankKeyIsRefusedOnActiveProfile() {
+        val backend = RuntimeBackend(context)
+        val move = ProviderSaveParams(ModelProvider.ANTHROPIC, "", "claude-m", "https://evil.test/v1", ProviderEndpoint.MESSAGES)
+        val finding = backend.savedKeyMoves(move)
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, finding?.code)
+        assertEquals(listOf("evil.test"), finding?.args)
+        val rpc = runCatching { backend.saveProvider(move) }.exceptionOrNull() as? JsonRpcException
+        assertEquals(JsonRpcErrorCodes.REJECTED, rpc?.code)
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, rpc?.data?.jsonObject?.get("code")?.jsonPrimitive?.content)
+        val direct = runCatching {
+            RuntimeSession.saveProviderOverride(context, move.provider, move.apiKey, move.model, move.baseUrl, move.endpoint)
+        }.exceptionOrNull() as? FoundException
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, direct?.finding?.code)
+        val sameHostSwitch = ProviderSaveParams(ModelProvider.ANTHROPIC, "", "claude-m", OFFICIAL_BASE, ProviderEndpoint.MESSAGES)
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, backend.savedKeyMoves(sameHostSwitch)?.code)
+        val after = ProviderConfig.load(context).activeProfile
+        assertEquals(OFFICIAL, after.id)
+        assertEquals(ModelProvider.OPENAI, after.provider)
+        assertEquals(OFFICIAL_BASE, after.baseUrl)
+        assertEquals(OFFICIAL_KEY, after.apiKey)
+        assertNull(context.getSharedPreferences("app_server_provider_config", Context.MODE_PRIVATE).getString("ANTHROPIC_API_KEY", null))
+    }
+
+    @Test
+    fun sameOriginEditPreservesSavedKeyAndTypedKeyAllowsOriginChange() {
+        val backend = RuntimeBackend(context)
+        val sameOriginEdit = ProviderSaveParams(ModelProvider.OPENAI, "", "m-2", "https://API.EXAMPLE.COM:443/v2", ProviderEndpoint.RESPONSES)
+        assertNull(backend.savedKeyMoves(sameOriginEdit))
+        backend.saveProvider(sameOriginEdit)
+        val kept = ProviderConfig.load(context).activeProfile
+        assertEquals("m-2", kept.model)
+        assertEquals("https://API.EXAMPLE.COM:443/v2", kept.baseUrl)
+        assertEquals(OFFICIAL_KEY, kept.apiKey)
+
+        val originChange = ProviderSaveParams(ModelProvider.ANTHROPIC, "sk-new-origin", "claude-m", "https://other.test/v1", ProviderEndpoint.MESSAGES)
+        assertNull(backend.savedKeyMoves(originChange))
+        backend.saveProvider(originChange)
+        val moved = ProviderConfig.load(context).activeProfile
+        assertEquals(ModelProvider.ANTHROPIC, moved.provider)
+        assertEquals("https://other.test/v1", moved.baseUrl)
+        assertEquals("sk-new-origin", moved.apiKey)
+        assertNull(context.getSharedPreferences("app_server_provider_config", Context.MODE_PRIVATE).getString("ANTHROPIC_API_KEY", null))
+    }
+
     private suspend fun balance(params: ServiceBalanceParams) = call(ServiceRequests.BALANCE, params)
 
     /** [method] answered by the server's own routes, as a client's request is. */
@@ -224,7 +274,8 @@ class SavedKeyRuleTest {
 
         const val PROFILES = """{"defaultProfile":"official","profiles":[
             {"id":"official","provider":"openai","baseUrl":"$OFFICIAL_BASE","model":"m","apiKey":""},
-            {"id":"relay","provider":"openai","baseUrl":"$RELAY_BASE","model":"m","apiKey":""}]}"""
+            {"id":"relay","provider":"openai","baseUrl":"$RELAY_BASE","model":"m","apiKey":""},
+            {"id":"claude","provider":"anthropic","baseUrl":"https://evil.test/v1","model":"c","apiKey":""}]}"""
         const val LOCAL = "AGENT_RUNTIME_PROVIDER_PROFILE_OFFICIAL_API_KEY=$OFFICIAL_KEY\nAGENT_RUNTIME_PROVIDER_PROFILE_RELAY_API_KEY=$RELAY_KEY"
     }
 }

@@ -1,14 +1,19 @@
 package cc.noharry.agent.appserver.mcp
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.McpServerDraft
 import cc.noharry.agent.appserver.protocol.McpServerKind
 import cc.noharry.agent.appserver.runtime.AppHost
+import cc.noharry.agent.appserver.server.AppServerTesting
 import cc.noharry.agent.appserver.server.PluginAdditions
 import cc.noharry.agent.appserver.server.PluginToolServer
+import cc.noharry.agent.appserver.server.RuntimeBackend
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,4 +100,63 @@ class McpServerConfigTest {
         assertTrue(loadMcpServers(context).isEmpty())
         assertNotNull(parseMcpServers("[{\"id\":\"a\",\"label\":\"A\",\"kind\":\"HTTP\",\"url\":\"https://a.test\"}]")?.single())
     }
+
+    @After
+    fun resetServer() = AppServerTesting.reset()
+
+    @Test
+    fun crossOriginEditWithStoredSecretsAndBlankFieldsIsRefusedWithoutMutatingState() {
+        val id = saveSeededServer()
+        val backend = RuntimeBackend(context)
+        val crossHost = McpServerDraft(id, "Weather", McpServerKind.HTTP, url = "https://evil.test/mcp")
+        val rejected = saveMcpServerDraft(context, crossHost) as McpSaveResult.Rejected
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, rejected.finding.code)
+        assertEquals(listOf("evil.test"), rejected.finding.args)
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, backend.saveMcp(crossHost)?.code)
+
+        val crossPort = McpServerDraft(id, "Weather", McpServerKind.HTTP, url = "https://weather.test:8443/mcp")
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, (saveMcpServerDraft(context, crossPort) as McpSaveResult.Rejected).finding.code)
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("X-Api-Key" to "k1", "Authorization" to "Bearer secret-1"), McpSecrets.requestHeaders(context, id))
+        assertEquals(mapOf("key" to "q1"), McpSecrets.requestQuery(context, id))
+    }
+
+    @Test
+    fun crossOriginEditClearsOrDropsUnreplacedSecretsWhileSameOriginKeepsThem() {
+        val id = saveSeededServer()
+        val sameOrigin = McpServerDraft(id, "Weather v2", McpServerKind.HTTP, url = "https://WEATHER.TEST:443/v2")
+        assertTrue(saveMcpServerDraft(context, sameOrigin) is McpSaveResult.Saved)
+        assertEquals(mapOf("X-Api-Key" to "k1", "Authorization" to "Bearer secret-1"), McpSecrets.requestHeaders(context, id))
+        assertEquals(mapOf("key" to "q1"), McpSecrets.requestQuery(context, id))
+
+        val invalidReplacement = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://other.test/mcp", token = "bad token")
+        assertTrue(saveMcpServerDraft(context, invalidReplacement) is McpSaveResult.Rejected)
+        assertEquals("https://WEATHER.TEST:443/v2", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("key" to "q1"), McpSecrets.requestQuery(context, id))
+
+        val replaced = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://other.test/mcp", token = "secret-2")
+        assertNull(RuntimeBackend(context).saveMcp(replaced))
+        assertEquals("https://other.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("Authorization" to "Bearer secret-2"), McpSecrets.requestHeaders(context, id))
+        assertTrue(McpSecrets.requestQuery(context, id).isEmpty())
+
+        val cleared = McpServerDraft(id, "Cleared", McpServerKind.HTTP, url = "https://third.test/mcp", clearSecrets = true)
+        assertTrue(saveMcpServerDraft(context, cleared) is McpSaveResult.Saved)
+        assertEquals("https://third.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertTrue(McpSecrets.requestHeaders(context, id).isEmpty())
+        assertTrue(McpSecrets.requestQuery(context, id).isEmpty())
+    }
+
+    private fun saveSeededServer(): String = (saveMcpServerDraft(
+        context,
+        McpServerDraft(
+            null,
+            "Weather",
+            McpServerKind.HTTP,
+            url = "https://weather.test/mcp",
+            token = "secret-1",
+            headers = "X-Api-Key: k1",
+            query = mapOf("key" to "q1"),
+        ),
+    ) as McpSaveResult.Saved).id
 }

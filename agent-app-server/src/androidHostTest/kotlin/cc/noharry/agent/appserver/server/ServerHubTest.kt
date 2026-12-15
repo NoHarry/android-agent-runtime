@@ -14,6 +14,7 @@ import cc.noharry.agent.appserver.protocol.Finding
 import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.FlagParams
 import cc.noharry.agent.appserver.protocol.IdParams
+import cc.noharry.agent.appserver.protocol.InitializeParams
 import cc.noharry.agent.appserver.protocol.SubagentSettingsView
 import cc.noharry.agent.appserver.protocol.McpServerDraft
 import cc.noharry.agent.appserver.protocol.McpServerKind
@@ -61,7 +62,10 @@ import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcMessage
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcNotification
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcRequest
+import cc.noharry.agent.appserver.protocol.jsonrpc.ProtocolJson
 import cc.noharry.agent.appserver.protocol.text
+import cc.noharry.agent.appserver.protocol.transport.DEFAULT_CHANNEL_CAPACITY
 import cc.noharry.agent.appserver.protocol.transport.InProcessChannels
 import cc.noharry.agent.appserver.protocol.transport.MessageChannel
 import cc.noharry.agent.appserver.runtime.AppHost
@@ -70,6 +74,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -83,11 +88,13 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -397,6 +404,42 @@ class ServerHubTest {
         stalling.stalled = true
         repeat(10) { n -> backend.publish(start.copy(items = start.items + answer.copy(content = "第 $n 句"))) }
         withTimeout(TIMEOUT_MS) { while (hub.connectionCount > 0) delay(10) }
+    }
+
+    @Test
+    fun defaultConnectUsesBoundedQueueAndDisconnectsStalledConsumerCleanly() = runBlocking {
+        val reported = CopyOnWriteArrayList<Throwable>()
+        val uncaught = CopyOnWriteArrayList<Throwable>()
+        val hubJob = SupervisorJob()
+        val hubScope = CoroutineScope(hubJob + Dispatchers.Default + CoroutineExceptionHandler { _, error -> uncaught += error })
+        val boundedHub = ServerHub(backend, settings, main, hubScope, ServerInfo("bounded"), onError = { reported += it })
+        val (clientEnd, serverEnd) = InProcessChannels.pair()
+        try {
+            withContext(main) { boundedHub.publish(start) }
+            boundedHub.connect(serverEnd)
+            val initParams = ProtocolJson.encodeToJsonElement(
+                ClientRequests.INITIALIZE.params,
+                InitializeParams(ClientInfo("flutter"), ClientCapabilities()),
+            )
+            clientEnd.send(JsonRpcRequest(JsonPrimitive(1), ClientRequests.INITIALIZE.name, initParams))
+            assertNotNull(withTimeout(TIMEOUT_MS) { clientEnd.receiveMessage() })
+            assertEquals(1, boundedHub.connectionCount)
+
+            val totalPublishes = DEFAULT_CHANNEL_CAPACITY * 3
+            repeat(totalPublishes) { n ->
+                withContext(main) { boundedHub.publish(start.copy(items = start.items + answer.copy(content = "msg-$n"))) }
+            }
+            withTimeout(TIMEOUT_MS) { while (boundedHub.connectionCount > 0) delay(10) }
+            assertTrue(serverEnd.isClosed)
+            assertTrue(serverEnd.closeCause is IllegalStateException)
+            assertEquals(1, reported.count { it is IllegalStateException })
+            assertTrue("No uncaught coroutine faults expected: $uncaught", uncaught.isEmpty())
+            assertTrue(serverEnd.metrics().sentCount <= DEFAULT_CHANNEL_CAPACITY + 2L)
+        } finally {
+            clientEnd.close()
+            boundedHub.closeForTests()
+            hubJob.cancelAndJoin()
+        }
     }
 
     /** A connection whose client stops reading once [stalled]: what is sent to it then never leaves. */

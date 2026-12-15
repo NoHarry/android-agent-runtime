@@ -269,7 +269,7 @@ data class ProviderConfig(
                         baseUrl.trim() == profile.baseUrl.trim()
                 }
                 ?: defaultSearchCapability(profile.provider, endpoint)
-            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val editor = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(PREF_MANUAL_PROFILE_ENABLED, true)
                 .putString(PREF_SELECTED_PROFILE_ID, profileId)
@@ -281,13 +281,16 @@ data class ProviderConfig(
                 .putString(profilePrefName(profileId, PROFILE_FIELD_ENDPOINT), endpoint.wireName)
                 .putString(profilePrefName(profileId, PROFILE_FIELD_SERVER_SIDE_SEARCH), true.toString())
                 .putString(profilePrefName(profileId, PROFILE_FIELD_SEARCH_CAPABILITY), inferredSearchCapability)
-                .putString(providerKeyName(profile.provider), apiKey.trim())
-                .putString(providerModelName(profile.provider), model.trim())
-                .putString(providerBaseUrlName(profile.provider), baseUrl.trim())
-                .putString(providerEndpointName(profile.provider), endpoint.wireName)
-                .putString(providerServerSideSearchName(profile.provider), true.toString())
-                .putString(providerSearchCapabilityName(profile.provider), inferredSearchCapability)
-                .apply()
+            // Legacy provider-wide slots belong only to the matching legacy profile id, never another profile.
+            if (profileId == profile.provider.wireName) {
+                editor.putString(providerKeyName(profile.provider), apiKey.trim())
+                    .putString(providerModelName(profile.provider), model.trim())
+                    .putString(providerBaseUrlName(profile.provider), baseUrl.trim())
+                    .putString(providerEndpointName(profile.provider), endpoint.wireName)
+                    .putString(providerServerSideSearchName(profile.provider), true.toString())
+                    .putString(providerSearchCapabilityName(profile.provider), inferredSearchCapability)
+            }
+            editor.apply()
         }
 
         internal fun rememberHostedSearchDefaults(context: Context, profile: ProviderProfile) {
