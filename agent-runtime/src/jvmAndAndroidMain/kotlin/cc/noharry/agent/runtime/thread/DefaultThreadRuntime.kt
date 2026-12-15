@@ -408,10 +408,13 @@ internal class DefaultThreadRuntime(
         // Diagnostics accept their store hold under this same monitor, before any cold open can begin.
         if (!claimClose()) return
         try {
-            engine.markHookChainClosing()
-            admission.unregister(this)
-            threads.values.forEach { it.cancel() }
-            engine.close()
+            try {
+                engine.markHookChainClosing()
+                admission.unregister(this)
+                threads.values.forEach { it.cancel() }
+            } finally {
+                engine.close()
+            }
         } finally {
             finishClose()
         }
@@ -421,10 +424,13 @@ internal class DefaultThreadRuntime(
         try {
             if (claimClose()) {
                 try {
-                    engine.markHookChainClosing()
-                    admission.unregister(this)
-                    threads.values.forEach { it.cancel() }
-                    engine.closeAndJoin()
+                    try {
+                        engine.markHookChainClosing()
+                        admission.unregister(this)
+                        threads.values.forEach { it.cancel() }
+                    } finally {
+                        withContext(NonCancellable) { engine.closeAndJoin() }
+                    }
                 } finally {
                     finishClose()
                 }
