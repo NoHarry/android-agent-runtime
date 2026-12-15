@@ -142,6 +142,12 @@ val apiLevelsCheck = tasks.register<Exec>("apiLevelsCheck") {
     description = "The public API by level matches api/agent-app-server-levels.txt."
     inputs.files(apiLevelsScript, "api/agent-app-server-levels.txt").withPathSensitivity(PathSensitivity.RELATIVE)
     inputs.files(fileTree("src") { include("*Main/**/*.kt") }).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        rootProject.file("agent-app-protocol/src/commonMain/kotlin/cc/noharry/agent/appserver/protocol/client/ServerClient.kt"),
+        rootProject.file("agent-app-models/src/commonMain/kotlin/cc/noharry/agent/appserver/models/CoreModelsPlugin.kt"),
+        rootProject.file("agent-app-models/src/androidMain/kotlin/cc/noharry/agent/appserver/models/ModelsPlugin.kt"),
+        rootProject.file("agent-android-use/src/main/kotlin/cc/noharry/agent/androiduse/appserver/AndroidUsePlugin.kt"),
+    ).withPathSensitivity(PathSensitivity.RELATIVE)
     doFirst(RequirePython3)
     commandLine("python3", apiLevelsScript.path)
 }

@@ -282,6 +282,7 @@ val checkSourceRules by tasks.registering(SourceRulesTask::class) {
         },
     )
     rootDirectory.set(layout.projectDirectory)
+    appServerApiLevelsFile.set(layout.projectDirectory.file("agent-app-server/api/agent-app-server-levels.txt"))
 }
 
 tasks.named("check") { dependsOn(checkSourceRules) }
@@ -480,79 +481,88 @@ tasks.named("ciCheck") { dependsOn(checkAppServerLayering) }
 tasks.named("ciCheck") { dependsOn(":samples:agent-app-sample:minifyReleaseWithR8") }
 tasks.named("check") { dependsOn(checkAppServerLayering) }
 
+fun Project.prodDependencyConfigurations(includeRuntime: Boolean = true): List<String> {
+    val configs = configurations
+        .filter { cfg ->
+            if (!cfg.isCanBeResolved) return@filter false
+            val n = cfg.name
+            if ("test" in n.lowercase(java.util.Locale.ROOT)) return@filter false
+            val isCompile = n == "compileClasspath" || n.endsWith("CompileClasspath") || n.endsWith("CompileKlibraries")
+            val isRuntime = includeRuntime && (n == "runtimeClasspath" || n.endsWith("RuntimeClasspath"))
+            isCompile || isRuntime
+        }
+        .map { it.name }
+        .sorted()
+    require(configs.isNotEmpty()) { "No production dependency configurations matched for $path." }
+    return configs
+}
+
+fun Project.wireForbiddenDependencies(
+    task: TaskProvider<ForbiddenDependenciesTask>,
+    configNames: () -> List<String>,
+    extractor: (org.gradle.api.artifacts.result.ResolvedComponentResult) -> Set<String>,
+) {
+    gradle.projectsEvaluated {
+        val matched = configNames()
+        require(matched.isNotEmpty()) { "No production dependency configurations matched for $path (${task.name})." }
+        task.configure {
+            checkedConfigurations.set(matched)
+            matched.forEach { classpath ->
+                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(extractor) })
+            }
+        }
+    }
+}
+
 listOf(":agent-app-protocol", ":agent-app-server").forEach { path ->
     project(path).afterEvaluate {
-        val prodClasspaths = configurations
-            .filter { it.isCanBeResolved && ("CompileClasspath" in it.name || "RuntimeClasspath" in it.name) && "Test" !in it.name }
-            .map { it.name }
         val carried = tasks.register<ForbiddenDependenciesTask>("checkCoreDependencies") {
             modulePath.set(path)
             forbidden.set(APP_SERVER_CORE_FORBIDDEN)
-            prodClasspaths.forEach { classpath ->
-                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
-            }
         }
+        wireForbiddenDependencies(carried, { prodDependencyConfigurations(includeRuntime = true) }, ::projectsReachedFrom)
         checkAppServerLayering.configure { dependsOn(carried) }
     }
 }
 
 project(":agent-runtime").afterEvaluate {
-    val prodClasspaths = configurations
-        .filter { it.isCanBeResolved && ("CompileClasspath" in it.name || "RuntimeClasspath" in it.name) && "Test" !in it.name }
-        .map { it.name }
     val carried = tasks.register<ForbiddenDependenciesTask>("checkRuntimeDependencies") {
         modulePath.set(":agent-runtime")
         forbidden.set(RUNTIME_FORBIDDEN)
-        prodClasspaths.forEach { classpath ->
-            found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
-        }
     }
+    wireForbiddenDependencies(carried, { prodDependencyConfigurations(includeRuntime = true) }, ::projectsReachedFrom)
     checkAppServerLayering.configure { dependsOn(carried) }
 }
 
 STRICT_OPTIONAL_MODULES.forEach { path ->
     project(path).afterEvaluate {
-        val prodClasspaths = configurations
-            .filter { it.isCanBeResolved && ("CompileClasspath" in it.name || "RuntimeClasspath" in it.name) && "Test" !in it.name }
-            .map { it.name }
         val carried = tasks.register<ForbiddenDependenciesTask>("checkOptionalModuleDependencies") {
             modulePath.set(path)
             forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api"))
-            prodClasspaths.forEach { classpath ->
-                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
-            }
         }
+        wireForbiddenDependencies(carried, { prodDependencyConfigurations(includeRuntime = true) }, ::projectsReachedFrom)
         checkAppServerLayering.configure { dependsOn(carried) }
     }
 }
 
 MODULES_WITH_A_PLUGIN.forEach { (path, pluginPackage) ->
     project(path).afterEvaluate {
-        val prodCompileClasspaths = configurations
-            .filter { it.isCanBeResolved && "CompileClasspath" in it.name && "Test" !in it.name }
-            .map { it.name }
         val carried = tasks.register<ForbiddenDependenciesTask>("checkNoAppServerDependency") {
             modulePath.set(path)
             forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api"))
-            listOf("debugRuntimeClasspath", "releaseRuntimeClasspath").forEach { classpath ->
-                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
-            }
         }
         val directCompile = tasks.register<ForbiddenDependenciesTask>("checkPluginModuleCompileDependencies") {
             modulePath.set(path)
             forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api", ":agent-app-server", ":agent-app-protocol"))
-            prodCompileClasspaths.forEach { classpath ->
-                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::directProjectsOf) })
-            }
         }
         val transitiveCompile = tasks.register<ForbiddenDependenciesTask>("checkPluginModuleTransitiveCompileDependencies") {
             modulePath.set(path)
             // :agent-app-server exports :agent-runtime via api(...), so only optional/model modules are forbidden transitively at compile time.
             forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api", ":agent-app-server", ":agent-app-protocol", ":agent-runtime"))
-            prodCompileClasspaths.forEach { classpath ->
-                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
-            }
         }
+        wireForbiddenDependencies(carried, { listOf("debugRuntimeClasspath", "releaseRuntimeClasspath") }, ::projectsReachedFrom)
+        wireForbiddenDependencies(directCompile, { prodDependencyConfigurations(includeRuntime = false) }, ::directProjectsOf)
+        wireForbiddenDependencies(transitiveCompile, { prodDependencyConfigurations(includeRuntime = false) }, ::projectsReachedFrom)
         checkAppServerLayering.configure { dependsOn(carried, directCompile, transitiveCompile) }
         val serverOutputs = APP_SERVER_MODULES.map { rootProject.project(it).layout.buildDirectory.get().asFile }
         val withoutServer = tasks.register<Test>("testWithoutAppServer") {

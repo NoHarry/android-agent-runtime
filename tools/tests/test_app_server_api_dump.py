@@ -24,18 +24,23 @@ api_dump = load_api_dump()
 
 
 class AppServerApiDumpTest(unittest.TestCase):
-    def test_repo_entry_points_carry_experimental_annotation(self):
+    def test_repo_core_and_cross_module_entry_points_carry_experimental_annotation(self):
         self.assertEqual([], api_dump.experimental_entry_point_problems())
 
-    def test_accepts_short_and_qualified_experimental_annotations(self):
+    def test_accepts_comments_and_multiline_annotations_before_declaration(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "EntryPoints.kt"
             src.write_text(
                 "\n".join([
                     "package cc.noharry.agent.appserver.server",
                     "@ExperimentalAppServerApi",
+                    "// comment between annotation and declaration",
                     "object AppServer",
+                    "@Suppress(",
+                    '    "UNUSED",',
+                    ")",
                     "@cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi",
+                    "/* block comment */",
                     "class AppServerConfig",
                     "@OptIn(ExperimentalAtomicApi::class)",
                     "@ExperimentalAppServerApi",
@@ -50,18 +55,18 @@ class AppServerApiDumpTest(unittest.TestCase):
             )
             self.assertEqual([], api_dump.experimental_entry_point_problems(Path(tmp)))
 
-    def test_rejects_missing_experimental_annotation_or_opt_in_confusion(self):
+    def test_rejects_string_mentions_opt_in_and_stale_annotation_leakage(self):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "EntryPoints.kt"
             src.write_text(
                 "\n".join([
                     "package cc.noharry.agent.appserver.server",
-                    "@OptIn(ExperimentalAppServerApi::class)",
+                    '@Deprecated("Use @ExperimentalAppServerApi")',
                     "object AppServer",
+                    "@OptIn(ExperimentalAppServerApi::class)",
                     "class AppServerConfig",
                     "@ExperimentalAppServerApi",
                     "data class CoreAppServerConfig(val name: String)",
-                    "@ExperimentalAppServerApi",
                     "class AppServerInstance",
                     "@ExperimentalAppServerApi",
                     "interface AppServerPlugin",
@@ -69,10 +74,28 @@ class AppServerApiDumpTest(unittest.TestCase):
                 encoding="utf-8",
             )
             problems = api_dump.experimental_entry_point_problems(Path(tmp))
-            self.assertEqual(3, len(problems))
+            self.assertEqual(4, len(problems))
             self.assertTrue(any("AppServer (custom) must carry @ExperimentalAppServerApi" in p for p in problems))
             self.assertTrue(any("AppServerConfig (custom) must carry @ExperimentalAppServerApi" in p for p in problems))
+            self.assertTrue(any("AppServerInstance (custom) must carry @ExperimentalAppServerApi" in p for p in problems))
             self.assertTrue(any("Missing required app-server entry point: cc.noharry.agent.appserver.server.PluginDiscovery" in p for p in problems))
+
+    def test_cross_module_plugin_missing_experimental_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "AndroidUsePlugin.kt"
+            src.write_text(
+                "package cc.noharry.agent.androiduse.appserver\nobject AndroidUsePlugin\n",
+                encoding="utf-8",
+            )
+            problems = api_dump.experimental_entry_point_problems(
+                Path(tmp),
+                required=("cc.noharry.agent.androiduse.appserver.AndroidUsePlugin",),
+                check_cross_module=False,
+            )
+            self.assertEqual(
+                ["cc.noharry.agent.androiduse.appserver.AndroidUsePlugin (custom) must carry @ExperimentalAppServerApi"],
+                problems,
+            )
 
 
 if __name__ == "__main__":

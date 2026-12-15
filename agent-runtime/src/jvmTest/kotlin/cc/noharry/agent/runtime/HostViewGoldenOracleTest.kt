@@ -130,61 +130,49 @@ class HostViewGoldenOracleTest {
     }
 
     @Test fun allSevenLifecycleAndOrderingMutationsAreRejected() {
-        fun assertRejected(label: String, name: String, mutated: String) {
-            val source = fixture(name)
-            assertNotEquals("$label must mutate fixture", source, mutated)
-            val expected = HostViewGoldenOracle.canonical(name, HostViewMemoryContract.expected(name, source), expected = true)
-            val control = HostViewGoldenOracle.canonical(name, source)
-            val rejected = try {
-                val actual = HostViewGoldenOracle.canonical(name, mutated)
-                actual != control && actual != expected
-            } catch (_: AssertionError) {
-                true
-            }
-            assertTrue("Oracle must reject mutation $label", rejected)
-        }
-        fun moveLine(lines: MutableList<String>, from: Int, to: Int) { val l = lines.removeAt(from); lines.add(to, l) }
-
         val h01 = fixture("h01")
         // A. All TurnStarted events removed.
-        assertRejected("A-remove-all-TurnStarted", "h01", h01.lines().filterNot { it.startsWith("  E TurnStarted") }.joinToString("\n"))
+        assertMutationRejected("A-remove-all-TurnStarted", "h01", h01.lines().filterNot { it.startsWith("  E TurnStarted") }.joinToString("\n"))
         // B. TurnStarted names the wrong turn.
-        assertRejected("B-TurnStarted-wrong-turn", "h01", h01.replaceFirst("  E TurnStarted(t1)", "  E TurnStarted(t9)"))
+        assertMutationRejected("B-TurnStarted-wrong-turn", "h01", h01.replaceFirst("  E TurnStarted(t1)", "  E TurnStarted(t9)"))
         // C. A delta of a FINAL reply arrives after the item's Completed.
-        run {
-            val l = h01.lines().toMutableList()
-            val d = l.indexOf("  E Delta(#2 'there.')")
-            val c = l.indexOfFirst { it.startsWith("  E Completed Agent(#2 ") }
-            moveLine(l, d, c)
-            assertRejected("C-delta-after-Completed", "h01", l.joinToString("\n"))
-        }
+        assertMutationRejected("C-delta-after-Completed", "h01", moveLineByPredicate(h01, { it == "  E Delta(#2 'there.')" }, { it.startsWith("  E Completed Agent(#2 ") }))
         // D. Started Agent moved after its own deltas.
-        run {
-            val l = h01.lines().toMutableList()
-            val s = l.indexOfFirst { it.startsWith("  E Started Agent(#2 ") }
-            val c = l.indexOfFirst { it.startsWith("  E Completed Agent(#2 ") }
-            moveLine(l, s, c - 1)
-            assertRejected("D-Started-after-deltas", "h01", l.joinToString("\n"))
-        }
+        assertMutationRejected("D-Started-after-deltas", "h01", moveLineByPredicate(h01, { it.startsWith("  E Started Agent(#2 ") }, { it.startsWith("  E Completed Agent(#2 ") }, offset = -1))
         // E. Started of turn-2 User moved before TurnCompleted of turn 1.
-        run {
-            val l = h01.lines().toMutableList()
-            val s = l.indexOfFirst { it.startsWith("  E Started User(#3 ") }
-            val tc = l.indexOfFirst { it.startsWith("  E TurnCompleted Result(t1 ") }
-            moveLine(l, s, tc)
-            assertRejected("E-Started-moved-into-previous-turn", "h01", l.joinToString("\n"))
-        }
+        assertMutationRejected("E-Started-moved-into-previous-turn", "h01", moveLineByPredicate(h01, { it.startsWith("  E Started User(#3 ") }, { it.startsWith("  E TurnCompleted Result(t1 ") }))
         // F. Duplicated / empty delta chunk.
-        assertRejected("F-duplicated-delta", "h01", h01.replaceFirst("  E Delta(#2 'there.')", "  E Delta(#2 'there.')\n  E Delta(#2 '')"))
+        assertMutationRejected("F-duplicated-delta", "h01", h01.replaceFirst("  E Delta(#2 'there.')", "  E Delta(#2 'there.')\n  E Delta(#2 '')"))
         // G. Updated event moved to turn start (before item Started) in h05.
-        run {
-            val h05 = fixture("h05")
-            val l = h05.lines().toMutableList()
-            val u = l.indexOfFirst { it.startsWith("  E Updated ") }
-            val firstTurnStart = l.indexOfFirst { it.startsWith("  E TurnStarted") }
-            moveLine(l, u, firstTurnStart + 1)
-            assertRejected("G-Updated-moved-to-turn-start", "h05", l.joinToString("\n"))
+        assertMutationRejected("G-Updated-moved-to-turn-start", "h05", moveLineByPredicate(fixture("h05"), { it.startsWith("  E Updated ") }, { it.startsWith("  E TurnStarted") }, offset = 1))
+    }
+
+    private fun assertMutationRejected(label: String, name: String, mutated: String) {
+        val source = fixture(name)
+        assertNotEquals("$label must mutate fixture", source, mutated)
+        val expected = HostViewGoldenOracle.canonical(name, HostViewMemoryContract.expected(name, source), expected = true)
+        val control = HostViewGoldenOracle.canonical(name, source)
+        val rejected = try {
+            val actual = HostViewGoldenOracle.canonical(name, mutated)
+            actual != control && actual != expected
+        } catch (_: AssertionError) {
+            true
         }
+        assertTrue("Oracle must reject mutation $label", rejected)
+    }
+
+    private fun moveLineByPredicate(
+        source: String,
+        fromPredicate: (String) -> Boolean,
+        toPredicate: (String) -> Boolean,
+        offset: Int = 0,
+    ): String {
+        val lines = source.lines().toMutableList()
+        val from = lines.indexOfFirst(fromPredicate)
+        val to = lines.indexOfFirst(toPredicate) + offset
+        val moved = lines.removeAt(from)
+        lines.add(to, moved)
+        return lines.joinToString("\n")
     }
 
     @Test fun goldenFixturesMatchCommittedSha256Checksums() {

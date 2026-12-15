@@ -13,6 +13,7 @@ Embeddable Kotlin Multiplatform agent runtime (`jvm`, `android`, `iosArm64`, `io
 ## Irreducible Rules & Pitfalls
 
 - **External vendor truth (`services.json`)**: Every model fact or price in `agent-app-models`' `services.json` must come from the official vendor page cited beside it; if no official page states a value, omit it so the server default applies.
+- **Default visibility & hygiene**: New `agent-app-server` declarations default to `internal` (public API is tiered in `agent-app-server-levels.txt`); keep JVM modules free of Android APIs; never commit `local.properties`, keys, secrets, or build output.
 - **Compatibility intent**: Breaking public API changes need a `CHANGELOG.md` note alongside `./gradlew apiDump`. Session-log schema changes need a `user_version` step + migration; within a log format, record changes are additive only (breaking changes need the next format + migration). Host-visible messages default to English and remain replaceable.
 - **Robolectric protocol tests**: Full-server Robolectric tests (`TimerAgentTest`, `HabitsAgentTest`, `HostApprovalsTest`) run on the main thread and must pump the paused main looper with `idleFor` while waiting. Use a fresh `Application` per test with `AppServerTesting.reset()` before and after (stop runs, close owned clients, cancel scopes first); keep shared-server scenarios in one test method so Robolectric resource resets do not leave obsolete resources.
 

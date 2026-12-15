@@ -94,6 +94,9 @@ val processKillSeed = providers.gradleProperty("processKillSeed")
 val logFlushBench = providers.gradleProperty("logFlushBench")
 val legacyData = providers.gradleProperty("legacyData")
 tasks.named<Test>("jvmTest") {
+    inputs.files(fileTree("../tools/fixtures/host-view-0.5") { include("h*.txt") })
+        .withPropertyName("hostViewGoldenFixtures")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("cc.noharry.agent.log.debugChecks", "true")
     systemProperty("processKillRuns", processKillRuns.get())
     processKillSeed.orNull?.let { systemProperty("processKillSeed", it) }

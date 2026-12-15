@@ -65,13 +65,14 @@ abstract class DocParityTask : DefaultTask() {
     companion object {
         private val MD_LINK = Regex("""(?<!!)\[[^\]]*\]\(([^)]+)\)""")
         private val INLINE_CODE = Regex("""`[^`]*`""")
-        private val INCLUDE_PROJECT = Regex("""\binclude\s*\(\s*"([^"]+)"\s*\)""")
+        private val INCLUDE_CALL = Regex("""\binclude\s*\(([^)]*)\)""")
+        private val DOUBLE_QUOTED = Regex(""""([^"]+)"""")
         private val HISTORICAL_MARKER = Regex(
             """\b(?:absorbed|retired|historical|previously|removed|replaced|legacy)\b""",
             RegexOption.IGNORE_CASE,
         )
         private val PATHS_BLOCK_START = Regex("""^\s*paths\s*=\s*\[(.*)$""")
-        private val TOML_STRING = Regex("""'''([^']*)'''|"((?:\\.|[^"\\])*)"|'([^']*)'""")
+        private val TOML_STRING = Regex("""'''([^']*)'''|\"\"\"([^\"]*)\"\"\"|"((?:\\.|[^"\\])*)"|'([^']*)'""")
         private val IGNORED_DIRS = setOf(".git", ".gradle", ".kotlin", "build", ".idea")
 
         internal fun checkRepo(
@@ -85,11 +86,8 @@ abstract class DocParityTask : DefaultTask() {
             val problems = mutableListOf<String>()
             activeDocs.forEach { rel ->
                 val file = File(root, rel)
-                if (!file.isFile) {
-                    problems += "$rel: active doc does not exist"
-                } else {
-                    problems += markdownLinkProblems(root, rel, file.readText())
-                }
+                if (!file.isFile) problems += "$rel: active doc does not exist"
+                else problems += markdownLinkProblems(root, rel, file.readText())
             }
             retiredPathDocs.forEach { rel ->
                 val file = File(root, rel)
@@ -99,8 +97,7 @@ abstract class DocParityTask : DefaultTask() {
                 problems += settingsParityProblems(root, settingsFile.readText(), agentsFile.readText())
             }
             if (gitleaksFile.isFile) {
-                val repoFiles = collectRepoFiles(root)
-                problems += gitleaksPathProblems(repoFiles, gitleaksFile.readText())
+                problems += gitleaksPathProblems(collectRepoFiles(root), gitleaksFile.readText())
             }
             return problems
         }
@@ -154,7 +151,11 @@ abstract class DocParityTask : DefaultTask() {
 
         internal fun settingsParityProblems(root: File, settingsText: String, agentsText: String): List<String> {
             val problems = mutableListOf<String>()
-            val included = INCLUDE_PROJECT.findAll(settingsText).map { it.groupValues[1] }.distinct().toList()
+            val uncommented = stripKotlinCommentsPreservingStrings(settingsText)
+            val included = INCLUDE_CALL.findAll(uncommented)
+                .flatMap { call -> DOUBLE_QUOTED.findAll(call.groupValues[1]).map { it.groupValues[1] } }
+                .distinct()
+                .toList()
             included.forEach { projectPath ->
                 val relDir = projectPath.trimStart(':').replace(':', '/')
                 if (!File(root, relDir).isDirectory) {
@@ -167,6 +168,35 @@ abstract class DocParityTask : DefaultTask() {
                 }
             }
             return problems
+        }
+
+        private fun stripKotlinCommentsPreservingStrings(text: String): String {
+            val out = StringBuilder(text.length)
+            var i = 0
+            var blockDepth = 0
+            while (i < text.length) {
+                when {
+                    blockDepth > 0 -> when {
+                        text.startsWith("/*", i) -> { blockDepth++; i += 2 }
+                        text.startsWith("*/", i) -> { blockDepth--; i += 2 }
+                        text[i] == '\n' -> { out.append('\n'); i++ }
+                        else -> i++
+                    }
+                    text.startsWith("//", i) -> while (i < text.length && text[i] != '\n') i++
+                    text.startsWith("/*", i) -> { blockDepth = 1; i += 2 }
+                    text[i] == '"' -> {
+                        out.append(text[i++])
+                        while (i < text.length) {
+                            val ch = text[i++]
+                            out.append(ch)
+                            if (ch == '\\' && i < text.length) out.append(text[i++])
+                            else if (ch == '"') break
+                        }
+                    }
+                    else -> out.append(text[i++])
+                }
+            }
+            return out.toString()
         }
 
         internal fun gitleaksPathProblems(repoFiles: List<String>, gitleaksText: String): List<String> {
@@ -196,7 +226,7 @@ abstract class DocParityTask : DefaultTask() {
                 } else {
                     stripped
                 }
-                val closeIdx = body.indexOf(']')
+                val closeIdx = findTomlClosingBracket(body)
                 val segment = if (closeIdx >= 0) {
                     inPaths = false
                     body.substring(0, closeIdx)
@@ -204,29 +234,51 @@ abstract class DocParityTask : DefaultTask() {
                     body
                 }
                 TOML_STRING.findAll(segment).forEach { match ->
-                    val value = match.groupValues[1].ifEmpty { match.groupValues[2].ifEmpty { match.groupValues[3] } }
-                    if (value.isNotEmpty()) entries += lineNo to value
+                    val value = (1..4).firstNotNullOfOrNull { g -> match.groupValues[g].takeIf { it.isNotEmpty() } }
+                    if (value != null) entries += lineNo to value
                 }
             }
             return entries
         }
 
+        private fun findTomlClosingBracket(text: String): Int {
+            var i = 0
+            while (i < text.length) {
+                when {
+                    text.startsWith("'''", i) -> i = advancePastTomlDelimiter(text, i + 3, "'''", escaped = false)
+                    text.startsWith("\"\"\"", i) -> i = advancePastTomlDelimiter(text, i + 3, "\"\"\"", escaped = true)
+                    text[i] == '\'' -> i = advancePastTomlDelimiter(text, i + 1, "'", escaped = false)
+                    text[i] == '"' -> i = advancePastTomlDelimiter(text, i + 1, "\"", escaped = true)
+                    text[i] == ']' -> return i
+                    else -> i++
+                }
+            }
+            return -1
+        }
+
         private fun stripTomlComment(line: String): String {
-            var inSingle = false
-            var inDouble = false
             var i = 0
             while (i < line.length) {
-                val ch = line[i]
                 when {
-                    inSingle -> if (ch == '\'') inSingle = false
-                    inDouble -> if (ch == '\\' && i + 1 < line.length) i++ else if (ch == '"') inDouble = false
-                    ch == '\'' -> inSingle = true
-                    ch == '"' -> inDouble = true
-                    ch == '#' -> return line.substring(0, i)
+                    line.startsWith("'''", i) -> i = advancePastTomlDelimiter(line, i + 3, "'''", escaped = false)
+                    line.startsWith("\"\"\"", i) -> i = advancePastTomlDelimiter(line, i + 3, "\"\"\"", escaped = true)
+                    line[i] == '\'' -> i = advancePastTomlDelimiter(line, i + 1, "'", escaped = false)
+                    line[i] == '"' -> i = advancePastTomlDelimiter(line, i + 1, "\"", escaped = true)
+                    line[i] == '#' -> return line.substring(0, i)
+                    else -> i++
                 }
-                i++
             }
             return line
+        }
+
+        private fun advancePastTomlDelimiter(text: String, start: Int, delim: String, escaped: Boolean): Int {
+            var i = start
+            while (i < text.length) {
+                if (escaped && text[i] == '\\' && i + 1 < text.length) { i += 2; continue }
+                if (text.startsWith(delim, i)) return i + delim.length
+                i++
+            }
+            return text.length
         }
 
         private fun collectRepoFiles(root: File): List<String> {

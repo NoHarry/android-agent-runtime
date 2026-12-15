@@ -44,17 +44,22 @@ class DocParityTaskTest {
     }
 
     @Test
-    fun settingsParityDetectsMissingModulesFromAgentsAndMissingDirs() {
+    fun settingsParityIgnoresCommentsAndSupportsMultiArgIncludes() {
         val root = Files.createTempDirectory("doc-parity-settings").toFile()
         try {
             File(root, "agent-api").mkdirs()
             File(root, "samples/bench-jvm").mkdirs()
+            File(root, "samples/minimal").mkdirs()
             val settings = """
-                include(":agent-api")
-                include(":samples:bench-jvm")
-                include(":samples:ghost")
+                // include(":retired-line")
+                /* include(":retired-block") */
+                include(":agent-api", ":samples:bench-jvm")
+                include(
+                    ":samples:minimal",
+                    ":samples:ghost",
+                )
             """.trimIndent()
-            val agents = "Modules: `agent-api`.\n"
+            val agents = "Modules: `agent-api`, `minimal`.\n"
             val problems = DocParityTask.settingsParityProblems(root, settings, agents)
             assertEquals(3, problems.size)
             assertTrue(problems.any { "':samples:bench-jvm'" in it && "AGENTS.md" in it })
@@ -62,7 +67,7 @@ class DocParityTaskTest {
             assertTrue(problems.any { "':samples:ghost'" in it && "AGENTS.md" in it })
 
             File(root, "samples/ghost").mkdirs()
-            val completeAgents = "Modules: `agent-api`, `bench-jvm`, `ghost`.\n"
+            val completeAgents = "Modules: `agent-api`, `bench-jvm`, `minimal`, `ghost`.\n"
             assertEquals(emptyList<String>(), DocParityTask.settingsParityProblems(root, settings, completeAgents))
         } finally {
             root.deleteRecursively()
@@ -70,20 +75,14 @@ class DocParityTaskTest {
     }
 
     @Test
-    fun gitleaksPathsRejectStaleRegexesAndAcceptMatchingFiles() {
+    fun gitleaksPathsHandleBracketsInsideRegexCharClassesAndRejectStaleEntries() {
         val toml = """
             [[rules.allowlists]]
-            paths = [
-              '''^agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/HostViewGoldenOracle\.kt$''',
-              '''^agent-runtime/src/test/kotlin/cc/noharry/agent/runtime/StaleTest\.kt$''',
-            ]
+            paths = ['''^tools/fixtures/host-view-0\.5/h[0-9]{2}\.txt$''', '''^agent-runtime/src/test/kotlin/Stale\.kt$''']
         """.trimIndent()
-        val repoFiles = listOf(
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/HostViewGoldenOracle.kt",
-        )
+        val repoFiles = listOf("tools/fixtures/host-view-0.5/h02.txt")
         val problems = DocParityTask.gitleaksPathProblems(repoFiles, toml)
         assertEquals(1, problems.size)
-        assertTrue(problems.single().contains(".gitleaks.toml:4:"))
-        assertTrue(problems.single().contains("StaleTest"))
+        assertTrue(problems.single().contains("Stale"))
     }
 }

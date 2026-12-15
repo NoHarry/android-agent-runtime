@@ -23,6 +23,9 @@ abstract class ForbiddenDependenciesTask : DefaultTask() {
     @get:Input
     abstract val found: SetProperty<String>
 
+    @get:Input
+    abstract val checkedConfigurations: SetProperty<String>
+
     init {
         group = "verification"
         description = "Modules this one must not carry, directly or through another."
@@ -30,6 +33,9 @@ abstract class ForbiddenDependenciesTask : DefaultTask() {
 
     @TaskAction
     fun check() {
+        if (checkedConfigurations.get().isEmpty()) {
+            throw GradleException("${modulePath.get()} dependency check matched zero production configurations.")
+        }
         val carried = found.get().intersect(forbidden.get()).sorted()
         if (carried.isNotEmpty()) {
             throw GradleException("${modulePath.get()} must not carry ${carried.joinToString(", ")}, but its classpaths do.")

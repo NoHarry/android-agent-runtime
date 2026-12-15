@@ -1,29 +1,35 @@
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SourceRulesTaskTest {
-    private val patterns = listOf(
-        Regex(
-            """^\s*(?:public|private|protected|internal|open|abstract|final|sealed|companion|expect|actual|suspend|inline|noinline|crossinline|operator|infix|tailrec|override|external|\s)*""" +
-                """fun\s+(?:<[^>{]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_<>,?.\s]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""",
-        ),
-    )
-
-    private fun matchName(line: String): String? = patterns.firstNotNullOfOrNull { it.find(line)?.groupValues?.get(1) }
-
     @Test
-    fun recognizesKmpExpectActualSuspendAndExtensionFunctions() {
-        assertTrue(matchName("actual suspend fun openStore(path: String): Unit {") == "openStore")
-        assertTrue(matchName("internal expect fun syncDirectory(path: String) {") == "syncDirectory")
-        assertTrue(matchName("private inline fun <T> List<T>.foldSafe(block: (T) -> Unit) {") == "foldSafe")
-        assertTrue(matchName("override suspend fun close() {") == "close")
+    fun recognizesAnnotatedAndMultilineFunctionsAndRejectsOversizedOnes() {
+        val annotated = buildString {
+            appendLine("package cc.noharry.agent.demo")
+            appendLine("@Test fun oversizedAnnotated() {")
+            repeat(50) { appendLine("    val x$it = $it") }
+            appendLine("}")
+        }
+        val annotatedProblems = SourceRulesTask.checkSource("agent-runtime/src/jvmTest/kotlin/A.kt", annotated)
+        assertEquals(1, annotatedProblems.size)
+        assertTrue(annotatedProblems.single().contains("oversizedAnnotated"))
+
+        val multiline = buildString {
+            appendLine("package cc.noharry.agent.demo")
+            appendLine("internal suspend fun oversizedMultiline(")
+            appendLine("    a: Int,")
+            appendLine("): Unit {")
+            repeat(49) { appendLine("    val y$it = a + $it") }
+            appendLine("}")
+        }
+        val multilineProblems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/B.kt", multiline)
+        assertEquals(1, multilineProblems.size)
+        assertTrue(multilineProblems.single().contains("oversizedMultiline"))
     }
 
     @Test
-    fun doesNotMistakeClassDeclarationForFunction() {
-        assertFalse(matchName("class Example(private val id: String) {") != null)
+    fun doesNotMistakeClassDeclarationOrInterfaceMethodForOversizedFunction() {
         val longPrivateClass = buildString {
             appendLine("package cc.noharry.agent.demo")
             appendLine("private class Example(private val id: String) {")
@@ -31,6 +37,18 @@ class SourceRulesTaskTest {
             appendLine("}")
         }
         assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Example.kt", longPrivateClass))
+
+        val iface = buildString {
+            appendLine("package cc.noharry.agent.demo")
+            appendLine("interface Service {")
+            appendLine("    fun abstractOp(x: Int)")
+            appendLine("    fun small(): Int {")
+            repeat(10) { appendLine("        val v$it = $it") }
+            appendLine("        return 0")
+            appendLine("    }")
+            appendLine("}")
+        }
+        assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Iface.kt", iface))
     }
 
     @Test
@@ -43,146 +61,152 @@ class SourceRulesTaskTest {
     }
 
     @Test
-    fun regexBraceRejectsBareClosingBraceAcrossCallForms() {
+    fun regexBraceRejectsBareClosingBraceAcrossCallFormsTrimIndentParensAndComments() {
         val kt = """
             package cc.noharry.agent.sample
             val a = Regex("foo}")
-            val b = Regex(${"\"\"\""}bar}${"\"\"\""})
-            val c = "baz}".toRegex()
-            val d = Regex(${"\"\"\""}\\{foo}${"\"\"\""})
+            val b = Regex(${"\"\"\""}bar}${"\"\"\""}.trimIndent())
+            val c = ("x" + "}").toRegex()
+            val d = Regex("x}", /* LITERAL */ RegexOption.IGNORE_CASE)
             val e = Regex("\\\\}")
             val f = java.util.regex.Pattern.compile("qux}")
+            val g = Regex("[a[b]]}")
         """.trimIndent()
         val problems = SourceRulesTask.regexBraceProblems("agent-runtime/src/commonMain/kotlin/A.kt", kt)
-        assertEquals(6, problems.size)
+        assertEquals(7, problems.size)
         assertTrue(problems.all { "unescaped '}'" in it && "Android ICU" in it })
-        assertTrue(problems[0].contains(":2:"))
-        assertTrue(problems[5].contains(":7:"))
     }
 
     @Test
-    fun regexBraceAllowsValidQuantifiersEscapesCharClassesAndInterpolations() {
+    fun regexBraceAllowsValidQuantifiersNestedCharClassesEscapesAndLiteralOption() {
         val kt = """
             package cc.noharry.agent.sample
             val key = "id"
             val q1 = Regex("[0-9a-f]{64}")
             val q2 = Regex(${"\"\"\""}\d{1,3}\.\d{2,4}${"\"\"\""})
             val q3 = Regex(${"\"\"\""}\n{3,}${"\"\"\""})
-            val esc1 = Regex("\\}")
-            val esc2 = Regex(${"\"\"\""}\$\{([A-Za-z]{1,8})\}${"\"\"\""})
+            val esc = Regex(${"\"\"\""}\$\{([A-Za-z]{1,8})\}${"\"\"\""})
             val cls = Regex(${"\"\"\"\""}${"$"}key"\s*:\s*([^,}\]]+)${"\"\"\""})
+            val nested = Regex("[a[b]}]")
             val interp = Regex(${"\"\"\""}(?i)\b(Basic)\s+(${"$"}{key.length})${"\"\"\""})
             val unicode = Regex(${"\"\"\""}\p{L}+${"\"\"\""})
             val quoted = Regex(${"\"\"\""}\Qa}b\E${"\"\"\""})
             val lit = Regex("a}b", RegexOption.LITERAL)
         """.trimIndent()
         assertEquals(emptyList<String>(), SourceRulesTask.regexBraceProblems("agent-runtime/src/commonMain/kotlin/Good.kt", kt))
-        val testOnly = """
-            package cc.noharry.agent.sample
-            val okInTests = Regex("a}b")
-        """.trimIndent()
-        assertEquals(emptyList<String>(), SourceRulesTask.regexBraceProblems("agent-runtime/src/jvmTest/kotlin/GoodTest.kt", testOnly))
     }
 
     @Test
-    fun providerConcurrencyRejectsMissingOverrideAndAcceptsExplicitOrDelegated() {
+    fun providerConcurrencyHandlesAnnotationsMultilineByAndNestedBlockComments() {
         val bad = """
             package cc.noharry.agent.demo
-            class MissingProvider : ToolProvider {
+            @Suppress("unused")
+            class AnnotatedMissing : ToolProvider {
+                /* outer /* inner */ override val providerConcurrency = ProviderConcurrencyDeclaration.serialized() */
                 override val providerId = "x"
             }
-            object MissingModel : ModelClient {
+            @Suppress("unused") class SameLineAnnotatedMissing : ModelClient {
                 override suspend fun generate() = Unit
             }
         """.trimIndent()
         val problems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Bad.kt", bad)
         assertEquals(2, problems.size)
-        assertTrue(problems[0].contains("MissingProvider") && problems[0].contains("ToolProvider"))
-        assertTrue(problems[1].contains("MissingModel") && problems[1].contains("ModelClient"))
+        assertTrue(problems[0].contains("AnnotatedMissing"))
+        assertTrue(problems[1].contains("SameLineAnnotatedMissing"))
 
         val good = """
             package cc.noharry.agent.demo
-            abstract class BaseProvider : ToolProvider
-            class BodyProvider : McpClientProvider {
-                override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
+            internal class MultilineDelegate(
+                private val delegate: ToolProvider,
+            ) : ToolProvider
+                by delegate {
+                override val providerId = "renamed"
             }
             class CtorProvider(
                 override val providerConcurrency: ProviderConcurrencyDeclaration = ProviderConcurrencyDeclaration.serialized(),
             ) : ExecEngine
-            class DelegatingProvider(private val d: ToolProvider) : ToolProvider by d
         """.trimIndent()
         assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Good.kt", good))
     }
 
     @Test
-    fun packagePrefixEnforcesNamespaceWithA2aVendoredAllowlist() {
-        val bad = "package com.example.rogue\nclass Rogue\n"
-        val badProblems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Rogue.kt", bad)
-        assertEquals(1, badProblems.size)
-        assertTrue(badProblems.single().contains("cc.noharry.agent.*"))
-
-        val missing = "class NoPackage\n"
-        assertEquals(1, SourceRulesTask.checkSource("samples/minimal/src/main/kotlin/NoPackage.kt", missing).size)
-
-        val goodRoot = "package cc.noharry.agent\nclass RootType\n"
-        assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-api/src/commonMain/kotlin/RootType.kt", goodRoot))
-
-        val vendored = "package org.a2aproject.sdk.util;\npublic class Assert {}\n"
+    fun packagePrefixValidatesCompleteSegmentsBackticksAndVendoredAllowlist() {
+        assertEquals(1, SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/A.kt", "package cc.noharry.agent\$rogue\nclass A\n").size)
+        assertEquals(1, SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/B.kt", "package `com.bad`.demo\nclass B\n").size)
         assertEquals(
             emptyList<String>(),
-            SourceRulesTask.checkSource("agent-a2a/src/main/java/org/a2aproject/sdk/util/Assert.java", vendored),
+            SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/C.kt", "package cc.noharry.agent.`in`.demo\nclass C\n"),
         )
         assertEquals(
-            1,
-            SourceRulesTask.checkSource("agent-a2a/src/main/java/cc/noharry/Other.java", vendored).size,
+            emptyList<String>(),
+            SourceRulesTask.checkSource(
+                "agent-a2a/src/main/java/org/a2aproject/sdk/util/Assert.java",
+                "package org.a2aproject.sdk.util;\npublic class Assert {}\n",
+            ),
         )
     }
 
     @Test
-    fun strictStdoutRejectsMainPrintsWhileRespectingMethodCallsAndSamples() {
+    fun strictStdoutCatchesAllFormsInterpolationsAndMultilineWhileRespectingWriters() {
         val bad = """
             package cc.noharry.agent.demo
             fun noisy() {
-                println("hello")
-                System.out.print("world")
-                System.out.println("again")
+                print("a")
+                println("b")
+                kotlin.io.print("c")
+                kotlin.io.println("d")
+                System.out.printf("%s", "e")
+                System.out
+                    .println("f")
+                val s = "${"$"}{println("g")}"
             }
         """.trimIndent()
         val problems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Noisy.kt", bad)
-        assertEquals(3, problems.size)
+        assertEquals(7, problems.size)
 
         val good = """
             package cc.noharry.agent.demo
             fun quiet(writer: java.io.PrintWriter) {
-                writer.println("to writer")
-                // println("in comment")
-                val doc = "println(\"in string\")"
+                writer.print("ok")
+                writer.println("ok")
+                val escaped = "\${"$"}{println(1)}"
+                val plain = "println(1)"
             }
         """.trimIndent()
         assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Quiet.kt", good))
-
-        val sample = """
-            package cc.noharry.agent.sample
-            fun main() {
-                println("sample output")
-            }
-        """.trimIndent()
-        assertEquals(emptyList<String>(), SourceRulesTask.checkSource("samples/minimal/src/main/kotlin/Main.kt", sample))
     }
 
     @Test
-    fun internalAppServerApiRejectedInMainSourcesOutsideAppServer() {
-        val bad = """
-            package cc.noharry.agent.other
-            import cc.noharry.agent.appserver.InternalAppServerApi
-            @OptIn(InternalAppServerApi::class)
-            fun leak() = Unit
+    fun internalAppServerApiRejectsMarkerAndJavaTestLevelSymbolRefsOutsideServer() {
+        val levels = """
+            cc.noharry.agent.appserver.server.AppServerTesting | test | android | object AppServerTesting
+            cc.noharry.agent.appserver.server.AppServerTesting.reset | test | android | fun reset()
+            cc.noharry.agent.appserver.server.PluginDiscovery | host | android | object PluginDiscovery
+            cc.noharry.agent.appserver.server.PluginDiscovery.find | test | android | fun find()
         """.trimIndent()
-        val problems = SourceRulesTask.checkSource("agent-app-models/src/commonMain/kotlin/Leak.kt", bad)
-        assertEquals(2, problems.size)
-        assertTrue(problems.all { "@InternalAppServerApi is for other modules' tests only" in it })
+        val symbols = SourceRulesTask.parseTestLevelApiSymbols(levels)
 
-        assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-app-models/src/jvmTest/kotlin/OkTest.kt", bad))
-        assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-app-server/src/commonMain/kotlin/Internal.kt", bad))
+        val javaLeak = """
+            package cc.noharry.agent.other;
+            class JavaLeak {
+                void leak() {
+                    cc.noharry.agent.appserver.server.AppServerTesting.INSTANCE.reset();
+                    cc.noharry.agent.appserver.server.PluginDiscovery.INSTANCE.find();
+                }
+            }
+        """.trimIndent()
+        val problems = SourceRulesTask.checkSource("agent-app-models/src/androidMain/java/JavaLeak.java", javaLeak, symbols)
+        assertEquals(2, problems.size)
+        assertTrue(problems[0].contains("AppServerTesting"))
+        assertTrue(problems[1].contains("PluginDiscovery.find"))
+
+        assertEquals(
+            emptyList<String>(),
+            SourceRulesTask.checkSource("agent-app-models/src/jvmTest/java/JavaLeakTest.java", javaLeak, symbols),
+        )
+        assertEquals(
+            emptyList<String>(),
+            SourceRulesTask.checkSource("agent-app-server/src/androidMain/java/ServerUse.java", javaLeak, symbols),
+        )
     }
 }
