@@ -4,8 +4,20 @@ package cc.noharry.agent.runtime.log
 
 import cc.noharry.agent.TurnOptions
 import cc.noharry.agent.TurnStatus
+import cc.noharry.agent.kernel.core.loop.HookChainPort
+import cc.noharry.agent.kernel.core.loop.ModelImageRequestView
+import cc.noharry.agent.kernel.core.loop.NativeLoopLog
+import cc.noharry.agent.kernel.core.loop.NativeToolUseController
+import cc.noharry.agent.kernel.core.loop.ToolAuthorization
+import cc.noharry.agent.kernel.core.tools.DynamicToolRegistry
+import cc.noharry.agent.kernel.core.tools.DynamicToolSource
+import cc.noharry.agent.kernel.core.tools.MaterializerContext
+import cc.noharry.agent.kernel.core.tools.ToolActivationStore
+import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
+import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.runtime.log.records.MessageRecord
 import cc.noharry.agent.runtime.log.records.ObligationRecord
+import cc.noharry.agent.runtime.log.records.ToolCallRecord
 import cc.noharry.agent.runtime.log.records.blobSource
 import cc.noharry.agent.runtime.log.records.payload
 import cc.noharry.agent.runtime.log.store.CommitBatch
@@ -30,6 +42,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -98,6 +113,49 @@ class Wave1ObligationLogTest {
             assertEquals(JsonPrimitive(cancelled.commit.name), json["commitStatus"])
             assertEquals(JsonPrimitive(false), json["retryable"])
         }
+    }
+
+    @Test
+    fun cancellationAfterF3BeforeDispatchSettlesTheStartInHistoryAndLedger() = runBlocking {
+        val context = MaterializerContext(sessionId = "session", runId = "post-f3")
+        val span = spanFor(context.runId)
+        val recorder = LoggingSessionRecorder(LoopSessionRecorder.noop(), span)
+        val provider = Store(ToolCallResult(true, """{"ok":true}"""))
+        val controller = NativeToolUseController(
+            ToolProviderRegistry(listOf(provider)), workspace = null, hookChain = HookChainPort.empty(),
+            sessionRecorder = recorder, obligationLedger = NativeLoopLog(span, ModelImageRequestView()).newObligationLedger(),
+            beforeToolBody = { id, flush ->
+                val body = span.beforeToolBody(id, flush)
+                assertTrue(body.startedSeq in 1..span.log.durableSeq)
+                // F3 returned successfully. The next cancellation check is inside the provider permit.
+                currentCoroutineContext().cancel()
+                body
+            },
+        )
+        val event = ModelEvent.ToolCall("save", "mcp__store__save_entry", "{}")
+        val call = span.append(ToolCallRecord(1, 0, event.id, name = event.name, arguments = event.argumentsJson))
+        recorder.recordToolStarted(context, event, DynamicToolSource.BACKEND)
+        val tools = DynamicToolRegistry(ToolActivationStore()).tools(context)
+        val allowed = controller.prepareBackendTool(event, context, tools) as ToolAuthorization.Allowed
+        val job = launch { controller.executePreparedBackendTool(allowed, event, context) }
+        withTimeout(5_000) { job.join() }
+        assertTrue(job.isCancelled)
+        assertEquals(0, provider.calls.get())
+        span.flush()
+        val changes = span.log.obligations()
+        assertTrue(changes.none { it.status == RuntimeActionStatus.STARTED })
+        assertEquals(RuntimeActionStatus.CANCELLED, changes.last().status)
+        assertEquals(RuntimeCommitStatus.NOT_COMMITTED, changes.last().commit)
+        val records = span.log.all()
+        assertEquals(1, records.count { it.recordType == RecordType.TOOL_RESULT })
+        for (cancelled in listOf(true, false)) {
+            val result = RoundSurface.result(call, records, cancelled, span.blobs)
+                .resolve({ seq -> records.single { it.seq == seq } }, span.blobs).toModelMessage { error("Unexpected image") }
+            val json = Json.parseToJsonElement(result.content).jsonObject
+            assertEquals(JsonPrimitive("TOOL_CALL_CANCELLED"), json["code"])
+            assertEquals(JsonPrimitive(changes.last().commit.name), json["commitStatus"])
+        }
+        endSpan(context.runId, span)
     }
 
     @Test

@@ -13,6 +13,7 @@ import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
 import cc.noharry.agent.kernel.core.tools.backendToolCallResult
 import cc.noharry.agent.kernel.core.tools.callFailureMessage
 import cc.noharry.agent.kernel.core.tools.isCallFailure
+import cc.noharry.agent.kernel.core.tools.parseCompletionImpact
 import cc.noharry.agent.kernel.core.tools.toolUseResult
 import cc.noharry.agent.kernel.core.tools.validateBackendToolArguments
 import cc.noharry.agent.mcp.MCP_TRANSPORT_CODE
@@ -43,8 +44,6 @@ internal fun finalizeBackendAuthorization(
 ): ToolAuthorization {
     val frozenPolicy = liveRef?.executionPolicy ?: policy
     val frozenSchema = liveRef?.descriptor?.inputSchemaJson ?: schemaJson
-    val frozenProviderId = liveRef?.serverId ?: actionDescriptor?.providerId
-    val frozenOriginalToolName = liveRef?.originalToolName ?: actionDescriptor?.actionName
     return when (authorized) {
         is ToolAuthorization.Denied -> authorized
         is ToolAuthorization.RequiresConfirmation -> authorized.copy(
@@ -54,10 +53,11 @@ internal fun finalizeBackendAuthorization(
                     toolUse = authorized.pending.toolUse,
                     context = context,
                     backendToolName = backendToolName,
-                    providerId = frozenProviderId,
-                    originalToolName = frozenOriginalToolName,
+                    providerId = liveRef?.serverId ?: actionDescriptor?.providerId,
+                    originalToolName = liveRef?.originalToolName ?: actionDescriptor?.actionName,
                     schemaJson = frozenSchema,
                     executionPolicy = frozenPolicy,
+                    completionImpact = actionDescriptor?.impact,
                 ),
                 executionPolicy = policy ?: liveRef?.executionPolicy,
                 actionDescriptor = actionDescriptor,
@@ -113,6 +113,7 @@ internal fun applyExecutionPolicyAuthorization(
                 originalToolName = liveRef?.originalToolName ?: actionDescriptor?.actionName,
                 schemaJson = liveRef?.descriptor?.inputSchemaJson ?: schemaJson,
                 executionPolicy = frozenPolicy,
+                completionImpact = actionDescriptor?.impact,
             ),
             executionPolicy = policy ?: liveRef?.executionPolicy,
             actionDescriptor = actionDescriptor,
@@ -284,5 +285,5 @@ private fun McpToolRef.matchesAuthorizedTarget(authorized: McpToolRef): Boolean 
         serverId == authorized.serverId &&
         originalToolName == authorized.originalToolName &&
         executionPolicy.toFrozenSnapshot() == authorized.executionPolicy.toFrozenSnapshot() &&
-        descriptor.completionImpact.trim().uppercase() == authorized.descriptor.completionImpact.trim().uppercase() &&
+        parseCompletionImpact(descriptor.completionImpact) == parseCompletionImpact(authorized.descriptor.completionImpact) &&
         canonicalSchemaJson(descriptor.inputSchemaJson) == canonicalSchemaJson(authorized.descriptor.inputSchemaJson)

@@ -50,10 +50,9 @@ internal class NativeToolUseController(
         source: DynamicToolSource,
         reasoningContent: String?,
         thinkingSignature: String? = null,
-    ): RoundOutcome? =
-        run {
-            val prepareStart = PlatformClock.monotonicNanos()
-            when (val prepared = prepareWorkspaceTool(event, context, source, reasoningContent)) {
+    ): RoundOutcome? {
+        val prepareStart = PlatformClock.monotonicNanos()
+        return when (val prepared = prepareWorkspaceTool(event, context, source, reasoningContent)) {
             is PreparedToolUse.Denied -> finishDeniedToolUse(
                 event = event,
                 toolResults = toolResults,
@@ -69,15 +68,13 @@ internal class NativeToolUseController(
                 val prepareMs = elapsedMs(prepareStart)
                 val executeStart = PlatformClock.monotonicNanos()
                 val execution = executeWorkspaceToolWithTelemetry(prepared.toolUse, context)
-                val executionWithTiming = execution.copy(
-                    telemetry = execution.telemetry.copy(
-                        prepareDurationMs = prepareMs,
-                        executeDurationMs = elapsedMs(executeStart),
-                    ),
+                val executionTiming = execution.telemetry.copy(
+                    prepareDurationMs = prepareMs,
+                    executeDurationMs = elapsedMs(executeStart),
                 )
                 val summaryStart = PlatformClock.monotonicNanos()
-                summaryBuilder.recordToolResult(event.name, executionWithTiming.resultJson)
-                val telemetry = executionWithTiming.telemetry.copy(summaryDurationMs = elapsedMs(summaryStart))
+                summaryBuilder.recordToolResult(event.name, execution.resultJson)
+                val telemetry = executionTiming.copy(summaryDurationMs = elapsedMs(summaryStart))
                 finishAllowedToolUse(
                     event,
                     toolResults,
@@ -85,7 +82,7 @@ internal class NativeToolUseController(
                     publicEvents,
                     prepared.toolUse,
                     source,
-                    executionWithTiming.resultJson,
+                    execution.resultJson,
                     reasoningContent,
                     telemetry,
                     thinkingSignature = thinkingSignature,
@@ -717,25 +714,30 @@ internal class NativeToolUseController(
         val resolvedPolicy = policy ?: resolvedRef?.executionPolicy
             ?: if (mcpRegistry.isConfigured) mcpRegistry.executionPolicy(backendToolName, context) else null
         val allowTransportRetry = resolvedPolicy?.retryableOnTransportLoss == true
-        var dispatched = false
-        val onBeforeDispatch = {
-            dispatched = true
-            obligationId?.let { obligationLedger.markStarted(it) }
-            Unit
-        }
+        val dispatch = BackendDispatch { obligationId?.let { obligationLedger.markStarted(it) } }
         val outcome = try {
             executeBackendToolOutcome(
-                toolUse, context, backendToolName, permitAlreadyHeld, resolvedPolicy, onBeforeDispatch, { dispatched }, resolvedRef, verifyAuthorizedRef,
+                toolUse, context, backendToolName, permitAlreadyHeld, resolvedPolicy, dispatch, resolvedRef, verifyAuthorizedRef,
             )
         } catch (cancelled: CancellationException) {
-            obligationLedger.recordBackendCancellation(descriptor, obligationId, toolUse.toolName, dispatched)
+            obligationLedger.recordBackendCancellation(descriptor, obligationId, toolUse.toolName, dispatch.dispatched)
             throw cancelled
         } catch (failure: RuntimeException) {
-            obligationLedger.recordBackendException(descriptor, obligationId, failure, allowTransportRetry, dispatched)
+            obligationLedger.recordBackendException(descriptor, obligationId, failure, allowTransportRetry, dispatch.dispatched)
             throw failure
         }
         obligationLedger.recordBackendOutcome(descriptor, obligationId, outcome.json, explicitCommitStatus = outcome.commitStatus)
         return outcome.json
+    }
+
+    private class BackendDispatch(private val onStart: () -> Unit = {}) {
+        var dispatched = false
+            private set
+
+        fun start() {
+            dispatched = true
+            onStart()
+        }
     }
 
     private suspend fun executeBackendToolOutcome(
@@ -744,8 +746,7 @@ internal class NativeToolUseController(
         backendToolName: String?,
         permitAlreadyHeld: Boolean = false,
         executionPolicy: EffectiveToolExecutionPolicy? = null,
-        onBeforeDispatch: () -> Unit = {},
-        wasDispatched: () -> Boolean = { false },
+        dispatch: BackendDispatch = BackendDispatch(),
         resolvedRef: McpToolRef? = null,
         verifyAuthorizedRef: Boolean = false,
     ): BackendOutcome {
@@ -756,7 +757,7 @@ internal class NativeToolUseController(
         }
         val policy = executionPolicy ?: resolvedRef?.executionPolicy ?: mcpRegistry.executionPolicy(qualifiedName, context)
         val operationId = nextLogicalOperationId(context.runId, toolUse.toolCallId, qualifiedName)
-        var localDispatched = false
+        sessionRecorder.recordBackendReadOnly(toolUse.toolCallId, policy?.effectKind == RuntimeEffectKind.READ_ONLY)
         var bodyContext: CoroutineContext? = null
         val acquireBody: suspend () -> CoroutineContext = {
             bodyContext ?: beforeToolBody(toolUse.toolCallId, policy?.flushBeforeCall != false).also { bodyContext = it }
@@ -768,22 +769,32 @@ internal class NativeToolUseController(
                 notFound = { BackendOutcome(unknownBackendToolResult(qualifiedName)) },
                 onAttemptRouted = { mcpDebugTraceSink.recordRoutedTrace(it, context, toolUse.argumentsJson) },
                 onFinalRouted = { toolResultImages.put(toolUse.toolCallId, it.result.images) },
-                wasDispatched = { localDispatched || wasDispatched() },
+                wasDispatched = { dispatch.dispatched },
                 mayMutate = policy?.effectKind != RuntimeEffectKind.READ_ONLY,
                 verifyTarget = { mcpRegistry.verifyAuthorizedDispatchTarget(qualifiedName, context, resolvedRef, verifyAuthorizedRef) },
                 invoke = { target ->
                     mcpRegistry.dispatchBackendCall(
                         target.ref, qualifiedName, toolUse.argumentsJson, context, operationId, acquireBody, target.snapshotVersion,
-                    ) {
-                        localDispatched = true
-                        onBeforeDispatch()
-                    }
+                        dispatch::start,
+                    )
                 },
             )
         }
-        val outcome = if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
+        val outcome = try {
+            if (permitAlreadyHeld) execute() else toolExecutionLimiter.withPermit(execute)
+        } catch (cancelled: CancellationException) {
+            if (bodyContext != null && !dispatch.dispatched) recordUndispatchedCancellation(context, toolUse)
+            throw cancelled
+        }
+        if (!dispatch.dispatched) return outcome
         failureBreaker.record(context.runId, qualifiedName, toolUse.argumentsJson, backendToolCallResult(outcome.json), outcome.serviceAnswered)
         return outcome
+    }
+
+    private fun recordUndispatchedCancellation(context: MaterializerContext, toolUse: ToolUse) {
+        val event = ModelEvent.ToolCall(toolUse.toolCallId, toolUse.toolName, toolUse.argumentsJson)
+        val result = cancelledToolResult(toolUse.toolName, RuntimeCommitStatus.NOT_COMMITTED.name)
+        sessionRecorder.recordToolFinished(context, event, DynamicToolSource.BACKEND, result)
     }
 
     suspend fun finishDeniedToolUse(

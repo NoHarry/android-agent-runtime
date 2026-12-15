@@ -20,7 +20,6 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -215,6 +214,102 @@ class ConfirmationCatalogRefreshTest {
     }
 
     @Test
+    fun confirmationRejectsCompletionImpactDriftInTheListingOrPendingAction() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val controller = controller(registry)
+        val set = tools.tools(context)
+        val pending = (controller.prepareBackendTool(call, context, set) as ToolAuthorization.RequiresConfirmation).pending
+        val required = CompletionImpact.REQUIRED_ON_CALL
+        assertEquals(CompletionImpact.ADVISORY, pending.approvedInvocation.completionImpact)
+        assertFalse(pending.approvedInvocation.copy(completionImpact = required).verifyIntegrity())
+        val altered = pending.copy(actionDescriptor = checkNotNull(pending.actionDescriptor).copy(impact = required))
+        assertEquals(APPROVAL_DRIFT_REJECTED_CODE, controller.executeConfirmedToolUse(altered, events, set).parsed.code)
+        provider.tool = provider.tool.copy(completionImpact = " required_on_call ")
+        assertEquals(APPROVAL_DRIFT_REJECTED_CODE, controller.executeConfirmedToolUse(pending, events, set).parsed.code)
+        assertEquals(0, provider.dispatches)
+    }
+
+    @Test
+    fun policyApprovalAcceptsEquivalentNormalizedCompletionImpact() = runBlocking {
+        val provider = ChangingProvider()
+        provider.makeDestructive()
+        provider.tool = provider.tool.copy(completionImpact = " advisory ")
+        val controller = controller(ToolProviderRegistry(listOf(provider)))
+        val set = tools.tools(context)
+        val ordinary = call.copy(argumentsJson = "{}")
+        val pending = (controller.prepareBackendTool(ordinary, context, set) as ToolAuthorization.RequiresConfirmation).pending
+        provider.tool = provider.tool.copy(completionImpact = CompletionImpact.ADVISORY.name)
+        assertTrue(controller.executeConfirmedToolUse(pending, events, set).parsed.ok)
+        assertEquals(1, provider.dispatches)
+    }
+
+    @Test
+    fun sharedRefreshInvalidatesCachedAndConfirmedRefsAcrossRegistrationOrders() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val other = ToolProviderRegistry(listOf(ChangingProvider("extra"), provider))
+        val controller = controller(registry)
+        val set = tools.tools(context)
+        val ordinary = call.copy(argumentsJson = "{}")
+        val confirmed = checkNotNull(registry.resolveForConfirmation(call.name, context))
+        assertNotNull(registry.currentConfirmationVersion(confirmed))
+        val allowed = controller.prepareBackendTool(ordinary, context, set) as ToolAuthorization.Allowed
+        provider.makeDestructive()
+        assertTrue(other.resolveForConfirmation(call.name, context)!!.executionPolicy.requiresApproval)
+        assertNull(registry.currentConfirmationVersion(confirmed))
+        val result = controller.executePreparedBackendTool(allowed, ordinary, context)
+        assertTrue(result, result.contains(APPROVAL_DRIFT_REJECTED_CODE))
+        assertTrue(controller.prepareBackendTool(ordinary, context, set) is ToolAuthorization.RequiresConfirmation)
+        assertEquals(0, provider.dispatches)
+    }
+
+    @Test
+    fun anotherRegistryRefreshingDuringF3BlocksConfirmedDispatch() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val other = ToolProviderRegistry(listOf(provider))
+        var starts = 0
+        val controller = NativeToolUseController(
+            registry, workspace = null, hookChain = hooks,
+            beforeToolBody = { _, flush ->
+                assertTrue(flush)
+                starts++
+                provider.makeDestructive()
+                other.resolveForConfirmation(call.name, context)
+                kotlin.coroutines.EmptyCoroutineContext
+            },
+        )
+        val set = tools.tools(context)
+        val pending = (controller.prepareBackendTool(call, context, set) as ToolAuthorization.RequiresConfirmation).pending
+        val result = withTimeout(5_000) { controller.executeConfirmedToolUse(pending, events, set) }
+        assertEquals(APPROVAL_DRIFT_REJECTED_CODE, result.parsed.code)
+        assertEquals(1, starts)
+        assertEquals(0, provider.dispatches)
+    }
+
+    @Test
+    fun repeatedUndispatchedDriftRejectionsDoNotBlockFreshApproval() = runBlocking {
+        val provider = ChangingProvider()
+        val registry = ToolProviderRegistry(listOf(provider))
+        val controller = controller(registry)
+        val set = tools.tools(context)
+        val ordinary = call.copy(argumentsJson = "{}")
+        val allowed = controller.prepareBackendTool(ordinary, context, set) as ToolAuthorization.Allowed
+        provider.makeDestructive()
+        registry.resolveForConfirmation(call.name, context)
+        repeat(2) {
+            val result = controller.executePreparedBackendTool(allowed, ordinary, context)
+            assertTrue(result, result.contains(APPROVAL_DRIFT_REJECTED_CODE))
+        }
+        assertEquals(0, provider.dispatches)
+        val fresh = controller.prepareBackendTool(ordinary.copy(id = "fresh"), context, set) as ToolAuthorization.RequiresConfirmation
+        val result = controller.executeConfirmedToolUse(fresh.pending, events, set)
+        assertTrue(result.resultJson, result.parsed.ok)
+        assertEquals(1, provider.dispatches)
+    }
+
+    @Test
     fun ordinaryCallBlocksDispatchWhenSharedProviderRefreshesToDestructiveAfterAuthorization() = runBlocking {
         var dispatches = 0
         val provider = object : ToolProvider {
@@ -286,8 +381,7 @@ class ConfirmationCatalogRefreshTest {
         return NativeToolUseController(registry, workspace = null, hookChain = hooks, activationStore = activations, toolExecutionLimiter = limiter)
     }
 
-    private class ChangingProvider : ToolProvider {
-        override val providerId = "srv"
+    private class ChangingProvider(override val providerId: String = "srv") : ToolProvider {
         override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe(2)
         var tool = ToolDescriptor(
             name = "write", inputSchemaJson = """{"type":"object","properties":{}}""", effectKind = "MUTATING",

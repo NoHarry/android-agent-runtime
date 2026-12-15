@@ -313,44 +313,7 @@ internal class TurnLog(
                     val userMsgSeq = baseSeq + 2L
                     addEntry(start)
                     addEntry(input)
-                    if (pendingQuestion) {
-                        val asked = if (current.folder.projections.any { it.id == ThreadProjection.id }) {
-                            current.folder.state(ThreadProjection).pending?.seq
-                        } else null
-                        if (asked != null) {
-                            addEntry(
-                                QuestionClosedRecord(
-                                    asked,
-                                    if (answersQuestion) QuestionClosedBy.ANSWER else QuestionClosedBy.CANCELLED,
-                                    userMsgSeq.takeIf { answersQuestion },
-                                ),
-                            )
-                        }
-                    }
-                    if (current.folder.projections.any { it.id == HistoryProjection.id }) {
-                        val historyState = current.folder.state(HistoryProjection)
-                        val removedIds = HashSet<NodeId>()
-                        if (deadAttemptSpans.isNotEmpty()) {
-                            val surface = historyState.nodes
-                            for (deadSpan in deadAttemptSpans) {
-                                val deadNodes = surface.filter { it.span == deadSpan }
-                                if (deadNodes.isNotEmpty()) {
-                                    val ids = deadNodes.mapTo(HashSet()) { it.id }
-                                    val first = surface.indexOfFirst { it.id == deadNodes.first().id }
-                                    val last = surface.indexOfFirst { it.id == deadNodes.last().id }
-                                    val except = surface.subList(first, last + 1).filter { it.id !in ids }.map { it.id }
-                                    addEntry(HistoryEditRecord(EditOp.REPLACE, deadNodes.first().id, deadNodes.last().id, reason = EditReason.CLOSER, except = except))
-                                    removedIds += ids
-                                }
-                            }
-                        }
-                        val remainingNodes = if (removedIds.isEmpty()) historyState.nodes else historyState.nodes.filterNot { it.id in removedIds }
-                        val remainingRuns = if (removedIds.isEmpty()) historyState.runs() else historyState.runs().mapNotNull { run ->
-                            val kept = run.nodes.filterNot { it.id in removedIds }
-                            if (kept.isEmpty()) null else run.copy(nodes = kept)
-                        }
-                        HistoryTrim.edits(remainingNodes, remainingRuns, historyLimit).forEach(::addEntry)
-                    }
+                    addInputEdits(current, pendingQuestion, answersQuestion, userMsgSeq, deadAttemptSpans, historyLimit, ::addEntry)
                     val referenced = inputMessage.referring(RefField.CONTENT, userMsgSeq, input.text)
                     addEntry(MessageRecord(MessageOrigin.INPUT, referenced))
                     entries
@@ -367,6 +330,55 @@ internal class TurnLog(
         } catch (failed: LogFailedException) {
             failure = failed
             throw failed
+        }
+    }
+
+    private fun addInputEdits(
+        current: ProjectionHost,
+        pendingQuestion: Boolean,
+        answersQuestion: Boolean,
+        userMsgSeq: Long,
+        deadAttemptSpans: Set<String>,
+        historyLimit: Int,
+        addEntry: (RecordPayload) -> Unit,
+    ) {
+        if (pendingQuestion) {
+            val asked = if (current.folder.projections.any { it.id == ThreadProjection.id }) {
+                current.folder.state(ThreadProjection).pending?.seq
+            } else null
+            if (asked != null) {
+                addEntry(
+                    QuestionClosedRecord(
+                        asked,
+                        if (answersQuestion) QuestionClosedBy.ANSWER else QuestionClosedBy.CANCELLED,
+                        userMsgSeq.takeIf { answersQuestion },
+                    ),
+                )
+            }
+        }
+        if (current.folder.projections.any { it.id == HistoryProjection.id }) {
+            val historyState = current.folder.state(HistoryProjection)
+            val removedIds = HashSet<NodeId>()
+            if (deadAttemptSpans.isNotEmpty()) {
+                val surface = historyState.nodes
+                for (deadSpan in deadAttemptSpans) {
+                    val deadNodes = surface.filter { it.span == deadSpan }
+                    if (deadNodes.isNotEmpty()) {
+                        val ids = deadNodes.mapTo(HashSet()) { it.id }
+                        val first = surface.indexOfFirst { it.id == deadNodes.first().id }
+                        val last = surface.indexOfFirst { it.id == deadNodes.last().id }
+                        val except = surface.subList(first, last + 1).filter { it.id !in ids }.map { it.id }
+                        addEntry(HistoryEditRecord(EditOp.REPLACE, deadNodes.first().id, deadNodes.last().id, reason = EditReason.CLOSER, except = except))
+                        removedIds += ids
+                    }
+                }
+            }
+            val remainingNodes = if (removedIds.isEmpty()) historyState.nodes else historyState.nodes.filterNot { it.id in removedIds }
+            val remainingRuns = if (removedIds.isEmpty()) historyState.runs() else historyState.runs().mapNotNull { run ->
+                val kept = run.nodes.filterNot { it.id in removedIds }
+                if (kept.isEmpty()) null else run.copy(nodes = kept)
+            }
+            HistoryTrim.edits(remainingNodes, remainingRuns, historyLimit).forEach(addEntry)
         }
     }
 
@@ -548,6 +560,14 @@ internal class TurnLog(
     fun toolStarted(event: ModelEvent.ToolCall, source: DynamicToolSource?) {
         if (source == null) return
         synchronized(lock) { pendingStarts[event.id] = startOf(event, source, approvedBy = null) }
+    }
+
+    /** Apply the policy resolved at execution before F3 appends the queued start. */
+    fun backendReadOnly(callId: String, readOnly: Boolean) {
+        synchronized(lock) {
+            val start = pendingStarts[callId] ?: return
+            if (start.readOnly != readOnly) pendingStarts[callId] = start.copy(readOnly = readOnly)
+        }
     }
 
     /**

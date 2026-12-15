@@ -5,9 +5,17 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** Shared by a snapshot and its refs. Qualified names can depend on other providers in the same listing. */
+internal data class McpCatalogVersion(
+    val local: Long = 0L,
+    val providers: Map<String, Long> = emptyMap(),
+    val fromRefresh: Boolean = false,
+)
+
 internal data class McpCatalogSnapshot(
     val servers: List<McpServerSnapshot>,
     val preparationTimingsMs: Map<String, Long> = emptyMap(),
+    val version: McpCatalogVersion = McpCatalogVersion(),
 ) {
     val tools: List<McpToolRef> = servers.flatMap { it.tools }.sortedBy { it.qualifiedName }
 

@@ -1,7 +1,12 @@
 @file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
 
 package cc.noharry.agent.runtime
+import cc.noharry.agent.runtime.log.LoggingSessionRecorder
 import cc.noharry.agent.runtime.log.RecordingModel
+import cc.noharry.agent.runtime.log.TurnLog
+import cc.noharry.agent.runtime.log.all
+import cc.noharry.agent.runtime.log.records.ToolStartedRecord
+import cc.noharry.agent.runtime.log.records.payload
 import cc.noharry.agent.runtime.log.spanFor
 import cc.noharry.agent.spi.AgentEvent
 import cc.noharry.agent.spi.AgentRequest
@@ -64,7 +69,7 @@ class NativeToolLoopBatchTest {
             }
             override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult {
                 order += toolName
-                if (toolName == "update") assertEquals(RuntimeActionStatus.STARTED, span.obligations().single().status)
+                if (toolName == "update") assertDurableMutation(span)
                 return ToolCallResult(true, """{"ok":true,"committed":true}""")
             }
         }
@@ -84,12 +89,24 @@ class NativeToolLoopBatchTest {
             } else emit(ModelEvent.ToolCall("finish", "finish", """{"response":"done"}"""))
             emit(ModelEvent.Completed)
         }
-        val loop = NativeToolLoop(model, registry, workspace = null, hookChain = hooks, activationStore = store, turnLog = span)
+        val loop = NativeToolLoop(
+            model, registry, workspace = null, hookChain = hooks, activationStore = store, turnLog = span,
+            sessionRecorder = LoggingSessionRecorder(LoopSessionRecorder.noop(), span),
+        )
         val result = (loop.run(request, context.runId) as NativeLoopOutcome.Terminal).result
         assertEquals(listOf("first", "done-first", "update", "done-update", "last", "done-last"), order.take(6))
         assertEquals(1, result.completion.requiredTotal)
         assertEquals(1, result.completion.requiredSucceeded)
         assertEquals("update", span.obligations().single().actionName)
+    }
+
+    private fun assertDurableMutation(span: TurnLog) {
+        assertEquals(RuntimeActionStatus.STARTED, span.obligations().single().status)
+        assertTrue(span.toolSet!!.isParallelReadOnlySafe("mcp__store__update"))
+        val starts = span.log.all().filter { it.seq <= span.log.durableSeq }
+            .mapNotNull { it.payload(span.blobs) as? ToolStartedRecord }
+        assertTrue(starts.single { it.callId == "first" }.readOnly)
+        assertFalse(starts.single { it.callId == "update" }.readOnly)
     }
 
     @Test

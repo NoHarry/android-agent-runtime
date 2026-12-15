@@ -26,6 +26,11 @@ internal class LoggingSessionRecorder(
         delegate.recordToolStarted(context, event, source)
     }
 
+    override fun recordBackendReadOnly(callId: String, readOnly: Boolean) {
+        log.backendReadOnly(callId, readOnly)
+        delegate.recordBackendReadOnly(callId, readOnly)
+    }
+
     override fun recordToolFinished(
         context: MaterializerContext,
         event: ModelEvent.ToolCall,

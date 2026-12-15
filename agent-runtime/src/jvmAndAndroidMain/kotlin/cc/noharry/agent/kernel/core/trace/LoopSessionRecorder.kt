@@ -25,6 +25,9 @@ internal interface LoopSessionRecorder : ModelCallRecorder, CompactionSessionRec
         source: DynamicToolSource?,
     )
 
+    /** The resolved backend policy can differ from the one advertised when the call was queued. */
+    fun recordBackendReadOnly(callId: String, readOnly: Boolean) = Unit
+
     fun recordToolFinished(
         context: MaterializerContext,
         event: ModelEvent.ToolCall,

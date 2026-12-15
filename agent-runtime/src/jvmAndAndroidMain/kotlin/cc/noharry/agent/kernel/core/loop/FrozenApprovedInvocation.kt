@@ -11,9 +11,11 @@ import cc.noharry.agent.kernel.core.tools.McpToolRef
 import cc.noharry.agent.kernel.core.tools.ToolArgumentValidationResult
 import cc.noharry.agent.kernel.core.tools.ToolActivationStore
 import cc.noharry.agent.kernel.core.tools.ToolProviderRegistry
+import cc.noharry.agent.kernel.core.tools.parseCompletionImpact
 import cc.noharry.agent.kernel.core.tools.validateBackendToolArguments
 import cc.noharry.agent.platform.PlatformSha256
 import cc.noharry.agent.runtime.thread.approvalDomain
+import cc.noharry.agent.spi.CompletionImpact
 import cc.noharry.agent.spi.EffectiveToolExecutionPolicy
 import cc.noharry.agent.spi.RuntimeCommitStatus
 import cc.noharry.agent.spi.RuntimeEffectKind
@@ -52,7 +54,7 @@ internal fun canonicalSchemaJson(schemaJson: String?): String? =
 /**
  * Cryptographically bound snapshot of the exact tool invocation the user approved.
  * Post-confirmation execution verifies canonical arguments, routed target identity, canonical schema,
- * effective execution policy, scope, and digest against this snapshot.
+ * effective execution policy, completion impact, scope, and digest against this snapshot.
  */
 internal data class FrozenApprovedInvocation(
     val providerId: String? = null,
@@ -63,6 +65,7 @@ internal data class FrozenApprovedInvocation(
     val canonicalArgumentsJson: String,
     val schemaJson: String? = null,
     val executionPolicy: FrozenExecutionPolicySnapshot? = null,
+    val completionImpact: CompletionImpact? = null,
     val authScope: String,
     val digest: String,
 ) {
@@ -76,6 +79,7 @@ internal data class FrozenApprovedInvocation(
             canonicalArgumentsJson = canonicalArgumentsJson,
             schemaJson = canonicalSchemaJson(schemaJson),
             executionPolicy = executionPolicy,
+            completionImpact = completionImpact,
             authScope = authScope,
         )
 }
@@ -88,6 +92,7 @@ internal fun freezeApprovedInvocation(
     originalToolName: String? = null,
     schemaJson: String? = null,
     executionPolicy: EffectiveToolExecutionPolicy? = null,
+    completionImpact: CompletionImpact? = null,
 ): FrozenApprovedInvocation {
     val canonicalArgs = canonicalActionArguments(toolUse.argumentsJson)
     val canonicalSchema = canonicalSchemaJson(schemaJson)
@@ -102,6 +107,7 @@ internal fun freezeApprovedInvocation(
         canonicalArgumentsJson = canonicalArgs,
         schemaJson = canonicalSchema,
         executionPolicy = frozenPolicy,
+        completionImpact = completionImpact,
         authScope = scope,
     )
     return FrozenApprovedInvocation(
@@ -113,6 +119,7 @@ internal fun freezeApprovedInvocation(
         canonicalArgumentsJson = canonicalArgs,
         schemaJson = canonicalSchema,
         executionPolicy = frozenPolicy,
+        completionImpact = completionImpact,
         authScope = scope,
         digest = digest,
     )
@@ -127,6 +134,7 @@ internal fun verifyApprovedInvocation(
     originalToolName: String? = approved.originalToolName,
     schemaJson: String?,
     executionPolicy: EffectiveToolExecutionPolicy? = null,
+    completionImpact: CompletionImpact? = null,
 ): String? {
     if (!approved.verifyIntegrity()) {
         return approvalDriftRejectedResult(candidate.toolName, "Approved invocation digest is invalid; fresh confirmation required.")
@@ -142,6 +150,7 @@ internal fun verifyApprovedInvocation(
         originalToolName = originalToolName,
         schemaJson = schemaJson,
         executionPolicy = executionPolicy,
+        completionImpact = completionImpact,
     )
     val policyMatches = approved.executionPolicy == null || actual.executionPolicy == approved.executionPolicy
     if (!policyMatches || actual.canonicalArgumentsJson != approved.canonicalArgumentsJson || actual.digest != approved.digest) {
@@ -172,11 +181,13 @@ internal fun frozenInvocationDigest(
     schemaJson: String?,
     executionPolicy: FrozenExecutionPolicySnapshot? = null,
     authScope: String,
+    completionImpact: CompletionImpact? = null,
 ): String {
     val payload = buildJsonObject {
         put("authScope", authScope)
         backendToolName?.let { put("backendToolName", it) }
         put("canonicalArgumentsJson", canonicalArgumentsJson)
+        completionImpact?.let { put("completionImpact", it.name) }
         originalToolName?.let { put("originalToolName", it) }
         executionPolicy?.let { policy ->
             put("policyEffectKind", policy.effectKind.name)
@@ -236,13 +247,18 @@ internal suspend fun validateConfirmedCandidate(
     val qualifiedName = pending.backendToolName ?: candidate.toolName
     val verifyBackend = isBackend && mcpRegistry.isConfigured
     val liveRef = if (verifyBackend) mcpRegistry.resolveForConfirmation(qualifiedName, pending.context, activations) else null
-    if (verifyBackend && liveRef == null && pending.approvedInvocation.hasFrozenBackendTarget()) {
-        return ConfirmedCandidateValidation.Rejected(
-            approvalDriftRejectedResult(
-                candidate.toolName,
-                "Approved backend tool target is no longer present in the live catalog; fresh confirmation required.",
-            ),
-        )
+    val approved = pending.approvedInvocation
+    if (verifyBackend && liveRef == null && approved.hasFrozenBackendTarget()) {
+        return ConfirmedCandidateValidation.Rejected(approvalDriftRejectedResult(
+            candidate.toolName, "Approved backend tool target is no longer present in the live catalog; fresh confirmation required.",
+        ))
+    }
+    val pendingImpact = pending.actionDescriptor?.impact
+    val liveImpact = liveRef?.let { parseCompletionImpact(it.descriptor.completionImpact) } ?: pendingImpact
+    if (isBackend && (pendingImpact != approved.completionImpact || liveImpact != approved.completionImpact)) {
+        return ConfirmedCandidateValidation.Rejected(approvalDriftRejectedResult(
+            candidate.toolName, "The action's completion impact changed. Fresh confirmation is required.",
+        ))
     }
     val liveSchema = liveRef?.descriptor?.inputSchemaJson
     if (isBackend) {
@@ -250,7 +266,6 @@ internal suspend fun validateConfirmedCandidate(
             return ConfirmedCandidateValidation.Rejected(it)
         }
     }
-    val approved = pending.approvedInvocation
     val driftError = verifyApprovedInvocation(
         approved = approved,
         candidate = candidate,
@@ -259,17 +274,13 @@ internal suspend fun validateConfirmedCandidate(
         providerId = if (isBackend && approved.providerId != null) liveRef?.serverId ?: descriptor?.providerId else approved.providerId,
         originalToolName = if (isBackend && approved.originalToolName != null) liveRef?.originalToolName ?: descriptor?.actionName else approved.originalToolName,
         schemaJson = if (approved.schemaJson != null) liveSchema ?: approved.schemaJson else null,
+        completionImpact = liveImpact,
         executionPolicy = if (isBackend && approved.executionPolicy != null) {
             liveRef?.executionPolicy ?: toolSet?.executionPolicy(candidate.toolName)
-        } else {
-            null
-        },
+        } else null,
     )
-    return if (driftError != null) {
-        ConfirmedCandidateValidation.Rejected(driftError)
-    } else {
-        ConfirmedCandidateValidation.Valid(liveRef, approved.canonicalArgumentsJson)
-    }
+    return if (driftError != null) ConfirmedCandidateValidation.Rejected(driftError)
+    else ConfirmedCandidateValidation.Valid(liveRef, approved.canonicalArgumentsJson)
 }
 
 private fun FrozenApprovedInvocation.hasFrozenBackendTarget(): Boolean =

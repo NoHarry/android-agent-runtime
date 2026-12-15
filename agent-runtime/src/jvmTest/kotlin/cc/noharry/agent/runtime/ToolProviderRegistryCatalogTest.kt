@@ -4,6 +4,7 @@ package cc.noharry.agent.runtime
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
+import cc.noharry.agent.spi.ToolCatalogCacheIdentity
 import cc.noharry.agent.spi.ToolDescriptor
 import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolInitializeContext
@@ -50,7 +51,13 @@ class ToolProviderRegistryCatalogTest {
         assertNewerRefreshWins(refresh = true)
     }
 
-    private suspend fun assertNewerRefreshWins(refresh: Boolean) = coroutineScope {
+    @Test
+    fun sharedRefreshFencesBothInflightBuildsAndSlowerRefreshesInAnotherRegistry() = runBlocking {
+        assertNewerRefreshWins(refresh = false, separateRegistries = true)
+        assertNewerRefreshWins(refresh = true, separateRegistries = true)
+    }
+
+    private suspend fun assertNewerRefreshWins(refresh: Boolean, separateRegistries: Boolean = false) = coroutineScope {
         val fetched = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)
         val listings = AtomicInteger()
@@ -72,7 +79,10 @@ class ToolProviderRegistryCatalogTest {
         }
         try {
             withTimeout(5_000) { fetched.await() }
-            val fresh = registry.resolveForConfirmation(QUALIFIED_GATE_ECHO, old.copy(sessionId = "other"))
+            val publisher = if (separateRegistries) {
+                ToolProviderRegistry(listOf(provider), defaultTrustLevel = { ToolExecutionTrustLevel.TRUSTED_MCP })
+            } else registry
+            val fresh = publisher.resolveForConfirmation(QUALIFIED_GATE_ECHO, old.copy(sessionId = "other"))
             assertTrue(fresh!!.executionPolicy.requiresApproval)
         } finally { release.countDown() }
         val rebuilt = checkNotNull(pending.await())
@@ -80,6 +90,60 @@ class ToolProviderRegistryCatalogTest {
         assertSame(rebuilt, registry.toolRef(QUALIFIED_GATE_ECHO, old))
         assertTrue(registry.toolRef(QUALIFIED_GATE_ECHO, old.copy(sessionId = "next"))!!.executionPolicy.requiresApproval)
         assertEquals(if (refresh) 3 else 2, listings.get())
+    }
+
+    @Test
+    fun unrelatedRefreshDoesNotRestartAnInflightListingWithTheSameServerName() = runBlocking {
+        for (refresh in listOf(false, true)) {
+            val listing = CompletableDeferred<Unit>()
+            val release = CompletableDeferred<Unit>()
+            val delegate = CatalogGateProvider()
+            val provider = object : ToolProvider by delegate {
+                override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
+                override suspend fun listTools(): List<ToolDescriptor> {
+                    listing.complete(Unit)
+                    release.await()
+                    return delegate.listTools()
+                }
+            }
+            val registry = ToolProviderRegistry(listOf(provider))
+            val context = MaterializerContext(runId = "inflight")
+            val pending = async {
+                if (refresh) registry.resolveForConfirmation(QUALIFIED_GATE_ECHO, context)
+                else registry.toolRef(QUALIFIED_GATE_ECHO, context)
+            }
+            try {
+                withTimeout(5_000) {
+                    listing.await()
+                    val other = ToolProviderRegistry(listOf(CatalogGateProvider()))
+                    assertNotNull(other.resolveForConfirmation(QUALIFIED_GATE_ECHO, context))
+                }
+            } finally { release.complete(Unit) }
+            val ref = checkNotNull(withTimeout(5_000) { pending.await() })
+            assertSame(ref, registry.toolRef(QUALIFIED_GATE_ECHO, context))
+            assertEquals(1, delegate.listToolsCount.get())
+        }
+    }
+
+    @Test
+    fun stableCacheKeyRefreshUpdatesTheListingButKeepsTheLocalProvider() = runBlocking {
+        class StableProvider(tool: String, override val catalogCacheIdentity: String) :
+            ToolProvider by CatalogGateProvider(toolName = tool), ToolCatalogCacheIdentity {
+            override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
+        }
+        val context = MaterializerContext(runId = "stable")
+        val local = StableProvider("echo", "shared")
+        val registry = ToolProviderRegistry(listOf(local))
+        val approved = checkNotNull(registry.resolveForConfirmation(QUALIFIED_GATE_ECHO, context))
+        val other = ToolProviderRegistry(listOf(StableProvider("different", "independent")))
+        other.resolveForConfirmation("mcp__gate__different", context)
+        assertNotNull(registry.currentConfirmationVersion(approved))
+        assertSame(approved, registry.toolRef(QUALIFIED_GATE_ECHO, context))
+        val peer = ToolProviderRegistry(listOf(StableProvider("updated", "shared")))
+        assertNotNull(peer.resolveForConfirmation("mcp__gate__updated", context))
+        assertNull(registry.currentConfirmationVersion(approved))
+        assertNull(registry.toolRef(QUALIFIED_GATE_ECHO, context))
+        assertSame(local, registry.toolRef("mcp__gate__updated", context)!!.provider)
     }
 
     @Test

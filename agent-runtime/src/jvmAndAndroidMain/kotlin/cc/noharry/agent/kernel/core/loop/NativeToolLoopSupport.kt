@@ -215,6 +215,7 @@ internal suspend fun HookChainPort.authorizeToolUse(
                     backendToolName = backendToolName,
                     providerId = actionDescriptor?.providerId,
                     schemaJson = schemaJson,
+                    completionImpact = actionDescriptor?.impact,
                 ),
                 executionPolicy = executionPolicy,
                 actionDescriptor = actionDescriptor,
