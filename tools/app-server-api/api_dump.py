@@ -39,6 +39,17 @@ DUMP = ROOT / "agent-app-server" / "api" / "agent-app-server-levels.txt"
 # An annotation as it is written on a declaration (not inside @OptIn(...)), short or with its package.
 TEST_MARK = re.compile(r"(?<![\w.(])@(?:cc\.noharry\.agent\.appserver\.)?InternalAppServerApi\b(?!::)")
 PLUGIN_MARK = re.compile(r"(?<![\w.(])@(?:cc\.noharry\.agent\.appserver\.)?AppServerPluginApi\b(?!::)")
+EXPERIMENTAL_MARK = re.compile(
+    r"(?<![\w.(])@(?:cc\.noharry\.agent\.appserver\.protocol\.)?ExperimentalAppServerApi\b(?!::)"
+)
+REQUIRED_EXPERIMENTAL_ENTRY_POINTS = (
+    "cc.noharry.agent.appserver.server.AppServer",
+    "cc.noharry.agent.appserver.server.AppServerConfig",
+    "cc.noharry.agent.appserver.server.CoreAppServerConfig",
+    "cc.noharry.agent.appserver.server.AppServerInstance",
+    "cc.noharry.agent.appserver.server.AppServerPlugin",
+    "cc.noharry.agent.appserver.server.PluginDiscovery",
+)
 LEVELS = ("host", "plugin", "test")
 
 
@@ -145,11 +156,12 @@ def header(code, depths, start, delegates=False):
     return re.sub(r"\s+", " ", code[start:i]).strip().rstrip(",")
 
 
-def entries(sources=None):
+def scan_entries(sources=None):
     roots = [("custom", sources)] if sources is not None else [(t, p) for t, p in DEFAULT_SOURCE_ROOTS if p.is_dir()]
     rows = []
     seen_expect = set()
     collected = []
+    experimental_hits = {}
     for target, root in roots:
         for path in sorted(root.rglob("*.kt")):
             text = path.read_text(encoding="utf-8")
@@ -170,7 +182,8 @@ def entries(sources=None):
                 if m and depth is not None:
                     indent, annos, mods, kind, rest = m.groups()
                     vis = (VISIBILITY.search(mods) or [None, None])[1]
-                    own_level = level_of(annos + " " + " ".join(annotations), parent[3] if parent else "host")
+                    anno_text = annos + " " + " ".join(annotations)
+                    own_level = level_of(anno_text, parent[3] if parent else "host")
                     name = re.match(r"\s*(?:<[^>]*>\s*)?(?:[\w.<>?, ]+\.)?(\w+)", rest) if kind in ("fun", "val", "var") \
                         else re.match(r"\s*(\w+)", rest)
                     name = "constructor" if kind == "constructor" else name.group(1) if name else "?"
@@ -179,13 +192,15 @@ def entries(sources=None):
                     visible = vis in (None, "public", "protected") and "override" not in mods
                     if level == depth and parent is not None and parent[1] and visible:
                         fqn_path = f"{parent[0] + '.' if parent[0] else ''}{name}"
+                        fqn = f"{pkg}.{fqn_path}"
                         start = offset + len(indent) + len(annos)
                         hdr = header(code, depths, start, delegates=kind == "constructor")
                         is_expect = bool(re.search(r"\bexpect\b", mods))
                         is_actual = bool(re.search(r"\bactual\b", mods))
                         if is_expect:
-                            seen_expect.add(f"{pkg}.{fqn_path}")
-                        collected.append((f"{pkg}.{fqn_path}", own_level, target, hdr, is_actual))
+                            seen_expect.add(fqn)
+                        collected.append((fqn, own_level, target, hdr, is_actual))
+                        experimental_hits.setdefault(fqn, []).append((target, bool(EXPERIMENTAL_MARK.search(anno_text))))
                         owners[level] = (fqn_path, kind in ("class", "interface", "object"), "enum" in mods, own_level)
                     elif level == depth:
                         owners[level] = (name, False, False, "host")
@@ -205,7 +220,27 @@ def entries(sources=None):
         if is_actual and fqn in seen_expect:
             continue
         rows.append(f"{fqn} | {own_level} | {target} | {hdr}")
-    return sorted(set(rows))
+    return sorted(set(rows)), experimental_hits
+
+
+def entries(sources=None):
+    rows, _ = scan_entries(sources)
+    return rows
+
+
+def experimental_entry_point_problems(sources=None, required=REQUIRED_EXPERIMENTAL_ENTRY_POINTS):
+    """Returns problems if any required core entry point is missing or lacks @ExperimentalAppServerApi."""
+    _, experimental_hits = scan_entries(sources)
+    problems = []
+    for fqn in required:
+        hits = experimental_hits.get(fqn, [])
+        if not hits:
+            problems.append(f"Missing required app-server entry point: {fqn}")
+            continue
+        for target, has_experimental in hits:
+            if not has_experimental:
+                problems.append(f"{fqn} ({target}) must carry @ExperimentalAppServerApi")
+    return problems
 
 
 def counts(rows):
@@ -229,6 +264,11 @@ def main():
     if args.counts:
         print(counts(rows))
         return 0
+    exp_problems = experimental_entry_point_problems(args.sources)
+    if exp_problems:
+        print("[FAIL] Core app-server entry points must carry @ExperimentalAppServerApi:\n" +
+              "\n".join(f"  - {problem}" for problem in exp_problems))
+        return 1
     current = "\n".join(rows) + "\n"
     if args.write:
         DUMP.parent.mkdir(parents=True, exist_ok=True)

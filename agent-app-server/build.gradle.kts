@@ -124,15 +124,6 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 val commaLocaleTest = "testScriptsUnderACommaLocale"
-val allLocale = providers.environmentVariable("LC_ALL")
-tasks.withType<Test>().configureEach {
-    if (name != commaLocaleTest) environment("LC_NUMERIC", "C")
-    allLocale.orNull?.takeIf { it.isNotEmpty() }?.let {
-        environment("LC_CTYPE", it)
-        environment("LC_ALL", "")
-    }
-}
-
 val scriptsUnderACommaLocale = tasks.register<Test>(commaLocaleTest) {
     group = "verification"
     description = "A package's script under a numeric locale that writes 0,5 computes right or does not run."

@@ -23,7 +23,7 @@ Seven small classes from A2A Java SDK `1.1.0.Final` (Apache License 2.0) are inc
 - **A2A** (`agent-a2a`'s official client, whose SDK the app adds): A2A Java SDK client artifacts and Protocol Buffers —
   Apache License 2.0 (<https://github.com/a2aproject/a2a-java>) and BSD 3-Clause
   (<https://github.com/protocolbuffers/protobuf>).
-- **SAF mounts** (`agent-runtime-android`): AndroidX DocumentFile — Apache License 2.0 (<https://github.com/androidx/androidx>).
+- **SAF mounts** (`agent-runtime` Android target): AndroidX DocumentFile — Apache License 2.0 (<https://github.com/androidx/androidx>).
 - **Kotlin coroutines and serialization** — Apache License 2.0 (<https://github.com/Kotlin/kotlinx.coroutines>,
   <https://github.com/Kotlin/kotlinx.serialization>).
 - **OkHttp** — Apache License 2.0 (<https://github.com/square/okhttp>).

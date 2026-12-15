@@ -12,9 +12,10 @@ hosts is `agent-app-server/README.md`, and plugins a person downloads are in `pl
 
 ## 1. What is where
 
-- **Here.** `agent-app-protocol` (plain JVM: the protocol, the state a front end renders, and its client
-  `ServerClient`), `agent-app-server` (Android: sessions, models, MCP, skills, subagents, usage, the plugin kernel and
-  plugin packages), `agent-app-models` (Android: the model services' plugin, section 9), four apps on it
+- **Here.** `agent-app-protocol` (KMP — JVM, Android, iOS: the protocol, the state a front end renders, and its client
+  `ServerClient`), `agent-app-server` (KMP — JVM, Android, iOS: sessions, models, MCP, skills, subagents, usage, the
+  plugin kernel and plugin packages), `agent-app-models` (KMP — JVM, Android, iOS: the model services' plugin, section
+  9), four apps on it
   (`samples/agent-app-sample`, `-notes`, `-timer`, `-habits`), `tools/agent-plugin`
   (makes plugin packages) and `tools/app-server-api` (lists the server's API by level). They pass `ciCheck` like the
   rest of the repository: source rules, API dumps, Android API level checks, lint, unit tests. CI also builds the
@@ -148,7 +149,8 @@ in the app's private storage; the guide lists where.
 
 - `checkAppServerLayering` (part of `ciCheck`): the core names no plugin's package (the first-party plugins' packages are
   listed in the root build file; `agent-app-models`' only in its own module).
-- `checkCoreServiceNames` (run with it): the core's sources (`agent-app-protocol` and `agent-app-server`, `src/main`)
+- `checkCoreServiceNames` (run with it): the core's sources (`agent-app-protocol` and `agent-app-server`,
+  `src/*Main/**`)
   name no model service and none of its models or hosts (`MODEL_SERVICE_NAMES` in the root build file); the wire
   protocols' own names (OpenAI-compatible, Anthropic Messages) are the core's.
 - `checkCoreDependencies` excludes `agent-a2a`, `agent-android-use` and `agent-app-models` from the core's
@@ -210,7 +212,7 @@ knows (`ServiceRoutes`) and refuses them for a service none knows.
   says; a saved one only to its saved profile's host, or to an address a check made with the key typed found and the
   server recorded (`KeyDestinations`), over https (plain http to local addresses). An adapter reads the key only for the
   address it sends it to (`sendTo`).
-- **`agent-app-models`** holds the adapters of thirteen services, their facts in `services.json` (each value with the
+- **`agent-app-models`** holds the adapters of fourteen services, their facts in `services.json` (each value with the
   official page it was read from and the day, checked by `ServiceCatalogTest`; the guide's table is kept equal to it by
   `GuideServicesTableTest`), DeepSeek's extras in code, tests against a local mock of each service's documented answers
   (`ServicesMockTest`), and a test against the services themselves for a person with keys (`realServiceTest`, never in

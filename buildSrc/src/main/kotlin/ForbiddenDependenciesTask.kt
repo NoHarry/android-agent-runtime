@@ -48,3 +48,10 @@ fun projectsReachedFrom(root: ResolvedComponentResult): Set<String> {
     }
     return seen.filter { it != root }.mapNotNull { (it.id as? ProjectComponentIdentifier)?.projectPath }.toSet()
 }
+
+/** The project paths [root] depends on directly. */
+fun directProjectsOf(root: ResolvedComponentResult): Set<String> =
+    root.dependencies
+        .filterIsInstance<ResolvedDependencyResult>()
+        .mapNotNull { (it.selected.id as? ProjectComponentIdentifier)?.projectPath }
+        .toSet()

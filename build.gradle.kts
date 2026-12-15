@@ -138,6 +138,7 @@ subprojects {
     }
     configureKotlinCompilerOptions()
     configureTestTmpDirs()
+    configureConnectedTestSerialGuard()
     plugins.withId("com.vanniktech.maven.publish") {
         if (name !in KMP_PUBLISHED_MODULES) configurePublishing(isBaseOnly = false)
     }
@@ -166,12 +167,35 @@ fun Project.configureKotlinCompilerOptions() {
 }
 
 fun Project.configureTestTmpDirs() {
+    val allLocale = providers.environmentVariable("LC_ALL")
     tasks.withType<Test>().configureEach {
         val testTmp = project.layout.buildDirectory.dir("tmp/test-tmp/$name").get().asFile
         systemProperty("java.io.tmpdir", testTmp.absolutePath)
+        if (name != "testScriptsUnderACommaLocale") environment("LC_NUMERIC", "C")
+        allLocale.orNull?.takeIf { it.isNotEmpty() }?.let {
+            environment("LC_CTYPE", it)
+            environment("LC_ALL", "")
+        }
         doFirst {
             testTmp.deleteRecursively()
             testTmp.mkdirs()
+        }
+    }
+}
+
+fun Project.configureConnectedTestSerialGuard() {
+    val allowImplicit = providers.gradleProperty("allowImplicitDevice").map { it.equals("true", ignoreCase = true) }
+    val serial = providers.environmentVariable("ANDROID_SERIAL")
+    tasks.matching { it.name.startsWith("connected") && it.name.endsWith("Test") }.configureEach {
+        val taskPath = path
+        doFirst {
+            if (serial.orNull.isNullOrBlank() && allowImplicit.orNull != true) {
+                throw GradleException(
+                    "Refusing to run $taskPath without an explicit target device. " +
+                        "Set ANDROID_SERIAL=<emulator-serial> (never target an arbitrary connected device), " +
+                        "or pass -PallowImplicitDevice=true to override.",
+                )
+            }
         }
     }
 }
@@ -268,6 +292,35 @@ tasks.register("checkNoConversationFiles") {
     dependsOn(checkSourceRules)
 }
 
+val checkDocParity = tasks.register<DocParityTask>("checkDocParity") {
+    rootDirectory.set(layout.projectDirectory)
+    activeDocs.set(
+        listOf(
+            "AGENTS.md",
+            "CONTRIBUTING.md",
+            "tools/README.md",
+            "THIRD_PARTY_NOTICES.md",
+            "docs/design/acp.md",
+            "docs/design/app-server-split.md",
+            "docs/design/plugin-packages.md",
+        ),
+    )
+    retiredPathDocs.set(
+        listOf(
+            "AGENTS.md",
+            "CONTRIBUTING.md",
+            "THIRD_PARTY_NOTICES.md",
+            "tools/README.md",
+            "docs/design/app-server-split.md",
+        ),
+    )
+    settingsFile.set(layout.projectDirectory.file("settings.gradle.kts"))
+    agentsFile.set(layout.projectDirectory.file("AGENTS.md"))
+    gitleaksFile.set(layout.projectDirectory.file(".gitleaks.toml"))
+}
+
+tasks.named("check") { dependsOn(checkDocParity) }
+
 // Legacy Android libraries' API dumps (agent-android-use, agent-exec-js).
 val validation = apiValidation
 subprojects {
@@ -324,8 +377,8 @@ subprojects {
 /** What CI runs: source rules, API dumps, Android/KMP checks, every unit test and the samples' builds. */
 val ciCheck by tasks.registering {
     group = "verification"
-    description = "Source rules, API dumps, Android/KMP checks, unit tests and sample builds."
-    dependsOn(checkSourceRules)
+    description = "Source rules, doc parity, API dumps, Android/KMP checks, unit tests and sample builds."
+    dependsOn(checkSourceRules, checkDocParity)
 }
 
 subprojects {
@@ -386,6 +439,12 @@ val APP_SERVER_PLUGIN_PACKAGES = mapOf(
 )
 
 val APP_SERVER_CORE_FORBIDDEN = listOf(":agent-a2a", ":agent-android-use", ":agent-app-models")
+val RUNTIME_FORBIDDEN = listOf(
+    ":agent-a2a", ":agent-acp", ":agent-exec-js", ":agent-android-use",
+    ":agent-app-protocol", ":agent-app-server", ":agent-app-models",
+)
+val STRICT_OPTIONAL_MODULES = listOf(":agent-a2a", ":agent-acp", ":agent-exec-js")
+val ALL_LIBRARY_MODULE_PATHS = ALL_PUBLISHED_MODULES.map { ":$it" }.toSet()
 val MODULES_WITH_A_PLUGIN = mapOf(":agent-android-use" to "cc.noharry.agent.androiduse.appserver")
 val APP_SERVER_MODULES = listOf(":agent-app-server", ":agent-app-protocol")
 val MODEL_SERVICE_NAMES = listOf(
@@ -437,16 +496,64 @@ listOf(":agent-app-protocol", ":agent-app-server").forEach { path ->
     }
 }
 
-MODULES_WITH_A_PLUGIN.forEach { (path, pluginPackage) ->
+project(":agent-runtime").afterEvaluate {
+    val prodClasspaths = configurations
+        .filter { it.isCanBeResolved && ("CompileClasspath" in it.name || "RuntimeClasspath" in it.name) && "Test" !in it.name }
+        .map { it.name }
+    val carried = tasks.register<ForbiddenDependenciesTask>("checkRuntimeDependencies") {
+        modulePath.set(":agent-runtime")
+        forbidden.set(RUNTIME_FORBIDDEN)
+        prodClasspaths.forEach { classpath ->
+            found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
+        }
+    }
+    checkAppServerLayering.configure { dependsOn(carried) }
+}
+
+STRICT_OPTIONAL_MODULES.forEach { path ->
     project(path).afterEvaluate {
-        val carried = tasks.register<ForbiddenDependenciesTask>("checkNoAppServerDependency") {
+        val prodClasspaths = configurations
+            .filter { it.isCanBeResolved && ("CompileClasspath" in it.name || "RuntimeClasspath" in it.name) && "Test" !in it.name }
+            .map { it.name }
+        val carried = tasks.register<ForbiddenDependenciesTask>("checkOptionalModuleDependencies") {
             modulePath.set(path)
-            forbidden.set(APP_SERVER_MODULES)
-            listOf("debugRuntimeClasspath", "releaseRuntimeClasspath").forEach { classpath ->
+            forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api"))
+            prodClasspaths.forEach { classpath ->
                 found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
             }
         }
         checkAppServerLayering.configure { dependsOn(carried) }
+    }
+}
+
+MODULES_WITH_A_PLUGIN.forEach { (path, pluginPackage) ->
+    project(path).afterEvaluate {
+        val prodCompileClasspaths = configurations
+            .filter { it.isCanBeResolved && "CompileClasspath" in it.name && "Test" !in it.name }
+            .map { it.name }
+        val carried = tasks.register<ForbiddenDependenciesTask>("checkNoAppServerDependency") {
+            modulePath.set(path)
+            forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api"))
+            listOf("debugRuntimeClasspath", "releaseRuntimeClasspath").forEach { classpath ->
+                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
+            }
+        }
+        val directCompile = tasks.register<ForbiddenDependenciesTask>("checkPluginModuleCompileDependencies") {
+            modulePath.set(path)
+            forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api", ":agent-app-server", ":agent-app-protocol"))
+            prodCompileClasspaths.forEach { classpath ->
+                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::directProjectsOf) })
+            }
+        }
+        val transitiveCompile = tasks.register<ForbiddenDependenciesTask>("checkPluginModuleTransitiveCompileDependencies") {
+            modulePath.set(path)
+            // :agent-app-server exports :agent-runtime via api(...), so only optional/model modules are forbidden transitively at compile time.
+            forbidden.set(ALL_LIBRARY_MODULE_PATHS - setOf(path, ":agent-api", ":agent-app-server", ":agent-app-protocol", ":agent-runtime"))
+            prodCompileClasspaths.forEach { classpath ->
+                found.addAll(configurations.named(classpath).flatMap { it.incoming.resolutionResult.rootComponent.map(::projectsReachedFrom) })
+            }
+        }
+        checkAppServerLayering.configure { dependsOn(carried, directCompile, transitiveCompile) }
         val serverOutputs = APP_SERVER_MODULES.map { rootProject.project(it).layout.buildDirectory.get().asFile }
         val withoutServer = tasks.register<Test>("testWithoutAppServer") {
             group = "verification"

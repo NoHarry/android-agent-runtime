@@ -16,6 +16,6 @@ server's API listing and plugin packages. Only `app-server-api` is needed to bui
 
 `fixtures/` holds synthetic inputs for these tests. `fixtures/kotlin-e2e` is what the runtime's probes write for one
 scripted run: `agent-runtime`'s `ProbeE2eGoldenTest` checks the runtime still writes exactly that, and the Python tests
-analyze it, with the Case Pack in `fixtures/bench-cases`. `fixtures/legacy-0.5` is what SDK 0.5.0 and its app server
-leave on disk after scripted turns, with what the 0.5 readers return for it, for the importer of the session log; its
-[README](fixtures/legacy-0.5/README.md) says how it was made.
+analyze it, with the Case Pack in `fixtures/bench-cases`. `fixtures/host-view-0.5` holds the immutable SDK 0.5.0 golden
+host-view transcripts ([README](fixtures/host-view-0.5/README.md)), and `fixtures/legacy-dual-read` holds archived
+dual-read fixtures ([README](fixtures/legacy-dual-read/README.md)).
