@@ -51,13 +51,18 @@ internal class Outgoing(
  * the clients following it. [published] is what every subscribed client holds; a client that joins starts from it.
  */
 internal class StatePublisher {
+    private val foregroundTurns = HashMap<String, String>()
+
     var published: ServerState? = null
         private set
 
     fun publish(next: ServerState): Publication {
         val before = published
         published = next
-        if (before == null) return Publication(emptyList(), pendingApprovals(next, emptyMap()), next.activeSessionId)
+        if (before == null) {
+            recordInitialForegroundTurn(next)
+            return Publication(emptyList(), pendingApprovals(next, emptyMap()), next.activeSessionId)
+        }
         val out = mutableListOf<Outgoing>()
         if (before.sessions != next.sessions || before.activeSessionId != next.activeSessionId || before.sessionsLoading != next.sessionsLoading) {
             out += Outgoing(
@@ -81,8 +86,7 @@ internal class StatePublisher {
         val previous = before.liveItems()
         out += backgroundChanges(previous, next)
         out += sectionChanges(before, next)
-        out += turnChanges(before, next).map(::Outgoing)
-        out += backgroundTurns(before, next)
+        out += turnTransitions(before, next)
         out += settledApprovals(previous, next)
         return Publication(out, pendingApprovals(next, previous), next.activeSessionId)
     }
@@ -92,12 +96,66 @@ internal class StatePublisher {
             itemChanges(thread, previous[thread].orEmpty(), items).map { Outgoing(it, thread = thread) }
         }
 
-    private fun backgroundTurns(before: ServerState, next: ServerState): List<Outgoing> {
-        val started = next.runningThreads.filterKeys { it !in before.runningThreads && it != next.activeSessionId }
-            .map { (thread, requestId) -> Outgoing(notification(ServerNotifications.TURN_STARTED, TurnStarted(thread, requestId)), thread = thread) }
-        val ended = before.runningThreads.filterKeys { it !in next.runningThreads && it != next.activeSessionId }
-            .map { (thread, requestId) -> Outgoing(notification(ServerNotifications.TURN_COMPLETED, TurnCompleted(thread, requestId)), thread = thread) }
-        return started + ended
+    private fun recordInitialForegroundTurn(state: ServerState) {
+        val active = state.activeSessionId
+        val activeReq = state.runningThreads[active]
+            ?: if (state.isRunning) state.currentRequest?.requestId.orEmpty() else null
+        if (activeReq != null) foregroundTurns[active] = activeReq
+    }
+
+    private fun turnTransitions(before: ServerState, next: ServerState): List<Outgoing> {
+        val out = mutableListOf<Outgoing>()
+        val beforeTracked = before.runningThreads
+        val nextTracked = next.runningThreads
+        val allThreads = LinkedHashSet<String>(beforeTracked.size + nextTracked.size).apply {
+            addAll(beforeTracked.keys)
+            addAll(nextTracked.keys)
+        }
+        for (thread in allThreads) {
+            val prevReq = beforeTracked[thread]
+            val nextReq = nextTracked[thread]
+            val replaced = prevReq != null && nextReq != null && prevReq.isNotEmpty() && nextReq.isNotEmpty() && prevReq != nextReq
+            if (prevReq != null && (nextReq == null || replaced)) {
+                out += completedTurnOutgoing(thread, prevReq, next)
+            }
+            if (nextReq != null && (prevReq == null || replaced)) {
+                out += startedTurnOutgoing(thread, nextReq, next)
+            }
+        }
+        if (before.activeSessionId == next.activeSessionId) {
+            val active = next.activeSessionId
+            if (active !in beforeTracked && active !in nextTracked) {
+                val requestId = next.currentRequest?.requestId ?: before.currentRequest?.requestId.orEmpty()
+                when {
+                    !before.isRunning && next.isRunning -> out += startedTurnOutgoing(active, requestId, next)
+                    before.isRunning && !next.isRunning -> out += completedTurnOutgoing(active, requestId, next)
+                }
+            }
+        }
+        return out
+    }
+
+    private fun startedTurnOutgoing(thread: String, requestId: String, next: ServerState): Outgoing {
+        val isActive = thread == next.activeSessionId
+        if (isActive) foregroundTurns[thread] = requestId
+        val startedAt = if (isActive) next.runStartedAtEpochMillis else null
+        val scopeThread = if (isActive) null else thread
+        return Outgoing(
+            notification(ServerNotifications.TURN_STARTED, TurnStarted(thread, requestId, startedAt)),
+            thread = scopeThread,
+        )
+    }
+
+    private fun completedTurnOutgoing(thread: String, requestId: String, next: ServerState): Outgoing {
+        val isActive = thread == next.activeSessionId
+        val wasForeground = foregroundTurns[thread] == requestId
+        if (wasForeground || isActive) foregroundTurns.remove(thread)
+        val result = if (isActive) next.lastRun else null
+        val scopeThread = if (isActive || wasForeground) null else thread
+        return Outgoing(
+            notification(ServerNotifications.TURN_COMPLETED, TurnCompleted(thread, requestId, result)),
+            thread = scopeThread,
+        )
     }
 
     private fun itemChanges(threadId: String, before: List<ConversationItem>, after: List<ConversationItem>): List<JsonRpcNotification> {
@@ -155,17 +213,6 @@ internal class StatePublisher {
     private fun sectionChanges(before: ServerState, next: ServerState): List<Outgoing> {
         val old: Map<String, StateSection> = before.sections().associateBy { it.key }
         return next.sections().filter { old[it.key] != it }.map(::sectionOutgoing)
-    }
-
-    private fun turnChanges(before: ServerState, next: ServerState): List<JsonRpcNotification> {
-        val requestId = next.currentRequest?.requestId ?: before.currentRequest?.requestId.orEmpty()
-        return when {
-            !before.isRunning && next.isRunning ->
-                listOf(notification(ServerNotifications.TURN_STARTED, TurnStarted(next.activeSessionId, requestId, next.runStartedAtEpochMillis)))
-            before.isRunning && !next.isRunning ->
-                listOf(notification(ServerNotifications.TURN_COMPLETED, TurnCompleted(next.activeSessionId, requestId, next.lastRun)))
-            else -> emptyList()
-        }
     }
 
     private fun settledApprovals(previous: Map<String, List<ConversationItem>>, next: ServerState): List<Outgoing> =

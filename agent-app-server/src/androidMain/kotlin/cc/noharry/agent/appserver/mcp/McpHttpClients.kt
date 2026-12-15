@@ -47,6 +47,7 @@ internal object McpHttpClients {
                     url = server.url,
                     headers = { snapshot.headers },
                     query = { snapshot.query },
+                    followRedirects = false,
                 )
                 previous = clients.put(server.id, Entry(server.url, snapshot.origin, snapshot.generation, created))?.client
                 created
@@ -57,15 +58,15 @@ internal object McpHttpClients {
     }
 
     /**
-     * A new connection to [url], with [headers] and [query] read for each request; one that must not reach another host
-     * than [url]'s does not follow redirects ([followRedirects]).
+     * A new connection to [url], with [headers] and [query] read for each request. Redirects are disabled by default
+     * ([followRedirects] = false) so custom headers and query secrets are never forwarded across origins.
      */
     fun create(
         app: Context,
         url: String,
         headers: () -> Map<String, String>,
         query: () -> Map<String, String>,
-        followRedirects: Boolean = true,
+        followRedirects: Boolean = false,
     ): McpHttpClient = McpHttpClient(
         url = url,
         headers = headers,

@@ -1,9 +1,12 @@
 package cc.noharry.agent.appserver.server
 
+import cc.noharry.agent.appserver.protocol.ApprovalDecision
+import cc.noharry.agent.appserver.protocol.ApprovalRespondParams
 import cc.noharry.agent.appserver.protocol.ClientCapabilities
 import cc.noharry.agent.appserver.protocol.ClientInfo
 import cc.noharry.agent.appserver.protocol.ClientRequests
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
+import cc.noharry.agent.appserver.protocol.ConfirmationStatus
 import cc.noharry.agent.appserver.protocol.ConversationItem
 import cc.noharry.agent.appserver.protocol.DataClearParams
 import cc.noharry.agent.appserver.protocol.Empty
@@ -13,6 +16,7 @@ import cc.noharry.agent.appserver.protocol.ProviderFetchParams
 import cc.noharry.agent.appserver.protocol.ModelListResult
 import cc.noharry.agent.appserver.protocol.RunOutcome
 import cc.noharry.agent.appserver.protocol.ServerFeatures
+import cc.noharry.agent.appserver.protocol.ServerNotifications
 import cc.noharry.agent.appserver.protocol.SettingsRequests
 import cc.noharry.agent.appserver.protocol.TextParams
 import cc.noharry.agent.appserver.protocol.TextResult
@@ -26,7 +30,9 @@ import cc.noharry.agent.appserver.protocol.USER_STEERING_LABEL
 import cc.noharry.agent.appserver.protocol.client.ServerClient
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcNotification
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
+import cc.noharry.agent.appserver.protocol.jsonrpc.paramsOf
 import cc.noharry.agent.appserver.protocol.transport.BoundedMessageChannel
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -575,6 +581,83 @@ class AppServerCoreKmpTest {
             val threads = server.request(ClientRequests.THREAD_LIST, Empty).threads
             assertTrue(threads.isEmpty())
             assertFalse(threadId in threads.map { it.sessionId })
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun switchingFromRunningThreadToIdleThreadPreservesTurnCompletionForOriginThread() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val executor = CoreTurnExecutor { _, _, _, emit ->
+            entered.complete(Unit)
+            release.await()
+            emit(CoreTurnEvent.Message("done"))
+        }
+        val server = AppServer.start(testPlatform(dispatcher), CoreAppServerConfig("switch-turn", turnExecutor = executor))
+        try {
+            val client = server.connect(capabilities = ClientCapabilities(state = true), clientScope = backgroundScope)
+            client.connect()
+            val seen = mutableListOf<JsonRpcNotification>()
+            val collector = backgroundScope.launch(dispatcher) { client.notifications.collect { seen += it } }
+            val threadA = client.request(ClientRequests.THREAD_START, Empty).threadId
+            val threadB = client.request(ClientRequests.THREAD_START, Empty).threadId
+            client.request(ClientRequests.THREAD_SELECT, ThreadIdParams(threadA))
+            client.request(ClientRequests.TURN_START, TurnStartParams("work"))
+            entered.await()
+            val turnIdA = client.state.value.runningThreads.getValue(threadA)
+
+            client.request(ClientRequests.THREAD_SELECT, ThreadIdParams(threadB))
+            assertEquals(threadB, client.state.value.activeSessionId)
+            assertEquals(mapOf(threadA to turnIdA), client.state.value.runningThreads)
+            assertTrue(seen.none { it.method == ServerNotifications.TURN_COMPLETED.name })
+
+            release.complete(Unit)
+            client.state.first { it.runningThreads.isEmpty() }
+            testScheduler.advanceUntilIdle()
+            val completed = seen.filter { it.method == ServerNotifications.TURN_COMPLETED.name }
+                .map { it.paramsOf(ServerNotifications.TURN_COMPLETED) }
+            assertEquals(1, completed.size)
+            assertEquals(threadA, completed.single().threadId)
+            assertEquals(turnIdA, completed.single().requestId)
+            collector.cancel()
+            client.close()
+        } finally {
+            server.close()
+        }
+    }
+
+    @Test
+    fun lateConflictingFallbackCannotOverwriteTerminalApprovalInCommonBackend() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val entered = CompletableDeferred<Unit>()
+        val executor = CoreTurnExecutor { _, _, _, emit ->
+            emit(CoreTurnEvent.Item(ConversationItem.ConfirmationItem(0, "p-kmp", mode = ConfirmationMode.ASK_EVERY_TIME, createdAt = 1L)))
+            entered.complete(Unit)
+            awaitCancellation()
+        }
+        val server = AppServer.start(testPlatform(dispatcher), CoreAppServerConfig("kmp-approval", turnExecutor = executor))
+        try {
+            val clientA = server.connect(ClientInfo("a"), ClientCapabilities(state = true, approvals = true), backgroundScope)
+            val clientB = server.connect(ClientInfo("b"), ClientCapabilities(state = true), backgroundScope)
+            clientA.approvals = { ApprovalDecision.APPROVE }
+            clientA.connect()
+            clientB.connect()
+            clientA.request(ClientRequests.THREAD_START, Empty)
+            clientA.request(ClientRequests.TURN_START, TurnStartParams("go"))
+            entered.await()
+            val approved = clientB.state.first { state ->
+                state.items.any { it is ConversationItem.ConfirmationItem && it.pendingId == "p-kmp" && it.status == ConfirmationStatus.APPROVED }
+            }.items.filterIsInstance<ConversationItem.ConfirmationItem>().single { it.pendingId == "p-kmp" }
+
+            clientB.request(ClientRequests.APPROVAL_RESPOND, ApprovalRespondParams("p-kmp", ApprovalDecision.DENY))
+            val after = server.hub.published!!.items.filterIsInstance<ConversationItem.ConfirmationItem>().single { it.pendingId == "p-kmp" }
+            assertEquals(ConfirmationStatus.APPROVED, after.status)
+            assertEquals(approved.resolvedAt, after.resolvedAt)
+            clientA.close()
+            clientB.close()
         } finally {
             server.close()
         }

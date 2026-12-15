@@ -211,9 +211,7 @@ internal class ServerConnection(
                 }
                 removePendingApproval(request.pendingId, coroutineContext[Job])
                 withContext(hub.main) {
-                    if (hub.published?.stillPending(request.pendingId) == true) {
-                        hub.respondApproval(request.pendingId, answer.decision)
-                    }
+                    hub.respondApproval(request.pendingId, answer.decision)
                 }
             } finally {
                 removePendingApproval(request.pendingId, coroutineContext[Job])
@@ -302,7 +300,7 @@ internal fun ServerState.pendingApprovalIds(): Set<String> = liveItems().values.
     .filter { it.status == ConfirmationStatus.PENDING }
     .mapTo(HashSet()) { it.pendingId }
 
-private fun ServerState.stillPending(pendingId: String): Boolean = liveItems().values.any { items ->
+internal fun ServerState.stillPending(pendingId: String): Boolean = liveItems().values.any { items ->
     items.any { it is ConversationItem.ConfirmationItem && it.pendingId == pendingId && it.status == ConfirmationStatus.PENDING }
 }
 

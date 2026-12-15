@@ -117,6 +117,7 @@ object AppServerTesting {
     fun saveMcpServer(context: Context, draft: McpServerDraft): Result<String> =
         when (val saved = saveMcpServerDraft(context, draft)) {
             is McpSaveResult.Saved -> Result.success(saved.id)
+            is McpSaveResult.CleanupFailed -> Result.failure(IllegalStateException(saved.reason))
             is McpSaveResult.Rejected -> Result.failure(IllegalArgumentException(saved.reason))
         }
 

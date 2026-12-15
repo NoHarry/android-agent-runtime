@@ -49,6 +49,11 @@ internal suspend fun loadMcpProviderTools(context: Context, provider: McpProvide
 }
 
 private suspend fun loadServerTools(context: Context, server: McpServer): McpToolsResult {
+    when (val inspected = McpSecrets.inspectForServer(context, server.id, server.url)) {
+        is McpSecrets.ReadResult.LegacyMigrationRequired -> return McpToolsResult.Unavailable(text(inspected.reason))
+        is McpSecrets.ReadResult.Unreadable -> return McpToolsResult.Unavailable(text(inspected.reason))
+        is McpSecrets.ReadResult.Loaded, McpSecrets.ReadResult.Missing -> Unit
+    }
     return withTimeoutOrNull(SERVER_PREVIEW_TIMEOUT_MS) {
         val client: McpRpcClient = McpHttpClients.get(context, server)
         val connect = client.connect()

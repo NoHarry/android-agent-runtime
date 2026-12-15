@@ -10,6 +10,7 @@ import cc.noharry.agent.appserver.protocol.ClientRequests
 import cc.noharry.agent.appserver.protocol.ConfirmationMode
 import cc.noharry.agent.appserver.protocol.ConfirmationStatus
 import cc.noharry.agent.appserver.protocol.ConversationItem
+import cc.noharry.agent.appserver.protocol.CurrentRequest
 import cc.noharry.agent.appserver.protocol.Empty
 import cc.noharry.agent.appserver.protocol.FeatureRequests
 import cc.noharry.agent.appserver.protocol.Finding
@@ -55,6 +56,7 @@ import cc.noharry.agent.appserver.protocol.ToolCallStatus
 import cc.noharry.agent.appserver.protocol.TrajectorySnapshot
 import cc.noharry.agent.appserver.protocol.TranscriptRole
 import cc.noharry.agent.appserver.protocol.TurnInterruptParams
+import cc.noharry.agent.appserver.protocol.TurnCompleted
 import cc.noharry.agent.appserver.protocol.TurnStartParams
 import cc.noharry.agent.appserver.protocol.UserQuestion
 import cc.noharry.agent.appserver.protocol.USER_STEERING_LABEL
@@ -68,6 +70,7 @@ import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcNotification
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcRequest
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcResponse
 import cc.noharry.agent.appserver.protocol.jsonrpc.ProtocolJson
+import cc.noharry.agent.appserver.protocol.jsonrpc.paramsOf
 import cc.noharry.agent.appserver.protocol.jsonrpc.resultOf
 import cc.noharry.agent.appserver.protocol.text
 import cc.noharry.agent.appserver.protocol.transport.DEFAULT_CHANNEL_CAPACITY
@@ -534,6 +537,120 @@ class ServerHubTest {
             hubJob.cancelAndJoin()
         }
     }
+
+    @Test
+    fun switchingFromRunningThreadToIdleThreadDoesNotCompleteEitherTurn() = runBlocking {
+        backend.publish(start)
+        val client = connect()
+        val notes = record(client)
+        val runningA = start.copy(
+            activeSessionId = "t1",
+            isRunning = true,
+            currentRequest = CurrentRequest("rA", "去世界之窗"),
+            runningThreads = mapOf("t1" to "rA"),
+        )
+        backend.publish(runningA)
+        withTimeout(TIMEOUT_MS) { client.state.first { it.isRunning && it.runningThreads["t1"] == "rA" } }
+
+        // Switching focus from running thread A to idle thread B must NOT emit turn/completed for B or A.
+        val focusedIdleB = runningA.copy(
+            activeSessionId = "t2",
+            items = listOf(other),
+            isRunning = false,
+            currentRequest = null,
+            runningThreads = mapOf("t1" to "rA"),
+        )
+        backend.publish(focusedIdleB)
+        val onB = withTimeout(TIMEOUT_MS) { client.state.first { it.activeSessionId == "t2" && !it.isRunning } }
+        assertEquals(mapOf("t1" to "rA"), onB.runningThreads)
+        assertTrue(completedTurns(notes).isEmpty())
+
+        // Terminating thread A's actual run publishes exactly ONE turn/completed(threadId=t1, requestId=rA).
+        backend.publish(focusedIdleB.copy(runningThreads = emptyMap()))
+        withTimeout(TIMEOUT_MS) { while (completedTurns(notes).isEmpty()) delay(10) }
+        val completed = completedTurns(notes)
+        assertEquals(listOf(TurnCompleted("t1", "rA", null)), completed)
+        assertTrue(completed.none { it.threadId == "t2" })
+    }
+
+    @Test
+    fun lateConflictingFallbackCannotOverwriteTerminalApproval() = runBlocking {
+        val turnEntered = CompletableDeferred<Unit>()
+        val server = startInMemoryApprovalServer(turnEntered)
+        val clientA = server.connect(ClientInfo("client-a"), ClientCapabilities(state = true, approvals = true), scope)
+        val clientB = server.connect(ClientInfo("client-b"), ClientCapabilities(state = true), scope)
+        try {
+            val approvedAt = approveWithClientAThenConflictWithClientB(server, clientA, clientB, turnEntered)
+            val afterFallback = findConfirmation(server.hub.published!!.items, "p-race")
+            assertEquals(ConfirmationStatus.APPROVED, afterFallback.status)
+            assertEquals(approvedAt, afterFallback.resolvedAt)
+
+            // Even a direct conflicting call on InMemoryCoreBackend must preserve original decision and resolvedAt.
+            withContext(main) { server.hub.backend.respondApproval("p-race", ApprovalDecision.DENY) }
+            val afterDirect = findConfirmation(server.hub.published!!.items, "p-race")
+            assertEquals(ConfirmationStatus.APPROVED, afterDirect.status)
+            assertEquals(approvedAt, afterDirect.resolvedAt)
+        } finally {
+            clientA.close()
+            clientB.close()
+            server.close()
+        }
+    }
+
+    private fun startInMemoryApprovalServer(turnEntered: CompletableDeferred<Unit>): AppServerInstance {
+        val executor = CoreTurnExecutor { _, _, _, emit ->
+            emit(
+                CoreTurnEvent.Item(
+                    ConversationItem.ConfirmationItem(
+                        id = 0,
+                        pendingId = "p-race",
+                        mode = ConfirmationMode.ASK_EVERY_TIME,
+                        createdAt = 1L,
+                    ),
+                ),
+            )
+            turnEntered.complete(Unit)
+            awaitCancellation()
+        }
+        val platform = object : AppServerPlatform {
+            override val storageRootPath: String = "/tmp/server-hub-approval-test"
+            override val workspaceRootPath: String = "/tmp/server-hub-approval-test/workspace"
+            override val mainDispatcher = main
+            override val ioDispatcher = Dispatchers.Default
+        }
+        return AppServer.start(platform, CoreAppServerConfig(name = "approval-race", turnExecutor = executor))
+    }
+
+    private suspend fun approveWithClientAThenConflictWithClientB(
+        server: AppServerInstance,
+        clientA: ServerClient,
+        clientB: ServerClient,
+        turnEntered: CompletableDeferred<Unit>,
+    ): Long {
+        clientA.approvals = { ApprovalDecision.APPROVE }
+        clientA.connect()
+        clientB.connect()
+        clientA.request(ClientRequests.THREAD_START, Empty)
+        clientA.request(ClientRequests.TURN_START, TurnStartParams("need approval"))
+        withTimeout(TIMEOUT_MS) { turnEntered.await() }
+
+        val resolvedState = withTimeout(TIMEOUT_MS) {
+            clientB.state.first { state ->
+                state.items.any { it is ConversationItem.ConfirmationItem && it.pendingId == "p-race" && it.status == ConfirmationStatus.APPROVED }
+            }
+        }
+        val approvedAt = requireNotNull(findConfirmation(resolvedState.items, "p-race").resolvedAt)
+        delay(10)
+        clientB.request(ClientRequests.APPROVAL_RESPOND, ApprovalRespondParams("p-race", ApprovalDecision.DENY))
+        return approvedAt
+    }
+
+    private fun findConfirmation(items: List<ConversationItem>, pendingId: String): ConversationItem.ConfirmationItem =
+        items.filterIsInstance<ConversationItem.ConfirmationItem>().single { it.pendingId == pendingId }
+
+    private fun completedTurns(notes: List<JsonRpcNotification>): List<TurnCompleted> =
+        notes.filter { it.method == ServerNotifications.TURN_COMPLETED.name }
+            .map { it.paramsOf(ServerNotifications.TURN_COMPLETED) }
 
     private fun peerPendingCount(connection: ServerConnection): Int {
         val peer = connection.peerForTest

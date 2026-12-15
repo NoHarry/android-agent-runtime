@@ -725,7 +725,7 @@ internal class RuntimeSessionRunner(
         val record = registry.getExact(runScope.sessionId, runScope.requestId) ?: return
         if (record.job === job) {
             record.job = null
-            if (isSelected(runScope.sessionId)) notifyChanged()
+            notifyChanged()
         }
     }
 

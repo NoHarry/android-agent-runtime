@@ -57,6 +57,7 @@ class CoreServerHub internal constructor(
 ) {
     private val baseInfo = serverInfo
     private val lock = PlatformReentrantLock()
+    private val approvalLock = PlatformReentrantLock()
     private val publisher = StatePublisher()
     private val connections = LinkedHashSet<ServerConnection>()
     private val opened = LinkedHashSet<ServerConnection>()
@@ -126,8 +127,13 @@ class CoreServerHub internal constructor(
     }
 
     internal fun respondApproval(pendingId: String, decision: ApprovalDecision) {
-        cancelPendingApprovals(setOf(pendingId))
-        backend.respondApproval(pendingId, decision)
+        val id = pendingId.trim()
+        if (id.isEmpty()) return
+        cancelPendingApprovals(setOf(id))
+        approvalLock.withLock {
+            if (published?.stillPending(id) != true) return
+            backend.respondApproval(id, decision)
+        }
     }
 
     internal fun deleteThread(threadId: String) {

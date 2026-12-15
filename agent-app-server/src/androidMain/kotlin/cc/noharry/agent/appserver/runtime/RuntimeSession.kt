@@ -721,29 +721,54 @@ internal object RuntimeSession {
         status = "MCP: ${mcpProviders.enabledProviderLabels().ifEmpty { listOf("none") }.joinToString()}"
         notifyChanged()
     }
-    /** Adds or edits a configured MCP server; returns why it was refused, or null once saved. */
+    /** Adds or edits a configured MCP server; returns why it was refused or cleanup failed, or null once saved. */
     fun saveMcpServer(context: Context, draft: McpServerDraft): Finding? {
-        val saved = when (val result = saveMcpServerDraft(context.applicationContext, draft)) {
-            is McpSaveResult.Rejected -> return result.finding
-            is McpSaveResult.Saved -> result.id
+        val app = context.applicationContext
+        return when (val result = saveMcpServerDraft(app, draft)) {
+            is McpSaveResult.Rejected -> result.finding
+            is McpSaveResult.CleanupFailed -> {
+                mcpProviders = loadMcpProviders(app)
+                McpToolCatalogs.onServerChanged(app, result.id)
+                status = "MCP saved with cleanup failure: ${draft.label.trim()}"
+                notifyChanged()
+                result.finding
+            }
+            is McpSaveResult.Saved -> {
+                mcpProviders = loadMcpProviders(app)
+                McpToolCatalogs.onServerChanged(app, result.id)
+                status = "MCP saved: ${draft.label.trim()}"
+                notifyChanged()
+                null
+            }
         }
-        mcpProviders = loadMcpProviders(context.applicationContext)
-        McpToolCatalogs.onServerChanged(context.applicationContext, saved)
-        status = "MCP saved: ${draft.label.trim()}"
-        notifyChanged()
-        return null
     }
     /** The MCP list read again: a plugin's tool servers came or went. */
     internal fun reloadMcpProviders(context: Context) { mcpProviders = loadMcpProviders(context.applicationContext); notifyChanged() }
     internal fun invalidateMcpProviders() { mcpProviders = emptyList() }
-    /** Deletes a configured MCP server and its stored token; a fixed provider is refused. */
+    /** Deletes a configured MCP server and its stored token; throws STORAGE_FAILED if credential deletion fails. */
     fun deleteMcpServer(context: Context, id: String) {
+        val app = context.applicationContext
         val label = mcpProviders.firstOrNull { it.id == id }?.label ?: id
-        if (!deleteMcpServerConfig(context.applicationContext, id)) return
-        McpToolCatalogs.onServerChanged(context.applicationContext, id)
-        mcpProviders = loadMcpProviders(context.applicationContext)
-        status = "MCP removed: $label"
-        notifyChanged()
+        when (val result = deleteMcpServerChecked(app, id)) {
+            McpDeleteResult.NotFound -> return
+            is McpDeleteResult.Failed -> {
+                McpToolCatalogs.onServerChanged(app, id)
+                mcpProviders = loadMcpProviders(app)
+                status = "MCP delete failed: $label"
+                notifyChanged()
+                throw cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException(
+                    cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes.STORAGE_FAILED,
+                    result.reason,
+                    findingData(result.finding),
+                )
+            }
+            McpDeleteResult.Deleted -> {
+                McpToolCatalogs.onServerChanged(app, id)
+                mcpProviders = loadMcpProviders(app)
+                status = "MCP removed: $label"
+                notifyChanged()
+            }
+        }
     }
     internal fun selectSafWorkspace(context: Context, uri: Uri) {
         saveSafWorkspace(context.applicationContext, uri)

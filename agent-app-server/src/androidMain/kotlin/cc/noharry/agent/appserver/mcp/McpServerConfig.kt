@@ -38,8 +38,31 @@ fun loadMcpServers(context: Context): List<McpServer> {
 internal sealed interface McpSaveResult {
     data class Saved(val id: String) : McpSaveResult
 
+    data class CleanupFailed(val id: String, val reason: String, val finding: Finding = text(reason)) : McpSaveResult
+
     data class Rejected(val reason: String, val finding: Finding = text(reason)) : McpSaveResult
 }
+
+internal sealed interface McpDeleteResult {
+    data object Deleted : McpDeleteResult
+
+    data object NotFound : McpDeleteResult
+
+    data class Failed(val reason: String, val finding: Finding = text(reason)) : McpDeleteResult
+}
+
+private data class McpUpdateContext(
+    val existing: McpServer?,
+    val server: McpServer,
+    val targetOrigin: String,
+    val draft: McpServerDraft,
+    val headers: Map<String, String>,
+    val updatedServers: List<McpServer>,
+    val allServerIds: Set<String>,
+    val commitServers: (Context, List<McpServer>) -> Boolean,
+    val deleteSecretFile: (File) -> Boolean,
+    val writeSecretBytes: (File, ByteArray) -> Unit,
+)
 
 /** Adds or replaces the server [draft] describes. */
 internal fun saveMcpServerDraft(
@@ -47,6 +70,7 @@ internal fun saveMcpServerDraft(
     draft: McpServerDraft,
     commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
     deleteSecretFile: (File) -> Boolean = File::delete,
+    writeSecretBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
 ): McpSaveResult {
     val servers = loadMcpServers(context)
     val existing = draft.id?.let { id ->
@@ -67,78 +91,132 @@ internal fun saveMcpServerDraft(
     val targetOrigin = server.url.canonicalOrigin()
         ?: return McpSaveResult.Rejected(context.getString(R.string.mcp_url_invalid))
     val updatedServers = if (existing == null) servers + server else servers.map { if (it.id == server.id) server else it }
-    return persistMcpServerUpdate(context, existing, server, targetOrigin, draft, headers, updatedServers, commitServers, deleteSecretFile)
+    val allServerIds = (servers.map { it.id } + server.id).toSet()
+    val update = McpUpdateContext(
+        existing, server, targetOrigin, draft, headers, updatedServers, allServerIds,
+        commitServers, deleteSecretFile, writeSecretBytes,
+    )
+    return persistMcpServerUpdate(context, update)
 }
 
-private fun persistMcpServerUpdate(
-    context: Context,
-    existing: McpServer?,
-    server: McpServer,
-    targetOrigin: String,
-    draft: McpServerDraft,
-    headers: Map<String, String>,
-    updatedServers: List<McpServer>,
-    commitServers: (Context, List<McpServer>) -> Boolean,
-    deleteSecretFile: (File) -> Boolean,
-): McpSaveResult {
-    val token = draft.token.trim()
-    val hasNewSecrets = draft.kind == McpServerKind.HTTP && (token.isNotEmpty() || headers.isNotEmpty() || draft.query.isNotEmpty())
-    val existingOrigin = existing?.url?.canonicalOrigin()
-    val originChanged = existing != null && existingOrigin != targetOrigin
-    val currentRead = McpSecrets.readForEdit(context, server.id, existingOrigin)
+private fun persistMcpServerUpdate(context: Context, update: McpUpdateContext): McpSaveResult {
+    val token = update.draft.token.trim()
+    val hasNewSecrets = update.draft.kind == McpServerKind.HTTP &&
+        (token.isNotEmpty() || update.headers.isNotEmpty() || update.draft.query.isNotEmpty())
+    val existingOrigin = update.existing?.url?.canonicalOrigin()
+    val originChanged = update.existing != null && existingOrigin != update.targetOrigin
+    val currentRead = McpSecrets.readForEdit(context, update.server.id, existingOrigin, update.allServerIds)
     if (hasNewSecrets) {
-        return persistWithReplacementSecrets(
-            context, existing, server, targetOrigin, originChanged, draft, token, headers, currentRead, updatedServers, commitServers, deleteSecretFile,
+        return persistWithReplacementSecrets(context, update, originChanged, token, currentRead)
+    }
+    if (update.draft.clearSecrets) {
+        return persistWithExplicitClear(context, update)
+    }
+    return persistWithoutSecretMutation(context, update, originChanged, currentRead)
+}
+
+private fun persistWithExplicitClear(context: Context, update: McpUpdateContext): McpSaveResult {
+    val serverId = update.server.id
+    val backups = McpSecrets.captureAllBackups(context, serverId, update.allServerIds)
+        ?: return McpSaveResult.Rejected(context.getString(R.string.mcp_secrets_clear_failed))
+    val attempt = McpSecrets.clearCheckedWithDeleted(context, serverId, update.deleteSecretFile, update.allServerIds)
+    if (attempt.error != null) {
+        restoreDeletedSubset(context, serverId, backups, attempt.deletedFiles, update.deleteSecretFile, update.writeSecretBytes)
+            ?.let { return McpSaveResult.Rejected(it) }
+        return McpSaveResult.Rejected(attempt.error)
+    }
+    if (!update.commitServers(context, update.updatedServers)) {
+        val rollbackError = McpSecrets.rollbackBackups(
+            context, serverId, backups, update.deleteSecretFile, update.writeSecretBytes,
         )
+        return McpSaveResult.Rejected(rollbackError ?: context.getString(R.string.mcp_token_save_failed))
     }
-    if (draft.clearSecrets) {
-        McpSecrets.clearChecked(context, server.id, deleteSecretFile)?.let { return McpSaveResult.Rejected(it) }
-        return commitOrReject(context, server.id, updatedServers, commitServers)
+    McpHttpClients.close(serverId)
+    return McpSaveResult.Saved(serverId)
+}
+
+private fun persistWithoutSecretMutation(
+    context: Context,
+    update: McpUpdateContext,
+    originChanged: Boolean,
+    currentRead: McpSecrets.ReadResult,
+): McpSaveResult {
+    when (currentRead) {
+        is McpSecrets.ReadResult.Unreadable -> return McpSaveResult.Rejected(currentRead.reason)
+        is McpSecrets.ReadResult.LegacyMigrationRequired -> {
+            val finding = if (originChanged) {
+                finding(FindingCode.MODEL_KEY_TYPE_AGAIN, update.server.url.urlHost() ?: update.server.url)
+            } else {
+                text(currentRead.reason)
+            }
+            return McpSaveResult.Rejected(currentRead.reason, finding)
+        }
+        is McpSecrets.ReadResult.Loaded -> {
+            if (originChanged && !currentRead.stored.isEmpty) {
+                val refused = finding(FindingCode.MODEL_KEY_TYPE_AGAIN, update.server.url.urlHost() ?: update.server.url)
+                return McpSaveResult.Rejected(refused.logText(), refused)
+            }
+        }
+        McpSecrets.ReadResult.Missing -> Unit
     }
-    if (currentRead is McpSecrets.ReadResult.Unreadable) return McpSaveResult.Rejected(currentRead.reason)
-    if (originChanged && currentRead is McpSecrets.ReadResult.Loaded && !currentRead.stored.isEmpty) {
-        val refused = finding(FindingCode.MODEL_KEY_TYPE_AGAIN, server.url.urlHost() ?: server.url)
-        return McpSaveResult.Rejected(refused.logText(), refused)
-    }
-    return commitOrReject(context, server.id, updatedServers, commitServers)
+    return commitOrReject(context, update.server.id, update.updatedServers, update.commitServers)
 }
 
 private fun persistWithReplacementSecrets(
     context: Context,
-    existing: McpServer?,
-    server: McpServer,
-    targetOrigin: String,
+    update: McpUpdateContext,
     originChanged: Boolean,
-    draft: McpServerDraft,
     token: String,
-    headers: Map<String, String>,
     currentRead: McpSecrets.ReadResult,
-    updatedServers: List<McpServer>,
-    commitServers: (Context, List<McpServer>) -> Boolean,
-    deleteSecretFile: (File) -> Boolean,
 ): McpSaveResult {
-    // Cross-origin edits never carry over unreplaced old token, header or query secrets.
+    val serverId = update.server.id
+    // Cross-origin edits and unverified legacy records never carry over unreplaced old token, header or query secrets.
     val kept = when {
-        existing == null || draft.clearSecrets || originChanged -> McpSecrets.Stored()
+        update.existing == null || update.draft.clearSecrets || originChanged -> McpSecrets.Stored()
+        currentRead is McpSecrets.ReadResult.LegacyMigrationRequired -> McpSecrets.Stored()
         currentRead is McpSecrets.ReadResult.Unreadable -> return McpSaveResult.Rejected(currentRead.reason)
         currentRead is McpSecrets.ReadResult.Loaded -> currentRead.stored
         else -> McpSecrets.Stored()
     }
     val secrets = McpSecrets.Stored(
         token.ifEmpty { kept.token },
-        headers.ifEmpty { kept.headers },
-        draft.query.ifEmpty { kept.query },
+        update.headers.ifEmpty { kept.headers },
+        update.draft.query.ifEmpty { kept.query },
     )
     McpSecrets.validate(context, secrets)?.let { return McpSaveResult.Rejected(it) }
-    val sameOriginExisting = existing != null && !originChanged
-    val previousBytes = if (sameOriginExisting) McpSecrets.readRawBytes(context, server.id, targetOrigin) else null
-    McpSecrets.saveForOrigin(context, server.id, targetOrigin, secrets)?.let { return McpSaveResult.Rejected(it) }
-    if (!commitServers(context, updatedServers)) {
-        McpSecrets.rollbackOriginWrite(context, server.id, targetOrigin, previousBytes, deleteSecretFile)
-        return McpSaveResult.Rejected(context.getString(R.string.mcp_token_save_failed))
+    val backup = McpSecrets.captureOriginBackup(context, serverId, update.targetOrigin)
+        ?: return McpSaveResult.Rejected(context.getString(R.string.mcp_token_save_failed))
+    McpSecrets.saveForOrigin(context, serverId, update.targetOrigin, secrets, update.writeSecretBytes)
+        ?.let { return McpSaveResult.Rejected(it) }
+    if (!update.commitServers(context, update.updatedServers)) {
+        val rollbackError = McpSecrets.rollbackOriginWrite(
+            context, serverId, update.targetOrigin, backup.bytes, update.deleteSecretFile, update.writeSecretBytes,
+        )
+        return McpSaveResult.Rejected(rollbackError ?: context.getString(R.string.mcp_token_save_failed))
     }
-    McpSecrets.clearOtherOrigins(context, server.id, keepOrigin = targetOrigin, deleteFile = deleteSecretFile)
-    return McpSaveResult.Saved(server.id)
+    McpHttpClients.close(serverId)
+    val cleanupError = McpSecrets.clearOtherOrigins(
+        context, serverId, keepOrigin = update.targetOrigin, deleteFile = update.deleteSecretFile,
+        configuredServerIds = update.allServerIds,
+    )
+    if (cleanupError != null) {
+        return McpSaveResult.CleanupFailed(serverId, context.getString(R.string.mcp_secrets_old_origin_cleanup_failed))
+    }
+    return McpSaveResult.Saved(serverId)
+}
+
+private fun restoreDeletedSubset(
+    context: Context,
+    serverId: String,
+    backups: List<McpSecretsStore.FileBackup>,
+    deletedFiles: List<File>,
+    deleteSecretFile: (File) -> Boolean,
+    writeSecretBytes: (File, ByteArray) -> Unit,
+): String? {
+    if (deletedFiles.isEmpty()) return null
+    val deletedPaths = deletedFiles.mapTo(HashSet()) { it.path }
+    val toRestore = backups.filter { it.file.path in deletedPaths }
+    return McpSecrets.rollbackBackups(context, serverId, toRestore, deleteSecretFile, writeSecretBytes)
 }
 
 private fun commitOrReject(
@@ -152,14 +230,41 @@ private fun commitOrReject(
     McpSaveResult.Rejected(context.getString(R.string.mcp_token_save_failed))
 }
 
-/** Removes a server and its stored token. */
-internal fun deleteMcpServerConfig(context: Context, id: String): Boolean {
+/** Removes a server and its stored credentials, checking and reporting deletion or rollback failures. */
+internal fun deleteMcpServerChecked(
+    context: Context,
+    id: String,
+    commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+    deleteSecretFile: (File) -> Boolean = File::delete,
+    writeSecretBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
+): McpDeleteResult {
     val servers = loadMcpServers(context)
-    if (servers.none { it.id == id && it.deletable }) return false
-    if (!storeMcpServers(context, servers.filterNot { it.id == id })) return false
-    McpSecrets.clear(context, id)
-    return true
+    if (servers.none { it.id == id && it.deletable }) return McpDeleteResult.NotFound
+    val configuredIds = servers.mapTo(HashSet()) { it.id }
+    val backups = McpSecrets.captureAllBackups(context, id, configuredIds)
+        ?: return McpDeleteResult.Failed(context.getString(R.string.mcp_secrets_clear_failed))
+    val attempt = McpSecrets.clearCheckedWithDeleted(context, id, deleteSecretFile, configuredIds)
+    if (attempt.error != null) {
+        restoreDeletedSubset(context, id, backups, attempt.deletedFiles, deleteSecretFile, writeSecretBytes)
+            ?.let { return McpDeleteResult.Failed(it) }
+        return McpDeleteResult.Failed(attempt.error)
+    }
+    if (!commitServers(context, servers.filterNot { it.id == id })) {
+        val rollbackError = McpSecrets.rollbackBackups(context, id, backups, deleteSecretFile, writeSecretBytes)
+        return McpDeleteResult.Failed(rollbackError ?: context.getString(R.string.mcp_token_save_failed))
+    }
+    McpHttpClients.close(id)
+    return McpDeleteResult.Deleted
 }
+
+/** Removes a server and its stored token. */
+internal fun deleteMcpServerConfig(
+    context: Context,
+    id: String,
+    commitServers: (Context, List<McpServer>) -> Boolean = ::storeMcpServers,
+    deleteSecretFile: (File) -> Boolean = File::delete,
+    writeSecretBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
+): Boolean = deleteMcpServerChecked(context, id, commitServers, deleteSecretFile, writeSecretBytes) is McpDeleteResult.Deleted
 
 /** False when [id] is not a configured server. */
 internal fun setMcpServerEnabled(context: Context, id: String, enabled: Boolean): Boolean {
@@ -279,6 +384,11 @@ object McpSecrets {
     internal sealed interface ReadResult {
         data object Missing : ReadResult
         data class Loaded(val stored: Stored) : ReadResult
+        data class LegacyMigrationRequired(
+            val reason: String,
+            val colliding: Boolean,
+            val stored: Stored,
+        ) : ReadResult
         data class Unreadable(val reason: String) : ReadResult
     }
 
@@ -297,8 +407,19 @@ object McpSecrets {
         return readForOrigin(context, id, origin)
     }
 
-    internal fun readForEdit(context: Context, id: String, origin: String?): ReadResult =
-        synchronized(ioLock) { McpSecretsStore.readForEdit(context, id, origin) }
+    internal fun readForEdit(
+        context: Context,
+        id: String,
+        origin: String?,
+        configuredServerIds: Set<String> = configuredServerIds(context),
+    ): ReadResult = synchronized(ioLock) { McpSecretsStore.readForEdit(context, id, origin, configuredServerIds) }
+
+    internal fun inspectForServer(
+        context: Context,
+        id: String,
+        url: String,
+        configuredServerIds: Set<String> = configuredServerIds(context),
+    ): ReadResult = readForEdit(context, id, url.canonicalOrigin(), configuredServerIds)
 
     internal fun snapshotForServer(context: Context, id: String, url: String): CredentialSnapshot = synchronized(ioLock) {
         val origin = url.canonicalOrigin()
@@ -326,10 +447,16 @@ object McpSecrets {
     }
 
     /** Returns why it could not be saved, or null. */
-    internal fun saveForOrigin(context: Context, id: String, origin: String, stored: Stored): String? {
+    internal fun saveForOrigin(
+        context: Context,
+        id: String,
+        origin: String,
+        stored: Stored,
+        writeBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
+    ): String? {
         validate(context, stored)?.let { return it }
         return synchronized(ioLock) {
-            McpSecretsStore.writeOrigin(context, id, origin, stored)?.let { return@synchronized it }
+            McpSecretsStore.writeOrigin(context, id, origin, stored, writeBytes)?.let { return@synchronized it }
             bumpGeneration(id)
             null
         }
@@ -338,15 +465,47 @@ object McpSecrets {
     internal fun readRawBytes(context: Context, id: String, origin: String): ByteArray? =
         synchronized(ioLock) { McpSecretsStore.readRawBytes(context, id, origin) }
 
+    internal fun captureOriginBackup(context: Context, id: String, origin: String): McpSecretsStore.FileBackup? =
+        synchronized(ioLock) { McpSecretsStore.captureOriginBackup(context, id, origin) }
+
+    internal fun captureAllBackups(
+        context: Context,
+        id: String,
+        configuredServerIds: Set<String> = configuredServerIds(context),
+    ): List<McpSecretsStore.FileBackup>? =
+        synchronized(ioLock) { McpSecretsStore.captureAllBackups(context, id, configuredServerIds) }
+
     internal fun rollbackOriginWrite(
         context: Context,
         id: String,
         origin: String,
         previousBytes: ByteArray?,
         deleteFile: (File) -> Boolean = File::delete,
-    ) = synchronized(ioLock) {
-        McpSecretsStore.restoreRawBytes(context, id, origin, previousBytes, deleteFile)
-        bumpGeneration(id)
+        writeBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
+    ): String? {
+        val error = synchronized(ioLock) {
+            val result = McpSecretsStore.restoreRawBytes(context, id, origin, previousBytes, deleteFile, writeBytes)
+            bumpGeneration(id)
+            result
+        }
+        McpHttpClients.close(id)
+        return error
+    }
+
+    internal fun rollbackBackups(
+        context: Context,
+        id: String,
+        backups: List<McpSecretsStore.FileBackup>,
+        deleteFile: (File) -> Boolean = File::delete,
+        writeBytes: (File, ByteArray) -> Unit = McpSecretsStore::writeBytesAtomically,
+    ): String? {
+        val error = synchronized(ioLock) {
+            val result = McpSecretsStore.restoreBackups(context, backups, deleteFile, writeBytes)
+            bumpGeneration(id)
+            result
+        }
+        McpHttpClients.close(id)
+        return error
     }
 
     internal fun clearOtherOrigins(
@@ -354,19 +513,38 @@ object McpSecrets {
         id: String,
         keepOrigin: String,
         deleteFile: (File) -> Boolean = File::delete,
-    ) = synchronized(ioLock) {
-        McpSecretsStore.deleteAll(context, id, keepOrigin = keepOrigin, deleteFile = deleteFile)
+        configuredServerIds: Set<String> = configuredServerIds(context),
+    ): String? {
+        val error = synchronized(ioLock) {
+            val result = McpSecretsStore.deleteAll(context, id, keepOrigin = keepOrigin, deleteFile = deleteFile, configuredServerIds = configuredServerIds)
+            bumpGeneration(id)
+            result
+        }
+        McpHttpClients.close(id)
+        return error
+    }
+
+    internal fun clearCheckedWithDeleted(
+        context: Context,
+        id: String,
+        deleteFile: (File) -> Boolean = File::delete,
+        configuredServerIds: Set<String> = configuredServerIds(context),
+    ): McpSecretsStore.DeleteAttempt {
+        val attempt = synchronized(ioLock) {
+            val result = McpSecretsStore.deleteAllChecked(context, id, keepOrigin = null, deleteFile = deleteFile, configuredServerIds = configuredServerIds)
+            bumpGeneration(id)
+            result
+        }
+        McpHttpClients.close(id)
+        return attempt
     }
 
     internal fun clearChecked(
         context: Context,
         id: String,
         deleteFile: (File) -> Boolean = File::delete,
-    ): String? = synchronized(ioLock) {
-        McpSecretsStore.deleteAll(context, id, keepOrigin = null, deleteFile = deleteFile)?.let { return@synchronized it }
-        bumpGeneration(id)
-        null
-    }
+        configuredServerIds: Set<String> = configuredServerIds(context),
+    ): String? = clearCheckedWithDeleted(context, id, deleteFile, configuredServerIds).error
 
     fun clear(context: Context, id: String) {
         clearChecked(context, id)
@@ -381,12 +559,18 @@ object McpSecrets {
     internal fun secretFileForTest(context: Context, id: String, url: String): File =
         McpSecretsStore.originFile(context, id, requireNotNull(url.canonicalOrigin()) { "Invalid origin for $url" })
 
+    internal fun legacyFileForTest(context: Context, id: String): File =
+        requireNotNull(McpSecretsStore.legacyFile(context, id)) { "No legacy filename for $id" }
+
     private fun readForOrigin(context: Context, id: String, origin: String): Stored = synchronized(ioLock) {
         (McpSecretsStore.readOrigin(context, id, origin) as? ReadResult.Loaded)?.stored ?: Stored()
     }
 
     private fun configuredOrigin(context: Context, id: String): String? =
         loadMcpServers(context).firstOrNull { it.id == id }?.url?.canonicalOrigin()
+
+    private fun configuredServerIds(context: Context): Set<String> =
+        loadMcpServers(context).mapTo(HashSet()) { it.id }
 
     private fun headersFrom(stored: Stored): Map<String, String> {
         val auth = stored.token.takeIf { it.isNotEmpty() && stored.headers.keys.none { it.equals(AUTHORIZATION, true) } }

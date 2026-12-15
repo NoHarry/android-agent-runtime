@@ -36,6 +36,7 @@ import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.NotificationMethod
 import cc.noharry.agent.appserver.protocol.jsonrpc.RequestMethod
 import cc.noharry.agent.platform.PlatformClock
+import cc.noharry.agent.platform.PlatformReentrantLock
 import kotlin.concurrent.Volatile
 import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicInt
@@ -207,6 +208,7 @@ internal class InMemoryCoreBackend(
     private var nextItemId = 1L
     private var clearGeneration = 0L
     private val clearMutex = Mutex()
+    private val approvalLock = PlatformReentrantLock()
     private val clearingDepth = AtomicInt(0)
     private val threadItems = LinkedHashMap<String, MutableList<ConversationItem>>()
     private val threadTurns = LinkedHashMap<String, MutableList<SessionTurn>>()
@@ -362,21 +364,31 @@ internal class InMemoryCoreBackend(
     }
 
     override fun respondApproval(pendingId: String, decision: ApprovalDecision) {
-        val status = if (decision == ApprovalDecision.APPROVE) ConfirmationStatus.APPROVED else ConfirmationStatus.DENIED
-        val now = currentState()
-        val update = { items: List<ConversationItem> ->
-            items.map { item ->
-                if (item is ConversationItem.ConfirmationItem && item.pendingId == pendingId) {
-                    item.copy(status = status, resolvedAt = PlatformClock.currentTimeMillis())
-                } else item
+        approvalLock.withLock {
+            val status = if (decision == ApprovalDecision.APPROVE) ConfirmationStatus.APPROVED else ConfirmationStatus.DENIED
+            val resolvedAt = PlatformClock.currentTimeMillis()
+            val now = currentState()
+            var changed = false
+            val update = { items: List<ConversationItem> ->
+                items.map { item ->
+                    if (item is ConversationItem.ConfirmationItem &&
+                        item.pendingId == pendingId &&
+                        item.status == ConfirmationStatus.PENDING
+                    ) {
+                        changed = true
+                        item.copy(status = status, resolvedAt = resolvedAt)
+                    } else {
+                        item
+                    }
+                }
             }
+            val updatedActive = update(now.items)
+            val updatedThreads = now.threads.mapValues { (_, items) -> update(items) }
+            if (!changed) return@withLock
+            if (now.activeSessionId.isNotEmpty()) threadItems[now.activeSessionId] = updatedActive.toMutableList()
+            updatedThreads.forEach { (tid, items) -> threadItems[tid] = items.toMutableList() }
+            publishState(now.copy(items = updatedActive, threads = updatedThreads))
         }
-        val updatedActive = update(now.items)
-        if (now.activeSessionId.isNotEmpty()) threadItems[now.activeSessionId] = updatedActive.toMutableList()
-        val updatedThreads = now.threads.mapValues { (tid, items) ->
-            update(items).also { threadItems[tid] = it.toMutableList() }
-        }
-        publishState(now.copy(items = updatedActive, threads = updatedThreads))
     }
 
     override fun setRun(params: RunSettingsParams) {

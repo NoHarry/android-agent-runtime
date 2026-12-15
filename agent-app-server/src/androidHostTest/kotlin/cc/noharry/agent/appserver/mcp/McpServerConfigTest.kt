@@ -1,15 +1,21 @@
 package cc.noharry.agent.appserver.mcp
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import cc.noharry.agent.appserver.R
 import cc.noharry.agent.appserver.protocol.FindingCode
 import cc.noharry.agent.appserver.protocol.McpServerDraft
 import cc.noharry.agent.appserver.protocol.McpServerKind
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
+import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.runtime.AppHost
+import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.server.AppServerTesting
 import cc.noharry.agent.appserver.server.PluginAdditions
 import cc.noharry.agent.appserver.server.PluginToolServer
 import cc.noharry.agent.appserver.server.RuntimeBackend
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -240,6 +246,212 @@ class McpServerConfigTest {
         } finally {
             secretFile.deleteRecursively()
         }
+    }
+
+    @Test
+    fun previousFormatCredentialRequiresSafeMigrationOrReentry() = runBlocking {
+        val id = saveServerWithoutSecrets("weather", "https://weather.test/mcp")
+        val legacyFile = writeLegacyFormatSecret(id, token = "legacy-tok", header = "X-Api-Key" to "legacy-k", query = "key" to "legacy-q")
+        assertTrue(legacyFile.isFile)
+
+        // Never silently bind or transmit an unverified previous-format credential.
+        assertTrue(McpSecrets.requestHeaders(context, id).isEmpty())
+        assertTrue(McpSecrets.requestQuery(context, id).isEmpty())
+        val snapshot = McpSecrets.snapshotForServer(context, id, "https://weather.test/mcp")
+        assertTrue(snapshot.headers.isEmpty() && snapshot.query.isEmpty())
+
+        // Inspection explicitly surfaces migration/re-entry instead of pretending credentials are absent.
+        val inspected = McpSecrets.inspectForServer(context, id, "https://weather.test/mcp")
+        assertTrue(inspected is McpSecrets.ReadResult.LegacyMigrationRequired && !inspected.colliding)
+        val preview = loadMcpProviderTools(context, loadMcpProviders(context).single { it.id == id })
+        assertTrue(preview is McpToolsResult.Unavailable)
+
+        // Blank cross-origin AND blank same-origin edits are refused until migrated or cleared.
+        val blankMove = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://evil.test/mcp")
+        val moveRejected = saveMcpServerDraft(context, blankMove) as McpSaveResult.Rejected
+        assertEquals(FindingCode.MODEL_KEY_TYPE_AGAIN.name, moveRejected.finding.code)
+        val sameOriginBlank = McpServerDraft(id, "Weather v2", McpServerKind.HTTP, url = "https://weather.test/v2")
+        assertTrue(saveMcpServerDraft(context, sameOriginBlank) is McpSaveResult.Rejected)
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+
+        // Re-entering replacement credentials writes v2 origin-bound file without carrying over legacy headers/query and deletes legacy file.
+        val replaced = McpServerDraft(id, "Weather", McpServerKind.HTTP, url = "https://weather.test/mcp", token = "fresh-tok")
+        assertTrue(saveMcpServerDraft(context, replaced) is McpSaveResult.Saved)
+        assertFalse(legacyFile.exists())
+        assertEquals(mapOf("Authorization" to "Bearer fresh-tok"), McpSecrets.requestHeaders(context, id))
+        assertTrue(McpSecrets.requestQuery(context, id).isEmpty())
+    }
+
+    @Test
+    fun explicitClearRemovesUnambiguousPreviousFormatCredential() {
+        val id = saveServerWithoutSecrets("weather", "https://weather.test/mcp")
+        val legacyFile = writeLegacyFormatSecret(id, token = "legacy-tok", header = "X-Api-Key" to "legacy-k", query = "key" to "legacy-q")
+        val clearDraft = McpServerDraft(id, "Weather", McpServerKind.HTTP, url = "https://other.test/mcp", clearSecrets = true)
+
+        assertTrue(saveMcpServerDraft(context, clearDraft, deleteSecretFile = { false }) is McpSaveResult.Rejected)
+        assertTrue(legacyFile.exists())
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+
+        assertTrue(saveMcpServerDraft(context, clearDraft) is McpSaveResult.Saved)
+        assertFalse("Explicit clear must delete unambiguous previous-format file", legacyFile.exists())
+        assertEquals("https://other.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertTrue(McpSecrets.inspectForServer(context, id, "https://other.test/mcp") is McpSecrets.ReadResult.Missing)
+
+        // Server deletion also removes unambiguous previous-format files.
+        val second = saveServerWithoutSecrets("maps", "https://maps.test/mcp")
+        val secondLegacy = writeLegacyFormatSecret(second, token = "maps-tok")
+        assertTrue(deleteMcpServerChecked(context, second) is McpDeleteResult.Deleted)
+        assertFalse(secondLegacy.exists())
+    }
+
+    @Test
+    fun collidingLegacyIdsNeverAdoptEachOthersCredentials() {
+        val slash = saveServerWithoutSecrets("foo/bar", "https://slash.test/mcp")
+        val colon = saveServerWithoutSecrets("foo:bar", "https://colon.test/mcp")
+        val sharedLegacy = writeLegacyFormatSecret(slash, token = "ambiguous-tok", header = "X-Api-Key" to "ambiguous-k")
+        assertEquals(sharedLegacy, McpSecrets.legacyFileForTest(context, colon))
+
+        // Neither server adopts or transmits the ambiguous legacy file.
+        assertTrue(McpSecrets.requestHeaders(context, slash).isEmpty())
+        assertTrue(McpSecrets.requestHeaders(context, colon).isEmpty())
+        val slashInspect = McpSecrets.inspectForServer(context, slash, "https://slash.test/mcp")
+        val colonInspect = McpSecrets.inspectForServer(context, colon, "https://colon.test/mcp")
+        assertTrue(slashInspect is McpSecrets.ReadResult.LegacyMigrationRequired && slashInspect.colliding)
+        assertTrue(colonInspect is McpSecrets.ReadResult.LegacyMigrationRequired && colonInspect.colliding)
+        assertTrue(saveMcpServerDraft(context, McpServerDraft(slash, "Slash", McpServerKind.HTTP, url = "https://evil.test/mcp")) is McpSaveResult.Rejected)
+
+        // Explicit clear on one colliding server must NOT erase the shared legacy file.
+        assertTrue(saveMcpServerDraft(context, McpServerDraft(slash, "Slash", McpServerKind.HTTP, url = "https://slash.test/mcp", clearSecrets = true)) is McpSaveResult.Saved)
+        assertTrue("Colliding legacy file must not be erased by one server's clear", sharedLegacy.exists())
+
+        // Re-entering credentials on slash binds only slash without erasing shared legacy or exposing anything to colon.
+        assertTrue(saveMcpServerDraft(context, McpServerDraft(slash, "Slash", McpServerKind.HTTP, url = "https://slash.test/mcp", token = "slash-v2")) is McpSaveResult.Saved)
+        assertTrue(sharedLegacy.exists())
+        assertEquals(mapOf("Authorization" to "Bearer slash-v2"), McpSecrets.requestHeaders(context, slash))
+        assertTrue(McpSecrets.requestHeaders(context, colon).isEmpty())
+
+        // Deleting slash while colon still exists must leave shared legacy intact.
+        assertTrue(deleteMcpServerChecked(context, slash) is McpDeleteResult.Deleted)
+        assertTrue(sharedLegacy.exists())
+        assertTrue(McpSecrets.requestHeaders(context, colon).isEmpty())
+    }
+
+    @Test
+    fun failedPreferenceCommitAfterClearPreservesPreviousCredentials() {
+        val id = saveSeededServer()
+        val clearMove = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://other.test/mcp", clearSecrets = true)
+
+        val rejected = saveMcpServerDraft(context, clearMove, commitServers = { _, _ -> false })
+        assertTrue(rejected is McpSaveResult.Rejected)
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("X-Api-Key" to "k1", "Authorization" to "Bearer secret-1"), McpSecrets.requestHeaders(context, id))
+        assertEquals(mapOf("key" to "q1"), McpSecrets.requestQuery(context, id))
+
+        // Delete with failed preference commit also restores credentials and preserves server.
+        val deleteFailed = deleteMcpServerChecked(context, id, commitServers = { _, _ -> false })
+        assertTrue(deleteFailed is McpDeleteResult.Failed)
+        assertEquals("https://weather.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("X-Api-Key" to "k1", "Authorization" to "Bearer secret-1"), McpSecrets.requestHeaders(context, id))
+    }
+
+    @Test
+    fun failedOldOriginCleanupCannotReturnUnqualifiedSuccess() {
+        val id = saveSeededServer()
+        val oldOriginFile = McpSecrets.secretFileForTest(context, id, "https://weather.test/mcp")
+        val moveDraft = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://other.test/mcp", token = "secret-2")
+
+        val result = saveMcpServerDraft(context, moveDraft, deleteSecretFile = { false })
+        assertTrue("Expected CleanupFailed instead of Saved, got $result", result is McpSaveResult.CleanupFailed)
+        assertTrue(oldOriginFile.exists())
+        assertEquals("https://other.test/mcp", loadMcpServers(context).single { it.id == id }.url)
+        assertEquals(mapOf("Authorization" to "Bearer secret-2"), McpSecrets.requestHeaders(context, id))
+        assertTrue(McpSecrets.requestQuery(context, id).isEmpty())
+
+        // RuntimeSession / RuntimeBackend also report cleanup failure instead of returning null.
+        val newOriginFile = McpSecrets.secretFileForTest(context, id, "https://other.test/mcp")
+        assertTrue(newOriginFile.delete() && newOriginFile.mkdir())
+        File(newOriginFile, "blocker").writeText("keep")
+        try {
+            val thirdMove = McpServerDraft(id, "Third", McpServerKind.HTTP, url = "https://third.test/mcp", token = "secret-3")
+            val finding = RuntimeBackend(context).saveMcp(thirdMove)
+            assertNotNull("Expected cleanup failure finding from RuntimeBackend.saveMcp", finding)
+            assertEquals(mapOf("Authorization" to "Bearer secret-3"), McpSecrets.requestHeaders(context, id))
+        } finally {
+            newOriginFile.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun deleteServerReportsCredentialDeletionFailure() {
+        val id = saveSeededServer()
+        val failedViaHook = deleteMcpServerChecked(context, id, deleteSecretFile = { false })
+        assertTrue(failedViaHook is McpDeleteResult.Failed)
+        assertEquals(1, loadMcpServers(context).size)
+        assertEquals(mapOf("X-Api-Key" to "k1", "Authorization" to "Bearer secret-1"), McpSecrets.requestHeaders(context, id))
+
+        val secretFile = McpSecrets.secretFileForTest(context, id, "https://weather.test/mcp")
+        assertTrue(secretFile.delete() && secretFile.mkdir())
+        File(secretFile, "blocker").writeText("keep")
+        try {
+            assertFalse(deleteMcpServerConfig(context, id))
+            val rpcError = runCatching { RuntimeSession.deleteMcpServer(context, id) }.exceptionOrNull() as? JsonRpcException
+            assertNotNull("Expected JsonRpcException from RuntimeSession.deleteMcpServer", rpcError)
+            assertEquals(JsonRpcErrorCodes.STORAGE_FAILED, rpcError!!.code)
+            val backendError = runCatching { RuntimeBackend(context).deleteMcp(id) }.exceptionOrNull() as? JsonRpcException
+            assertEquals(JsonRpcErrorCodes.STORAGE_FAILED, backendError?.code)
+            assertEquals(1, loadMcpServers(context).size)
+        } finally {
+            secretFile.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun failedCredentialRollbackIsReported() {
+        val id = saveSeededServer()
+        val expectedRollbackMsg = context.getString(R.string.mcp_secrets_rollback_failed)
+
+        // Clear + failed preference commit + failed byte restoration must surface explicit rollback failure.
+        val clearDraft = McpServerDraft(id, "Moved", McpServerKind.HTTP, url = "https://other.test/mcp", clearSecrets = true)
+        val clearRollbackFail = saveMcpServerDraft(
+            context,
+            clearDraft,
+            commitServers = { _, _ -> false },
+            writeSecretBytes = { _, _ -> throw IOException("simulated restore failure") },
+        ) as McpSaveResult.Rejected
+        assertEquals(expectedRollbackMsg, clearRollbackFail.reason)
+
+        // Replacement write + failed preference commit + failed delete rollback must surface explicit rollback failure.
+        val id2 = saveServerWithPreferredId("alpha", "https://alpha.test/mcp", "tok-a", "X-Api-Key: ka", mapOf("k" to "qa"))
+        val replaceMove = McpServerDraft(id2, "Beta", McpServerKind.HTTP, url = "https://beta.test/mcp", token = "tok-b")
+        val replaceRollbackFail = saveMcpServerDraft(
+            context,
+            replaceMove,
+            commitServers = { _, _ -> false },
+            deleteSecretFile = { false },
+        ) as McpSaveResult.Rejected
+        assertEquals(expectedRollbackMsg, replaceRollbackFail.reason)
+        assertEquals("https://alpha.test/mcp", loadMcpServers(context).single { it.id == id2 }.url)
+        assertEquals(mapOf("X-Api-Key" to "ka", "Authorization" to "Bearer tok-a"), McpSecrets.requestHeaders(context, id2))
+        assertNotNull(McpSecretsStore.restoreRawBytes(context, id2, "https://beta.test:443", bytes = null, deleteFile = { false }))
+    }
+
+    private fun saveServerWithoutSecrets(preferredId: String, url: String): String = (saveMcpServerDraft(
+        context,
+        McpServerDraft(null, preferredId, McpServerKind.HTTP, url = url, preferredId = preferredId),
+    ) as McpSaveResult.Saved).id
+
+    private fun writeLegacyFormatSecret(
+        id: String,
+        token: String = "",
+        header: Pair<String, String>? = null,
+        query: Pair<String, String>? = null,
+    ): File {
+        val file = McpSecrets.legacyFileForTest(context, id)
+        file.parentFile?.mkdirs()
+        val headersJson = header?.let { """{"${it.first}":"${it.second}"}""" } ?: "{}"
+        val queryJson = query?.let { """{"${it.first}":"${it.second}"}""" } ?: "{}"
+        file.writeText("""{"token":"$token","headers":$headersJson,"query":$queryJson}""", Charsets.UTF_8)
+        return file
     }
 
     private fun saveServerWithPreferredId(

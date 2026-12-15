@@ -66,7 +66,11 @@ class AppServerHttpTransport(
 
     private val appContext: Context = context.applicationContext ?: context
     private val client: OkHttpClient = buildClient(appContext)
-    private val nonRetryableClient: OkHttpClient = client.newBuilder().retryOnConnectionFailure(false).build()
+    private val nonRetryableClient: OkHttpClient = client.newBuilder()
+        .retryOnConnectionFailure(false)
+        .followRedirects(followRedirects)
+        .followSslRedirects(followRedirects)
+        .build()
     private val strictNonRetryableClient: OkHttpClient by lazy { buildStrictNonRetryableClient(appContext) }
 
     /** Cancelling the collector cancels the call, so a caller's timeout ends a stalled stream at once. */

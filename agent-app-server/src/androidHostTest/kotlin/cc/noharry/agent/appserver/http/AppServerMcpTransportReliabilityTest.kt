@@ -3,6 +3,15 @@ package cc.noharry.agent.appserver.http
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import cc.noharry.agent.appserver.mcp.McpHttpClients
+import cc.noharry.agent.appserver.mcp.McpSaveResult
+import cc.noharry.agent.appserver.mcp.McpToolsResult
+import cc.noharry.agent.appserver.mcp.loadMcpProviderTools
+import cc.noharry.agent.appserver.mcp.loadMcpProviders
+import cc.noharry.agent.appserver.mcp.loadMcpServers
+import cc.noharry.agent.appserver.mcp.saveMcpServerDraft
+import cc.noharry.agent.appserver.protocol.McpServerDraft
+import cc.noharry.agent.appserver.protocol.McpServerKind
+import cc.noharry.agent.appserver.server.AppServerTesting
 import cc.noharry.agent.mcp.McpCallOutcome
 import cc.noharry.agent.mcp.McpHttpClient
 import cc.noharry.agent.mcp.McpProtocolMode
@@ -27,6 +36,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -45,6 +55,9 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], application = Application::class)
 class AppServerMcpTransportReliabilityTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
+
+    @After
+    fun resetServer() = AppServerTesting.reset()
 
     @Test
     fun staleHttp10DiscoveryFollowedByNonRetryableToolCallSucceedsForExecuteAndStream() = runBlocking {
@@ -239,6 +252,110 @@ class AppServerMcpTransportReliabilityTest {
         }
     }
 
+    @Test
+    fun retryableMcpDiscoveryNeverForwardsCustomSecretsAcrossOrigins() = runBlocking {
+        val originBRequests = CopyOnWriteArrayList<AppRawRequest>()
+        val originARequests = CopyOnWriteArrayList<AppRawRequest>()
+        val redirectPhase = AtomicInteger(0)
+        AppLoopbackServer { req, socket ->
+            originBRequests += req
+            writeHttp11(socket, 200, """{"jsonrpc":"2.0","id":1,"result":{"tools":[]}}""", keepAlive = false)
+            true
+        }.use { originB ->
+            AppLoopbackServer { req, socket ->
+                originARequests += req
+                handleRedirectingMcpOrigin(req, socket, originB.url("/stolen"), redirectPhase.get())
+                true
+            }.use { originA ->
+                val saved = saveRedirectSecretServer(originA.url("/mcp"))
+                val server = loadMcpServers(app).single { it.id == saved }
+                verifyNoRedirectLeakOnTransport(originA.url("/mcp"), originBRequests)
+                verifyNoRedirectLeakAcrossMcpPhases(server, originA.url("/mcp"), redirectPhase, originBRequests)
+                assertTrue(originARequests.isNotEmpty())
+                assertTrue(originARequests.any { it.header("X-Api-Key") == "secret-api-key" })
+                assertEquals("Origin B must never receive any redirected MCP requests", 0, originBRequests.size)
+            }
+        }
+    }
+
+    private fun saveRedirectSecretServer(url: String): String = (saveMcpServerDraft(
+        app,
+        McpServerDraft(
+            id = null,
+            label = "Redirecting MCP",
+            kind = McpServerKind.HTTP,
+            url = url,
+            token = "bearer-secret",
+            headers = "X-Api-Key: secret-api-key\nX-Custom-Auth: custom-secret",
+            query = mapOf("api_key" to "query-secret"),
+        ),
+    ) as McpSaveResult.Saved).id
+
+    private suspend fun verifyNoRedirectLeakOnTransport(originUrl: String, originBRequests: List<AppRawRequest>) {
+        val noRedirect = AppServerHttpTransport(app, followRedirects = false)
+        val headers = APP_JSON_HEADERS + mapOf("X-Api-Key" to "secret-api-key", "Authorization" to "Bearer bearer-secret")
+        val retryableReq = HttpRequest("POST", originUrl, headers, """{"jsonrpc":"2.0","id":1,"method":"server/discover"}""".toByteArray(), retryable = true)
+        val nonRetryableReq = retryableReq.copy(retryable = false)
+        assertEquals(307, noRedirect.execute(retryableReq).statusCode)
+        assertEquals(307, streamStatus(noRedirect, retryableReq))
+        assertEquals(307, noRedirect.execute(nonRetryableReq).statusCode)
+        assertEquals(307, noRedirect.forStrictSingleAttempt().execute(retryableReq).statusCode)
+        assertEquals(307, streamStatus(noRedirect.forStrictSingleAttempt(), retryableReq))
+        assertEquals(0, originBRequests.size)
+    }
+
+    private suspend fun verifyNoRedirectLeakAcrossMcpPhases(
+        server: cc.noharry.agent.appserver.protocol.McpServer,
+        originUrl: String,
+        redirectPhase: AtomicInteger,
+        originBRequests: List<AppRawRequest>,
+    ) {
+        // Phase 0: modern server/discover redirects 307 to origin B.
+        redirectPhase.set(0)
+        val configuredClient = McpHttpClients.get(app, server).asMcpClient()
+        val discoverOutcome = configuredClient.discover()
+        assertTrue("Expected TransportFailure on discover redirect, got $discoverOutcome", discoverOutcome is McpCallOutcome.TransportFailure && discoverOutcome.statusCode == 307)
+
+        // Phase 1: modern discovery returns 404 (legacy fallback), then legacy initialize redirects 302 to origin B.
+        redirectPhase.set(1)
+        McpHttpClients.close(server.id)
+        val legacyConnect = McpHttpClients.get(app, server).connect()
+        assertFalse(legacyConnect.ok)
+        val preview = loadMcpProviderTools(app, loadMcpProviders(app).single { it.id == server.id })
+        assertTrue(preview is McpToolsResult.Unavailable)
+
+        // Phase 2: modern discovery succeeds on origin A, then retryable tools/list redirects 308 to origin B.
+        redirectPhase.set(2)
+        val listClient = McpHttpClients.create(
+            app = app,
+            url = originUrl,
+            headers = { mapOf("X-Api-Key" to "secret-api-key", "Authorization" to "Bearer bearer-secret") },
+            query = { mapOf("api_key" to "query-secret") },
+        ).asMcpClient()
+        assertTrue(listClient.discover() is McpCallOutcome.Complete)
+        val listOutcome = listClient.listTools()
+        assertTrue("Expected TransportFailure on tools/list redirect, got $listOutcome", listOutcome is McpCallOutcome.TransportFailure && listOutcome.statusCode == 308)
+        assertEquals(0, originBRequests.size)
+    }
+
+    private fun handleRedirectingMcpOrigin(req: AppRawRequest, socket: Socket, redirectTargetUrl: String, phase: Int) {
+        val rpc = Json.parseToJsonElement(req.body.decodeToString()).jsonObject
+        val id = rpc["id"]?.jsonPrimitive?.int ?: 0
+        val method = rpc["method"]?.jsonPrimitive?.content.orEmpty()
+        when (phase) {
+            0 -> writeRedirect(socket, 307, redirectTargetUrl)
+            1 -> when (method) {
+                "server/discover" -> writeHttp11(socket, 404, """{"error":"legacy only"}""", keepAlive = false)
+                "initialize" -> writeRedirect(socket, 302, redirectTargetUrl)
+                else -> writeRedirect(socket, 307, redirectTargetUrl)
+            }
+            else -> when (method) {
+                "server/discover" -> writeHttp11(socket, 200, """{"jsonrpc":"2.0","id":$id,"result":{"protocolVersion":"2026-07-28","tools":[]}}""", keepAlive = false)
+                else -> writeRedirect(socket, 308, redirectTargetUrl)
+            }
+        }
+    }
+
     private fun handleMcpRpc(
         req: AppRawRequest,
         socket: Socket,
@@ -291,7 +408,14 @@ class AppServerMcpTransportReliabilityTest {
     }
 }
 
-private data class AppRawRequest(val method: String, val path: String, val body: ByteArray)
+private data class AppRawRequest(
+    val method: String,
+    val path: String,
+    val body: ByteArray,
+    val headers: Map<String, String> = emptyMap(),
+) {
+    fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+}
 
 private class AppLoopbackServer(
     private val handle: (AppRawRequest, Socket) -> Boolean,
@@ -334,11 +458,18 @@ private fun readRawRequest(input: BufferedInputStream): AppRawRequest? {
     val line = readCrLfLine(input) ?: return null
     val parts = line.split(' ')
     var contentLength = 0
+    val headers = LinkedHashMap<String, String>()
     while (true) {
         val header = readCrLfLine(input) ?: break
         if (header.isEmpty()) break
-        if (header.startsWith("Content-Length:", ignoreCase = true)) {
-            contentLength = header.substringAfter(':').trim().toIntOrNull() ?: 0
+        val sep = header.indexOf(':')
+        if (sep > 0) {
+            val name = header.substring(0, sep).trim()
+            val value = header.substring(sep + 1).trim()
+            headers[name] = value
+            if (name.equals("Content-Length", ignoreCase = true)) {
+                contentLength = value.toIntOrNull() ?: 0
+            }
         }
     }
     val body = ByteArray(contentLength)
@@ -348,7 +479,7 @@ private fun readRawRequest(input: BufferedInputStream): AppRawRequest? {
         if (read < 0) break
         offset += read
     }
-    return AppRawRequest(parts.getOrElse(0) { "" }, parts.getOrElse(1) { "/" }, body)
+    return AppRawRequest(parts.getOrElse(0) { "" }, parts.getOrElse(1) { "/" }, body, headers)
 }
 
 private fun readCrLfLine(input: BufferedInputStream): String? {

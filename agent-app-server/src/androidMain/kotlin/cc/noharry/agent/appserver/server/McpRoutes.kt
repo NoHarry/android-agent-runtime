@@ -25,10 +25,12 @@ internal class McpRoutes(private val app: Context) : RouteModule {
             withContext(Dispatchers.IO) {
                 // The tool server that sees more with notification access (the device's media), if a plugin brings one.
                 val access = AppHost.additions.toolServers.firstOrNull { it.notificationAccess != null }
+                val servers = loadMcpServers(app)
+                val configuredIds = servers.mapTo(HashSet()) { it.id }
                 McpStatusView(
                     titles = loadMcpProviders(app).mapNotNull { row -> fixedMcpProviderTitle(app, row.id)?.let { row.id to it } }
                         .toMap(),
-                    secrets = loadMcpServers(app).filter { it.kind == McpServerKind.HTTP }.associate { it.id to secretsOf(it) },
+                    secrets = servers.filter { it.kind == McpServerKind.HTTP }.associate { it.id to secretsOf(it, configuredIds) },
                     mediaProviderId = access?.id.orEmpty(),
                     mediaAccess = access?.notificationAccess?.invoke(app) == true,
                 )
@@ -45,8 +47,14 @@ internal class McpRoutes(private val app: Context) : RouteModule {
         }
     }
 
-    private fun secretsOf(server: cc.noharry.agent.appserver.protocol.McpServer): McpSecretsView =
-        McpSecrets.readForServer(app, server.id, server.url).let {
-            McpSecretsView(token = it.token.isNotEmpty(), headers = it.headers.size, query = it.query.isNotEmpty())
+    private fun secretsOf(server: cc.noharry.agent.appserver.protocol.McpServer, configuredIds: Set<String>): McpSecretsView =
+        when (val inspected = McpSecrets.inspectForServer(app, server.id, server.url, configuredIds)) {
+            is McpSecrets.ReadResult.Loaded -> inspected.stored.toSecretsView()
+            is McpSecrets.ReadResult.LegacyMigrationRequired ->
+                if (inspected.colliding) McpSecretsView() else inspected.stored.toSecretsView()
+            is McpSecrets.ReadResult.Unreadable, McpSecrets.ReadResult.Missing -> McpSecretsView()
         }
+
+    private fun McpSecrets.Stored.toSecretsView(): McpSecretsView =
+        McpSecretsView(token = token.isNotEmpty(), headers = headers.size, query = query.isNotEmpty())
 }
