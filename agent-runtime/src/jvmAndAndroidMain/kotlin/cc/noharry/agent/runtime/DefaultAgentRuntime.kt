@@ -158,6 +158,7 @@ internal class DefaultAgentRuntime(
     private val toolArguments: ToolArguments = ToolArguments.AS_WRITTEN,
 ) : AgentRuntime {
     private val turnApprovals = java.util.concurrent.ConcurrentHashMap<String, suspend (PendingConfirmation) -> cc.noharry.agent.ApprovalState>()
+    private val logStorage: LogBackedReliabilityStorage? = reliabilityStorage as? LogBackedReliabilityStorage
     private val closed = AtomicBoolean(false)
     private val stateLocks = RunStateLockRegistry()
     private val runStateController: RunStateController = RunStateController(
@@ -383,6 +384,12 @@ internal class DefaultAgentRuntime(
 
     internal fun bindThreadGenerationProvider(provider: (String) -> Long?) = hookChain.bindThreadGenerationProvider(provider)
 
+    internal fun bindLateDiagnosticWriter(
+        writer: (String?, String, cc.noharry.agent.runtime.log.records.DiagKind, kotlinx.serialization.json.JsonObject) -> Boolean,
+    ) {
+        logStorage?.bindLateDiagnosticWriter(writer)
+    }
+
     internal fun markHookChainClosing() = hookChain.markClosing()
 
     internal fun hookChainForTest(): RuntimeHookChain = hookChain
@@ -435,6 +442,7 @@ internal class DefaultAgentRuntime(
     private suspend fun recordHookObservation(record: HookObservationRecord) {
         if (!record.shouldRecordTrace()) return
         runtimeIo {
+            logStorage?.rememberSession(record.runId, record.sessionId)
             runStateController.recordObservation(
                 runId = record.runId,
                 name = HOOK_OBSERVATION_EVENT_NAME,
@@ -565,11 +573,12 @@ internal class DefaultAgentRuntime(
                 emitTerminalResult(sessionAdmission.admissionRejectionResult(admission, runId), workspaceId = null)
                 null
             }
-            is SessionRunAdmission.Granted -> bindGrantedOrdinary(admission, runId)
+            is SessionRunAdmission.Granted -> bindGrantedOrdinary(request, admission, runId)
         }
     }
 
     private suspend fun FlowCollector<AgentEvent>.bindGrantedOrdinary(
+        request: AgentRequest,
         admission: SessionRunAdmission.Granted,
         runId: String,
     ): AdmittedOrdinaryRun? {
@@ -587,7 +596,7 @@ internal class DefaultAgentRuntime(
             return null
         }
         // Input is admitted from RUNNING onward; facts are buffered until the loop attaches its recorder.
-        steeringQueue.admit(started.runId, started.sessionId, nativeLoopFactory.interactionLog(started.runId))
+        steeringQueue.admit(started.runId, started.sessionId, nativeLoopFactory.interactionLog(started.runId), request.inputOriginState)
         return AdmittedOrdinaryRun(lease, started)
     }
 

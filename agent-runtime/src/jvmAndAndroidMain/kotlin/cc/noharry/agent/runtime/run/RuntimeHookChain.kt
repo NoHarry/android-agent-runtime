@@ -28,6 +28,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -56,8 +57,11 @@ internal class RuntimeHookChain(
     threadGenerationProvider: ((String) -> Long?)? = null,
 ) : HookChainPort {
     private val hooks: List<RuntimeHookRegistration> = normalizeRegistrations(hooks)
+    private val hookExceptionHandler = CoroutineExceptionHandler { _, _ ->
+        // Hook cancellation/completion handler failures and orphaned child errors must never crash the host.
+    }
     private val scopeJob = SupervisorJob(parentContext[Job])
-    private val observationScope = CoroutineScope(parentContext.minusKey(Job) + scopeJob)
+    private val observationScope = CoroutineScope(parentContext.minusKey(Job) + hookExceptionHandler + scopeJob)
     private val lifecycleLock = Any()
     private var closed = false
     private var closeStarted = false
@@ -107,9 +111,15 @@ internal class RuntimeHookChain(
                 withTimeoutOrNull(drainTimeoutMillis) { jobsToDrain.forEach { it.join() } }
             }
         } finally {
-            withContext(NonCancellable) {
-                cancelAndSettle(jobsToDrain)
-                inFlightPostToolJobs.clear()
+            try {
+                withContext(NonCancellable) {
+                    try {
+                        cancelAndSettle(jobsToDrain)
+                    } finally {
+                        inFlightPostToolJobs.clear()
+                    }
+                }
+            } finally {
                 closeComplete.complete(Unit)
             }
         }
@@ -351,14 +361,16 @@ internal class RuntimeHookChain(
         }
 
     private suspend fun cancelAndSettle(jobsToDrain: List<Job>) {
-        jobsToDrain.forEach { it.cancel() }
-        scopeJob.cancel()
-        val stillRunning = jobsToDrain.filter { !it.isCompleted }
-        if (stillRunning.isNotEmpty()) {
-            withTimeoutOrNull(CANCEL_SETTLE_TIMEOUT_MILLIS) {
-                stillRunning.forEach { it.join() }
-            }
+        val cancelJob = SupervisorJob()
+        val cancelScope = CoroutineScope(cancelJob + Dispatchers.IO + hookExceptionHandler)
+        val cancelTasks = jobsToDrain.map { job ->
+            cancelScope.launch { runCatching { job.cancel() } }
+        } + cancelScope.launch { runCatching { scopeJob.cancel() } }
+        withTimeoutOrNull(CANCEL_SETTLE_TIMEOUT_MILLIS) {
+            cancelTasks.forEach { it.join() }
+            jobsToDrain.filter { !it.isCompleted }.forEach { it.join() }
         }
+        cancelJob.cancel()
     }
 
     private suspend fun RuntimeHookRegistration.preToolUseSafely(
@@ -434,12 +446,10 @@ internal class RuntimeHookChain(
         observationScope.async(Dispatchers.IO + execContext) {
             val selfJob = ownerJob ?: coroutineContext[Job]
             withContext(activeHookJob.asContextElement(selfJob)) {
-                try {
-                    block()
-                } finally {
-                    done?.countDown()
-                }
+                block()
             }
+        }.also { deferred ->
+            if (done != null) deferred.invokeOnCompletion { done.countDown() }
         }
 
     private suspend fun awaitHookDeferred(
@@ -457,11 +467,7 @@ internal class RuntimeHookChain(
         val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedNanos)
         val remainingMs = (timeoutMillis - elapsedMs).coerceAtLeast(1L)
         return try {
-            if (done != null && done.count == 0L) {
-                deferred.await()
-            } else {
-                withTimeout(remainingMs) { deferred.await() }
-            }
+            withTimeout(remainingMs) { deferred.await() }
             HookObservationStatus.COMPLETED to null
         } catch (error: TimeoutCancellationException) {
             HookObservationStatus.TIMED_OUT to hookErrorTypeName(error)

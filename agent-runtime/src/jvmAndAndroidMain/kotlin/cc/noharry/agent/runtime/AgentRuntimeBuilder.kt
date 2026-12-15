@@ -345,6 +345,7 @@ class AgentRuntimeBuilder {
     }
 
     /** Adds a host runtime hook. */
+    @JvmOverloads
     fun hook(
         hook: RuntimeHook,
         matcher: ToolMatcher = ToolMatcher.All,
@@ -867,14 +868,32 @@ class AgentRuntimeBuilder {
     }
 
     /** Builds without configuration or storage I/O on the caller context. */
-    suspend fun buildAsync(): cc.noharry.agent.AgentRuntime = withContext(Dispatchers.IO) { build() }
+    suspend fun buildAsync(): cc.noharry.agent.AgentRuntime = buildOffCaller { build() }
 
     /**
      * Builds a model-free store and recording runtime off the caller context, for reads, [AgentThread.record], facts,
      * usage, and blobs without configuring a model.
      */
     @ExperimentalAgentRuntimeApi
-    suspend fun buildStoreAsync(): cc.noharry.agent.AgentRuntime = withContext(Dispatchers.IO) { buildStore() }
+    suspend fun buildStoreAsync(): cc.noharry.agent.AgentRuntime = buildOffCaller { buildStore() }
+
+    private suspend fun buildOffCaller(
+        create: () -> cc.noharry.agent.AgentRuntime,
+    ): cc.noharry.agent.AgentRuntime {
+        val constructed = java.util.concurrent.atomic.AtomicReference<cc.noharry.agent.AgentRuntime?>()
+        return try {
+            withContext(Dispatchers.IO) {
+                create().also { constructed.set(it) }
+            }
+        } catch (failure: Throwable) {
+            constructed.getAndSet(null)?.let { leaked ->
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
+                    runCatching { leaked.closeAndJoin() }
+                }
+            }
+            throw failure
+        }
+    }
 
     internal fun registerWorkspace(ref: RuntimeWorkspaceRef, makeDefault: Boolean) {
         runtimeWorkspaces[ref.workspaceId] = ref

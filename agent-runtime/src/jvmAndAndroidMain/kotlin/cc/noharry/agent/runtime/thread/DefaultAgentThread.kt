@@ -12,6 +12,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import cc.noharry.agent.runtime.log.LogFailedException
 import cc.noharry.agent.runtime.log.LogState
 import cc.noharry.agent.runtime.log.SpanRef
@@ -83,19 +85,23 @@ internal class DefaultAgentThread(
         runtime.checkOpen()
         checkCurrent()
         val collected = AtomicBoolean()
-        return channelFlow {
+        return flow {
             check(collected.compareAndSet(false, true)) { "A turn flow can only be collected once" }
             val snapshotInput = input.snapshot()
             val turnId = options.turnId ?: UUID.randomUUID().toString()
             require(turnId.isNotBlank()) { "Turn id must not be blank" }
             runtime.checkOpen()
             checkCurrent()
-            finished(turnId)?.let { onTerminal(it); replay(it); return@channelFlow }
-            val admitted = runtime.admission.enter(runtime, id, generation, options.onConflict, turnId)
-            when (admitted) {
-                is ThreadAdmissionResult.Granted -> collectAdmitted(snapshotInput, options, turnId, admitted.ticket, onTerminal)
-                is ThreadAdmissionResult.Rejected -> reject(turnId, admitted)
-            }
+            emitAll(
+                channelFlow {
+                    finished(turnId)?.let { onTerminal(it); replay(it); return@channelFlow }
+                    val admitted = runtime.admission.enter(runtime, id, generation, options.onConflict, turnId)
+                    when (admitted) {
+                        is ThreadAdmissionResult.Granted -> collectAdmitted(snapshotInput, options, turnId, admitted.ticket, onTerminal)
+                        is ThreadAdmissionResult.Rejected -> reject(turnId, admitted)
+                    }
+                },
+            )
         }
     }
 
@@ -372,7 +378,12 @@ internal class DefaultAgentThread(
         domain: String?,
         callId: String,
     ): ApprovalState {
-        val approval = ThreadApproval(pending.copy(runId = turn.id), runtime.nowEpochMillis() + runtime.confirmationTimeoutMillis, runtime.nowEpochMillis)
+        val approval = ThreadApproval(
+            pending = pending.copy(runId = turn.id),
+            expiresAt = runtime.nowEpochMillis() + runtime.confirmationTimeoutMillis,
+            clock = runtime.nowEpochMillis,
+            liveOrigin = { turn.effectiveOrigin },
+        )
         turn.approval = approval
         var asked: Long? = null
         try {

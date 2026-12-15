@@ -144,15 +144,15 @@ internal class ThreadLogAccess(
      */
     suspend fun record(thread: DefaultAgentThread, turn: RecordedTurn): TurnResult {
         runtime.checkOpen()
-        checkExpectedGeneration(thread, turn.expectedGeneration)
-        return writing(thread) {
+        checkGenerationFence(thread, turn.expectedGeneration)
+        return writing(thread, turn.expectedGeneration) {
             checkNotFromItsOwnTurn(thread)
             val turnId = turn.turnId ?: UUID.randomUUID().toString()
-            finished(thread, turnId)?.let { return@writing it }
             val admitted = runtime.admission.enter(
                 owner = runtime,
                 threadId = thread.id,
                 generation = thread.handleGeneration,
+                turnId = turnId,
                 expectedGeneration = turn.expectedGeneration,
             )
             val ticket = when (admitted) {
@@ -160,7 +160,7 @@ internal class ThreadLogAccess(
                 is ThreadAdmissionResult.Rejected -> throw IllegalStateException("${admitted.code}: ${admitted.message}")
             }
             try {
-                checkExpectedGeneration(thread, turn.expectedGeneration)
+                checkGenerationFence(thread, turn.expectedGeneration)
                 withContext(Dispatchers.IO) {
                     finished(thread, turnId) ?: recordAdmitted(thread, turn, turnId)
                 }
@@ -170,14 +170,22 @@ internal class ThreadLogAccess(
         }
     }
 
-    private fun checkExpectedGeneration(thread: DefaultAgentThread, expectedGeneration: Long?) {
-        if (expectedGeneration == null) return
-        val matches = synchronized(runtime.coordination.lock) {
+    private fun checkGenerationFence(thread: DefaultAgentThread, expectedGeneration: Long?) {
+        val status = synchronized(runtime.coordination.lock) {
             val slot = runtime.coordination.slot(thread.id)
-            !slot.deleting && slot.generation == expectedGeneration && thread.handleGeneration == expectedGeneration
+            when {
+                expectedGeneration != null && (slot.deleting || slot.generation != expectedGeneration || thread.handleGeneration != expectedGeneration) ->
+                    TurnErrorCodes.GENERATION_MISMATCH
+                slot.deleting || slot.generation != thread.handleGeneration ->
+                    TurnErrorCodes.THREAD_DELETED
+                else -> null
+            }
         }
-        check(matches) {
-            "${TurnErrorCodes.GENERATION_MISMATCH}: thread ${thread.id} generation does not match expected $expectedGeneration."
+        when (status) {
+            TurnErrorCodes.GENERATION_MISMATCH -> throw IllegalStateException(
+                "${TurnErrorCodes.GENERATION_MISMATCH}: thread ${thread.id} generation does not match expected $expectedGeneration.",
+            )
+            TurnErrorCodes.THREAD_DELETED -> throw IllegalStateException("Thread was deleted")
         }
     }
 
@@ -234,9 +242,13 @@ internal class ThreadLogAccess(
         runtime.coordination.slot(thread.id).active?.takeIf { it.generation == thread.handleGeneration }
 
     /** [block] for [thread] as a writer of its log: the runtime's storage stays open until it ends. */
-    private suspend fun <T> writing(thread: DefaultAgentThread, block: suspend () -> T): T {
+    private suspend fun <T> writing(
+        thread: DefaultAgentThread,
+        expectedGeneration: Long? = null,
+        block: suspend () -> T,
+    ): T {
         runtime.checkOpen()
-        thread.checkHandle()
+        if (expectedGeneration != null) checkGenerationFence(thread, expectedGeneration) else thread.checkHandle()
         runtime.enterLog(thread.id)
         try {
             return block()

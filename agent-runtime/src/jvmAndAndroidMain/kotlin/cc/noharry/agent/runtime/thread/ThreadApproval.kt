@@ -17,6 +17,7 @@ internal class ThreadApproval(
     pending: PendingConfirmation,
     override val expiresAt: Long,
     private val clock: () -> Long,
+    private val liveOrigin: (() -> InputOrigin?)? = null,
 ) : Approval() {
     @Volatile override var id: String = ""
         private set
@@ -35,7 +36,14 @@ internal class ThreadApproval(
     override val domain = approvalDomain(tool, arguments) ?: "web_fetch:invalid"
     override val reason = pending.prompt
     override val alwaysAsk = pending.alwaysAsk
-    override val origin: InputOrigin? = pending.origin
+    private val initialOrigin: InputOrigin? = pending.origin
+    @Volatile private var decidedOrigin: InputOrigin? = null
+    override val origin: InputOrigin?
+        get() = if (state == ApprovalState.PENDING) {
+            liveOrigin?.invoke() ?: initialOrigin
+        } else {
+            decidedOrigin
+        }
     private val decision = CompletableDeferred<ApprovalState>()
     @Volatile override var state: ApprovalState = ApprovalState.PENDING
         private set
@@ -96,6 +104,7 @@ internal class ThreadApproval(
 
     private fun complete(value: ApprovalState) {
         if (state != ApprovalState.PENDING) return
+        decidedOrigin = liveOrigin?.invoke() ?: initialOrigin
         state = value
         decision.complete(value)
     }

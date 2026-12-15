@@ -133,6 +133,7 @@ data class SteerOptions(
     @property:ExperimentalAgentRuntimeApi
     val origin: InputOrigin?,
 ) {
+    @kotlin.jvm.JvmOverloads
     constructor(
         requestId: String? = null,
         answering: String? = null,

@@ -3,6 +3,7 @@
 package cc.noharry.agent.kernel.core.loop
 import cc.noharry.agent.spi.PostUserInputRequest
 import cc.noharry.agent.spi.PostUserInputResult
+import cc.noharry.agent.kernel.core.tools.InputOriginState
 import cc.noharry.agent.kernel.core.tools.MaterializerContext
 import cc.noharry.agent.kernel.core.trace.LoopSessionRecorder
 import cc.noharry.agent.platform.PlatformClock
@@ -25,14 +26,23 @@ internal class RuntimeSteeringQueue(
      * Admits a run before its loop attaches a recorder; facts are buffered until [open]. [log], the run's log, hears
      * each fact at once, with the call that asked a question, in the order the queue takes them.
      */
-    fun admit(runId: String, sessionId: String, log: ((InteractionFact, String?) -> Unit)? = null) {
+    fun admit(
+        runId: String,
+        sessionId: String,
+        log: ((InteractionFact, String?) -> Unit)? = null,
+        originState: InputOriginState? = null,
+    ) {
         val run = runsLock.withLock { runs.getOrPut(runId) { InputRun(sessionId) } }
-        if (log != null) run.lock.withLock { run.log = log }
+        run.lock.withLock {
+            if (log != null) run.log = log
+            if (originState != null) run.originState = originState
+        }
     }
 
     fun open(context: MaterializerContext, recorder: LoopSessionRecorder) {
         val run = runsLock.withLock { runs.getOrPut(context.runId) { InputRun(context.sessionId) } }
         run.lock.withLock {
+            if (context.inputOriginState != null) run.originState = context.inputOriginState
             val record: (InteractionFact) -> Unit = { recorder.recordInteraction(context, it) }
             run.recorder = record
             run.buffered.forEach(record)
@@ -62,6 +72,7 @@ internal class RuntimeSteeringQueue(
             if (question != null && question.state != "PENDING") return@withLock rejected("QUESTION_ALREADY_ANSWERED")
             if (run.pending.size >= MAX_PENDING_INPUTS || run.accepted.size >= MAX_RUN_INPUTS) return@withLock rejected("INPUT_LIMIT")
             val input = RuntimeSteeringInput(request.runId, request.requestId, request.text, nowEpochMillis(), request.questionId, question?.text, request.origin)
+            run.originState?.merge(request.origin)
             run.record(input.fact("RECEIVED"))
             run.accepted[request.requestId] = input
             run.pending.addLast(input)
@@ -115,6 +126,7 @@ internal class RuntimeSteeringQueue(
     /** Closes admission; unconsumed input and open questions are recorded with [reason]. Idempotent. */
     fun close(runId: String, reason: String) = withRun(runId) {
         open = false
+        originState = null
         (pending + inFlight).forEach { record(it.fact("UNCONSUMED", reason)) }
         pending.clear()
         inFlight.clear()
@@ -146,6 +158,7 @@ internal class RuntimeSteeringQueue(
     private class InputRun(val sessionId: String) {
         val lock = PlatformReentrantLock()
         var open = true
+        var originState: InputOriginState? = null
         var recorder: ((InteractionFact) -> Unit)? = null
         var log: ((InteractionFact, String?) -> Unit)? = null
         val buffered = mutableListOf<InteractionFact>()

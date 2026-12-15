@@ -2,11 +2,16 @@ package cc.noharry.agent.runtime.reliability
 
 import cc.noharry.agent.kernel.core.state.EvidenceIds
 import cc.noharry.agent.kernel.core.state.ReliabilityStorage
+import cc.noharry.agent.runtime.log.LogFailedException
+import cc.noharry.agent.runtime.log.LogState
+import cc.noharry.agent.runtime.log.RecordType
 import cc.noharry.agent.runtime.log.ThreadLog
 import cc.noharry.agent.runtime.log.TurnLog
 import cc.noharry.agent.runtime.log.runStatus
 import cc.noharry.agent.runtime.log.projections.SpanRun
 import cc.noharry.agent.runtime.log.records.DiagKind
+import cc.noharry.agent.runtime.log.records.DiagRecord
+import cc.noharry.agent.runtime.log.records.blobSource
 import cc.noharry.agent.spi.reliability.OpenConfusion
 import cc.noharry.agent.spi.reliability.RuntimeEvidence
 import cc.noharry.agent.spi.reliability.RuntimeEvidenceType
@@ -17,6 +22,7 @@ import cc.noharry.agent.spi.reliability.RuntimeRunSnapshot
 import cc.noharry.agent.spi.reliability.RuntimeRunStatus
 import cc.noharry.agent.spi.reliability.RuntimeTraceEvent
 import cc.noharry.agent.spi.reliability.RuntimeWorkpad
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
@@ -33,8 +39,23 @@ import kotlinx.serialization.json.JsonObject
  * deletes its log, and with it all of this.
  */
 internal class LogBackedReliabilityStorage(private val spans: RunSpans) : ReliabilityStorage {
+    private val lateDiagnosticWriter = AtomicReference<((String?, String, DiagKind, JsonObject) -> Boolean)?>(null)
+    private val runSessions = object : LinkedHashMap<String, String>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean = size > MAX_RUN_SESSIONS
+    }
+
+    fun bindLateDiagnosticWriter(writer: ((String?, String, DiagKind, JsonObject) -> Boolean)?) {
+        lateDiagnosticWriter.set(writer)
+    }
+
+    fun rememberSession(runId: String, sessionId: String) {
+        if (sessionId.isBlank()) return
+        synchronized(runSessions) { runSessions[runId] = sessionId }
+    }
+
     override fun deleteSession(sessionId: String, knownRunIds: Set<String>): Set<String> {
         spans.forget(sessionId)
+        synchronized(runSessions) { runSessions.entries.removeAll { it.value == sessionId || it.key in knownRunIds } }
         return knownRunIds
     }
 
@@ -89,13 +110,50 @@ internal class LogBackedReliabilityStorage(private val spans: RunSpans) : Reliab
         if (event.evidenceId == null && event.eventName !in DERIVED_TRACE) diag(event.runId, DiagKind.TRACE, ReliabilityJsonCodecs.encodeTrace(event))
     }
 
-    override fun readTrace(runId: String): List<RuntimeTraceEvent> = read(runId) { span, log -> RunRecords.diagnostics(log, span).trace }.orEmpty()
+    override fun readTrace(runId: String): List<RuntimeTraceEvent> = read(runId) { span, log ->
+        val base = RunRecords.diagnostics(log, span).trace
+        if (span.open || span.to >= log.lastSeq) base else base + readLateTraces(log, span)
+    }.orEmpty()
 
     /** Run [runId] is in [log]: what it saved is read from there. */
     fun locate(runId: String, log: ThreadLog) = spans.locate(runId, log)
 
     private fun diag(runId: String, kind: DiagKind, body: String) {
-        spans.span(runId)?.diagnostic(kind, Json.parseToJsonElement(body) as JsonObject)
+        val json = Json.parseToJsonElement(body) as JsonObject
+        val live = spans.span(runId)
+        if (live != null) {
+            live.diagnostic(kind, json)
+            return
+        }
+        if (kind == DiagKind.TRACE) {
+            val sessionId = spans.log(runId)?.threadId ?: synchronized(runSessions) { runSessions[runId] }
+            lateDiagnosticWriter.get()?.invoke(sessionId, runId, kind, json)
+        }
+    }
+
+    private fun readLateTraces(log: ThreadLog, span: SpanRun): List<RuntimeTraceEvent> {
+        if (log.state is LogState.Failed || span.to < 0 || span.to >= log.lastSeq) return emptyList()
+        val late = ArrayList<RuntimeTraceEvent>()
+        try {
+            log.records(span.to + 1, log.lastSeq).use { cursor ->
+                while (true) {
+                    val record = cursor.next() ?: break
+                    if (record.span != span.span || record.recordType != RecordType.DIAG) continue
+                    decodeLateTrace(record, log)?.let(late::add)
+                }
+            }
+        } catch (_: LogFailedException) {
+            // Keep already-read span diagnostics if reading late records fails.
+        }
+        return late
+    }
+
+    private fun decodeLateTrace(record: cc.noharry.agent.runtime.log.LogRecord, log: ThreadLog): RuntimeTraceEvent? = try {
+        val diag = DiagRecord.decode(record, log.blobSource)
+        if (diag.kind == DiagKind.TRACE) ReliabilityJsonCodecs.decodeTrace(diag.body.toString()) else null
+    } catch (e: RuntimeException) {
+        if (!record.ignorable) throw e
+        null
     }
 
     /**
@@ -124,5 +182,7 @@ internal class LogBackedReliabilityStorage(private val spans: RunSpans) : Reliab
 
         /** Trace events read back from the span's own records. */
         val DERIVED_TRACE = setOf("RUN_CREATED", "RUN_STATUS_CHANGED")
+
+        const val MAX_RUN_SESSIONS = 256
     }
 }

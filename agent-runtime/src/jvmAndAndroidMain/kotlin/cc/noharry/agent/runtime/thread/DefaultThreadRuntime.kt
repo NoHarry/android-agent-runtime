@@ -53,6 +53,7 @@ internal class DefaultThreadRuntime(
     private val registeredCloseables: List<AutoCloseable> = emptyList(),
 ) : AgentRuntime {
     private val closed = AtomicBoolean()
+    private val engineClosed = AtomicBoolean()
     private val registeredCloseablesClosed = AtomicBoolean()
     private val logsClosed = AtomicBoolean()
     private val logsClosedSignal = kotlinx.coroutines.CompletableDeferred<Unit>()
@@ -68,6 +69,7 @@ internal class DefaultThreadRuntime(
     init {
         admission.register(this, concurrency)
         engine.bindThreadGenerationProvider(::threadGeneration)
+        engine.bindLateDiagnosticWriter(::writeLateDiagnostic)
     }
 
     internal fun threadGeneration(threadId: String): Long? = synchronized(coordination.lock) {
@@ -453,7 +455,8 @@ internal class DefaultThreadRuntime(
         try {
             closeRegisteredCloseables()
         } finally {
-            if (turnsWriting.get() == 0) closeLogs()
+            engineClosed.set(true)
+            closeLogsIfIdle()
         }
     }
 
@@ -478,7 +481,7 @@ internal class DefaultThreadRuntime(
                 if (isOpen() && !logs.logs.closed) throw failure
             }
         } finally {
-            if (turnsWriting.decrementAndGet() == 0 && closed.get()) closeLogs()
+            if (turnsWriting.decrementAndGet() == 0 && engineClosed.get()) closeLogsIfIdle()
         }
     }
 
@@ -523,9 +526,89 @@ internal class DefaultThreadRuntime(
         }
     }
 
+    private fun writeLateDiagnostic(
+        threadId: String?,
+        runId: String,
+        kind: cc.noharry.agent.runtime.log.records.DiagKind,
+        body: kotlinx.serialization.json.JsonObject,
+    ): Boolean {
+        if (threadId.isNullOrBlank()) return false
+        return withLateLog(threadId) { log ->
+            val span = cc.noharry.agent.runtime.reliability.RunRecords.span(log, runId) ?: return@withLateLog false
+            if (countSpanDiagnostics(log, span) >= cc.noharry.agent.runtime.log.TurnLog.MAX_DIAGNOSTICS) {
+                return@withLateLog false
+            }
+            val bounded = cc.noharry.agent.runtime.log.TurnLog.boundDiagnosticBody(body)
+            log.append(
+                cc.noharry.agent.runtime.log.records.DiagRecord(kind, bounded),
+                cc.noharry.agent.runtime.log.SpanRef(runId, span.turn),
+            )
+            log.flushBlocking()
+            true
+        } == true
+    }
+
+    private fun <T> withLateLog(threadId: String, block: (ThreadLog) -> T): T? {
+        if (logsClosed.get() || logs.logs.closed) return null
+        logs.pin(threadId)
+        var accepted = false
+        try {
+            accepted = synchronized(coordination.lock) {
+                if (logsClosed.get() || logs.logs.closed) return@synchronized false
+                val slot = coordination.slot(threadId)
+                if (slot.deleting) return@synchronized false
+                turnsWriting.incrementAndGet()
+                if (slot.readers++ == 0) slot.readersDrained = kotlinx.coroutines.CompletableDeferred()
+                true
+            }
+            if (!accepted) return null
+            val log = try { logs.logs.open(threadId) } catch (_: LogFailedException) { null } ?: return null
+            if (log.state != cc.noharry.agent.runtime.log.LogState.Open) return null
+            return block(log)
+        } catch (_: Throwable) {
+            return null
+        } finally {
+            releaseLateLog(threadId, accepted)
+        }
+    }
+
+    private fun releaseLateLog(threadId: String, accepted: Boolean) {
+        if (accepted) {
+            synchronized(coordination.lock) {
+                val slot = coordination.slot(threadId)
+                if (--slot.readers == 0) slot.readersDrained.complete(Unit)
+            }
+            leaveLog(threadId)
+        } else {
+            logs.unpin(threadId)
+        }
+    }
+
+    private fun countSpanDiagnostics(log: ThreadLog, span: cc.noharry.agent.runtime.log.projections.SpanRun): Int {
+        var count = 0
+        log.records(span.from, log.lastSeq).use { cursor ->
+            while (true) {
+                val record = cursor.next() ?: break
+                if (record.span == span.span && record.recordType == cc.noharry.agent.runtime.log.RecordType.DIAG) count++
+            }
+        }
+        return count
+    }
+
+    private fun closeLogsIfIdle() {
+        val shouldClose = synchronized(coordination.lock) {
+            engineClosed.get() && turnsWriting.get() == 0 && logsClosed.compareAndSet(false, true)
+        }
+        if (shouldClose) startCloseLogsThread()
+    }
+
     /** Lets the store go on a thread of its own, which the process waits for before it exits. */
     private fun closeLogs() {
-        if (!logsClosed.compareAndSet(false, true)) return
+        val shouldClose = synchronized(coordination.lock) { logsClosed.compareAndSet(false, true) }
+        if (shouldClose) startCloseLogsThread()
+    }
+
+    private fun startCloseLogsThread() {
         val closing = Thread({
             try {
                 logs.close()

@@ -104,7 +104,7 @@ internal class ItemsState {
  */
 internal object ItemsProjection : cc.noharry.agent.runtime.log.IncrementalSnapshotProjection<ItemsState> {
     override val id: String = "items"
-    override val version: Int = 9
+    override val version: Int = 10
 
     private const val MANIFEST_MAGIC = 0x41474938 // "AGI8"
     private const val TURN_CHUNK_MAGIC = 0x41474943 // "AGIC"

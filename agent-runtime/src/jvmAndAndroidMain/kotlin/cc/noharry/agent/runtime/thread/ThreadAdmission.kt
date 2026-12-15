@@ -35,8 +35,8 @@ internal class ThreadAdmission(
         turnId: String? = null,
         expectedGeneration: Long? = null,
     ): ThreadAdmissionResult {
-        val ticket = ThreadTicket(owner, threadId, generation, expectedGeneration)
-        val activeTurnToCancel = synchronized(coordination.lock) { enqueue(ticket, policy, turnId) }
+        val ticket = ThreadTicket(owner, threadId, generation, expectedGeneration, turnId)
+        val activeTurnToCancel = synchronized(coordination.lock) { enqueue(ticket, policy) }
         activeTurnToCancel?.cancel()
         return try {
             ticket.result.await()
@@ -49,12 +49,15 @@ internal class ThreadAdmission(
     private fun enqueue(
         ticket: ThreadTicket,
         policy: SessionRunConflictPolicy?,
-        turnId: String?,
     ): ActiveThreadTurn? {
         val slot = coordination.slot(ticket.threadId)
-        val error = validatePreconditions(ticket, slot, policy, turnId)
+        val error = validatePreconditions(ticket, slot, policy)
         if (error != null) {
             ticket.result.complete(error)
+            return null
+        }
+        if (isDuplicateActiveTurn(ticket, slot)) {
+            enqueueStandard(ticket)
             return null
         }
         return when (policy) {
@@ -74,7 +77,6 @@ internal class ThreadAdmission(
         ticket: ThreadTicket,
         slot: ThreadExecutionSlot,
         policy: SessionRunConflictPolicy?,
-        turnId: String?,
     ): ThreadAdmissionResult.Rejected? {
         if (ticket.owner !in owners) return rejected(TurnErrorCodes.RUNTIME_CLOSED, "Runtime is closed.")
         val expected = ticket.expectedGeneration
@@ -88,16 +90,20 @@ internal class ThreadAdmission(
         if (slot.deleting || slot.generation != ticket.generation) {
             return rejected(TurnErrorCodes.THREAD_DELETED, "Thread was deleted.")
         }
-        if (policy == SessionRunConflictPolicy.RESUME_CURRENT && ticket.threadId in active) {
-            val current = slot.active?.takeIf { it.generation == ticket.generation }
-            if (turnId == null || current?.id != turnId) {
-                return rejected(
-                    TurnErrorCodes.THREAD_BUSY,
-                    "The thread already has an active turn. Use steer or queue another turn.",
-                )
-            }
+        if (policy == SessionRunConflictPolicy.RESUME_CURRENT && ticket.threadId in active && !isDuplicateActiveTurn(ticket, slot)) {
+            return rejected(
+                TurnErrorCodes.THREAD_BUSY,
+                "The thread already has an active turn. Use steer or queue another turn.",
+            )
         }
         return null
+    }
+
+    private fun isDuplicateActiveTurn(ticket: ThreadTicket, slot: ThreadExecutionSlot): Boolean {
+        val turnId = ticket.turnId ?: return false
+        val activeTicket = active[ticket.threadId] ?: return false
+        val activeTurnId = activeTicket.turnId ?: slot.active?.takeIf { it.generation == ticket.generation }?.id
+        return activeTicket.generation == ticket.generation && activeTurnId == turnId
     }
 
     private fun enqueueStandard(ticket: ThreadTicket) {
@@ -240,6 +246,7 @@ internal class ThreadTicket(
     val threadId: String,
     val generation: Long,
     val expectedGeneration: Long? = null,
+    val turnId: String? = null,
 ) {
     val result = CompletableDeferred<ThreadAdmissionResult>()
     @Volatile var cancelledBeforeStart: Boolean = false

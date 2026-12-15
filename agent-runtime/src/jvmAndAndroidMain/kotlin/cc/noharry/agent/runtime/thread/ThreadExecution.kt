@@ -106,7 +106,6 @@ internal class ActiveThreadTurn(
             receivedInputs.getOrPut(request.requestId) { request }
         }
         if (result == PostUserInputResult.Accepted) {
-            inputOriginState.merge(request.origin)
             try {
                 log?.flush()
             } catch (_: cc.noharry.agent.runtime.log.LogFailedException) {
