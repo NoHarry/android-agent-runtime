@@ -12,6 +12,14 @@ import cc.noharry.agent.appserver.runtime.OUTSIDE_CONTEXT_TURNS
 import cc.noharry.agent.appserver.runtime.RuntimeSession
 import cc.noharry.agent.appserver.session.BACKEND_LIVE
 
+/** Receipt identifying a turn submitted through [Turns], for targeted status checks or cancellation. */
+@AppServerPluginApi
+data class TurnSubmissionReceipt(
+    val threadId: String,
+    val turnId: String,
+    val generation: Long,
+)
+
 /**
  * The conversation on screen, as a plugin starts and stops its turns ([PluginContext.turns]): the host's voice, a
  * debug door, a companion that answers some turns itself. Main thread.
@@ -34,6 +42,30 @@ interface Turns {
 
     /** Stops the run going now in the conversation on screen; the conversation stays. */
     fun stop()
+
+    /**
+     * Starts [text] as a turn of the conversation on screen, returning its [TurnSubmissionReceipt] or null when
+     * rejected or blank.
+     */
+    fun submit(
+        text: String,
+        spoken: Boolean = false,
+        modelText: String? = null,
+        live: Boolean = false,
+        stream: Boolean? = null,
+    ): TurnSubmissionReceipt? = null
+
+    /**
+     * Stops the run going now on the active conversation, if any, then starts [text] as a spoken turn, returning its
+     * [TurnSubmissionReceipt] or null when rejected or blank.
+     */
+    fun replaceTurn(text: String, live: Boolean = true, stream: Boolean? = null): TurnSubmissionReceipt? = null
+
+    /**
+     * Stops the run identified by [receipt] (or the active conversation's current run when null). Returns true if a
+     * matching pending or running turn was targeted for cancellation, false otherwise.
+     */
+    fun stopTurn(receipt: TurnSubmissionReceipt? = null): Boolean = false
 
     /**
      * Follows the conversation on screen: [listener] gets the runtime's state now and after every change, on the main
@@ -143,6 +175,20 @@ internal class ServerTurns(private val app: Context) : Turns {
     override fun stop() {
         RuntimeSession.stopRun()
     }
+
+    override fun submit(
+        text: String,
+        spoken: Boolean,
+        modelText: String?,
+        live: Boolean,
+        stream: Boolean?,
+    ): TurnSubmissionReceipt? =
+        RuntimeSession.submitTextWithReceipt(app, text, backend(live), stream?.toString(), spoken, modelText)
+
+    override fun replaceTurn(text: String, live: Boolean, stream: Boolean?): TurnSubmissionReceipt? =
+        RuntimeSession.submitTextReplacingRunWithReceipt(app, text, backend(live), stream?.toString())
+
+    override fun stopTurn(receipt: TurnSubmissionReceipt?): Boolean = RuntimeSession.stopTurn(receipt)
 
     override fun watch(listener: (ServerState) -> Unit): () -> Unit = RuntimeSession.attach(app, listener)
 

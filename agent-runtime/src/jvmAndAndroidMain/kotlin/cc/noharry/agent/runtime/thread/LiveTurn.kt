@@ -8,6 +8,7 @@ import cc.noharry.agent.Question
 import cc.noharry.agent.ThreadEvent
 import cc.noharry.agent.ThreadItem
 import cc.noharry.agent.TurnError
+import cc.noharry.agent.TurnHandle
 import cc.noharry.agent.TurnResult
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.runtime.TraceRedactor
@@ -132,11 +133,11 @@ internal class LiveTurn(
     }
 
     /** The span's start is durable: `TurnStarted`, then what its records gave meanwhile; with [opened] false, nothing but `TurnStarted`. */
-    fun begin(threadId: String, opened: Boolean) = synchronized(lock) {
+    fun begin(threadId: String, opened: Boolean, handle: TurnHandle? = null) = synchronized(lock) {
         if (begun) return@synchronized
         begun = true
         if (!opened) this.opened = false
-        mailbox.offer(ThreadEvent.TurnStarted(threadId, turnId))
+        mailbox.offer(ThreadEvent.TurnStarted(threadId, turnId, handle))
         if (opened && !gated) held.forEach(mailbox::offer)
         if (!gated || !opened) held.clear()
     }

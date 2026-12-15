@@ -3016,6 +3016,8 @@ public final class cc/noharry/agent/runtime/AgentRuntimeBuilder {
 	public final fun agentsMd (Ljava/lang/String;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public final fun build ()Lcc/noharry/agent/AgentRuntime;
 	public final fun buildAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun buildStore ()Lcc/noharry/agent/AgentRuntime;
+	public final fun buildStoreAsync (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun contextProvider (Lcc/noharry/agent/spi/RuntimeContextProvider;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public static final fun create ()Lcc/noharry/agent/runtime/AgentRuntimeBuilder;
 	public final fun defaultWorkspace (Ljava/lang/String;)Lcc/noharry/agent/runtime/AgentRuntimeBuilder;

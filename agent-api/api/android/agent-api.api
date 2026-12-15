@@ -25,8 +25,13 @@ public final class cc/noharry/agent/AgentRuntime$DefaultImpls {
 }
 
 public abstract interface class cc/noharry/agent/AgentThread {
+	public fun activeTurnHandle (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun appendFact (Lcc/noharry/agent/FactInput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun cancelAndJoin (Lcc/noharry/agent/TurnHandle;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun cancelAndJoin$default (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/TurnHandle;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public fun getGeneration ()J
 	public abstract fun getId ()Ljava/lang/String;
+	public fun interrupt (Lcc/noharry/agent/TurnHandle;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun interrupt (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public abstract fun items (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun items$default (Lcc/noharry/agent/AgentThread;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -52,7 +57,12 @@ public abstract interface class cc/noharry/agent/AgentThread {
 }
 
 public final class cc/noharry/agent/AgentThread$DefaultImpls {
+	public static fun activeTurnHandle (Lcc/noharry/agent/AgentThread;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun appendFact (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/FactInput;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun cancelAndJoin (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/TurnHandle;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun cancelAndJoin$default (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/TurnHandle;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static fun getGeneration (Lcc/noharry/agent/AgentThread;)J
+	public static fun interrupt (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/TurnHandle;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun items$default (Lcc/noharry/agent/AgentThread;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public static fun putBlob (Lcc/noharry/agent/AgentThread;[BLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static fun read (Lcc/noharry/agent/AgentThread;Lcc/noharry/agent/spi/LogProjection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -369,7 +379,8 @@ public final class cc/noharry/agent/Question : cc/noharry/agent/PendingRequest {
 
 public final class cc/noharry/agent/RecordedTurn {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
@@ -378,10 +389,12 @@ public final class cc/noharry/agent/RecordedTurn {
 	public final fun component6 ()Lcc/noharry/agent/TurnError;
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()Ljava/util/List;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;)Lcc/noharry/agent/RecordedTurn;
-	public static synthetic fun copy$default (Lcc/noharry/agent/RecordedTurn;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/RecordedTurn;
+	public final fun component9 ()Ljava/lang/Long;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;)Lcc/noharry/agent/RecordedTurn;
+	public static synthetic fun copy$default (Lcc/noharry/agent/RecordedTurn;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnStatus;Lcc/noharry/agent/TurnError;Ljava/lang/String;Ljava/util/List;Ljava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/RecordedTurn;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getError ()Lcc/noharry/agent/TurnError;
+	public final fun getExpectedGeneration ()Ljava/lang/Long;
 	public final fun getForModel ()Ljava/lang/String;
 	public final fun getReply ()Ljava/lang/String;
 	public final fun getShown ()Ljava/lang/String;
@@ -439,18 +452,22 @@ public final class cc/noharry/agent/SideUsage {
 }
 
 public final class cc/noharry/agent/SteerOptions {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;Lcc/noharry/agent/InputOrigin;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;Lcc/noharry/agent/InputOrigin;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
-	public final fun component4 ()Lcc/noharry/agent/InputOrigin;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;)Lcc/noharry/agent/SteerOptions;
-	public static synthetic fun copy$default (Lcc/noharry/agent/SteerOptions;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/InputOrigin;ILjava/lang/Object;)Lcc/noharry/agent/SteerOptions;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lcc/noharry/agent/TurnHandle;
+	public final fun component6 ()Lcc/noharry/agent/InputOrigin;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;Lcc/noharry/agent/InputOrigin;)Lcc/noharry/agent/SteerOptions;
+	public static synthetic fun copy$default (Lcc/noharry/agent/SteerOptions;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;Lcc/noharry/agent/InputOrigin;ILjava/lang/Object;)Lcc/noharry/agent/SteerOptions;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAnswering ()Ljava/lang/String;
+	public final fun getExpectedHandle ()Lcc/noharry/agent/TurnHandle;
+	public final fun getExpectedTurnId ()Ljava/lang/String;
 	public final fun getOrigin ()Lcc/noharry/agent/InputOrigin;
 	public final fun getRequestId ()Ljava/lang/String;
 	public final fun getShown ()Ljava/lang/String;
@@ -465,6 +482,7 @@ public final class cc/noharry/agent/SteerResult : java/lang/Enum {
 	public static final field QUESTION_NOT_FOUND Lcc/noharry/agent/SteerResult;
 	public static final field QUEUE_FULL Lcc/noharry/agent/SteerResult;
 	public static final field REQUEST_ID_CONFLICT Lcc/noharry/agent/SteerResult;
+	public static final field TURN_MISMATCH Lcc/noharry/agent/SteerResult;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/SteerResult;
 	public static fun values ()[Lcc/noharry/agent/SteerResult;
@@ -565,11 +583,15 @@ public final class cc/noharry/agent/ThreadEvent$TurnFailed : cc/noharry/agent/Th
 
 public final class cc/noharry/agent/ThreadEvent$TurnStarted : cc/noharry/agent/ThreadEvent {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/ThreadEvent$TurnStarted;
-	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadEvent$TurnStarted;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/ThreadEvent$TurnStarted;
+	public final fun component3 ()Lcc/noharry/agent/TurnHandle;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;)Lcc/noharry/agent/ThreadEvent$TurnStarted;
+	public static synthetic fun copy$default (Lcc/noharry/agent/ThreadEvent$TurnStarted;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/TurnHandle;ILjava/lang/Object;)Lcc/noharry/agent/ThreadEvent$TurnStarted;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHandle ()Lcc/noharry/agent/TurnHandle;
 	public final fun getThreadId ()Ljava/lang/String;
 	public final fun getTurnId ()Ljava/lang/String;
 	public fun hashCode ()I
@@ -871,6 +893,7 @@ public final class cc/noharry/agent/TurnErrorCodes {
 	public static final field CONFIRMATION_CANCELLED Ljava/lang/String;
 	public static final field CONFIRMATION_DENIED Ljava/lang/String;
 	public static final field CONFIRMATION_EXPIRED Ljava/lang/String;
+	public static final field GENERATION_MISMATCH Ljava/lang/String;
 	public static final field IMAGE_INPUT_UNSUPPORTED Ljava/lang/String;
 	public static final field INSTANCE Lcc/noharry/agent/TurnErrorCodes;
 	public static final field INTERRUPTED Ljava/lang/String;
@@ -883,6 +906,24 @@ public final class cc/noharry/agent/TurnErrorCodes {
 	public static final field THREAD_BUSY Ljava/lang/String;
 	public static final field THREAD_DELETED Ljava/lang/String;
 	public static final field TURN_FAILED Ljava/lang/String;
+	public static final field TURN_SUPERSEDED Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/TurnHandle {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/TurnHandle;
+	public static synthetic fun copy$default (Lcc/noharry/agent/TurnHandle;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/TurnHandle;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExecutionId ()Ljava/lang/String;
+	public final fun getGeneration ()J
+	public final fun getThreadId ()Ljava/lang/String;
+	public final fun getTurnId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class cc/noharry/agent/TurnInput {
@@ -3046,6 +3087,7 @@ public final class cc/noharry/agent/spi/SessionJson$Text : cc/noharry/agent/spi/
 public final class cc/noharry/agent/spi/SessionRunConflictPolicy : java/lang/Enum {
 	public static final field CANCEL_AND_REPLACE Lcc/noharry/agent/spi/SessionRunConflictPolicy;
 	public static final field QUEUE_NEW Lcc/noharry/agent/spi/SessionRunConflictPolicy;
+	public static final field REPLACE_LATEST Lcc/noharry/agent/spi/SessionRunConflictPolicy;
 	public static final field RESUME_CURRENT Lcc/noharry/agent/spi/SessionRunConflictPolicy;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/spi/SessionRunConflictPolicy;

@@ -530,7 +530,8 @@ internal class DefaultAgentRuntime(
     }
 
     private suspend fun FlowCollector<AgentEvent>.emitReplaceOwnerOrContinue(request: AgentRequest, runId: String): Boolean {
-        if (request.sessionRunConflictPolicy != SessionRunConflictPolicy.CANCEL_AND_REPLACE) {
+        val policy = request.sessionRunConflictPolicy
+        if (policy != SessionRunConflictPolicy.CANCEL_AND_REPLACE && policy != SessionRunConflictPolicy.REPLACE_LATEST) {
             return true
         }
         val replaceBlocker = sessionAdmission.replaceWaitingOwner(request.sessionId)

@@ -39,4 +39,8 @@ object TurnErrorCodes {
     const val CONFIRMATION_DENIED = "CONFIRMATION_DENIED"
     /** A pending tool approval was canceled without executing the tool. */
     const val CONFIRMATION_CANCELLED = "CONFIRMATION_CANCELLED"
+    /** A queued turn was superseded by a newer replacing turn on the same thread. */
+    const val TURN_SUPERSEDED = "TURN_SUPERSEDED"
+    /** The thread handle or expected generation no longer matches the thread's current generation. */
+    const val GENERATION_MISMATCH = "GENERATION_MISMATCH"
 }

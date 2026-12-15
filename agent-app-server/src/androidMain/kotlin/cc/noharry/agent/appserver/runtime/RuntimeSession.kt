@@ -30,6 +30,7 @@ internal object RuntimeSession {
     private val trajectoryNotifications = UiObserverDispatcher(scope, ::notifyChanged)
     private val transcript = TranscriptStore()
     private val recordedAdmission = RecordedTurnAdmission()
+    private val pendingSubmissions = PendingTurnSubmissions()
     private val pendingRecordedThreads = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.atomic.AtomicInteger>()
     private var config: ProviderConfig? = null
     private var provider: ModelProvider = ModelProvider.OPENAI
@@ -194,8 +195,10 @@ internal object RuntimeSession {
         forgetSessionContinuity(id)
     }
 
-    private suspend fun deleteSessionData(app: Context, id: String): SessionDeletionResult =
-        deleteConversationData(app, id, trajectoryRepository(app), runner::deleteActiveSession, sessionCoordinator::deleteSession)
+    private suspend fun deleteSessionData(app: Context, id: String): SessionDeletionResult {
+        pendingSubmissions.cancelForThread(id)
+        return deleteConversationData(app, id, trajectoryRepository(app), runner::deleteActiveSession, sessionCoordinator::deleteSession)
+    }
 
     /**
      * Stops every active run, deletes sessions / memory workspace / evidence logs / EventLog
@@ -801,44 +804,60 @@ internal object RuntimeSession {
     }
 
     fun submitTextReplacingRun(context: Context, rawText: String, backend: String?, stream: String? = null) {
-        val appContext = context.applicationContext
-        scope.launch {
-            if (runner.isRunning) runner.stopRun()
-            // Only spoken input replaces a run this way (the ASR port, a voice turn that drops the task).
-            submitText(appContext, rawText, backend, stream, spoken = true)
-        }
+        submitTextReplacingRunWithReceipt(context, rawText, backend, stream)
     }
+
+    fun submitTextReplacingRunWithReceipt(context: Context, rawText: String, backend: String?, stream: String? = null): TurnSubmissionReceipt? {
+        val text = rawText.trim()
+        if (text.isEmpty()) return null
+        val receipt = TurnSubmissionReceipt(sessionCoordinator.activeSessionId, SpokenRuns.next(), sessionCoordinator.generation())
+        pendingSubmissions.cancelForThread(receipt.threadId)
+        val job = launchSubmission(context.applicationContext, text, backend, stream, modelText = null, receipt = receipt, replaceActive = true)
+        pendingSubmissions.register(receipt, job)
+        return receipt
+    }
+
     /** [modelText], when given, is what the model reads instead of [rawText], which the transcript and overlay show. */
     fun submitText(
-        context: Context,
-        rawText: String,
-        backend: String?,
-        stream: String? = null,
-        spoken: Boolean = false,
-        modelText: String? = null,
-    ): Job {
+        context: Context, rawText: String, backend: String?, stream: String? = null, spoken: Boolean = false, modelText: String? = null,
+    ): Job = submitTextJob(context, rawText, backend, stream, spoken, modelText)?.second ?: scope.launch {}
+
+    fun submitTextWithReceipt(
+        context: Context, rawText: String, backend: String?, stream: String? = null, spoken: Boolean = false, modelText: String? = null,
+    ): TurnSubmissionReceipt? = submitTextJob(context, rawText, backend, stream, spoken, modelText)?.first
+
+    fun stopTurn(receipt: TurnSubmissionReceipt? = null): Boolean =
+        stopTurnSubmission(receipt, sessionCoordinator, pendingSubmissions, runner)
+
+    private fun submitTextJob(
+        context: Context, rawText: String, backend: String?, stream: String?, spoken: Boolean, modelText: String?,
+    ): Pair<TurnSubmissionReceipt, Job>? {
         val text = rawText.trim()
-        if (text.isEmpty()) return scope.launch {}
-        val targetSessionId = sessionCoordinator.activeSessionId
-        sessionCoordinator.beginSubmitting(targetSessionId)
-        return scope.launch {
-            try {
-                prepareExecutionConfiguration(context.applicationContext)
-                when (backend?.lowercase()) {
-                    BACKEND_LIVE, LEGACY_BACKEND_LIVE_ALIAS -> selectBackend(simulated = false)
-                }
-                when (stream?.lowercase()) {
-                    "1", "true" -> { streamEnabled = true; transcript.appendStatus("Stream forced on") }
-                    "0", "false" -> { streamEnabled = false; transcript.appendStatus("Stream forced off") }
-                }
-                // A run started on the device itself: the plugins hear it (one may take the focus back from another agent's task).
-                AppHost.additions.localTurnStarted()
-                val intake = if (spoken) RunIntake(SpokenRuns.next(), sessionId = targetSessionId) else null
-                runner.start(context.applicationContext, text, intake, modelText, targetSessionId = targetSessionId)
-            } finally {
-                sessionCoordinator.endSubmitting(targetSessionId)
-                trajectoryRepository?.releaseInactiveSoon()
-            }
+        if (text.isEmpty()) return null
+        val turnId = if (spoken) SpokenRuns.next() else RequestIds.next("debug")
+        val receipt = TurnSubmissionReceipt(sessionCoordinator.activeSessionId, turnId, sessionCoordinator.generation())
+        val job = launchSubmission(context.applicationContext, text, backend, stream, modelText, receipt, replaceActive = false)
+        pendingSubmissions.register(receipt, job)
+        return receipt to job
+    }
+
+    private fun launchSubmission(
+        appContext: Context, text: String, backend: String?, stream: String?, modelText: String?,
+        receipt: TurnSubmissionReceipt, replaceActive: Boolean,
+    ): Job = launchTurnSubmission(
+        scope, sessionCoordinator, runner, appContext, text, modelText, receipt, replaceActive,
+        prepare = { prepareExecutionConfiguration(appContext) },
+        applyFlags = { applySubmissionFlags(backend, stream) },
+        onFinally = { trajectoryRepository?.releaseInactiveSoon() },
+    )
+
+    private fun applySubmissionFlags(backend: String?, stream: String?) {
+        when (backend?.lowercase()) {
+            BACKEND_LIVE, LEGACY_BACKEND_LIVE_ALIAS -> selectBackend(simulated = false)
+        }
+        when (stream?.lowercase()) {
+            "1", "true" -> { streamEnabled = true; transcript.appendStatus("Stream forced on") }
+            "0", "false" -> { streamEnabled = false; transcript.appendStatus("Stream forced off") }
         }
     }
     private suspend fun prepareExecutionConfiguration(context: Context) {
@@ -862,6 +881,7 @@ internal object RuntimeSession {
     /** Test reset and clear release the old root's gateway before another context or store is admitted. */
     internal fun forgetStoreForTests() {
         recordedAdmission.invalidate()
+        pendingSubmissions.clear()
         pendingRecordedThreads.clear()
         sessionCoordinator.invalidate()
         config = null

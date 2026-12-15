@@ -32,5 +32,6 @@ internal fun answerRoute(result: SteerResult, selected: Boolean, running: Boolea
             else -> AnswerRoute.Silent
         }
         SteerResult.QUESTION_NOT_FOUND -> if (ownsRun) AnswerRoute.Failed("QUESTION_NOT_FOUND") else AnswerRoute.Silent
-        SteerResult.EMPTY_INPUT, SteerResult.QUEUE_FULL, SteerResult.REQUEST_ID_CONFLICT -> if (ownsRun) AnswerRoute.Failed(result.name) else AnswerRoute.Silent
+        SteerResult.EMPTY_INPUT, SteerResult.QUEUE_FULL, SteerResult.REQUEST_ID_CONFLICT, SteerResult.TURN_MISMATCH ->
+            if (ownsRun) AnswerRoute.Failed(result.name) else AnswerRoute.Silent
     }

@@ -67,7 +67,11 @@ data class TurnOptions(
     val turnId: String? = null,
     val model: ModelRef? = null,
     val currentStateKeys: Set<String> = emptySet(),
-    /** Null and QUEUE_NEW queue behind the active turn; RESUME_CURRENT fails with THREAD_BUSY; CANCEL_AND_REPLACE interrupts it. */
+    /**
+     * Null and QUEUE_NEW queue behind the active turn; RESUME_CURRENT fails with THREAD_BUSY;
+     * CANCEL_AND_REPLACE atomically admits and interrupts the active turn;
+     * REPLACE_LATEST atomically supersedes queued turns on the same thread and interrupts the active turn.
+     */
     val onConflict: SessionRunConflictPolicy? = null,
     val approvalPolicy: ApprovalPolicy? = null,
     /** The host's kind of turn (`"report"`, `"plan"`, `"scheduled"`...), kept with the turn in the thread's log. */

@@ -27,11 +27,24 @@ data class RecordedTurn(
     val error: TurnError? = null,
     val turnId: String? = null,
     val usage: List<SideUsage> = emptyList(),
+    val expectedGeneration: Long? = null,
 ) {
+    constructor(
+        shown: String,
+        reply: String,
+        tag: String,
+        forModel: String?,
+        status: TurnStatus,
+        error: TurnError?,
+        turnId: String?,
+        usage: List<SideUsage>,
+    ) : this(shown, reply, tag, forModel, status, error, turnId, usage, expectedGeneration = null)
+
     init {
         require(status != TurnStatus.WAITING_FOR_ANSWER) { "A recorded turn does not wait for an answer." }
         require(status != TurnStatus.FAILED || error != null) { "A failed recorded turn has its error." }
         require(turnId == null || turnId.isNotBlank()) { "A turn id is not blank." }
+        require(expectedGeneration == null || expectedGeneration >= 0L) { "Expected generation must not be negative." }
     }
 }
 

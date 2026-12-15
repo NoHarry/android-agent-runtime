@@ -851,6 +851,9 @@ internal class RuntimeSessionRunner(
     /** Whether [sessionId] has a run going on, which keeps its transcript loaded when it is not on screen. */
     internal fun isRunningIn(sessionId: String): Boolean = registry.get(sessionId)?.isJobActive == true
 
+    /** Whether [sessionId] is actively running the exact [runId]. */
+    internal fun isRunningExact(sessionId: String, runId: String): Boolean = registry.getExact(sessionId, runId)?.isJobActive == true
+
     private fun refreshUsageView(runScope: RuntimeRunScope, delta: TokenDelta) {
         val record = registry.getExact(runScope.sessionId, runScope.requestId) ?: return
         record.tokenUsage = TokenUsageState().plus(delta).copy(requestCount = record.tokenUsage.requestCount + 1)

@@ -32,8 +32,8 @@ internal class DefaultAgentThread(
     private val initial: ThreadRecord,
 ) : AgentThread {
     override val id = initial.id
+    override val generation: Long = initial.generation
     private val execution = runtime.coordination.slot(id)
-    private val generation = initial.generation
     private var active: ActiveThreadTurn?
         get() = execution.active?.takeIf { it.generation == generation }
         set(value) { execution.active = value }
@@ -91,9 +91,8 @@ internal class DefaultAgentThread(
             runtime.checkOpen()
             checkCurrent()
             finished(turnId)?.let { onTerminal(it); replay(it); return@channelFlow }
-            if (options.onConflict == SessionRunConflictPolicy.CANCEL_AND_REPLACE) interrupt()
-            val busyPolicy = options.onConflict == SessionRunConflictPolicy.RESUME_CURRENT && active?.id != turnId
-            when (val admitted = runtime.admission.enter(runtime, id, generation, busyPolicy)) {
+            val admitted = runtime.admission.enter(runtime, id, generation, options.onConflict, turnId)
+            when (admitted) {
                 is ThreadAdmissionResult.Granted -> collectAdmitted(snapshotInput, options, turnId, admitted.ticket, onTerminal)
                 is ThreadAdmissionResult.Rejected -> reject(turnId, admitted)
             }
@@ -111,7 +110,13 @@ internal class DefaultAgentThread(
     private suspend fun ProducerScope<ThreadEvent>.collectAdmitted(
         input: TurnInput, options: TurnOptions, turnId: String, ticket: ThreadTicket, onTerminal: (TurnResult) -> Unit,
     ) {
-        val completed = try { collectTurn(input, options, turnId) } finally { runtime.admission.release(ticket) }
+        var activeTurn: ActiveThreadTurn? = null
+        val completed = try {
+            collectTurn(input, options, turnId, ticket) { activeTurn = it }
+        } finally {
+            runtime.admission.release(ticket)
+            activeTurn?.done?.complete(Unit)
+        }
         onTerminal(completed.result)
         if (completed.mailbox == null) replay(completed.result)
         else try {
@@ -123,13 +128,19 @@ internal class DefaultAgentThread(
         currentCoroutineContext().ensureActive()
     }
 
-    private suspend fun ProducerScope<ThreadEvent>.collectTurn(input: TurnInput, options: TurnOptions, turnId: String): FinishedThreadTurn {
+    private suspend fun ProducerScope<ThreadEvent>.collectTurn(
+        input: TurnInput,
+        options: TurnOptions,
+        turnId: String,
+        ticket: ThreadTicket,
+        onTurnInstalled: (ActiveThreadTurn) -> Unit,
+    ): FinishedThreadTurn {
         stoppedBeforeExecution(turnId)?.let { return it }
         val previous = try { finished(turnId) } catch (error: IllegalStateException) {
             stoppedBeforeExecution(turnId)?.let { return it }
             throw error
         }
-        return if (previous != null) FinishedThreadTurn(previous) else execute(input, options, turnId)
+        return if (previous != null) FinishedThreadTurn(previous) else execute(input, options, turnId, ticket, onTurnInstalled)
     }
 
     /** A granted ticket can be invalidated before its continuation installs the active execution. */
@@ -145,10 +156,16 @@ internal class DefaultAgentThread(
     /** A turn its thread's queue refused: it never reached the log, so it has no items. */
     private suspend fun ProducerScope<ThreadEvent>.reject(turnId: String, rejection: ThreadAdmissionResult.Rejected) {
         send(ThreadEvent.TurnStarted(id, turnId))
-        send(ThreadEvent.TurnFailed(turnId, TurnError(rejection.code, rejection.message, true)))
+        send(ThreadEvent.TurnFailed(turnId, TurnError(rejection.code, rejection.message, rejection.recoverable)))
     }
 
-    private suspend fun ProducerScope<ThreadEvent>.execute(input: TurnInput, options: TurnOptions, turnId: String): FinishedThreadTurn {
+    private suspend fun ProducerScope<ThreadEvent>.execute(
+        input: TurnInput,
+        options: TurnOptions,
+        turnId: String,
+        ticket: ThreadTicket,
+        onTurnInstalled: (ActiveThreadTurn) -> Unit,
+    ): FinishedThreadTurn {
         val mailbox = ThreadEventMailbox(this)
         val turn = ActiveThreadTurn(turnId, defaults, runtime, generation, input.origin).also {
             it.approvalState.policy = options.approvalPolicy ?: defaults.approvalPolicy ?: ApprovalPolicy.ASK
@@ -166,7 +183,12 @@ internal class DefaultAgentThread(
         turn.job = job
         val stopped = synchronized(runtime.coordination.lock) {
             stoppedBeforeExecution(turnId)?.also { mailbox.close() }
-                ?: run { active = turn; null }
+                ?: run {
+                    active = turn
+                    onTurnInstalled(turn)
+                    if (ticket.cancelledBeforeStart) turn.cancel()
+                    null
+                }
         }
         if (stopped != null) {
             job.cancel()
@@ -184,7 +206,7 @@ internal class DefaultAgentThread(
             throw failure
         } finally {
             withContext(NonCancellable) { if (!job.isCompleted) turn.cancel(); job.join() }
-            active = null
+            synchronized(runtime.coordination.lock) { if (execution.active === turn) active = null }
             withContext(NonCancellable + Dispatchers.IO) { runtime.leaveLog(id) }
         }
     }
@@ -199,7 +221,7 @@ internal class DefaultAgentThread(
         turn.finalizing = true
         val end = turn.end ?: turn.cancellation?.let { TurnEnd(if (it.code == "INTERRUPTED") TurnStatus.INTERRUPTED else TurnStatus.FAILED, "", it) }
             ?: TurnEnd(TurnStatus.FAILED, "", TurnError("MISSING_TURN_RESULT", "The model stopped without completing the turn."))
-        live.begin(id, opened = turn.log?.spanOpen() == true)
+        live.begin(id, opened = turn.log?.spanOpen() == true, handle = turn.handle(id))
         if (!isCurrent()) return live.ended(end).failed(TurnError("THREAD_DELETED", "The thread was deleted."))
         val unlogged = turn.log?.let { log ->
             try {
@@ -243,7 +265,7 @@ internal class DefaultAgentThread(
             }
             val span = openSpan(turn, log, record, request, input, resolved, options) ?: return
             // F10: the span and its input are durable before the turn is told started.
-            live.begin(id, opened = true)
+            live.begin(id, opened = true, handle = turn.handle(id))
             runtime.engine.runThread(request, span) { pending -> approve(turn, pending) }.collect { event ->
                 accept(turn, event)
                 // Bounds what the turn queues for a slow collector: the run goes on once its buffer took the events.
@@ -409,26 +431,71 @@ internal class DefaultAgentThread(
         checkCurrent()
         if (text.isBlank()) return SteerResult.EMPTY_INPUT
         val answering = options.answering
-        val turn = active ?: return if (answering == null) SteerResult.NOT_RUNNING else SteerResult.QUESTION_NOT_FOUND
+        val turn = synchronized(runtime.coordination.lock) {
+            val current = active ?: return if (answering == null) SteerResult.NOT_RUNNING else SteerResult.QUESTION_NOT_FOUND
+            val expectedTurnId = options.expectedTurnId
+            val expectedHandle = options.expectedHandle
+            if (expectedTurnId != null && current.id != expectedTurnId) return SteerResult.TURN_MISMATCH
+            if (expectedHandle != null && !current.matches(id, expectedHandle)) return SteerResult.TURN_MISMATCH
+            current
+        }
         val question = answering?.let { target -> turn.live?.openQuestion(target) }
         if (answering != null && question == null) return SteerResult.QUESTION_NOT_FOUND
         val questionId = question?.let { turn.log?.questionId(it.id) ?: return SteerResult.QUESTION_NOT_FOUND }
         val requestId = options.requestId ?: UUID.randomUUID().toString()
         options.shown?.let { turn.steeringShown.putIfAbsent(requestId, it) }
-        val result = turn.postInput(PostUserInputRequest(turn.executionId, requestId, text, id, questionId, options.origin))
-        return when (result) {
-            PostUserInputResult.Accepted, PostUserInputResult.Duplicate -> SteerResult.ACCEPTED
-            is PostUserInputResult.Rejected -> when (result.code) {
-                "INPUT_LIMIT" -> SteerResult.QUEUE_FULL
-                "QUESTION_NOT_FOUND", "QUESTION_ALREADY_ANSWERED" -> SteerResult.QUESTION_NOT_FOUND
-                "REQUEST_ID_CONFLICT" -> SteerResult.REQUEST_ID_CONFLICT
-                else -> SteerResult.NOT_RUNNING
-            }
+        return mapSteerResult(turn.postInput(PostUserInputRequest(turn.executionId, requestId, text, id, questionId, options.origin)))
+    }
+
+    private fun mapSteerResult(result: PostUserInputResult): SteerResult = when (result) {
+        PostUserInputResult.Accepted, PostUserInputResult.Duplicate -> SteerResult.ACCEPTED
+        is PostUserInputResult.Rejected -> when (result.code) {
+            "INPUT_LIMIT" -> SteerResult.QUEUE_FULL
+            "QUESTION_NOT_FOUND", "QUESTION_ALREADY_ANSWERED" -> SteerResult.QUESTION_NOT_FOUND
+            "REQUEST_ID_CONFLICT" -> SteerResult.REQUEST_ID_CONFLICT
             else -> SteerResult.NOT_RUNNING
         }
+        else -> SteerResult.NOT_RUNNING
     }
 
     override suspend fun interrupt() { checkCurrent(); active?.cancel() }
+
+    override suspend fun activeTurnHandle(): TurnHandle? = synchronized(runtime.coordination.lock) {
+        if (!runtime.isCurrent(id, generation)) null else active?.handle(id)
+    }
+
+    override suspend fun interrupt(handle: TurnHandle): Boolean {
+        checkCurrent()
+        val target = synchronized(runtime.coordination.lock) {
+            active?.takeIf { it.matches(id, handle) }
+        } ?: return false
+        target.cancel()
+        return true
+    }
+
+    override suspend fun cancelAndJoin(handle: TurnHandle?): Boolean {
+        checkCurrent()
+        checkNotInsideOwnTurn()
+        val target = synchronized(runtime.coordination.lock) {
+            val current = active ?: return@synchronized null
+            if (handle == null || current.matches(id, handle)) current else null
+        } ?: return false
+        target.cancel()
+        target.job?.join()
+        target.done.await()
+        return true
+    }
+
+    private suspend fun checkNotInsideOwnTurn() {
+        val context = currentCoroutineContext()
+        val owns = context[ThreadExecutionContext]?.ownsActiveTurn(runtime.coordination, id) == true
+        val call = context[cc.noharry.agent.runtime.log.ToolCallElement]
+        val inToolCall = call != null && call.logs === runtime.logs.logs && call.threadId == id
+        check(!owns && !inToolCall) {
+            "${TurnErrorCodes.THREAD_BUSY}: cannot cancelAndJoin a thread from inside its own active turn."
+        }
+    }
+
     internal fun cancel() { active?.takeIf { it.owner === runtime }?.cancel() }
     override suspend fun status(): ThreadStatus {
         checkCurrent()

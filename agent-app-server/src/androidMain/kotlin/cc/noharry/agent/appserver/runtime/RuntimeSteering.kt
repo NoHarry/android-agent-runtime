@@ -33,6 +33,7 @@ internal suspend fun postRuntimeSteering(
         SteerResult.EMPTY_INPUT -> SteeringPostUiResult("Input rejected", SteeringTranscript.Error("Input", "EMPTY_INPUT"))
         SteerResult.QUEUE_FULL -> SteeringPostUiResult("Input rejected", SteeringTranscript.Error("Input", "QUEUE_FULL"))
         SteerResult.REQUEST_ID_CONFLICT -> SteeringPostUiResult("Input rejected", SteeringTranscript.Error("Input", "REQUEST_ID_CONFLICT"))
+        SteerResult.TURN_MISMATCH -> SteeringPostUiResult("Input rejected", SteeringTranscript.Error("Input", "TURN_MISMATCH"))
     }
 } catch (cancelled: kotlinx.coroutines.CancellationException) {
     throw cancelled

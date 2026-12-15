@@ -12,7 +12,13 @@ import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
  * Persisted items remain available through AgentThread.items after cancellation.
  */
 sealed interface ThreadEvent {
-    data class TurnStarted(val threadId: String, val turnId: String) : ThreadEvent
+    data class TurnStarted(
+        val threadId: String,
+        val turnId: String,
+        val handle: TurnHandle? = null,
+    ) : ThreadEvent {
+        constructor(threadId: String, turnId: String) : this(threadId, turnId, handle = null)
+    }
     data class ItemStarted(val item: ThreadItem) : ThreadEvent
     data class ItemDelta(
         val itemId: String,

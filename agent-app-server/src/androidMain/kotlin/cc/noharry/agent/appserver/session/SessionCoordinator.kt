@@ -83,6 +83,7 @@ internal class SessionCoordinator(
         ensureReady(context)
     }
 
+    internal fun generation(): Long = fields.generation.get()
     internal fun isAdmitted(sessionId: String): Boolean = sessionId in fields.admittedSessionIds
     suspend fun ensureReady(
         context: Context,

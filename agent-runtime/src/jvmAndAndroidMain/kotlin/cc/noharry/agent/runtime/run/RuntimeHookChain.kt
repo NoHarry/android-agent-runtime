@@ -2,6 +2,7 @@
 
 package cc.noharry.agent.runtime.run
 
+import cc.noharry.agent.runtime.thread.ThreadExecutionContext
 import cc.noharry.agent.spi.HookContext
 import cc.noharry.agent.spi.HookDecision
 import cc.noharry.agent.spi.HookFailurePolicy
@@ -24,6 +25,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -368,7 +370,8 @@ internal class RuntimeHookChain(
         if (currentHook is PolicyHookAdapter) {
             withTimeout(timeoutMillis) { currentHook.onPreToolUse(call, context, arguments) }
         } else {
-            val deferred = observationScope.async(Dispatchers.IO) { currentHook.onPreToolUse(call, context) }
+            val execContext = currentCoroutineContext()[ThreadExecutionContext] ?: EmptyCoroutineContext
+            val deferred = observationScope.async(Dispatchers.IO + execContext) { currentHook.onPreToolUse(call, context) }
             try {
                 withTimeout(timeoutMillis) { deferred.await() }
             } finally {
@@ -403,7 +406,8 @@ internal class RuntimeHookChain(
     ) {
         val startedNanos = System.nanoTime()
         val done = if (allowHeadStart) CountDownLatch(1) else null
-        val deferred = launchHookDeferred(ownerJob, done) { registration.hook.block() }
+        val execContext = currentCoroutineContext()[ThreadExecutionContext] ?: EmptyCoroutineContext
+        val deferred = launchHookDeferred(ownerJob, done, execContext) { registration.hook.block() }
         val (status, errorType) = awaitHookDeferred(deferred, done, registration.timeoutMillis, startedNanos)
         emitObservation(
             HookObservationRecord(
@@ -424,9 +428,10 @@ internal class RuntimeHookChain(
     private fun launchHookDeferred(
         ownerJob: Job?,
         done: CountDownLatch?,
+        execContext: CoroutineContext,
         block: suspend () -> Unit,
     ): Deferred<Unit> =
-        observationScope.async(Dispatchers.IO) {
+        observationScope.async(Dispatchers.IO + execContext) {
             val selfJob = ownerJob ?: coroutineContext[Job]
             withContext(activeHookJob.asContextElement(selfJob)) {
                 try {

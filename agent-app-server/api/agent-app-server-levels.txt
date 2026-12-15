@@ -567,6 +567,7 @@ cc.noharry.agent.appserver.server.Speech.preview | plugin | android | fun previe
 cc.noharry.agent.appserver.server.Speech.silence | plugin | android | fun silence()
 cc.noharry.agent.appserver.server.Speech.speaking | plugin | android | val speaking: Boolean
 cc.noharry.agent.appserver.server.TranscriptRow | plugin | android | data class TranscriptRow(val role: TranscriptRole, val text: String, val title: String? = null)
+cc.noharry.agent.appserver.server.TurnSubmissionReceipt | plugin | android | data class TurnSubmissionReceipt( val threadId: String, val turnId: String, val generation: Long, )
 cc.noharry.agent.appserver.server.Turns | plugin | android | interface Turns
 cc.noharry.agent.appserver.server.Turns.checkHostedSearch | plugin | android | fun checkHostedSearch(text: String, stream: Boolean = false)
 cc.noharry.agent.appserver.server.Turns.newConversation | plugin | android | fun newConversation()
@@ -576,9 +577,12 @@ cc.noharry.agent.appserver.server.Turns.recentExchanges | plugin | android | sus
 cc.noharry.agent.appserver.server.Turns.record | plugin | android | fun record(words: String, reply: String, label: String, speak: Boolean = true, forModel: String? = null, usage: List<cc.noharry.agent.SideUsage> = emptyList())
 cc.noharry.agent.appserver.server.Turns.recordIn | plugin | android | fun recordIn(threadId: String, words: String, reply: String, label: String)
 cc.noharry.agent.appserver.server.Turns.replace | plugin | android | fun replace(text: String, live: Boolean = true, stream: Boolean? = null)
+cc.noharry.agent.appserver.server.Turns.replaceTurn | plugin | android | fun replaceTurn(text: String, live: Boolean = true, stream: Boolean? = null): TurnSubmissionReceipt?
 cc.noharry.agent.appserver.server.Turns.running | plugin | android | val running: Boolean
 cc.noharry.agent.appserver.server.Turns.start | plugin | android | fun start(text: String, spoken: Boolean = false, modelText: String? = null, live: Boolean = false, stream: Boolean? = null)
 cc.noharry.agent.appserver.server.Turns.stop | plugin | android | fun stop()
+cc.noharry.agent.appserver.server.Turns.stopTurn | plugin | android | fun stopTurn(receipt: TurnSubmissionReceipt? = null): Boolean
+cc.noharry.agent.appserver.server.Turns.submit | plugin | android | fun submit( text: String, spoken: Boolean = false, modelText: String? = null, live: Boolean = false, stream: Boolean? = null, ): TurnSubmissionReceipt?
 cc.noharry.agent.appserver.server.Turns.watch | plugin | android | fun watch(listener: (ServerState) -> Unit): () -> Unit
 cc.noharry.agent.appserver.server.coreModules | plugin | android | fun coreModules(app: Context): List<RouteModule>
 cc.noharry.agent.appserver.server.foregroundApp | plugin | android | fun foregroundApp(context: Context): ForegroundApp?

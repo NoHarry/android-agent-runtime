@@ -82,6 +82,17 @@ internal class ActiveThreadTurn(
     @Volatile var finalizing = false
     @Volatile var cancellation: TurnError? = null
         private set
+    /** Completed after span finalization, active-slot clearing, and admission release. */
+    val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+
+    fun handle(threadId: String): cc.noharry.agent.TurnHandle =
+        cc.noharry.agent.TurnHandle(threadId, id, executionId, generation)
+
+    fun matches(threadId: String, handle: cc.noharry.agent.TurnHandle): Boolean =
+        handle.threadId == threadId &&
+            handle.generation == generation &&
+            id == handle.turnId &&
+            executionId == handle.executionId
 
     /**
      * Posts steering input to the turn's run. An input the run accepts is durable in the turn's span (`input.received`)

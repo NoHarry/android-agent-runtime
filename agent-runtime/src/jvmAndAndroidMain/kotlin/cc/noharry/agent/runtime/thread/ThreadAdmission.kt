@@ -1,6 +1,8 @@
 package cc.noharry.agent.runtime.thread
 
+import cc.noharry.agent.TurnErrorCodes
 import cc.noharry.agent.kernel.core.state.SessionRunSchedulerConfig
+import cc.noharry.agent.spi.SessionRunConflictPolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 
@@ -19,35 +21,148 @@ internal class ThreadAdmission(
 
     fun unregister(owner: DefaultThreadRuntime) = synchronized(coordination.lock) {
         owners.remove(owner)
-        queued.filter { it.owner === owner }.forEach { rejectQueued(it, "RUNTIME_CLOSED", "Runtime is closed.") }
+        queued.filter { it.owner === owner }.forEach { rejectQueued(it, TurnErrorCodes.RUNTIME_CLOSED, "Runtime is closed.") }
         drain()
     }
 
     fun owners(): List<DefaultThreadRuntime> = synchronized(coordination.lock) { owners.keys.toList() }
 
-    suspend fun enter(owner: DefaultThreadRuntime, threadId: String, generation: Long, rejectBusy: Boolean): ThreadAdmissionResult {
-        val ticket = ThreadTicket(owner, threadId, generation)
-        synchronized(coordination.lock) { enqueue(ticket, rejectBusy) }
-        return try { ticket.result.await() } catch (cancelled: CancellationException) {
+    suspend fun enter(
+        owner: DefaultThreadRuntime,
+        threadId: String,
+        generation: Long,
+        policy: SessionRunConflictPolicy? = null,
+        turnId: String? = null,
+        expectedGeneration: Long? = null,
+    ): ThreadAdmissionResult {
+        val ticket = ThreadTicket(owner, threadId, generation, expectedGeneration)
+        val activeTurnToCancel = synchronized(coordination.lock) { enqueue(ticket, policy, turnId) }
+        activeTurnToCancel?.cancel()
+        return try {
+            ticket.result.await()
+        } catch (cancelled: CancellationException) {
             release(ticket)
             throw cancelled
         }
     }
 
-    private fun enqueue(ticket: ThreadTicket, rejectBusy: Boolean) {
+    private fun enqueue(
+        ticket: ThreadTicket,
+        policy: SessionRunConflictPolicy?,
+        turnId: String?,
+    ): ActiveThreadTurn? {
         val slot = coordination.slot(ticket.threadId)
-        val error = when {
-            ticket.owner !in owners -> rejected("RUNTIME_CLOSED", "Runtime is closed.")
-            slot.deleting || slot.generation != ticket.generation -> rejected("THREAD_DELETED", "Thread was deleted.")
-            rejectBusy && ticket.threadId in active -> rejected("THREAD_BUSY", "The thread already has an active turn. Use steer or queue another turn.")
-            canStart(ticket) -> null
-            queued.count { it.threadId == ticket.threadId } >= perThreadLimit() -> rejected("SESSION_QUEUE_FULL", "Thread turn queue is full.")
-            queued.size >= globalQueueLimit() -> rejected("RUNTIME_BUSY", "Runtime turn queue is full.")
-            else -> null
+        val error = validatePreconditions(ticket, slot, policy, turnId)
+        if (error != null) {
+            ticket.result.complete(error)
+            return null
         }
-        if (error != null) ticket.result.complete(error)
-        else if (canStart(ticket)) grant(ticket)
-        else queued += ticket
+        return when (policy) {
+            SessionRunConflictPolicy.REPLACE_LATEST -> enqueueReplaceLatest(ticket, slot)
+            SessionRunConflictPolicy.CANCEL_AND_REPLACE -> enqueueCancelAndReplace(ticket, slot)
+            SessionRunConflictPolicy.RESUME_CURRENT,
+            SessionRunConflictPolicy.QUEUE_NEW,
+            null,
+            -> {
+                enqueueStandard(ticket)
+                null
+            }
+        }
+    }
+
+    private fun validatePreconditions(
+        ticket: ThreadTicket,
+        slot: ThreadExecutionSlot,
+        policy: SessionRunConflictPolicy?,
+        turnId: String?,
+    ): ThreadAdmissionResult.Rejected? {
+        if (ticket.owner !in owners) return rejected(TurnErrorCodes.RUNTIME_CLOSED, "Runtime is closed.")
+        val expected = ticket.expectedGeneration
+        if (expected != null && (slot.deleting || slot.generation != expected || ticket.generation != expected)) {
+            return rejected(
+                TurnErrorCodes.GENERATION_MISMATCH,
+                "Thread generation $expected does not match current generation.",
+                recoverable = false,
+            )
+        }
+        if (slot.deleting || slot.generation != ticket.generation) {
+            return rejected(TurnErrorCodes.THREAD_DELETED, "Thread was deleted.")
+        }
+        if (policy == SessionRunConflictPolicy.RESUME_CURRENT && ticket.threadId in active) {
+            val current = slot.active?.takeIf { it.generation == ticket.generation }
+            if (turnId == null || current?.id != turnId) {
+                return rejected(
+                    TurnErrorCodes.THREAD_BUSY,
+                    "The thread already has an active turn. Use steer or queue another turn.",
+                )
+            }
+        }
+        return null
+    }
+
+    private fun enqueueStandard(ticket: ThreadTicket) {
+        when {
+            canStart(ticket) -> grant(ticket)
+            queued.count { it.threadId == ticket.threadId } >= perThreadLimit() ->
+                ticket.result.complete(rejected(TurnErrorCodes.SESSION_QUEUE_FULL, "Thread turn queue is full."))
+            queued.size >= globalQueueLimit() ->
+                ticket.result.complete(rejected(TurnErrorCodes.RUNTIME_BUSY, "Runtime turn queue is full."))
+            else -> queued += ticket
+        }
+    }
+
+    private fun enqueueCancelAndReplace(ticket: ThreadTicket, slot: ThreadExecutionSlot): ActiveThreadTurn? {
+        if (canStart(ticket)) {
+            grant(ticket)
+            return null
+        }
+        if (queued.count { it.threadId == ticket.threadId } >= perThreadLimit()) {
+            ticket.result.complete(rejected(TurnErrorCodes.SESSION_QUEUE_FULL, "Thread turn queue is full."))
+            return null
+        }
+        if (queued.size >= globalQueueLimit()) {
+            ticket.result.complete(rejected(TurnErrorCodes.RUNTIME_BUSY, "Runtime turn queue is full."))
+            return null
+        }
+        queued += ticket
+        return cancelActiveFor(ticket, slot)
+    }
+
+    private fun enqueueReplaceLatest(ticket: ThreadTicket, slot: ThreadExecutionSlot): ActiveThreadTurn? {
+        val evictable = queued.filter { it.threadId == ticket.threadId }
+        val firstEvictedIndex = queued.indexOfFirst { it.threadId == ticket.threadId }
+        val effectiveGlobalQueued = queued.size - evictable.size
+        val canStartNow = canStart(ticket)
+        if (!canStartNow) {
+            if (perThreadLimit() <= 0) {
+                ticket.result.complete(rejected(TurnErrorCodes.SESSION_QUEUE_FULL, "Thread turn queue is full."))
+                return null
+            }
+            if (effectiveGlobalQueued >= globalQueueLimit()) {
+                ticket.result.complete(rejected(TurnErrorCodes.RUNTIME_BUSY, "Runtime turn queue is full."))
+                return null
+            }
+        }
+        evictable.forEach { old ->
+            rejectQueued(old, TurnErrorCodes.TURN_SUPERSEDED, "Turn was superseded by a newer request.", recoverable = false)
+        }
+        if (canStartNow) {
+            grant(ticket)
+            return null
+        }
+        val insertAt = when {
+            ticket.threadId in active -> 0
+            firstEvictedIndex >= 0 -> firstEvictedIndex.coerceAtMost(queued.size)
+            else -> queued.size
+        }
+        queued.add(insertAt, ticket)
+        return cancelActiveFor(ticket, slot)
+    }
+
+    private fun cancelActiveFor(ticket: ThreadTicket, slot: ThreadExecutionSlot): ActiveThreadTurn? {
+        val activeTicket = active[ticket.threadId] ?: return null
+        activeTicket.cancelledBeforeStart = true
+        return slot.active?.takeIf { it.generation == ticket.generation }
     }
 
     fun release(ticket: ThreadTicket) = synchronized(coordination.lock) {
@@ -60,7 +175,18 @@ internal class ThreadAdmission(
     }
 
     fun invalidate(threadId: String): CompletableDeferred<Unit> = synchronized(coordination.lock) {
-        queued.filter { it.threadId == threadId }.forEach { rejectQueued(it, "THREAD_DELETED", "Thread was deleted.") }
+        queued.filter { it.threadId == threadId }.forEach { ticket ->
+            if (ticket.expectedGeneration != null) {
+                rejectQueued(
+                    ticket,
+                    TurnErrorCodes.GENERATION_MISMATCH,
+                    "Thread generation ${ticket.expectedGeneration} does not match current generation.",
+                    recoverable = false,
+                )
+            } else {
+                rejectQueued(ticket, TurnErrorCodes.THREAD_DELETED, "Thread was deleted.")
+            }
+        }
         if (threadId !in active) CompletableDeferred(Unit)
         else drains.getOrPut(threadId) { CompletableDeferred() }
     }
@@ -79,9 +205,9 @@ internal class ThreadAdmission(
         drain()
     }
 
-    private fun rejectQueued(ticket: ThreadTicket, code: String, message: String) {
+    private fun rejectQueued(ticket: ThreadTicket, code: String, message: String, recoverable: Boolean = true) {
         queued.remove(ticket)
-        ticket.result.complete(rejected(code, message))
+        ticket.result.complete(rejected(code, message, recoverable))
     }
 
     private fun drain() {
@@ -105,14 +231,21 @@ internal class ThreadAdmission(
     private fun activeLimit(): Int = owners.values.minOfOrNull { it.maxActiveSessions } ?: 0
     private fun perThreadLimit(): Int = owners.values.minOf { it.maxQueuedRunsPerSession }
     private fun globalQueueLimit(): Int = owners.values.minOf { it.maxQueuedRunsGlobal }
-    private fun rejected(code: String, message: String) = ThreadAdmissionResult.Rejected(code, message)
+    private fun rejected(code: String, message: String, recoverable: Boolean = true) =
+        ThreadAdmissionResult.Rejected(code, message, recoverable)
 }
 
-internal class ThreadTicket(val owner: DefaultThreadRuntime, val threadId: String, val generation: Long) {
+internal class ThreadTicket(
+    val owner: DefaultThreadRuntime,
+    val threadId: String,
+    val generation: Long,
+    val expectedGeneration: Long? = null,
+) {
     val result = CompletableDeferred<ThreadAdmissionResult>()
+    @Volatile var cancelledBeforeStart: Boolean = false
 }
 
 internal sealed interface ThreadAdmissionResult {
     data class Granted(val ticket: ThreadTicket) : ThreadAdmissionResult
-    data class Rejected(val code: String, val message: String) : ThreadAdmissionResult
+    data class Rejected(val code: String, val message: String, val recoverable: Boolean = true) : ThreadAdmissionResult
 }

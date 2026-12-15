@@ -780,10 +780,11 @@ class AgentRuntimeBuilder {
     fun build(): cc.noharry.agent.AgentRuntime = build(requireModel = true)
 
     /**
-     * Builds the app server's long-lived store runtime, for reads, recorded turns, facts and usage without a model.
-     * A model turn still fails closed when none is configured. Call off the main thread, as with [build].
+     * Builds a model-free store and recording runtime synchronously, for reads, [AgentThread.record], facts, usage,
+     * and blobs without configuring a model. Model-backed turns fail closed when no model is configured. Call from a
+     * worker thread when storage is configured, or use [buildStoreAsync].
      */
-    @cc.noharry.agent.spi.InternalAgentRuntimeApi
+    @ExperimentalAgentRuntimeApi
     fun buildStore(): cc.noharry.agent.AgentRuntime = build(requireModel = false)
 
     private fun build(requireModel: Boolean): cc.noharry.agent.AgentRuntime {
@@ -867,6 +868,13 @@ class AgentRuntimeBuilder {
 
     /** Builds without configuration or storage I/O on the caller context. */
     suspend fun buildAsync(): cc.noharry.agent.AgentRuntime = withContext(Dispatchers.IO) { build() }
+
+    /**
+     * Builds a model-free store and recording runtime off the caller context, for reads, [AgentThread.record], facts,
+     * usage, and blobs without configuring a model.
+     */
+    @ExperimentalAgentRuntimeApi
+    suspend fun buildStoreAsync(): cc.noharry.agent.AgentRuntime = withContext(Dispatchers.IO) { buildStore() }
 
     internal fun registerWorkspace(ref: RuntimeWorkspaceRef, makeDefault: Boolean) {
         runtimeWorkspaces[ref.workspaceId] = ref

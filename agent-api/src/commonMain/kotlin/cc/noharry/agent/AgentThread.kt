@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.Flow
 /** A durable conversation. Collecting a turn's cold flow starts that turn exactly once. */
 interface AgentThread {
     val id: String
+    /** Current generation of this thread handle; increments if the thread is deleted and recreated. */
+    val generation: Long get() = 0L
     suspend fun run(input: TurnInput, options: TurnOptions = TurnOptions()): TurnResult
     fun runStreamed(input: TurnInput, options: TurnOptions = TurnOptions()): Flow<ThreadEvent>
     suspend fun run(text: String, options: TurnOptions = TurnOptions()): TurnResult = run(TurnInput.text(text), options)
@@ -27,6 +29,15 @@ interface AgentThread {
     suspend fun steer(text: String, options: SteerOptions): SteerResult
     /** Requests cancellation of the current turn; keep collecting to receive its interrupted terminal result. */
     suspend fun interrupt()
+    /** Returns the [TurnHandle] of the currently executing turn on this thread, or null when idle. */
+    suspend fun activeTurnHandle(): TurnHandle? = null
+    /** Requests cancellation only if [handle] matches the currently executing turn; returns true if matched and cancelled. */
+    suspend fun interrupt(handle: TurnHandle): Boolean = false
+    /**
+     * Requests cancellation of the current turn (or only [handle] when non-null) and waits until that execution
+     * finishes finalizing; returns true if a matching active turn was cancelled, false otherwise.
+     */
+    suspend fun cancelAndJoin(handle: TurnHandle? = null): Boolean = false
     suspend fun status(): ThreadStatus
     suspend fun pendingRequests(): List<PendingRequest>
     /**
@@ -90,17 +101,35 @@ interface AgentThread {
         throw UnsupportedOperationException("This thread has no projections.")
 }
 
+/** Immutable ownership token identifying one live execution of a turn on a specific thread generation. */
+data class TurnHandle(
+    val threadId: String,
+    val turnId: String,
+    val executionId: String,
+    val generation: Long,
+) {
+    init {
+        require(threadId.isNotBlank()) { "Thread id must not be blank" }
+        require(turnId.isNotBlank()) { "Turn id must not be blank" }
+        require(executionId.isNotBlank()) { "Execution id must not be blank" }
+        require(generation >= 0L) { "Generation must not be negative" }
+    }
+}
+
 /**
  * [requestId] identifies this input within the active turn and is echoed on [ThreadItem.UserMessage]. Repeating
  * the same id with different text or question returns REQUEST_ID_CONFLICT. Null creates an id automatically.
  * [answering] is a complete [Question.id]; null always means ordinary input, even with unanswered questions.
  * [shown] is the input as the person gave or saw it when it differs from the text the model gets, kept on the steering
  * item's [ThreadItem.UserMessage.shown].
+ * [expectedTurnId] and [expectedHandle], when non-null, require the active turn to match or return [SteerResult.TURN_MISMATCH].
  */
 data class SteerOptions(
     val requestId: String? = null,
     val answering: String? = null,
     val shown: String? = null,
+    val expectedTurnId: String? = null,
+    val expectedHandle: TurnHandle? = null,
     @property:ExperimentalAgentRuntimeApi
     val origin: InputOrigin?,
 ) {
@@ -108,9 +137,14 @@ data class SteerOptions(
         requestId: String? = null,
         answering: String? = null,
         shown: String? = null,
-    ) : this(requestId, answering, shown, origin = null)
+        expectedTurnId: String? = null,
+        expectedHandle: TurnHandle? = null,
+    ) : this(requestId, answering, shown, expectedTurnId, expectedHandle, origin = null)
 
-    init { require(requestId == null || requestId.isNotBlank()) { "Steering request id must not be blank" } }
+    init {
+        require(requestId == null || requestId.isNotBlank()) { "Steering request id must not be blank" }
+        require(expectedTurnId == null || expectedTurnId.isNotBlank()) { "Expected turn id must not be blank" }
+    }
 }
 
-enum class SteerResult { ACCEPTED, NOT_RUNNING, EMPTY_INPUT, QUEUE_FULL, QUESTION_NOT_FOUND, REQUEST_ID_CONFLICT }
+enum class SteerResult { ACCEPTED, NOT_RUNNING, EMPTY_INPUT, QUEUE_FULL, QUESTION_NOT_FOUND, REQUEST_ID_CONFLICT, TURN_MISMATCH }

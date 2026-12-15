@@ -304,6 +304,7 @@ internal class RuntimeSessionAdmissionCoordinator(
                     ?: genericWaitingBlocker(runId)
             SessionRunConflictPolicy.QUEUE_NEW,
             SessionRunConflictPolicy.CANCEL_AND_REPLACE,
+            SessionRunConflictPolicy.REPLACE_LATEST,
             -> null
         }
     }

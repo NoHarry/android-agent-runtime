@@ -7,6 +7,7 @@ import cc.noharry.agent.FactInput
 import cc.noharry.agent.RecordedTurn
 import cc.noharry.agent.SideUsage
 import cc.noharry.agent.ThreadOptions
+import cc.noharry.agent.TurnErrorCodes
 import cc.noharry.agent.TurnResult
 import cc.noharry.agent.UsageBucket
 import cc.noharry.agent.runtime.log.LocalDays
@@ -141,20 +142,42 @@ internal class ThreadLogAccess(
      * (`run.started{RECORDED}`, `user.message`, the `EXTERNAL` message, `usage.recorded`, `run.finished`) and committed
      * (F8); a turn its id names that ended before is returned as it ended.
      */
-    suspend fun record(thread: DefaultAgentThread, turn: RecordedTurn): TurnResult = writing(thread) {
-        checkNotFromItsOwnTurn(thread)
-        val turnId = turn.turnId ?: UUID.randomUUID().toString()
-        finished(thread, turnId)?.let { return@writing it }
-        val ticket = when (val admitted = runtime.admission.enter(runtime, thread.id, thread.handleGeneration, rejectBusy = false)) {
-            is ThreadAdmissionResult.Granted -> admitted.ticket
-            is ThreadAdmissionResult.Rejected -> throw IllegalStateException("${admitted.code}: ${admitted.message}")
-        }
-        try {
-            withContext(Dispatchers.IO) {
-                finished(thread, turnId) ?: recordAdmitted(thread, turn, turnId)
+    suspend fun record(thread: DefaultAgentThread, turn: RecordedTurn): TurnResult {
+        runtime.checkOpen()
+        checkExpectedGeneration(thread, turn.expectedGeneration)
+        return writing(thread) {
+            checkNotFromItsOwnTurn(thread)
+            val turnId = turn.turnId ?: UUID.randomUUID().toString()
+            finished(thread, turnId)?.let { return@writing it }
+            val admitted = runtime.admission.enter(
+                owner = runtime,
+                threadId = thread.id,
+                generation = thread.handleGeneration,
+                expectedGeneration = turn.expectedGeneration,
+            )
+            val ticket = when (admitted) {
+                is ThreadAdmissionResult.Granted -> admitted.ticket
+                is ThreadAdmissionResult.Rejected -> throw IllegalStateException("${admitted.code}: ${admitted.message}")
             }
-        } finally {
-            runtime.admission.release(ticket)
+            try {
+                checkExpectedGeneration(thread, turn.expectedGeneration)
+                withContext(Dispatchers.IO) {
+                    finished(thread, turnId) ?: recordAdmitted(thread, turn, turnId)
+                }
+            } finally {
+                runtime.admission.release(ticket)
+            }
+        }
+    }
+
+    private fun checkExpectedGeneration(thread: DefaultAgentThread, expectedGeneration: Long?) {
+        if (expectedGeneration == null) return
+        val matches = synchronized(runtime.coordination.lock) {
+            val slot = runtime.coordination.slot(thread.id)
+            !slot.deleting && slot.generation == expectedGeneration && thread.handleGeneration == expectedGeneration
+        }
+        check(matches) {
+            "${TurnErrorCodes.GENERATION_MISMATCH}: thread ${thread.id} generation does not match expected $expectedGeneration."
         }
     }
 
