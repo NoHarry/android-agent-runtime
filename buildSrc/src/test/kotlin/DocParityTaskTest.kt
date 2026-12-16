@@ -146,4 +146,17 @@ class DocParityTaskTest {
         assertTrue(DocParityTask.gitleaksPathProblems(listOf("tools/123.kt"), basic).isEmpty())
         assertEquals(1, DocParityTask.gitleaksPathProblems(listOf("tools/123Xkt"), basic).size)
     }
+
+    @Test
+    fun gitleaksRecognizesQuotedTomlPathKeys() {
+        val toml = """
+            [[rules.allowlists]]
+            "paths" = ['''^tools/keep\.kt$''', '''^tools/missing1\.kt$''']
+            [[rules.allowlists]]
+            'paths' = ['''^tools/missing2\.kt$''']
+        """.trimIndent()
+        val problems = DocParityTask.gitleaksPathProblems(listOf("tools/keep.kt"), toml)
+        assertEquals(2, problems.size)
+        assertTrue(problems[0].contains("missing1") && problems[1].contains("missing2"))
+    }
 }

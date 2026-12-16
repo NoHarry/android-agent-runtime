@@ -71,15 +71,22 @@ internal object SourceSanitizer {
         private fun stepRawString() {
             when {
                 text[i] == '\n' -> { out.append('\n'); i++ }
+                !isKotlin && text[i] == '\\' && i + 1 < text.length -> {
+                    out.append(' ')
+                    out.append(if (text[i + 1] == '\n') '\n' else ' ')
+                    i += 2
+                }
                 text.startsWith("\"\"\"", i) -> {
-                    var quotes = 0
-                    while (i + quotes < text.length && text[i + quotes] == '"') quotes++
+                    var quotes = 3
+                    if (isKotlin) {
+                        while (i + quotes < text.length && text[i + quotes] == '"') quotes++
+                    }
                     repeat(quotes - 1) { out.append(' ') }
                     out.append(']')
                     stack.removeLast()
                     i += quotes
                 }
-                text.startsWith("\${", i) -> {
+                isKotlin && text.startsWith("\${", i) -> {
                     stack.addLast(0)
                     out.append("  ")
                     i += 2
@@ -112,7 +119,7 @@ internal object SourceSanitizer {
                     while (i < text.length && text[i] != '\n') { out.append(' '); i++ }
                 }
                 text.startsWith("/*", i) -> { blockDepth = 1; out.append("  "); i += 2 }
-                isKotlin && text.startsWith("\"\"\"", i) -> {
+                text.startsWith("\"\"\"", i) -> {
                     // Keep each literal as a balanced group, even across lines or around interpolations.
                     stack.addLast(MODE_RAW_STR); out.append("[  "); i += 3
                 }

@@ -124,6 +124,27 @@ class AppServerApiDumpTest(unittest.TestCase):
                 f"{pkg}.Unmarked | host | custom | class Unmarked",
             ], api_dump.entries(root))
 
+    def test_preserves_annotations_across_modifier_only_lines(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "SplitMods.kt").write_text(
+                "package cc.noharry.agent.appserver.server\n"
+                "@InternalAppServerApi public\n"
+                "fun demo(): Unit = Unit\n"
+                "@ExperimentalAppServerApi public\n"
+                "object AppServer\n"
+                "@InternalAppServerApi internal\n"
+                "fun hidden(): Unit = Unit\n",
+                encoding="utf-8",
+            )
+            pkg = "cc.noharry.agent.appserver.server"
+            self.assertEqual([], api_dump.experimental_entry_point_problems(
+                root, required=(f"{pkg}.AppServer",), check_cross_module=False,
+            ))
+            rows = api_dump.entries(root)
+            self.assertIn(f"{pkg}.demo | test | custom | public fun demo(): Unit", rows)
+            self.assertFalse(any("hidden" in r for r in rows))
+
 
 if __name__ == "__main__":
     unittest.main()

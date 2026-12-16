@@ -72,6 +72,7 @@ MODIFIERS = (
 )
 HORIZONTAL_SPACE = re.compile(r"[ \t]*")
 ANNOTATION = re.compile(r"@(?:[a-z]+:)?([A-Za-z_][A-Za-z0-9_.]*)[ \t]*")
+MODIFIER_ONLY = re.compile(r"^" + MODIFIERS + r"$")
 DECL = re.compile(r"^(" + MODIFIERS + r")(class|interface|object|fun|val|var|typealias|constructor)\b(.*)$")
 VISIBILITY = re.compile(r"\b(public|internal|private|protected)\b")
 ENUM_ENTRY = re.compile(r"^\s*([A-Z][A-Za-z0-9_]*)\s*(?:\(.*)?[,;]?\s*\{?\s*$")
@@ -190,7 +191,7 @@ def _decl_name(kind, mods, rest):
 def _record_declaration(m, ctx, line_info, collected, seen_expect, experimental_hits):
     mods, kind, rest = m.groups()
     pkg, target, code, depths, owners = ctx
-    offset, level, depth, parent, annotations = line_info
+    offset, level, depth, parent, annotations, pending_mods = line_info
     vis = (VISIBILITY.search(mods) or [None, None])[1]
     own_level = level_of(annotations, parent[3] if parent else "host")
     name = _decl_name(kind, mods, rest)
@@ -198,7 +199,7 @@ def _record_declaration(m, ctx, line_info, collected, seen_expect, experimental_
     if level == depth and parent is not None and parent[1] and visible:
         fqn_path = f"{parent[0] + '.' if parent[0] else ''}{name}"
         fqn = f"{pkg}.{fqn_path}"
-        hdr = header(code, depths, offset, delegates=kind == "constructor")
+        hdr = re.sub(r"\s+", " ", f"{pending_mods}{header(code, depths, offset, delegates=kind == 'constructor')}").strip()
         is_expect, is_actual = bool(re.search(r"\bexpect\b", mods)), bool(re.search(r"\bactual\b", mods))
         if is_expect:
             seen_expect.add(fqn)
@@ -229,8 +230,8 @@ def _after_annotation(scan, start):
 
 
 def _declaration_lines(scan):
-    """Yield the unconsumed line after each annotation prefix, even on the closing ')' line."""
-    code, offset, annotations = scan.code, 0, set()
+    """Yield the unconsumed line after each annotation/modifier prefix, even on the closing ')' line."""
+    code, offset, annotations, pending_mods = scan.code, 0, set(), ""
     while offset < len(code):
         start = HORIZONTAL_SPACE.match(code, offset).end()
         level = (start - offset) // 4
@@ -245,8 +246,12 @@ def _declaration_lines(scan):
         if end < 0:
             end = len(code)
         if start < end:
-            yield start, level, scan.depths[start], annotations, code[start:end]
-            annotations = set()
+            chunk = code[start:end].strip()
+            if chunk and MODIFIER_ONLY.match(chunk + " "):
+                pending_mods += chunk + " "
+            else:
+                yield start, level, scan.depths[start], annotations, pending_mods, pending_mods + code[start:end]
+                annotations, pending_mods = set(), ""
         offset = end + 1
 
 
@@ -257,13 +262,13 @@ def _scan_file(path, target, collected, seen_expect, experimental_hits):
         return
     owners = {}
     ctx = (pkg_match.group(1), target, scan.code, scan.depths, owners)
-    for offset, level, depth, annotations, line in _declaration_lines(scan):
+    for offset, level, depth, annotations, pending_mods, line in _declaration_lines(scan):
         if depth is None:
             continue
         parent = owners.get(level - 1) if level else ("", True, False, "host")
         m = DECL.match(line)
         if m:
-            info = (offset, level, depth, parent, annotations)
+            info = (offset, level, depth, parent, annotations, pending_mods)
             _record_declaration(m, ctx, info, collected, seen_expect, experimental_hits)
         elif level == depth and line[:1].isalpha() and parent is not None:
             entry = ENUM_ENTRY.match(line) if parent[2] else None

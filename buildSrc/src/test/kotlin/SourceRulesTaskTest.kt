@@ -438,4 +438,106 @@ class SourceRulesTaskTest {
         val problems = SourceRulesTask.regexBraceProblems("agent-runtime/src/commonMain/kotlin/NamedArgs.kt", code)
         assertEquals(listOf(1, 5, 6, 7), problems.map { it.split(':')[1].toInt() })
     }
+
+    @Test
+    fun regexScanDistinguishesCallArgsNegatedLiteralAndJavaTextBlocks() {
+        val kt = """
+            package cc.noharry.agent.demo
+            val safeEscape = Regex.escape("}").toRegex()
+            val badSubtracted = Regex("}", setOf(RegexOption.IGNORE_CASE) - RegexOption.LITERAL)
+            val badMinus = Regex("}", opts.minus(RegexOption.LITERAL))
+            val badParens = ("}").toRegex()
+            val badReturn = run { return@run ("}").toRegex() }
+        """.trimIndent()
+        val ktProblems = SourceRulesTask.regexBraceProblems("agent-runtime/src/commonMain/kotlin/Edge.kt", kt)
+        assertEquals(listOf(3, 4, 5, 6), ktProblems.map { it.split(':')[1].toInt() })
+
+        val q = "\"\"\""
+        val java = """
+            package cc.noharry.agent.demo;
+            import java.util.regex.Pattern;
+            class Patterns {
+                Pattern bad = Pattern.compile($q
+                    foo}
+                    $q);
+                Pattern good = Pattern.compile($q
+                    foo\\}
+                    $q);
+                Pattern maskedOut = Pattern.compile("bar}", flags & ~Pattern.LITERAL);
+            }
+        """.trimIndent()
+        val javaProblems = SourceRulesTask.regexBraceProblems("agent-runtime/src/main/java/Patterns.java", java)
+        assertEquals(listOf(4, 10), javaProblems.map { it.split(':')[1].toInt() })
+    }
+
+    @Test
+    fun functionLengthHandlesJavaRecordsThrowsGenericsStarReceiversAndElvis() {
+        val java = buildString {
+            appendLine("package cc.noharry.agent.demo;")
+            appendLine("public record LongRecord(String name) {")
+            repeat(55) { appendLine("    static final int V$it = $it;") }
+            appendLine("}")
+            appendLine("class Loader {")
+            appendLine("    void load()")
+            appendLine("        throws java.io.IOException {")
+            repeat(49) { appendLine("        step($it);") }
+            appendLine("    }")
+            appendLine("}")
+        }
+        val javaProblems = SourceRulesTask.checkSource("agent-runtime/src/main/java/Loader.java", java)
+        assertEquals(1, javaProblems.size)
+        assertTrue("function load spans 52 lines" in javaProblems.single())
+
+        val kt = buildString {
+            appendLine("package cc.noharry.agent.demo")
+            appendLine("fun <T : Comparable<T>> genericLong(x: T) {")
+            repeat(49) { appendLine("    work(x, $it)") }
+            appendLine("}")
+            appendLine("fun Class<*>.starReceiverLong() {")
+            repeat(49) { appendLine("    work($it)") }
+            appendLine("}")
+            appendLine("fun elvisLong(v: Int?): Int = v ?:")
+            appendLine("    run {")
+            repeat(48) { appendLine("        work($it)") }
+            appendLine("        0")
+            appendLine("    }")
+        }
+        val ktProblems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Complex.kt", kt)
+        assertEquals(3, ktProblems.size)
+        assertTrue("genericLong" in ktProblems[0] && "starReceiverLong" in ktProblems[1] && "elvisLong" in ktProblems[2])
+    }
+
+    @Test
+    fun catchesJavaStaticSystemOutMethodRefsAndMultilineConstructorProviders() {
+        val owner = "cc.noharry.agent.appserver.server.PluginDiscovery"
+        val symbols = SourceRulesTask.parseTestLevelApiSymbols("$owner.find | test | android | fun find()")
+        val java = """
+            package cc.noharry.agent.demo;
+            import static java.lang.System.out;
+            import static $owner.INSTANCE;
+            class EdgeJava {
+                void run() {
+                    out.println("leak");
+                    java.util.function.Supplier<?> r1 = PluginDiscovery.INSTANCE::find;
+                    java.util.function.Supplier<?> r2 = INSTANCE::find;
+                }
+            }
+        """.trimIndent()
+        val javaProblems = SourceRulesTask.checkSource("agent-app-models/src/main/java/EdgeJava.java", java, symbols)
+        assertEquals(3, javaProblems.size)
+        assertTrue(javaProblems.any { ":6:" in it && "stdout" in it })
+        assertTrue(javaProblems.any { ":7:" in it && "PluginDiscovery.find" in it })
+        assertTrue(javaProblems.any { ":8:" in it && "PluginDiscovery.find" in it })
+
+        val kt = """
+            package cc.noharry.agent.demo
+            class SplitCtorProvider
+                private constructor(private val id: String) : ToolProvider {
+                override val providerId = id
+            }
+        """.trimIndent()
+        val ktProblems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/SplitCtor.kt", kt)
+        assertEquals(1, ktProblems.size)
+        assertTrue("SplitCtorProvider implementing ToolProvider" in ktProblems.single())
+    }
 }

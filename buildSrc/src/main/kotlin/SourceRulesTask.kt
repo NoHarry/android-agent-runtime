@@ -75,6 +75,12 @@ abstract class SourceRulesTask : DefaultTask() {
         private val STRICT_SYSTEM_OUT = Regex(
             """\bSystem\s*\.\s*out\s*(?:\.\s*print(?:ln|f)?\s*\(|::\s*print(?:ln|f)?\b)""",
         )
+        private val STATIC_SYSTEM_OUT_IMPORT = Regex(
+            """\bimport\s+static\s+java\s*\.\s*lang\s*\.\s*System\s*\.\s*(?:out|\*)\s*;""",
+        )
+        private val STRICT_STATIC_OUT = Regex(
+            """(?<![.\w])out\s*(?:\.\s*print(?:ln|f)?\s*\(|::\s*print(?:ln|f)?\b)""",
+        )
         private val PRINT_ALIAS = Regex("""\bimport\s+kotlin\s*\.\s*io\s*\.\s*print(?:ln)?\s+as\s+(`[^`\n]+`|\w+)""")
         private val STATIC_INSTANCE_IMPORT = Regex("""\bimport\s+static\s+((?:\w+\s*\.\s*)+)(?:INSTANCE|\*)\s*;""")
         private val FUN_PRINT_PREFIX = Regex("""\bfun\s+$""")
@@ -82,6 +88,7 @@ abstract class SourceRulesTask : DefaultTask() {
         private val PROVIDER_TYPES = setOf("ToolProvider", "McpClientProvider", "ModelClient", "ExecEngine")
         private val OVERRIDE_CONCURRENCY = Regex("""\boverride\s+val\s+providerConcurrency\b""")
         private val DELEGATION_START = Regex("""^by\b""")
+        private val CONSTRUCTOR_START = Regex("""^(?:(?:public|private|protected|internal)\s+)?constructor\b""")
         private val NAMED_TYPE_DECL = Regex(
             """(?m)^[ \t]*((?:(?:public|private|protected|internal|open|abstract|final|sealed|data|value|inner|companion|expect|actual|enum|annotation)\s+)*)(class|object)\s+([A-Za-z_][A-Za-z0-9_]*)""",
         )
@@ -146,6 +153,11 @@ abstract class SourceRulesTask : DefaultTask() {
                 hitLines += lineNumberAt(cleanText, match.range.first)
             }
             if (strict) {
+                if (STATIC_SYSTEM_OUT_IMPORT.containsMatchIn(cleanText)) {
+                    STRICT_STATIC_OUT.findAll(cleanText).forEach { match ->
+                        hitLines += lineNumberAt(cleanText, match.range.first)
+                    }
+                }
                 kotlinPrintOffsets(cleanText).forEach { hitLines += lineNumberAt(cleanText, it) }
             }
             return hitLines.sorted().map { "$path:$it: use a logger or trace event, not stdout" }
@@ -232,7 +244,7 @@ abstract class SourceRulesTask : DefaultTask() {
                 val owner = ownerFqn.substringAfterLast('.')
                 val direct = """\b${Regex.escape(owner)}\s*(?:\.\s*INSTANCE\s*)?"""
                 val imported = if (ownerFqn in imports) """|(?<![.\w])INSTANCE\s*""" else ""
-                val refRegex = Regex("""(?:$direct$imported)\.\s*${Regex.escape(member)}\b""")
+                val refRegex = Regex("""(?:$direct$imported)(?:\.|::)\s*${Regex.escape(member)}\b""")
                 refRegex.findAll(cleanText).forEach { match ->
                     problems += lineNumberAt(cleanText, match.range.first) to
                         "test-only app-server API '$owner.$member' (@InternalAppServerApi) must not be referenced in main sources"
@@ -310,7 +322,8 @@ abstract class SourceRulesTask : DefaultTask() {
             val next = text.substring(newlineIdx + 1).trimStart()
             val prev = text.substring(start, newlineIdx).trimEnd()
             return next.startsWith(":") || next.startsWith(",") || next.startsWith("where ") ||
-                next.startsWith("{") || DELEGATION_START.containsMatchIn(next) ||
+                next.startsWith("{") || next.startsWith("(") || DELEGATION_START.containsMatchIn(next) ||
+                CONSTRUCTOR_START.containsMatchIn(next) ||
                 prev.endsWith(":") || prev.endsWith(",") || Regex("""\bby$""").containsMatchIn(prev)
         }
 

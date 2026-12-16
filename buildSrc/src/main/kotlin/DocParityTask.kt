@@ -235,7 +235,7 @@ abstract class DocParityTask : DefaultTask() {
 /** Read string tokens across the whole TOML document. Only unquoted ']' and '#' end arrays and start comments. */
 private class GitleaksPathScanner(input: String) {
     private val text = input.replace("\r\n", "\n")
-    private val pathsStart = Regex("""[ \t]*paths[ \t]*=[ \t]*\[""")
+    private val pathsStart = Regex("""[ \t]*(?:paths|"paths"|'paths')[ \t]*=[ \t]*\[""")
     private var i = 0
     private var line = 1
 

@@ -98,6 +98,7 @@ internal object RegexBraceChecker {
             var depth = initialDepth
             var prevWord = ""
             var afterPatternDot = false
+            var prevCanCall = false
             while (i < text.length) {
                 skipTrivia()
                 if (i >= text.length) break
@@ -105,15 +106,16 @@ internal object RegexBraceChecker {
                 if (depth > 0 && ch == '{') depth++
                 if (depth > 0 && ch == '}' && --depth == 0) { advance(1); return }
                 when {
-                    ch == '\'' -> { skipCharLiteral(); prevWord = ""; afterPatternDot = false }
+                    ch == '\'' -> { skipCharLiteral(); prevWord = ""; afterPatternDot = false; prevCanCall = false }
                     ch == '"' -> {
                         val expr = parseStringAtom()
                         if (expr != null && consumeToRegexCall()) found += expr
-                        prevWord = ""; afterPatternDot = false
+                        prevWord = ""; afterPatternDot = false; prevCanCall = false
                     }
                     ch == '(' -> {
-                        tryParenthesizedToRegex()?.let { found += it } ?: advance(1)
-                        prevWord = ""; afterPatternDot = false
+                        val hit = if (!prevCanCall) tryParenthesizedToRegex() else null
+                        if (hit != null) found += hit else advance(1)
+                        prevWord = ""; afterPatternDot = false; prevCanCall = false
                     }
                     isIdentStart(ch) -> {
                         val ident = readIdent()
@@ -122,9 +124,16 @@ internal object RegexBraceChecker {
                         if (isRegexCtor || isPatternCompile) extractCallRegexLiteral()?.let { found += it }
                         afterPatternDot = ident == "Pattern" && peekDot()
                         prevWord = ident
+                        prevCanCall = ident !in VALUE_PREFIX_KEYWORDS
                     }
-                    ch == '.' -> { advance(1); prevWord = "" }
-                    else -> { advance(1); prevWord = ""; afterPatternDot = false }
+                    ch == '@' -> {
+                        advance(1)
+                        val labeledReturn = prevWord in VALUE_PREFIX_KEYWORDS
+                        if (i < text.length && isIdentStart(text[i])) readIdent()
+                        prevWord = ""; afterPatternDot = false; prevCanCall = !labeledReturn
+                    }
+                    ch == '.' -> { advance(1); prevWord = ""; prevCanCall = false }
+                    else -> { advance(1); prevWord = ""; afterPatternDot = false; prevCanCall = ch in ")]>" }
                 }
             }
         }
@@ -195,7 +204,46 @@ internal object RegexBraceChecker {
             if (match.groupValues[1] == name) advance(match.value.length)
         }
 
-        private fun usesLiteral(arg: IntRange): Boolean = LITERAL_FLAG.containsMatchIn(code.substring(arg))
+        private fun usesLiteral(arg: IntRange): Boolean {
+            val expr = code.substring(arg)
+            return LITERAL_FLAG.findAll(expr).any { match -> isPositiveLiteral(expr, match.range.first, match.range.last + 1) }
+        }
+
+        private fun isPositiveLiteral(expr: String, start: Int, end: Int): Boolean {
+            if (INVERTED_SUFFIX.matchAt(expr, end) != null) return false
+            var pos = skipQualifierBackwards(expr, start)
+            while (pos > 0) {
+                val trimmed = expr.substring(0, pos).trimEnd()
+                if (trimmed.isEmpty()) return true
+                val last = trimmed.last()
+                if (last == '-' || last == '~') return false
+                if (NEGATING_CALL_SUFFIX.containsMatchIn(trimmed)) return false
+                if (last == '(') {
+                    val beforeParen = trimmed.dropLast(1).trimEnd()
+                    if (NEGATING_CALL_NAME.containsMatchIn(beforeParen)) return false
+                    if (COLLECTION_WRAPPER_NAME.containsMatchIn(beforeParen)) {
+                        pos = COLLECTION_WRAPPER_NAME.find(beforeParen)!!.range.first
+                        continue
+                    }
+                    pos = beforeParen.length
+                    continue
+                }
+                return true
+            }
+            return true
+        }
+
+        private fun skipQualifierBackwards(expr: String, start: Int): Int {
+            var pos = start
+            while (pos > 0) {
+                val head = expr.substring(0, pos).trimEnd()
+                if (!head.endsWith('.')) return head.length
+                val beforeDot = head.dropLast(1).trimEnd()
+                val segStart = beforeDot.indexOfLast { !it.isLetterOrDigit() && it != '_' } + 1
+                pos = segStart
+            }
+            return 0
+        }
 
         private fun consumeToRegexCall(): Boolean {
             val savedI = i
@@ -307,7 +355,30 @@ internal object RegexBraceChecker {
         private fun parseSingleString(): RegexLiteral? {
             if (i >= text.length || text[i] != '"') return null
             val startLine = line
-            return if (isKotlin && text.startsWith("\"\"\"", i)) parseRawString(startLine) else parseNormalString(startLine)
+            if (text.startsWith("\"\"\"", i)) {
+                return if (isKotlin) parseRawString(startLine) else parseJavaTextBlock(startLine)
+            }
+            return parseNormalString(startLine)
+        }
+
+        private fun parseJavaTextBlock(startLine: Int): RegexLiteral {
+            val out = StringBuilder()
+            advance(3)
+            while (i < text.length && (text[i] == ' ' || text[i] == '\t' || text[i] == '\u000C')) advance(1)
+            if (text.startsWith("\r\n", i)) advance(2) else if (text.getOrNull(i) == '\n') advance(1)
+            while (i < text.length) {
+                when {
+                    text.startsWith("\"\"\"", i) -> { advance(3); return RegexLiteral(out.toString(), startLine) }
+                    text[i] == '\\' -> {
+                        if (text.startsWith("\\\r\n", i)) advance(3)
+                        else if (text.startsWith("\\\n", i)) advance(2)
+                        else if (text.startsWith("\\s", i)) { out.append(' '); advance(2) }
+                        else consumeNormalEscape(out)
+                    }
+                    else -> { out.append(text[i]); advance(1) }
+                }
+            }
+            return RegexLiteral(out.toString(), startLine)
         }
 
         private fun parseRawString(startLine: Int): RegexLiteral {
@@ -436,8 +507,13 @@ internal object RegexBraceChecker {
 
         private companion object {
             val DECL_KEYWORDS = setOf("fun", "class", "interface", "object", "typealias")
+            val VALUE_PREFIX_KEYWORDS = setOf("return", "throw", "in", "is", "as", "else", "do", "try")
             val NAMED_ARGUMENT = Regex("""\s*(\w+)\s*=(?!=)""")
             val LITERAL_FLAG = Regex("""\bLITERAL\b""")
+            val INVERTED_SUFFIX = Regex("""\s*\.\s*inv\s*\(\s*\)""")
+            val NEGATING_CALL_SUFFIX = Regex("""\.\s*(?:minus|minusElement|remove|filterNot)\s*\($""")
+            val NEGATING_CALL_NAME = Regex("""(?:^|[.\s])(?:minus|minusElement|remove|filterNot)$""")
+            val COLLECTION_WRAPPER_NAME = Regex("""\b(?:setOf|mutableSetOf|linkedSetOf|hashSetOf|enumSetOf|listOf)\s*$""")
         }
     }
 }
