@@ -5,8 +5,8 @@
 internal object RegexBraceChecker {
     private val UNICODE_BRACE_ESCAPES = setOf('p', 'P', 'x', 'N')
 
-    fun problems(path: String, text: String): List<String> {
-        val literals = Scanner(text, isKotlin = path.endsWith(".kt")).scan()
+    fun problems(path: String, text: String, cleanText: String? = null): List<String> {
+        val literals = Scanner(text, path.endsWith(".kt"), cleanText).scan()
         return literals.filter { hasBareClosingBrace(it.pattern) }.map { lit ->
             "$path:${lit.line}: unescaped '}' in regex fails on Android ICU; escape it as '\\}'"
         }
@@ -81,22 +81,33 @@ internal object RegexBraceChecker {
 
     private data class RegexLiteral(val pattern: String, val line: Int)
 
-    private class Scanner(private val text: String, private val isKotlin: Boolean) {
+    private class Scanner(private val text: String, private val isKotlin: Boolean, cleanText: String?) {
         private var i = 0
         private var line = 1
 
+        private val found = mutableListOf<RegexLiteral>()
+        private val code by lazy { cleanText ?: SourceSanitizer.sanitize(text, isKotlin) }
+        private val interpolationEnds = mutableMapOf<Int, Int>()
+
         fun scan(): List<RegexLiteral> {
-            val found = mutableListOf<RegexLiteral>()
+            scanCode(0)
+            return found
+        }
+
+        private fun scanCode(initialDepth: Int) {
+            var depth = initialDepth
             var prevWord = ""
             var afterPatternDot = false
             while (i < text.length) {
                 skipTrivia()
                 if (i >= text.length) break
                 val ch = text[i]
+                if (depth > 0 && ch == '{') depth++
+                if (depth > 0 && ch == '}' && --depth == 0) { advance(1); return }
                 when {
                     ch == '\'' -> { skipCharLiteral(); prevWord = ""; afterPatternDot = false }
                     ch == '"' -> {
-                        val expr = parseStringExpression()
+                        val expr = parseStringAtom()
                         if (expr != null && consumeToRegexCall()) found += expr
                         prevWord = ""; afterPatternDot = false
                     }
@@ -116,13 +127,13 @@ internal object RegexBraceChecker {
                     else -> { advance(1); prevWord = ""; afterPatternDot = false }
                 }
             }
-            return found
         }
 
         private fun tryParenthesizedToRegex(): RegexLiteral? {
             val savedI = i
             val savedLine = line
-            val expr = parseStringExpression()
+            // A postfix call binds to just one atom. Only parentheses can group a sum as the receiver.
+            val expr = parseStringAtom()
             if (expr != null && consumeToRegexCall()) return expr
             i = savedI
             line = savedLine
@@ -130,36 +141,61 @@ internal object RegexBraceChecker {
         }
 
         private fun extractCallRegexLiteral(): RegexLiteral? {
-            val savedI = i
-            val savedLine = line
             skipTrivia()
-            if (i >= text.length || text[i] != '(') { i = savedI; line = savedLine; return null }
-            advance(1)
+            if (text.getOrNull(i) != '(') return null
+            val open = i
+            val openLine = line
+            val args = callArguments(open)
+            val pattern = args.firstOrNull { argumentName(it.first) == "pattern" }
+                ?: args.firstOrNull()?.takeIf { argumentName(it.first) == null }
+                ?: return null
+            if (args.any { it != pattern && usesLiteral(it) }) return null
+            advance(pattern.first - i)
+            skipArgumentName("pattern")
             skipTrivia()
-            skipNamedPatternArg()
             val expr = parseStringExpression()
-            if (expr == null) { i = savedI; line = savedLine; return null }
-            val afterExprI = i
-            val afterExprLine = line
             skipTrivia()
-            val terminator = text.getOrNull(i)
-            val isCompleteArg = terminator == ',' || terminator == ')'
-            val literalMode = isCompleteArg && remainingArgsUseLiteral(i)
-            i = afterExprI
-            line = afterExprLine
-            return if (isCompleteArg && !literalMode) expr else null
+            val complete = i == pattern.last + 1
+            // The regular scan must visit executable expressions in the other arguments too.
+            i = open
+            line = openLine
+            return expr.takeIf { complete }
         }
 
-        private fun skipNamedPatternArg() {
-            if (!isKotlin || !text.startsWith("pattern", i) || isIdentPart(text.getOrNull(i + 7))) return
-            val markI = i
-            val markLine = line
-            advance(7)
-            skipTrivia()
-            if (i < text.length && text[i] == '=' && text.getOrNull(i + 1) != '=') {
-                advance(1); skipTrivia()
-            } else { i = markI; line = markLine }
+        /** Split only at top-level commas. The sanitizer preserves offsets and groups string templates. */
+        private fun callArguments(open: Int): List<IntRange> {
+            val args = mutableListOf<IntRange>()
+            var start = open + 1
+            var depth = 0
+            for (idx in start until code.length) {
+                when (code[idx]) {
+                    '(', '[', '{' -> depth++
+                    ')', ']', '}' -> {
+                        if (depth == 0) {
+                            args += start until idx
+                            return args
+                        }
+                        depth--
+                    }
+                    ',' -> if (depth == 0) {
+                        args += start until idx
+                        start = idx + 1
+                    }
+                }
+            }
+            return emptyList()
         }
+
+        private fun argumentName(start: Int): String? =
+            if (isKotlin) NAMED_ARGUMENT.matchAt(code, start)?.groupValues?.get(1) else null
+
+        private fun skipArgumentName(name: String) {
+            if (!isKotlin) return
+            val match = NAMED_ARGUMENT.matchAt(code, i) ?: return
+            if (match.groupValues[1] == name) advance(match.value.length)
+        }
+
+        private fun usesLiteral(arg: IntRange): Boolean = LITERAL_FLAG.containsMatchIn(code.substring(arg))
 
         private fun consumeToRegexCall(): Boolean {
             val savedI = i
@@ -171,65 +207,7 @@ internal object RegexBraceChecker {
             advance(8)
             skipTrivia()
             if (i >= text.length || text[i] != '(') { i = savedI; line = savedLine; return false }
-            return !remainingArgsUseLiteral(i + 1)
-        }
-
-        private fun remainingArgsUseLiteral(from: Int): Boolean {
-            var idx = from
-            var depth = 1
-            val tail = StringBuilder()
-            while (idx < text.length && depth > 0) {
-                when {
-                    text.startsWith("//", idx) -> while (idx < text.length && text[idx] != '\n') idx++
-                    text.startsWith("/*", idx) -> idx = skipBlockCommentIndex(idx)
-                    text[idx] == '"' -> idx = skipAnyStringIndex(idx)
-                    text[idx] == '\'' -> idx = skipCharIndex(idx)
-                    text[idx] == '(' -> { depth++; tail.append('('); idx++ }
-                    text[idx] == ')' -> { depth--; if (depth > 0) tail.append(')'); idx++ }
-                    else -> { tail.append(text[idx]); idx++ }
-                }
-            }
-            return LITERAL_FLAG.containsMatchIn(tail.toString())
-        }
-
-        private fun skipBlockCommentIndex(start: Int): Int {
-            var idx = start + 2
-            var depth = 1
-            while (idx < text.length && depth > 0) {
-                when {
-                    isKotlin && text.startsWith("/*", idx) -> { depth++; idx += 2 }
-                    text.startsWith("*/", idx) -> { depth--; idx += 2 }
-                    else -> idx++
-                }
-            }
-            return idx
-        }
-
-        private fun skipAnyStringIndex(start: Int): Int {
-            if (isKotlin && text.startsWith("\"\"\"", start)) {
-                val close = text.indexOf("\"\"\"", start + 3)
-                if (close < 0) return text.length
-                var idx = close + 3
-                while (idx < text.length && text[idx] == '"') idx++
-                return idx
-            }
-            var idx = start + 1
-            while (idx < text.length) {
-                if (text[idx] == '\\') idx += 2
-                else if (text[idx] == '"') return idx + 1
-                else idx++
-            }
-            return idx
-        }
-
-        private fun skipCharIndex(start: Int): Int {
-            var idx = start + 1
-            while (idx < text.length) {
-                if (text[idx] == '\\') idx += 2
-                else if (text[idx] == '\'') return idx + 1
-                else idx++
-            }
-            return idx
+            return callArguments(i).none(::usesLiteral)
         }
 
         private fun parseStringExpression(): RegexLiteral? {
@@ -303,9 +281,12 @@ internal object RegexBraceChecker {
                 if (i < text.length && text[i] == '(') {
                     advance(1)
                     skipTrivia()
-                    val prefix = if (i < text.length && text[i] == '"') parseSingleString()?.pattern else "|"
+                    skipArgumentName("marginPrefix")
                     skipTrivia()
-                    if (prefix != null && i < text.length && text[i] == ')') {
+                    val prefix = if (text.getOrNull(i) == ')') "|" else parseSingleString()?.pattern
+                    skipTrivia()
+                    if (text.getOrNull(i) == ',') { advance(1); skipTrivia() }
+                    if (!prefix.isNullOrBlank() && text.getOrNull(i) == ')') {
                         advance(1)
                         return value.trimMargin(prefix)
                     }
@@ -374,7 +355,7 @@ internal object RegexBraceChecker {
         private fun consumeKotlinDollar(out: StringBuilder) {
             val next = text.getOrNull(i + 1)
             when {
-                next == '{' -> { skipInterpolation(); out.append('0') }
+                next == '{' -> { scanInterpolation(); out.append('0') }
                 next != null && isIdentStart(next) -> {
                     advance(2)
                     while (i < text.length && isIdentPart(text[i])) advance(1)
@@ -384,20 +365,17 @@ internal object RegexBraceChecker {
             }
         }
 
-        private fun skipInterpolation() {
-            advance(2)
-            var depth = 1
-            while (i < text.length && depth > 0) {
-                skipTrivia()
-                if (i >= text.length) break
-                when (text[i]) {
-                    '"' -> parseSingleString()
-                    '\'' -> skipCharLiteral()
-                    '{' -> { depth++; advance(1) }
-                    '}' -> { depth--; advance(1) }
-                    else -> advance(1)
-                }
+        private fun scanInterpolation() {
+            // Parenthesized receivers and call arguments can be probed repeatedly. Report each template once.
+            val start = i
+            val end = interpolationEnds[start]
+            if (end != null) {
+                advance(end - start)
+                return
             }
+            advance(2)
+            scanCode(1)
+            interpolationEnds[start] = i
         }
 
         private fun skipTrivia() {
@@ -458,6 +436,7 @@ internal object RegexBraceChecker {
 
         private companion object {
             val DECL_KEYWORDS = setOf("fun", "class", "interface", "object", "typealias")
+            val NAMED_ARGUMENT = Regex("""\s*(\w+)\s*=(?!=)""")
             val LITERAL_FLAG = Regex("""\bLITERAL\b""")
         }
     }

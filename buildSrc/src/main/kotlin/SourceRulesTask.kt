@@ -63,7 +63,7 @@ abstract class SourceRulesTask : DefaultTask() {
         const val MAX_FILE_LINES = 1000
         const val MAX_FUNCTION_LINES = 50
 
-        private val MAIN_SOURCE_SET = Regex("""(?:^|/)src/(?:main|[a-z][A-Za-z0-9]*Main)/""")
+        private val MAIN_SOURCE_SET = Regex("""(?:^|/)src/(?:main|release|debug|[a-z][A-Za-z0-9]*Main)/""")
         private val PACKAGE_SCOPE = Regex("""^(?:agent-[^/]+|samples/[^/]+)/src/.+\.(?:kt|java)$""")
         private val PACKAGE_LINE = Regex("""^\s*package\s+(.+?)\s*;?\s*$""")
         private val IDENT_SEGMENT = Regex("""^[A-Za-z_][A-Za-z0-9_]*$""")
@@ -72,72 +72,20 @@ abstract class SourceRulesTask : DefaultTask() {
             "agent-a2a/src/test/java/org/a2aproject/sdk/",
         )
         private val SYSTEM_OUT_PRINTLN = Regex("""\bSystem\s*\.\s*out\s*\.\s*println\b""")
-        private val STRICT_SYSTEM_OUT = Regex("""\bSystem\s*\.\s*out\s*\.\s*print(?:ln|f)?\s*\(""")
-        private val STRICT_KOTLIN_PRINT = Regex("""(?<![.\w:])(?:kotlin\s*\.\s*io\s*\.\s*)?print(?:ln)?\s*\(""")
+        private val STRICT_SYSTEM_OUT = Regex(
+            """\bSystem\s*\.\s*out\s*(?:\.\s*print(?:ln|f)?\s*\(|::\s*print(?:ln|f)?\b)""",
+        )
+        private val PRINT_ALIAS = Regex("""\bimport\s+kotlin\s*\.\s*io\s*\.\s*print(?:ln)?\s+as\s+(`[^`\n]+`|\w+)""")
+        private val STATIC_INSTANCE_IMPORT = Regex("""\bimport\s+static\s+((?:\w+\s*\.\s*)+)(?:INSTANCE|\*)\s*;""")
         private val FUN_PRINT_PREFIX = Regex("""\bfun\s+$""")
         private val INTERNAL_APP_SERVER_API = Regex("""\bInternalAppServerApi\b""")
         private val PROVIDER_TYPES = setOf("ToolProvider", "McpClientProvider", "ModelClient", "ExecEngine")
         private val OVERRIDE_CONCURRENCY = Regex("""\boverride\s+val\s+providerConcurrency\b""")
-        private val INLINE_ANNOTS = """(?:@[A-Za-z_][A-Za-z0-9_.:]*(?:\([^)]*\))?\s+)*"""
+        private val DELEGATION_START = Regex("""^by\b""")
         private val NAMED_TYPE_DECL = Regex(
-            """(?m)^[ \t]*${INLINE_ANNOTS}((?:(?:public|private|protected|internal|open|abstract|final|sealed|data|value|inner|companion|expect|actual|enum|annotation)\s+)*)(class|object)\s+([A-Za-z_][A-Za-z0-9_]*)""",
+            """(?m)^[ \t]*((?:(?:public|private|protected|internal|open|abstract|final|sealed|data|value|inner|companion|expect|actual|enum|annotation)\s+)*)(class|object)\s+([A-Za-z_][A-Za-z0-9_]*)""",
         )
         private val ANON_OBJECT_DECL = Regex("""\bobject\s*:""")
-        private val TYPE_DECL_LINE = Regex(
-            """^\s*${INLINE_ANNOTS}(?:(?:public|private|protected|internal|open|abstract|final|sealed|data|value|inner|companion|expect|actual|enum|annotation)\s+)*(?:class|interface|object)\b""",
-        )
-        private val KOTLIN_MODIFIERS =
-            """(?:public|private|protected|internal|open|abstract|final|sealed|companion|expect|actual|suspend|inline|noinline|crossinline|operator|infix|tailrec|override|external|\s)*"""
-        private val KOTLIN_FUN_DECL = Regex(
-            """^\s*${INLINE_ANNOTS}${KOTLIN_MODIFIERS}fun\s+(?:<[^>{]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_<>,?.\s]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\(""",
-        )
-        private val JAVA_METHOD_DECL = Regex(
-            """^\s*${INLINE_ANNOTS}(?:public|private|protected|static|final|abstract|synchronized|native|\s)+""" +
-                """[A-Za-z0-9_<>\[\],\s?]+\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(""",
-        )
-
-        /**
-         * Pre-existing untouched annotated/multiline functions exceeding 50 lines before the stricter parser was
-         * enabled. Any growth above these exact spans — or any new function above 50 lines — fails the check.
-         */
-        private val LEGACY_LONG_FUNCTIONS = mapOf(
-            "agent-app-models/src/androidHostTest/kotlin/cc/noharry/agent/appserver/models/AppRequestRebuildScenariosTest.kt::runScenario" to 61,
-            "agent-app-server/src/androidHostTest/kotlin/cc/noharry/agent/appserver/runtime/ClearRuntimeDataPreservesPlansTest.kt::clearRuntimeDataPreservesPlansHistoryBlobsAndKeepsPluginFollowerAlive" to 98,
-            "agent-app-server/src/androidHostTest/kotlin/cc/noharry/agent/appserver/runtime/ClearRuntimeDataPreservesPlansTest.kt::clearRuntimeDataSucceedsAndPreservesValidPlansWhenHostStreamHasCorruptAndRetiredRows" to 56,
-            "agent-app-server/src/androidHostTest/kotlin/cc/noharry/agent/appserver/runtime/PromptPrefixTest.kt::comparesImageContentByDigestWithoutRetainingRawImageBytes" to 67,
-            "agent-app-server/src/androidHostTest/kotlin/cc/noharry/agent/appserver/runtime/SubagentReportProcessKillTest.kt::recoverReportThroughRealAppServer" to 51,
-            "agent-app-server/src/androidHostTest/kotlin/cc/noharry/agent/appserver/server/TranscriptLiveRestoreTest.kt::liveDurableRowsEqualReloadAndStoreRestart" to 52,
-            "agent-app-server/src/androidHostTest/kotlin/cc/noharry/agent/appserver/session/DraftProtectionAndPruneTest.kt::pruneSessionsProtectsOpenAcpThreadsAndInboundSubmissionsWhilePruningAbandonedThreadsAndKeepingHiddenOnes" to 64,
-            "agent-app-server/src/androidMain/kotlin/cc/noharry/agent/appserver/model/HostedSearchValidation.kt::runHostedSearchValidation" to 59,
-            "agent-app-server/src/androidMain/kotlin/cc/noharry/agent/appserver/runtime/RuntimeBuilder.kt::buildRuntime" to 183,
-            "agent-app-server/src/androidMain/kotlin/cc/noharry/agent/appserver/runtime/RuntimeRunScope.kt::buildScopedRuntime" to 64,
-            "agent-app-server/src/androidMain/kotlin/cc/noharry/agent/appserver/runtime/RuntimeSessionMaintenance.kt::launchHostedSearchValidation" to 53,
-            "agent-app-server/src/androidMain/kotlin/cc/noharry/agent/appserver/runtime/RuntimeSessionRunner.kt::launchObservedRuntime" to 66,
-            "agent-app-server/src/androidMain/kotlin/cc/noharry/agent/appserver/runtime/RuntimeSessionRunner.kt::finalizeRun" to 110,
-            "agent-runtime/src/androidMain/kotlin/cc/noharry/agent/vfs/saf/SafStreamSupport.kt::scanSafTextStream" to 57,
-            "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/mcp/McpDialects.kt::handleHttp400" to 56,
-            "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/mcp/auth/McpOAuth2Provider.kt::performInteractiveOrRequireAuth" to 54,
-            "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/mcp/auth/OAuthTokenClient.kt::parseTokenResponse" to 51,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/kernel/core/context/RuntimeContextHooks.kt::collectHostContext" to 60,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/kernel/core/loop/NativeRoundRunner.kt::collect" to 202,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/kernel/core/loop/NativeRoundRunner.kt::finishToolCall" to 63,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/kernel/core/loop/NativeToolLoop.kt::continueLoop" to 192,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/kernel/core/loop/NativeToolLoop.kt::collectRoundWithRetry" to 77,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/kernel/core/loop/NativeToolLoop.kt::resumeAfterApproval" to 71,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/AgentRuntimeConstruction.kt::createRuntime" to 72,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/probe/RunMeta.kt::buildRunMeta" to 113,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/run/NativeLoopFactory.kt::loop" to 69,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/thread/DefaultAgentThread.kt::execute" to 51,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/thread/DefaultThreadRuntime.kt::deleteThreadIfIdleEmpty" to 82,
-            "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/thread/ThreadLogRecords.kt::start" to 64,
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/migrator/Format4MigratorTest.kt::insertV1AlphaThread" to 75,
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/HostViewGoldenTurnsTest.kt::h14_cancel" to 56,
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/HostViewGoldenTurnsTest.kt::h16_failures" to 62,
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/log/CoreIsolationTest.kt::c4FirstEntryGroupRefusalCorruptsFoldAndDoesNotLeakIntoSnapshots" to 56,
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/log/DiagnosticRecordIndependenceTest.kt::inspectMutatedCopy" to 76,
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/log/LogPerformanceRecoveryTest.kt::c6_incrementalSnapshotRecoversCleanlyWhenChunkPartIsMissingOrCorruptAndAfterHistoryEdit" to 51,
-            "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/probe/ProbeResumeLifecycleTest.kt::baseFactory" to 51,
-        )
 
         internal fun checkSource(
             rawPath: String,
@@ -145,20 +93,20 @@ abstract class SourceRulesTask : DefaultTask() {
             testSymbols: TestLevelApiSymbols = TestLevelApiSymbols.EMPTY,
         ): List<String> {
             val path = rawPath.replace(File.separatorChar, '/')
-            val extension = path.substringAfterLast('.', "")
-            val isKotlin = extension != "java"
+            val isKotlin = !path.endsWith(".java")
             val lines = text.reader().readLines()
             val cleanText = SourceSanitizer.sanitize(text, isKotlin)
             val cleanLines = cleanText.reader().readLines()
+            val declarations = SourceSanitizer.withoutAnnotations(cleanText)
             val problems = mutableListOf<String>()
             problems += ConversationFileRules.problems(path, text)
             if (lines.size > MAX_FILE_LINES) problems += "$path: ${lines.size} lines, above $MAX_FILE_LINES"
             problems += stdoutProblems(path, cleanText)
-            problems += functionLengthProblems(path, cleanLines, extension)
+            problems += FunctionLengthChecker.problems(path, declarations, isKotlin)
             problems += packagePrefixProblems(path, cleanLines, isKotlin)
             problems += internalAppServerApiProblems(path, cleanText, testSymbols)
-            problems += regexBraceProblems(path, text)
-            problems += providerConcurrencyProblems(path, cleanText)
+            problems += regexBraceProblems(path, text, cleanText)
+            problems += checkProviderDeclarations(path, declarations)
             return problems
         }
 
@@ -179,7 +127,7 @@ abstract class SourceRulesTask : DefaultTask() {
                 if (topFqn == fqn) {
                     topLevel += segs[capIdx]
                 } else if (topFqn !in testFqns && capIdx + 1 < segs.size) {
-                    memberRefs += segs[capIdx] to segs[capIdx + 1]
+                    memberRefs += topFqn to segs[capIdx + 1]
                 }
             }
             return TestLevelApiSymbols(topLevel, memberRefs.distinct())
@@ -198,14 +146,29 @@ abstract class SourceRulesTask : DefaultTask() {
                 hitLines += lineNumberAt(cleanText, match.range.first)
             }
             if (strict) {
-                STRICT_KOTLIN_PRINT.findAll(cleanText).forEach { match ->
-                    val prefix = cleanText.substring(0, match.range.first)
-                    if (!FUN_PRINT_PREFIX.containsMatchIn(prefix)) {
-                        hitLines += lineNumberAt(cleanText, match.range.first)
-                    }
-                }
+                kotlinPrintOffsets(cleanText).forEach { hitLines += lineNumberAt(cleanText, it) }
             }
             return hitLines.sorted().map { "$path:$it: use a logger or trace event, not stdout" }
+        }
+
+        private fun kotlinPrintOffsets(text: String): Sequence<Int> {
+            val aliases = PRINT_ALIAS.findAll(text).map { Regex.escape(it.groupValues[1]) }
+            val names = (sequenceOf("print(?:ln)?") + aliases).joinToString("|")
+            val call = """(?:kotlin\s*\.\s*io\s*\.\s*)?(?:$names)\s*\("""
+            val ref = """::\s*(?:$names)(?!\w)"""
+            return Regex("""(?<![.\w:])(?:$ref|$call)""").findAll(text).mapNotNull { match ->
+                val prefix = text.substring(0, match.range.first)
+                val before = prefix.trimEnd()
+                val bound = match.value.startsWith("::") && hasCallableReceiver(prefix.substringAfterLast('\n'))
+                match.range.first.takeUnless { bound || before.endsWith('.') || FUN_PRINT_PREFIX.containsMatchIn(prefix) }
+            }
+        }
+
+        private fun hasCallableReceiver(prefix: String): Boolean {
+            val last = prefix.trimEnd().lastOrNull() ?: return false
+            if (last in ")]!`") return !prefix.last().isWhitespace()
+            if (!last.isLetterOrDigit() && last != '_') return false
+            return prefix.trimEnd().takeLastWhile { it.isLetterOrDigit() || it == '_' } !in setOf("return", "else")
         }
 
         internal fun packagePrefixProblems(path: String, cleanLines: List<String>, isKotlin: Boolean = true): List<String> {
@@ -262,8 +225,14 @@ abstract class SourceRulesTask : DefaultTask() {
                         "test-only app-server API '$symbol' (@InternalAppServerApi) must not be referenced in main sources"
                 }
             }
-            testSymbols.memberRefs.forEach { (owner, member) ->
-                val refRegex = Regex("""\b${Regex.escape(owner)}\s*(?:\.\s*INSTANCE\s*)?\.\s*${Regex.escape(member)}\b""")
+            val imports = STATIC_INSTANCE_IMPORT.findAll(cleanText).map {
+                it.groupValues[1].filterNot(Char::isWhitespace).removeSuffix(".")
+            }.toSet()
+            testSymbols.memberRefs.forEach { (ownerFqn, member) ->
+                val owner = ownerFqn.substringAfterLast('.')
+                val direct = """\b${Regex.escape(owner)}\s*(?:\.\s*INSTANCE\s*)?"""
+                val imported = if (ownerFqn in imports) """|(?<![.\w])INSTANCE\s*""" else ""
+                val refRegex = Regex("""(?:$direct$imported)\.\s*${Regex.escape(member)}\b""")
                 refRegex.findAll(cleanText).forEach { match ->
                     problems += lineNumberAt(cleanText, match.range.first) to
                         "test-only app-server API '$owner.$member' (@InternalAppServerApi) must not be referenced in main sources"
@@ -272,20 +241,23 @@ abstract class SourceRulesTask : DefaultTask() {
             return problems.distinct().sortedBy { it.first }.map { (line, msg) -> "$path:$line: $msg" }
         }
 
-        internal fun regexBraceProblems(path: String, text: String): List<String> =
-            if (isMainSource(path)) RegexBraceChecker.problems(path, text) else emptyList()
+        internal fun regexBraceProblems(path: String, text: String, cleanText: String? = null): List<String> =
+            if (isMainSource(path)) RegexBraceChecker.problems(path, text, cleanText) else emptyList()
 
-        internal fun providerConcurrencyProblems(path: String, cleanText: String): List<String> {
+        internal fun providerConcurrencyProblems(path: String, cleanText: String): List<String> =
+            checkProviderDeclarations(path, SourceSanitizer.withoutAnnotations(cleanText))
+
+        private fun checkProviderDeclarations(path: String, declarations: String): List<String> {
             if (!path.startsWith("agent-") || !isMainSource(path) || !path.endsWith(".kt")) return emptyList()
-            if (PROVIDER_TYPES.none { it in cleanText }) return emptyList()
+            if (PROVIDER_TYPES.none { it in declarations }) return emptyList()
             val problems = mutableListOf<String>()
-            NAMED_TYPE_DECL.findAll(cleanText).forEach { match ->
+            NAMED_TYPE_DECL.findAll(declarations).forEach { match ->
                 val modifiers = match.groupValues[1]
                 if (Regex("""\b(?:abstract|expect|annotation)\b""").containsMatchIn(modifiers)) return@forEach
-                checkProviderDecl(path, cleanText, match.range.first, match.range.last + 1, match.groupValues[2], match.groupValues[3], problems)
+                checkProviderDecl(path, declarations, match.range.first, match.range.last + 1, match.groupValues[2], match.groupValues[3], problems)
             }
-            ANON_OBJECT_DECL.findAll(cleanText).forEach { match ->
-                checkProviderDecl(path, cleanText, match.range.first, match.range.first + "object".length, "object", "<anonymous>", problems)
+            ANON_OBJECT_DECL.findAll(declarations).forEach { match ->
+                checkProviderDecl(path, declarations, match.range.first, match.range.first + "object".length, "object", "<anonymous>", problems)
             }
             return problems
         }
@@ -316,7 +288,7 @@ abstract class SourceRulesTask : DefaultTask() {
             }
         }
 
-        private fun findTypeHeaderEnd(text: String, start: Int): Int {
+        internal fun findTypeHeaderEnd(text: String, start: Int): Int {
             var i = start
             var paren = 0
             var angle = 0
@@ -338,7 +310,7 @@ abstract class SourceRulesTask : DefaultTask() {
             val next = text.substring(newlineIdx + 1).trimStart()
             val prev = text.substring(start, newlineIdx).trimEnd()
             return next.startsWith(":") || next.startsWith(",") || next.startsWith("where ") ||
-                next.startsWith("{") || next.startsWith("by ") || next == "by" ||
+                next.startsWith("{") || DELEGATION_START.containsMatchIn(next) ||
                 prev.endsWith(":") || prev.endsWith(",") || Regex("""\bby$""").containsMatchIn(prev)
         }
 
@@ -357,7 +329,7 @@ abstract class SourceRulesTask : DefaultTask() {
             return -1
         }
 
-        private fun splitTopLevelCommas(text: String): List<String> {
+        internal fun splitTopLevelCommas(text: String): List<String> {
             val parts = mutableListOf<String>()
             var paren = 0
             var angle = 0
@@ -397,70 +369,6 @@ abstract class SourceRulesTask : DefaultTask() {
                 else if (depth == 1) levelOne.append(ch)
             }
             return OVERRIDE_CONCURRENCY.containsMatchIn(levelOne.toString())
-        }
-
-        private fun functionLengthProblems(path: String, clean: List<String>, extension: String): List<String> {
-            val pattern = if (extension == "java") JAVA_METHOD_DECL else KOTLIN_FUN_DECL
-            val problems = mutableListOf<String>()
-            clean.forEachIndexed { index, line ->
-                if (extension != "java" && TYPE_DECL_LINE.containsMatchIn(line)) return@forEachIndexed
-                val match = pattern.find(line) ?: return@forEachIndexed
-                val name = match.groupValues[1]
-                val openLine = findFunctionBodyStartLine(clean, index, match.range.last) ?: return@forEachIndexed
-                val endLine = findClosingBraceLine(clean, openLine)
-                val span = endLine - index
-                if (span > MAX_FUNCTION_LINES) {
-                    val ratchet = LEGACY_LONG_FUNCTIONS["$path::$name"]
-                    if (ratchet == null) {
-                        problems += "$path:${index + 1}: function $name spans $span lines, above $MAX_FUNCTION_LINES"
-                    } else if (span > ratchet) {
-                        problems += "$path:${index + 1}: legacy function $name grew to $span lines (ratchet $ratchet; split to <= $MAX_FUNCTION_LINES)"
-                    }
-                }
-            }
-            return problems
-        }
-
-        private fun findFunctionBodyStartLine(clean: List<String>, startLine: Int, openParenCol: Int): Int? {
-            var lineIdx = startLine
-            var col = openParenCol
-            var paren = 0
-            while (lineIdx < clean.size) {
-                val text = clean[lineIdx]
-                while (col < text.length) {
-                    if (text[col] == '(') paren++
-                    else if (text[col] == ')' && --paren == 0) return locateBodyBraceAfterParams(clean, lineIdx, col + 1)
-                    col++
-                }
-                lineIdx++
-                col = 0
-            }
-            return null
-        }
-
-        private fun locateBodyBraceAfterParams(clean: List<String>, paramEndLine: Int, colAfterParen: Int): Int? {
-            val rest = clean[paramEndLine].substring(colAfterParen)
-            if (';' in rest) return null
-            val braceIdx = rest.indexOf('{')
-            val eqIdx = rest.indexOf('=')
-            if (braceIdx >= 0 && (eqIdx < 0 || braceIdx < eqIdx)) return paramEndLine
-            if (eqIdx >= 0) return null
-            val nextLine = paramEndLine + 1
-            if (nextLine < clean.size) {
-                val trimmed = clean[nextLine].trimStart()
-                if ((trimmed.startsWith("{") || trimmed.startsWith("where ")) && '{' in trimmed) return nextLine
-            }
-            return null
-        }
-
-        private fun findClosingBraceLine(clean: List<String>, openLine: Int): Int {
-            var depth = clean[openLine].count { it == '{' } - clean[openLine].count { it == '}' }
-            var end = openLine + 1
-            while (end < clean.size && depth > 0) {
-                depth += clean[end].count { it == '{' } - clean[end].count { it == '}' }
-                end++
-            }
-            return end
         }
 
         private fun lineNumberAt(text: String, offset: Int): Int =

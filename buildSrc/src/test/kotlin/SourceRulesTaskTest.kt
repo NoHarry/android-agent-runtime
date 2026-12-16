@@ -209,4 +209,233 @@ class SourceRulesTaskTest {
             SourceRulesTask.checkSource("agent-app-server/src/androidMain/java/ServerUse.java", javaLeak, symbols),
         )
     }
+
+    @Test
+    fun measuresExpressionBodiesThroughTheLastCallWithoutAbsorbingTheNextDeclaration() {
+        val path = "agent-runtime/src/jvmTest/kotlin/Expressions.kt"
+        val code = buildString {
+            appendLine("package cc.noharry.agent.demo")
+            appendLine("fun tiny() = \"text\"")
+            appendLine("fun exact() = runBlocking {")
+            repeat(48) { appendLine("    work()") }
+            appendLine("}")
+            appendLine("fun oversized() = runBlocking {")
+            repeat(49) { appendLine("    work()") }
+            appendLine("}")
+            appendLine("fun chained() =")
+            appendLine("    listOf(")
+            repeat(46) { appendLine("        $it,") }
+            appendLine("    )")
+            appendLine("    .map { it }")
+            appendLine("    .single()")
+            appendLine("fun branch() = if (ready())")
+            appendLine("    runBlocking {")
+            repeat(48) { appendLine("        work()") }
+            appendLine("    } else Unit")
+        }
+        val problems = SourceRulesTask.checkSource(path, code)
+        assertEquals(3, problems.size)
+        assertTrue("oversized spans 51 lines" in problems[0])
+        assertTrue("chained spans 51 lines" in problems[1])
+        assertTrue("branch spans 51 lines" in problems[2])
+    }
+
+    @Test
+    fun packagePrivateJavaMethodsStillCountFromTheAnnotatedDeclaration() {
+        val path = "agent-runtime/src/main/java/Worker.java"
+        val code = buildString {
+            appendLine("package cc.noharry.agent.demo;")
+            appendLine("class Worker {")
+            appendLine("    @Deprecated void oversized() {")
+            repeat(49) { appendLine("        work();") }
+            appendLine("    }")
+            appendLine("}")
+        }
+        val problems = SourceRulesTask.checkSource(path, code)
+        assertTrue("$path:3: function oversized spans 51 lines" in problems.single())
+    }
+
+    @Test
+    fun legacyLengthLimitBelongsToOneSignatureAndEnclosingTypeOnly() {
+        val path = "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/HostViewGoldenTurnsTest.kt"
+        fun function(params: String, lines: Int) = buildString {
+            appendLine("    @Test fun h14_cancel($params) {")
+            repeat(lines - 2) { appendLine("        work()") }
+            appendLine("    }")
+        }
+        fun source(owner: String, functions: String) =
+            "package cc.noharry.agent.runtime\nclass $owner {\n$functions}\n"
+        val original = function("", 56)
+        val overloaded = source("HostViewGoldenTurnsTest", original + function("value: String", 51))
+        val problems = SourceRulesTask.checkSource(path, overloaded + "class Other {\n$original}\n")
+        assertEquals(2, problems.size)
+        assertTrue(problems.all { "above 50" in it })
+        val grown = source("HostViewGoldenTurnsTest", function("", 57))
+        assertTrue("ratchet 56" in SourceRulesTask.checkSource(path, grown).single())
+    }
+
+    @Test
+    fun existingExpressionRatchetDistinguishesSameArityParameterTypesAndReceivers() {
+        val path = "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/probe/ProbeRunArtifacts.kt"
+        val code = buildString {
+            appendLine("package cc.noharry.agent.runtime.probe")
+            for (decl in listOf("encodeRunMetaJson(meta: RunMeta)", "encodeRunMetaJson(meta: Int)", "T.encodeRunMetaJson(meta: RunMeta)")) {
+                appendLine("internal fun $decl: String = buildJsonObject {")
+                repeat(56) { appendLine("    work()") }
+                appendLine("}")
+            }
+        }
+        val problems = SourceRulesTask.checkSource(path, code)
+        assertEquals(2, problems.size)
+        assertTrue(problems.all { "encodeRunMetaJson spans 58 lines" in it })
+    }
+
+    @Test
+    fun javaStaticInstanceImportResolvesOnlyTheImportedOwner() {
+        val path = "agent-app-models/src/main/java/Leak.java"
+        val owner = "cc.noharry.agent.appserver.server.PluginDiscovery"
+        val symbols = SourceRulesTask.parseTestLevelApiSymbols("$owner.find | test | android | fun find()")
+        val code = """
+            package cc.noharry.agent.demo;
+            import static $owner.INSTANCE;
+            class Leak {
+                void use() {
+                    INSTANCE.find();
+                    INSTANCE.other();
+                    Other.INSTANCE.find();
+                }
+            }
+        """.trimIndent()
+        for (symbol in listOf("INSTANCE", "*")) {
+            val problems = SourceRulesTask.checkSource(path, code.replace("INSTANCE;", "$symbol;"), symbols)
+            assertTrue("$path:5:" in problems.single() && "PluginDiscovery.find" in problems.single())
+        }
+        assertTrue(SourceRulesTask.checkSource(path, code.replace(owner, "another.PluginDiscovery"), symbols).isEmpty())
+    }
+
+    @Test
+    fun androidReleaseAndDebugUseAllProductionChecks() {
+        val code = """
+            package cc.noharry.agent.demo
+            @InternalAppServerApi class Worker : ToolProvider {
+                fun work() = println(Regex("}"))
+            }
+        """.trimIndent()
+        for (variant in listOf("release", "debug")) {
+            val path = "agent-runtime/src/$variant/kotlin/Worker.kt"
+            val problems = SourceRulesTask.checkSource(path, code)
+            assertEquals(4, problems.size)
+            for (rule in listOf("Android ICU", "stdout", "providerConcurrency", "@InternalAppServerApi")) {
+                assertTrue(problems.any { rule in it })
+            }
+            assertTrue(SourceRulesTask.isMainSource("agent-runtime/src/$variant/java/Worker.java"))
+        }
+        for (variant in listOf("testDebug", "testRelease", "androidTest", "androidHostTest")) {
+            assertTrue(SourceRulesTask.checkSource("agent-runtime/src/$variant/kotlin/Worker.kt", code).isEmpty())
+        }
+    }
+
+    @Test
+    fun providerHeadersSkipBalancedAnnotationArgumentsAndAcceptSplitDelegation() {
+        val code = """
+            package cc.noharry.agent.demo
+            @Deprecated("old", ReplaceWith("New()")) class Worker : ToolProvider
+            @Deprecated(
+                "(", ReplaceWith(")"),
+            ) internal class Manager : ExecEngine
+            class Wrapper(delegate: ToolProvider) : ToolProvider
+                by
+                delegate
+            class Tabbed(delegate: ToolProvider) : ToolProvider
+                by${'\t'}delegate
+            class Mixed(delegate: ToolProvider) : ToolProvider
+                by /* delegates only this interface */
+                delegate, ModelClient
+        """.trimIndent()
+        val problems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Worker.kt", code)
+        assertEquals(3, problems.size)
+        assertTrue("Worker implementing ToolProvider" in problems[0])
+        assertTrue("Manager implementing ExecEngine" in problems[1])
+        assertTrue("Mixed implementing ModelClient" in problems[2])
+    }
+
+    @Test
+    fun strictStdoutResolvesKotlinAliasesAndCallableReferencesButAllowsBoundWriters() {
+        val code = """
+            package cc.noharry.agent.demo
+            import kotlin.io.println as say
+            import kotlin.io.print as writeOut
+            import other.print as log
+            fun output(writer: PrintWriter) {
+                list.forEach(::println)
+                list.forEach(::print)
+                say("bad")
+                writeOut("bad")
+                list.forEach(::say)
+                list.forEach(::writeOut)
+                list.forEach(System.out::println)
+                list.forEach(writer::println)
+                list.forEach(writer ::println)
+                list.forEach(getWriter()::println)
+                list.forEach(writer::print)
+                list.forEach(::log)
+                writer.say("ok")
+                log("ok")
+            }
+        """.trimIndent()
+        val problems = SourceRulesTask.checkSource("agent-runtime/src/commonMain/kotlin/Output.kt", code)
+        assertEquals((6..12).toList(), problems.map { it.split(':')[1].toInt() })
+        assertTrue(SourceRulesTask.checkSource("samples/demo/src/main/kotlin/Output.kt", code).isEmpty())
+    }
+
+    @Test
+    fun regexScanRecursesIntoTemplatesOnceAndPreservesSourceLines() {
+        val quote = "\"\"\""
+        val code = """
+            val outer = "${'$'}{Regex("}").matches(text)}"
+            val nested = $quote${'$'}{run {
+                /* } */ "${'$'}{java.util.regex.Pattern.compile("}")}"
+            }}$quote
+            val argument = Regex("safe${'$'}{("}" + "x").toRegex()}")
+            val escaped = "\${'$'}{Regex(\"}\")}"
+            val safe = "${'$'}{Regex("a{2}").matches("}")}"
+            val ignored = "${'$'}{Regex("}", RegexOption.LITERAL)}"
+            val two = "${'$'}{Regex("}")} ${'$'}{"}".toRegex()}"
+        """.trimIndent()
+        val problems = SourceRulesTask.regexBraceProblems("agent-runtime/src/commonMain/kotlin/Templates.kt", code)
+        assertEquals(listOf(1, 3, 5, 9, 9), problems.map { it.split(':')[1].toInt() })
+    }
+
+    @Test
+    fun toRegexUsesOneReceiverUnlessConcatenationIsParenthesized() {
+        val code = """
+            val a = "}" + "good".toRegex()
+            val b = "\\" + "}".toRegex()
+            val c = ("}" + "good").toRegex()
+            val d = ("\\" + "}").toRegex()
+            val e = ("}") + ("good").toRegex()
+            val f = "prefix" + ("}" + "x").toRegex()
+            val g = Regex("\\" + "}")
+            val h = "}" + "}".toRegex(RegexOption.LITERAL)
+        """.trimIndent()
+        val problems = SourceRulesTask.regexBraceProblems("agent-runtime/src/commonMain/kotlin/Receivers.kt", code)
+        assertEquals(listOf(2, 3, 6), problems.map { it.split(':')[1].toInt() })
+    }
+
+    @Test
+    fun regexScanFindsNamedPatternAndMarginPrefixAndHonorsLiteralInEitherOrder() {
+        val code = """
+            val a = Regex(option = RegexOption.IGNORE_CASE, pattern = "}")
+            val b = Regex(options = setOf(RegexOption.LITERAL, RegexOption.IGNORE_CASE), pattern = "}")
+            val c = Regex(pattern = "}", option = RegexOption.LITERAL)
+            val d = Regex(options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+                /* LITERAL */ pattern /* comment */ = "x" + "}")
+            val e = Regex("#}".trimMargin(marginPrefix = "#"))
+            val f = "#}".trimMargin(marginPrefix = "#").toRegex()
+            val g = Regex("}x".trimMargin(marginPrefix = "}"))
+            val h = Regex("#a{2}".trimMargin(marginPrefix = "#"))
+        """.trimIndent()
+        val problems = SourceRulesTask.regexBraceProblems("agent-runtime/src/commonMain/kotlin/NamedArgs.kt", code)
+        assertEquals(listOf(1, 5, 6, 7), problems.map { it.split(':')[1].toInt() })
+    }
 }

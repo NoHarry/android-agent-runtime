@@ -85,4 +85,65 @@ class DocParityTaskTest {
         assertEquals(1, problems.size)
         assertTrue(problems.single().contains("Stale"))
     }
+
+    @Test
+    fun gradleProjectMentionsRequireCompleteDirectoryOrLeafTokens() {
+        val root = Files.createTempDirectory("doc-parity-names").toFile()
+        try {
+            File(root, "agent-runtime").mkdirs()
+            File(root, "samples/bench").mkdirs()
+            val settings = """include(":agent-runtime", ":samples:bench")"""
+            val partial = "`agent-runtime-android`, old-agent-runtime, agent-runtime2, samples/bench-jvm, bench_tools, oldsamples/bench"
+            val problems = DocParityTask.settingsParityProblems(root, settings, partial)
+            assertEquals(2, problems.size)
+            assertTrue(problems.all { "AGENTS.md" in it })
+            for (complete in listOf("`agent-runtime`, `bench`.", "[:agent-runtime](agent-runtime/README.md) and ./samples/bench/")) {
+                assertTrue(DocParityTask.settingsParityProblems(root, settings, complete).isEmpty())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun gitleaksMultilineStringsKeepBracketsCommentsAndSubsequentEntries() {
+        val quotes = "\"\"\""
+        val toml = """
+            description = '''
+            paths = ['ignore.txt']
+            '''
+            paths = [
+              '''
+            ^a[0-9]#folder/
+            name\.kt$''', # ] ignored
+              $quotes
+            ^b[0-9]#folder/\
+               name\\.kt$${quotes},
+              '^stale[0-9]\.kt$',
+            ]
+            regexes = ['ignored']
+        """.trimIndent()
+        val expected = listOf(
+            5 to "^a[0-9]#folder/\nname\\.kt$",
+            8 to "^b[0-9]#folder/name\\.kt$",
+            11 to "^stale[0-9]\\.kt$",
+        )
+        assertEquals(expected, DocParityTask.extractGitleaksPathRegexes(toml))
+        val files = listOf("a3#folder/\nname.kt", "b5#folder/name.kt")
+        val problems = DocParityTask.gitleaksPathProblems(files, toml)
+        assertTrue(".gitleaks.toml:11:" in problems.single())
+    }
+
+    @Test
+    fun gitleaksDecodesBasicEscapesExactlyOnceAndLeavesLiteralBackslashesAlone() {
+        val toml = """
+            paths = ["^tools/\\d+\"#\\.kt$", '^tools/\d+"#\.kt$', "\u0061\U0001F680\t\b\n\f\r"]
+        """.trimIndent()
+        val pattern = "^tools/\\d+\"#\\.kt$"
+        val entries = DocParityTask.extractGitleaksPathRegexes(toml)
+        assertEquals(listOf(1 to pattern, 1 to pattern, 1 to "a🚀\t\b\n\u000C\r"), entries)
+        val basic = """paths = ["^tools/\\d+\\.kt$"]"""
+        assertTrue(DocParityTask.gitleaksPathProblems(listOf("tools/123.kt"), basic).isEmpty())
+        assertEquals(1, DocParityTask.gitleaksPathProblems(listOf("tools/123Xkt"), basic).size)
+    }
 }

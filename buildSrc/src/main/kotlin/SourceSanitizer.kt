@@ -1,6 +1,6 @@
 /**
  * Kotlin/Java-aware source sanitizer that blanks comments (including nested Kotlin block comments) and string/char
- * literal text while preserving exact line counts and executable `${...}` interpolation code in Kotlin strings.
+ * literal text while preserving offsets, line counts and executable `${...}` interpolation code in Kotlin strings.
  */
 internal object SourceSanitizer {
     private const val MODE_NORMAL_STR = -1
@@ -13,6 +13,33 @@ internal object SourceSanitizer {
         val state = SanitizerState(text, isKotlin)
         state.run()
         return state.out.toString()
+    }
+
+    private val ANNOTATION = Regex("""(?<![\w`])@[A-Za-z_][\w.:]*(?:[ \t]*\()?""")
+
+    /** Blank annotations on sanitized input so nested arguments cannot obscure the declaration that follows. */
+    fun withoutAnnotations(code: String): String {
+        if ('@' !in code) return code
+        val out = StringBuilder(code)
+        var i = 0
+        while (i < code.length) {
+            val match = ANNOTATION.find(code, i) ?: break
+            i = match.range.last + 1
+            if (code[i - 1] == '(') i = (closingParen(code, i - 1) ?: (i - 1)) + 1
+            for (index in match.range.first until i) {
+                if (code[index] != '\n') out[index] = ' '
+            }
+        }
+        return out.toString()
+    }
+
+    fun closingParen(code: String, open: Int): Int? {
+        var depth = 0
+        for (i in open until code.length) {
+            if (code[i] == '(') depth++
+            if (code[i] == ')' && --depth == 0) return i
+        }
+        return null
     }
 
     private class SanitizerState(private val text: String, private val isKotlin: Boolean) {
@@ -47,7 +74,8 @@ internal object SourceSanitizer {
                 text.startsWith("\"\"\"", i) -> {
                     var quotes = 0
                     while (i + quotes < text.length && text[i + quotes] == '"') quotes++
-                    repeat(quotes) { out.append(' ') }
+                    repeat(quotes - 1) { out.append(' ') }
+                    out.append(']')
                     stack.removeLast()
                     i += quotes
                 }
@@ -68,7 +96,7 @@ internal object SourceSanitizer {
                     out.append(if (text[i + 1] == '\n') '\n' else ' ')
                     i += 2
                 }
-                text[i] == '"' -> { stack.removeLast(); out.append(' '); i++ }
+                text[i] == '"' -> { stack.removeLast(); out.append(']'); i++ }
                 isKotlin && text.startsWith("\${", i) -> {
                     stack.addLast(0)
                     out.append("  ")
@@ -85,9 +113,10 @@ internal object SourceSanitizer {
                 }
                 text.startsWith("/*", i) -> { blockDepth = 1; out.append("  "); i += 2 }
                 isKotlin && text.startsWith("\"\"\"", i) -> {
-                    stack.addLast(MODE_RAW_STR); out.append("   "); i += 3
+                    // Keep each literal as a balanced group, even across lines or around interpolations.
+                    stack.addLast(MODE_RAW_STR); out.append("[  "); i += 3
                 }
-                text[i] == '"' -> { stack.addLast(MODE_NORMAL_STR); out.append(' '); i++ }
+                text[i] == '"' -> { stack.addLast(MODE_NORMAL_STR); out.append('['); i++ }
                 text[i] == '\'' -> skipCharLiteral()
                 else -> emitCodeChar()
             }
@@ -109,7 +138,7 @@ internal object SourceSanitizer {
         }
 
         private fun skipCharLiteral() {
-            out.append(' ')
+            out.append('0')
             i++
             while (i < text.length) {
                 val ch = text[i]

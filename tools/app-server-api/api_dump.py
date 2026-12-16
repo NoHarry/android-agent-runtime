@@ -70,87 +70,20 @@ MODIFIERS = (
     r"infix|data|enum|sealed|inner|annotation|tailrec|value|companion|expect|actual|external|"
     r"fun(?=\s+interface))\s+)*"
 )
-ANNOTATIONS = r"((?:@[\w.:]+(?:\((?:[^()]|\([^()]*\))*\))?\s+)*)"
-DECL = re.compile(r"^(\s*)" + ANNOTATIONS + "(" + MODIFIERS + r")(class|interface|object|fun|val|var|typealias|constructor)\b(.*)$")
+HORIZONTAL_SPACE = re.compile(r"[ \t]*")
+ANNOTATION = re.compile(r"@(?:[a-z]+:)?([A-Za-z_][A-Za-z0-9_.]*)[ \t]*")
+DECL = re.compile(r"^(" + MODIFIERS + r")(class|interface|object|fun|val|var|typealias|constructor)\b(.*)$")
 VISIBILITY = re.compile(r"\b(public|internal|private|protected)\b")
 ENUM_ENTRY = re.compile(r"^\s*([A-Z][A-Za-z0-9_]*)\s*(?:\(.*)?[,;]?\s*\{?\s*$")
 
 
-def extract_annotation_names(annotation_text):
-    """Returns real @Annotation names in [annotation_text], ignoring strings and annotation argument lists."""
-    names, i, n, paren_depth = [], 0, len(annotation_text), 0
-    while i < n:
-        c = annotation_text[i]
-        if annotation_text.startswith('"""', i):
-            close = annotation_text.find('"""', i + 3)
-            i = n if close < 0 else close + 3
-        elif c in ('"', "'"):
-            i += 1
-            while i < n:
-                if annotation_text[i] == "\\":
-                    i += 2
-                elif annotation_text[i] == c:
-                    i += 1
-                    break
-                else:
-                    i += 1
-        elif c == "(":
-            paren_depth += 1
-            i += 1
-        elif c == ")":
-            paren_depth = max(0, paren_depth - 1)
-            i += 1
-        elif c == "@" and paren_depth == 0:
-            m = re.match(r"@(?:[a-z]+:)?([A-Za-z_][A-Za-z0-9_.]*)", annotation_text[i:])
-            if m:
-                names.append(m.group(1))
-                i += m.end()
-            else:
-                i += 1
-        else:
-            i += 1
-    return names
-
-
-def paren_delta_outside_strings(line):
-    """Net '(' minus ')' count on [line], ignoring string and char literals."""
-    delta, i, n = 0, 0, len(line)
-    while i < n:
-        c = line[i]
-        if line.startswith('"""', i):
-            close = line.find('"""', i + 3)
-            i = n if close < 0 else close + 3
-        elif c in ('"', "'"):
-            i += 1
-            while i < n:
-                if line[i] == "\\":
-                    i += 2
-                elif line[i] == c:
-                    i += 1
-                    break
-                else:
-                    i += 1
-        else:
-            if c == "(":
-                delta += 1
-            elif c == ")":
-                delta -= 1
-            i += 1
-    return delta
-
-
-def level_of(annotation_text, inherited):
-    """The level a declaration's own [annotation_text] gives it, else its container's ([inherited])."""
-    names = set(extract_annotation_names(annotation_text))
+def level_of(names, inherited):
+    """The level a declaration's own annotations give it, else its container's level."""
     if names & TEST_MARK_NAMES:
         return "test"
     if (names & PLUGIN_MARK_NAMES) and inherited == "host":
         return "plugin"
     return inherited
-
-
-def has_experimental_mark(annotation_text):
-    return bool(set(extract_annotation_names(annotation_text)) & EXPERIMENTAL_MARK_NAMES)
 
 
 class Scan:
@@ -255,23 +188,22 @@ def _decl_name(kind, mods, rest):
 
 
 def _record_declaration(m, ctx, line_info, collected, seen_expect, experimental_hits):
-    indent, annos, mods, kind, rest = m.groups()
+    mods, kind, rest = m.groups()
     pkg, target, code, depths, owners = ctx
-    offset, level, depth, parent, pending_annos = line_info
+    offset, level, depth, parent, annotations = line_info
     vis = (VISIBILITY.search(mods) or [None, None])[1]
-    anno_text = annos + " " + " ".join(pending_annos)
-    own_level = level_of(anno_text, parent[3] if parent else "host")
+    own_level = level_of(annotations, parent[3] if parent else "host")
     name = _decl_name(kind, mods, rest)
     visible = vis in (None, "public", "protected") and "override" not in mods
     if level == depth and parent is not None and parent[1] and visible:
         fqn_path = f"{parent[0] + '.' if parent[0] else ''}{name}"
         fqn = f"{pkg}.{fqn_path}"
-        hdr = header(code, depths, offset + len(indent) + len(annos), delegates=kind == "constructor")
+        hdr = header(code, depths, offset, delegates=kind == "constructor")
         is_expect, is_actual = bool(re.search(r"\bexpect\b", mods)), bool(re.search(r"\bactual\b", mods))
         if is_expect:
             seen_expect.add(fqn)
         collected.append((fqn, own_level, target, hdr, is_actual))
-        experimental_hits.setdefault(fqn, []).append((target, has_experimental_mark(anno_text)))
+        experimental_hits.setdefault(fqn, []).append((target, bool(annotations & EXPERIMENTAL_MARK_NAMES)))
         owners[level] = (fqn_path, kind in ("class", "interface", "object"), "enum" in mods, own_level)
     elif level == depth:
         owners[level] = (name, False, False, "host")
@@ -279,38 +211,68 @@ def _record_declaration(m, ctx, line_info, collected, seen_expect, experimental_
         del owners[deeper]
 
 
+def _after_annotation(scan, start):
+    """Skip balanced arguments, using Scan's string and comment information across lines."""
+    if scan.code[start:start + 1] != "(":
+        return start
+    depth = 0
+    for i in range(start, len(scan.code)):
+        if scan.depths[i] is None:
+            continue
+        if scan.code[i] == "(":
+            depth += 1
+        elif scan.code[i] == ")":
+            depth -= 1
+            if not depth:
+                return i + 1
+    return len(scan.code)
+
+
+def _declaration_lines(scan):
+    """Yield the unconsumed line after each annotation prefix, even on the closing ')' line."""
+    code, offset, annotations = scan.code, 0, set()
+    while offset < len(code):
+        start = HORIZONTAL_SPACE.match(code, offset).end()
+        level = (start - offset) // 4
+        while start < len(code) and scan.depths[start] is not None:
+            anno = ANNOTATION.match(code, start)
+            if not anno:
+                break
+            annotations.add(anno.group(1))
+            after = _after_annotation(scan, anno.end())
+            start = HORIZONTAL_SPACE.match(code, after).end()
+        end = code.find("\n", start)
+        if end < 0:
+            end = len(code)
+        if start < end:
+            yield start, level, scan.depths[start], annotations, code[start:end]
+            annotations = set()
+        offset = end + 1
+
+
 def _scan_file(path, target, collected, seen_expect, experimental_hits):
     scan = Scan(path.read_text(encoding="utf-8"))
-    code, depths = scan.code, scan.depths
-    pkg_match = re.search(r"^package ([\w.]+)", code, re.M)
+    pkg_match = re.search(r"^package ([\w.]+)", scan.code, re.M)
     if not pkg_match:
         return
-    ctx = (pkg_match.group(1), target, code, depths, {})
-    offset, annotations, annot_parens = 0, [], 0
-    for line in code.split("\n"):
-        depth = depths[offset] if offset < len(depths) else None
-        stripped = line.strip()
-        level = (len(line) - len(line.lstrip(" "))) // 4
-        parent = ctx[4].get(level - 1) if level else ("", True, False, "host")
-        if depth is not None and (annot_parens > 0 or (stripped.startswith("@") and not DECL.match(line))):
-            annotations.append(stripped)
-            annot_parens = max(0, annot_parens + paren_delta_outside_strings(stripped))
-        elif not stripped:
-            pass  # Blank lines and blanked comments keep pending annotations attached to the next declaration.
-        else:
-            m = DECL.match(line) if depth is not None else None
-            if m:
-                _record_declaration(m, ctx, (offset, level, depth, parent, annotations), collected, seen_expect, experimental_hits)
-            elif depth is not None and level == depth and stripped[:1].isalpha() and parent is not None:
-                entry = ENUM_ENTRY.match(line) if parent[2] else None
-                if entry:
-                    collected.append((f"{ctx[0]}.{parent[0]}.{entry.group(1)}", parent[3], target, entry.group(1), False))
-                if "{" in line:
-                    ctx[4][level] = (entry.group(1) if entry else "?", False, False, "host")
-                    for deeper in [k for k in ctx[4] if k > level]:
-                        del ctx[4][deeper]
-            annotations, annot_parens = [], 0
-        offset += len(line) + 1
+    owners = {}
+    ctx = (pkg_match.group(1), target, scan.code, scan.depths, owners)
+    for offset, level, depth, annotations, line in _declaration_lines(scan):
+        if depth is None:
+            continue
+        parent = owners.get(level - 1) if level else ("", True, False, "host")
+        m = DECL.match(line)
+        if m:
+            info = (offset, level, depth, parent, annotations)
+            _record_declaration(m, ctx, info, collected, seen_expect, experimental_hits)
+        elif level == depth and line[:1].isalpha() and parent is not None:
+            entry = ENUM_ENTRY.match(line) if parent[2] else None
+            if entry:
+                collected.append((f"{ctx[0]}.{parent[0]}.{entry.group(1)}", parent[3], target, entry.group(1), False))
+            if "{" in line:
+                owners[level] = (entry.group(1) if entry else "?", False, False, "host")
+                for deeper in [k for k in owners if k > level]:
+                    del owners[deeper]
 
 
 def scan_entries(sources=None, roots_override=None):

@@ -97,6 +97,33 @@ class AppServerApiDumpTest(unittest.TestCase):
                 problems,
             )
 
+    def test_closing_annotation_line_consumes_markers_even_on_internal_declarations(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "Client.kt").write_text(
+                "package cc.noharry.agent.appserver.protocol.client\n"
+                "@ExperimentalAppServerApi\n"
+                "@Deprecated(\n"
+                '    "old )", ReplaceWith("New()") /* ) */\n'
+                ") internal class Helper\n"
+                "class ServerClient\n"
+                "@InternalAppServerApi @Suppress(\n"
+                '    "unused"\n'
+                ") @ExperimentalAppServerApi class Marked(val id: String)\n"
+                "class Unmarked\n",
+                encoding="utf-8",
+            )
+            pkg = "cc.noharry.agent.appserver.protocol.client"
+            problems = api_dump.experimental_entry_point_problems(
+                root, required=(f"{pkg}.ServerClient", f"{pkg}.Marked"),
+            )
+            self.assertEqual([f"{pkg}.ServerClient (custom) must carry @ExperimentalAppServerApi"], problems)
+            self.assertEqual([
+                f"{pkg}.Marked | test | custom | class Marked(val id: String)",
+                f"{pkg}.ServerClient | host | custom | class ServerClient",
+                f"{pkg}.Unmarked | host | custom | class Unmarked",
+            ], api_dump.entries(root))
+
 
 if __name__ == "__main__":
     unittest.main()

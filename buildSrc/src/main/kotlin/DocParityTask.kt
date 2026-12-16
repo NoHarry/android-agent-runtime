@@ -71,8 +71,6 @@ abstract class DocParityTask : DefaultTask() {
             """\b(?:absorbed|retired|historical|previously|removed|replaced|legacy)\b""",
             RegexOption.IGNORE_CASE,
         )
-        private val PATHS_BLOCK_START = Regex("""^\s*paths\s*=\s*\[(.*)$""")
-        private val TOML_STRING = Regex("""'''([^']*)'''|\"\"\"([^\"]*)\"\"\"|"((?:\\.|[^"\\])*)"|'([^']*)'""")
         private val IGNORED_DIRS = setOf(".git", ".gradle", ".kotlin", "build", ".idea")
 
         internal fun checkRepo(
@@ -162,8 +160,9 @@ abstract class DocParityTask : DefaultTask() {
                     problems += "settings.gradle.kts: included project '$projectPath' directory '$relDir' does not exist"
                 }
                 val leaf = projectPath.substringAfterLast(':')
-                val leafPattern = Regex("""(?<![A-Za-z0-9_-])${Regex.escape(leaf)}(?![A-Za-z0-9_-])""")
-                if (relDir !in agentsText && !leafPattern.containsMatchIn(agentsText)) {
+                val names = listOf(relDir, leaf).distinct().joinToString("|", transform = Regex::escape)
+                val mention = Regex("""(?<![\w/-])(?:\./)?(?:$names)(?![\w-])""")
+                if (!mention.containsMatchIn(agentsText)) {
                     problems += "AGENTS.md: missing included Gradle subproject '$projectPath' from settings.gradle.kts"
                 }
             }
@@ -213,73 +212,8 @@ abstract class DocParityTask : DefaultTask() {
             return problems
         }
 
-        internal fun extractGitleaksPathRegexes(gitleaksText: String): List<Pair<Int, String>> {
-            val entries = mutableListOf<Pair<Int, String>>()
-            var inPaths = false
-            gitleaksText.reader().readLines().forEachIndexed { index, rawLine ->
-                val lineNo = index + 1
-                val stripped = stripTomlComment(rawLine)
-                val body = if (!inPaths) {
-                    val m = PATHS_BLOCK_START.matchEntire(stripped) ?: return@forEachIndexed
-                    inPaths = true
-                    m.groupValues[1]
-                } else {
-                    stripped
-                }
-                val closeIdx = findTomlClosingBracket(body)
-                val segment = if (closeIdx >= 0) {
-                    inPaths = false
-                    body.substring(0, closeIdx)
-                } else {
-                    body
-                }
-                TOML_STRING.findAll(segment).forEach { match ->
-                    val value = (1..4).firstNotNullOfOrNull { g -> match.groupValues[g].takeIf { it.isNotEmpty() } }
-                    if (value != null) entries += lineNo to value
-                }
-            }
-            return entries
-        }
-
-        private fun findTomlClosingBracket(text: String): Int {
-            var i = 0
-            while (i < text.length) {
-                when {
-                    text.startsWith("'''", i) -> i = advancePastTomlDelimiter(text, i + 3, "'''", escaped = false)
-                    text.startsWith("\"\"\"", i) -> i = advancePastTomlDelimiter(text, i + 3, "\"\"\"", escaped = true)
-                    text[i] == '\'' -> i = advancePastTomlDelimiter(text, i + 1, "'", escaped = false)
-                    text[i] == '"' -> i = advancePastTomlDelimiter(text, i + 1, "\"", escaped = true)
-                    text[i] == ']' -> return i
-                    else -> i++
-                }
-            }
-            return -1
-        }
-
-        private fun stripTomlComment(line: String): String {
-            var i = 0
-            while (i < line.length) {
-                when {
-                    line.startsWith("'''", i) -> i = advancePastTomlDelimiter(line, i + 3, "'''", escaped = false)
-                    line.startsWith("\"\"\"", i) -> i = advancePastTomlDelimiter(line, i + 3, "\"\"\"", escaped = true)
-                    line[i] == '\'' -> i = advancePastTomlDelimiter(line, i + 1, "'", escaped = false)
-                    line[i] == '"' -> i = advancePastTomlDelimiter(line, i + 1, "\"", escaped = true)
-                    line[i] == '#' -> return line.substring(0, i)
-                    else -> i++
-                }
-            }
-            return line
-        }
-
-        private fun advancePastTomlDelimiter(text: String, start: Int, delim: String, escaped: Boolean): Int {
-            var i = start
-            while (i < text.length) {
-                if (escaped && text[i] == '\\' && i + 1 < text.length) { i += 2; continue }
-                if (text.startsWith(delim, i)) return i + delim.length
-                i++
-            }
-            return text.length
-        }
+        internal fun extractGitleaksPathRegexes(gitleaksText: String): List<Pair<Int, String>> =
+            GitleaksPathScanner(gitleaksText).entries()
 
         private fun collectRepoFiles(root: File): List<String> {
             val files = mutableListOf<String>()
@@ -296,4 +230,93 @@ abstract class DocParityTask : DefaultTask() {
             return files.sorted()
         }
     }
+}
+
+/** Read string tokens across the whole TOML document. Only unquoted ']' and '#' end arrays and start comments. */
+private class GitleaksPathScanner(input: String) {
+    private val text = input.replace("\r\n", "\n")
+    private val pathsStart = Regex("""[ \t]*paths[ \t]*=[ \t]*\[""")
+    private var i = 0
+    private var line = 1
+
+    fun entries(): List<Pair<Int, String>> {
+        val result = mutableListOf<Pair<Int, String>>()
+        var inPaths = false
+        while (i < text.length) {
+            if (!inPaths && (i == 0 || text[i - 1] == '\n')) {
+                val start = pathsStart.matchAt(text, i)
+                if (start != null) {
+                    inPaths = true
+                    i = start.range.last + 1
+                    continue
+                }
+            }
+            when (text[i]) {
+                '#' -> while (i < text.length && text[i] != '\n') i++
+                ']' -> { inPaths = false; i++ }
+                '\'', '"' -> {
+                    val openingLine = line
+                    val value = readString()
+                    if (inPaths) result += openingLine to value
+                }
+                else -> takeChar()
+            }
+        }
+        return result
+    }
+
+    private fun readString(): String {
+        val quote = text[i]
+        val triple = quote.toString().repeat(3)
+        val multiline = text.startsWith(triple, i)
+        val delimiter = if (multiline) triple else quote.toString()
+        val value = StringBuilder()
+        i += delimiter.length
+        if (multiline && text.getOrNull(i) == '\n') takeChar()
+        while (i < text.length) {
+            when {
+                text.startsWith(delimiter, i) -> {
+                    i += delimiter.length
+                    // A run of four or five quotes includes one or two final content characters.
+                    if (multiline) repeat(2) { if (text.getOrNull(i) == quote) value.append(takeChar()) }
+                    return value.toString()
+                }
+                quote == '"' && text[i] == '\\' -> readEscape(value, multiline)
+                !multiline && text[i] == '\n' -> error(".gitleaks.toml:$line: unterminated string")
+                else -> value.append(takeChar())
+            }
+        }
+        error(".gitleaks.toml:$line: unterminated string")
+    }
+
+    private fun readEscape(value: StringBuilder, multiline: Boolean) {
+        i++
+        if (multiline && text.getOrNull(i)?.isWhitespace() == true) {
+            val before = line
+            while (text.getOrNull(i)?.isWhitespace() == true) takeChar()
+            require(line > before) { ".gitleaks.toml:$line: invalid line continuation" }
+            return
+        }
+        when (val ch = takeChar()) {
+            '\\', '"' -> value.append(ch)
+            'b' -> value.append('\b')
+            't' -> value.append('\t')
+            'n' -> value.append('\n')
+            'f' -> value.append('\u000C')
+            'r' -> value.append('\r')
+            'e' -> value.append('\u001B')
+            'x', 'u', 'U' -> {
+                val end = i + when (ch) { 'x' -> 2; 'u' -> 4; else -> 8 }
+                val code = if (end <= text.length) text.substring(i, end).toIntOrNull(16) else null
+                require(code != null && code !in 0xD800..0xDFFF && Character.isValidCodePoint(code)) {
+                    ".gitleaks.toml:$line: invalid Unicode scalar"
+                }
+                value.appendCodePoint(code)
+                i = end
+            }
+            else -> error(".gitleaks.toml:$line: invalid string escape '\\$ch'")
+        }
+    }
+
+    private fun takeChar(): Char = text[i++].also { if (it == '\n') line++ }
 }
