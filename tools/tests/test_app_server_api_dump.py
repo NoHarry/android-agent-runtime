@@ -145,6 +145,20 @@ class AppServerApiDumpTest(unittest.TestCase):
             self.assertIn(f"{pkg}.demo | test | custom | public fun demo(): Unit", rows)
             self.assertFalse(any("hidden" in r for r in rows))
 
+    def test_indented_internal_identifier_does_not_hide_next_public_function(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ExprBody.kt").write_text(
+                "package cc.noharry.agent.appserver.server\n"
+                "fun first(internal: Int): Int =\n"
+                "    internal\n"
+                "fun second(): Unit = Unit\n",
+                encoding="utf-8",
+            )
+            pkg = "cc.noharry.agent.appserver.server"
+            rows = api_dump.entries(root)
+            self.assertIn(f"{pkg}.second | host | custom | fun second(): Unit", rows)
+
 
 if __name__ == "__main__":
     unittest.main()

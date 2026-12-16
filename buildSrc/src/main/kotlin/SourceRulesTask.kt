@@ -158,7 +158,9 @@ abstract class SourceRulesTask : DefaultTask() {
                         hitLines += lineNumberAt(cleanText, match.range.first)
                     }
                 }
-                kotlinPrintOffsets(cleanText).forEach { hitLines += lineNumberAt(cleanText, it) }
+                if (path.endsWith(".kt") || path.endsWith(".kts")) {
+                    kotlinPrintOffsets(cleanText).forEach { hitLines += lineNumberAt(cleanText, it) }
+                }
             }
             return hitLines.sorted().map { "$path:$it: use a logger or trace event, not stdout" }
         }

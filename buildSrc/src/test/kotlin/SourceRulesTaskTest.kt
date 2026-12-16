@@ -540,4 +540,15 @@ class SourceRulesTaskTest {
         assertEquals(1, ktProblems.size)
         assertTrue("SplitCtorProvider implementing ToolProvider" in ktProblems.single())
     }
+
+    @Test
+    fun javaMethodNamedPrintDoesNotTriggerKotlinStdoutRule() {
+        val java = """
+            package cc.noharry.agent.demo;
+            class Printer {
+                void print(String s) {}
+            }
+        """.trimIndent()
+        assertEquals(emptyList<String>(), SourceRulesTask.checkSource("agent-runtime/src/jvmMain/java/Printer.java", java))
+    }
 }

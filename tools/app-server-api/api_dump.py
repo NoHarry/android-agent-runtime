@@ -247,7 +247,7 @@ def _declaration_lines(scan):
             end = len(code)
         if start < end:
             chunk = code[start:end].strip()
-            if chunk and MODIFIER_ONLY.match(chunk + " "):
+            if chunk and scan.depths[start] is not None and level == scan.depths[start] and MODIFIER_ONLY.match(chunk + " "):
                 pending_mods += chunk + " "
             else:
                 yield start, level, scan.depths[start], annotations, pending_mods, pending_mods + code[start:end]
