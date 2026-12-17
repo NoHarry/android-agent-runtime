@@ -5,9 +5,8 @@ plugins {
 }
 
 /*
- * Tally, a habit tracker on the app server with no screen and no model service: a foreground service runs one turn
- * per intent on a scripted model, answers in code the approval a reset asks for, and can turn the habit list plugin
- * off and on. Its unit test runs the same turns offline, through the protocol.
+ * Tally, a habit tracker on the canonical app server with no screen and no model service: a foreground service
+ * runs one turn per intent on a scripted ModelClient, answers reset approvals in code, and toggles HabitListPlugin.
  */
 android {
     namespace = "cc.noharry.agent.appserver.sample.habits"
@@ -24,7 +23,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     testOptions {
-        // The server reads its own assets (the workspace it gives the model) in the test too.
         unitTests.isIncludeAndroidResources = true
     }
 }
@@ -33,8 +31,10 @@ kotlin {
     jvmToolchain(17)
     // The app server is experimental: its entry points ask for this opt-in.
     compilerOptions.optIn.add("cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi")
-    // And what a plugin goes further with (HabitListPlugin's line for each run's context) asks for this one.
+    // Plugins such as HabitListPlugin implement AppServerPlugin (@AppServerPluginApi).
     compilerOptions.optIn.add("cc.noharry.agent.appserver.AppServerPluginApi")
+    // Supplying a scripted WireModelClientFactory opts into experimental Ring-1 SPIs.
+    compilerOptions.optIn.add("cc.noharry.agent.spi.ExperimentalAgentRuntimeApi")
 }
 
 // guide:start dependencies
@@ -44,8 +44,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.12.2")
-    // The app server keeps conversations in SQLite: under Robolectric, a JVM, through the JDBC driver.
-    testRuntimeOnly("org.xerial:sqlite-jdbc:3.50.3.0")
     testImplementation("androidx.test:core:1.5.0")
 }
 // guide:end dependencies

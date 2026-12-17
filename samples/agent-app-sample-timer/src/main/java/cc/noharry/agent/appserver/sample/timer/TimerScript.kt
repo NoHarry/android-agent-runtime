@@ -1,57 +1,81 @@
 package cc.noharry.agent.appserver.sample.timer
 
-import cc.noharry.agent.appserver.model.ScriptedModel
+// guide:start script
+import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.model.ModelClient
+import cc.noharry.agent.spi.model.ModelEvent
+import cc.noharry.agent.spi.model.ModelRequest
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import org.json.JSONObject
 
-// guide:start script
 /**
- * What Pip does with no model service: the script the simulated backend plays, offline, in the tests and on a device.
- * "start a 5 minute egg timer", "list my timers", "cancel the egg timer"; and, with the kitchen measures package
- * installed, "how many ml in 2 cups".
+ * Deterministic offline [ModelClient] for Pip: matches timer and cup-conversion prompts on round 1,
+ * then turns the tool result on round 2 into a single sentence.
  */
-val TimerScript = ScriptedModel {
-    on(Regex("""(?:cancel|stop)\s+(?:the\s+)?([a-z ]+?)\s*(?:timer|$)""")) { found ->
-        call("timer", "cancel_timer", mapOf("label" to found.groupValues[1]))
-        answer { results -> sentence(results.single()) }
+object TimerScript : ModelClient {
+    override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
+    private val callSeq = AtomicLong(0L)
+
+    override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
+        val last = request.messages.lastOrNull()
+        if (last?.role == "tool") {
+            emit(ModelEvent.TextDelta(sentence(last.content)))
+            emit(ModelEvent.Completed)
+            return@flow
+        }
+        val prompt = request.messages.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val call = matchToolCall(prompt)
+        if (call != null) {
+            emit(ModelEvent.ToolCall("call-${callSeq.incrementAndGet()}", call.first, call.second))
+        } else {
+            emit(ModelEvent.TextDelta("I'm Pip, the kitchen timer. Ask me to start, list or cancel a timer."))
+        }
+        emit(ModelEvent.Completed)
     }
-    on("list") {
-        call("timer", "list_timers")
-        answer { results -> sentence(results.single()) }
-    }
-    on(Regex("""(\d+)[\s-]*(hour|minute|second)s?\s+([a-z ]*?)\s*timer""")) { found ->
-        val (amount, unit, label) = found.destructured
-        val seconds = amount.toLong() * mapOf("hour" to 3600, "minute" to 60, "second" to 1).getValue(unit)
-        call("timer", "start_timer", mapOf("label" to label.ifBlank { "kitchen" }, "seconds" to seconds))
-        answer { results -> sentence(results.single()) }
-    }
-    // A plugin package's script tools go by its id's last segment: com.example.kitchen.measures's are mcp__measures__….
-    on(Regex("""(\d+(?:\.\d+)?)\s+cups?""")) { found ->
-        call("measures", "cups_to_ml", mapOf("cups" to found.groupValues[1].toDouble()))
-        answer { results -> sentence(results.single()) }
-    }
-    otherwise { answer("I'm Pip, the kitchen timer. Ask me to start, list or cancel a timer.") }
 }
 // guide:end script
 
-/**
- * One short sentence from what the model was given for a tool's call: its resultJson, or, for a call that failed
- * (`success = false`), `{"ok":false,"code":"BACKEND_CALL_FAILED","message":"<its resultJson>"}`. A script tool that fails
- * gives `{"error": "…"}` as its resultJson, as the timer's tools do.
- */
+private val CANCEL_RE = Regex("""(?:cancel|stop)\s+(?:the\s+)?([a-z ]+?)\s*(?:timer|$)""", RegexOption.IGNORE_CASE)
+private val START_RE = Regex("""(\d+)[\s-]*(hour|minute|second)s?\s+([a-z ]*?)\s*timer""", RegexOption.IGNORE_CASE)
+private val CUPS_RE = Regex("""(\d+(?:\.\d+)?)\s+cups?""", RegexOption.IGNORE_CASE)
+
+private fun matchToolCall(prompt: String): Pair<String, String>? {
+    CANCEL_RE.find(prompt)?.let { m ->
+        return "cancel_timer" to JSONObject().put("label", m.groupValues[1].trim().lowercase()).toString()
+    }
+    if ("list" in prompt.lowercase()) return "list_timers" to "{}"
+    START_RE.find(prompt)?.let { m ->
+        val (amount, unit, label) = m.destructured
+        val mult = mapOf("hour" to 3600L, "minute" to 60L, "second" to 1L).getValue(unit.lowercase())
+        val args = JSONObject().put("label", label.trim().lowercase().ifBlank { "kitchen" }).put("seconds", amount.toLong() * mult)
+        return "start_timer" to args.toString()
+    }
+    CUPS_RE.find(prompt)?.let { m ->
+        return "cups_to_ml" to JSONObject().put("cups", m.groupValues[1].toDouble()).toString()
+    }
+    return null
+}
+
 private fun sentence(given: String): String {
-    val outer = runCatching { JSONObject(given) }.getOrNull() ?: return "Done: $given"
-    val result = if (outer.optBoolean("ok", true)) outer else runCatching { JSONObject(outer.getString("message")) }.getOrElse { outer }
+    val result = runCatching { JSONObject(given) }.getOrNull() ?: return "Done: $given"
+    if (!result.optBoolean("ok", true)) {
+        return "That didn't work: ${result.optString("message", result.optString("code"))}."
+    }
     return when {
         result.has("error") -> "That didn't work: ${result.optString("error")}."
         result.has("started") -> "Started the ${result.getString("started")} timer for ${result.getLong("seconds")} seconds."
         result.has("cancelled") -> "Cancelled the ${result.getString("cancelled")} timer."
         result.has("ml") -> "That is ${result.getLong("ml")} ml."
-        result.has("timers") -> {
-            val timers = result.getJSONArray("timers")
-            val running = (0 until timers.length()).map { timers.getJSONObject(it) }
-                .joinToString(", ") { "${it.getString("label")} (${it.getLong("secondsLeft")}s left)" }
-            if (running.isEmpty()) "No timers are running." else "Running: $running."
-        }
+        result.has("timers") -> formatRunningTimers(result)
         else -> "Done: $given"
     }
+}
+
+private fun formatRunningTimers(result: JSONObject): String {
+    val timers = result.getJSONArray("timers")
+    val running = (0 until timers.length()).map { timers.getJSONObject(it) }
+        .joinToString(", ") { "${it.getString("label")} (${it.getLong("secondsLeft")}s left)" }
+    return if (running.isEmpty()) "No timers are running." else "Running: $running."
 }

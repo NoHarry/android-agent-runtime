@@ -1,3 +1,5 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.samples.quickstart.android
 
 import android.app.Activity
@@ -9,27 +11,43 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import cc.noharry.agent.ThreadEvent
-import cc.noharry.agent.ThreadItem
-import cc.noharry.agent.ThreadOptions
 import cc.noharry.agent.AgentRuntime
+import cc.noharry.agent.TurnInput
 import cc.noharry.agent.model.OpenAiModelClient
-import cc.noharry.agent.runtime.android.AndroidAgentRuntime
-import cc.noharry.agent.runtime.functionTools
+import cc.noharry.agent.runtime.DefaultAgentRuntime
+import cc.noharry.agent.runtime.RuntimeConfig
+import cc.noharry.agent.session.AgentSession
+import cc.noharry.agent.session.SessionId
+import cc.noharry.agent.session.SessionItem
+import cc.noharry.agent.session.SessionOptions
+import cc.noharry.agent.session.TurnEvent
+import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
+import cc.noharry.agent.spi.RuntimeEffectKind
+import cc.noharry.agent.spi.ToolCallContext
+import cc.noharry.agent.spi.ToolCallResult
+import cc.noharry.agent.spi.ToolDescriptor
+import cc.noharry.agent.spi.ToolProvider
+import cc.noharry.agent.store.SessionStore
+import cc.noharry.agent.store.file.engine.FlogSessionStore
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
  * One screen around the runtime: an OpenAI-compatible endpoint you type in (the key is kept only while the screen is
- * open), a tool of the app's own, and the answer as it streams.
+ * open), a tool of the app's own, durable `.flog` storage under `filesDir`, and the answer as it streams.
  */
 class QuickstartActivity : Activity() {
     private val scope = MainScope()
+    private val shutdownScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var store: SessionStore? = null
     private var runtime: AgentRuntime? = null
     private var running: Job? = null
-    private var turn = 0
 
     private lateinit var baseUrl: EditText
     private lateinit var model: EditText
@@ -67,14 +85,13 @@ class QuickstartActivity : Activity() {
         if (question.isEmpty() || running?.isActive == true) return
         output.append("\n> $question\n")
         running = scope.launch {
-            // The first build opens the conversation store and may upgrade a 0.5 runtime's conversations, which can take
-            // seconds: buildAsync() does that off the main thread (build() there refuses to).
             val agent = runtime ?: buildRuntime().also { runtime = it }
-            agent.startThread(ThreadOptions(threadId = "quickstart")).runStreamed(question).collect { event ->
+            val session = openOrCreateQuickstartSession(agent)
+            session.startTurn(TurnInput.text(question)).events.collect { event ->
                 when (event) {
-                    is ThreadEvent.ItemDelta -> output.append(event.text)
-                    is ThreadEvent.ItemStarted -> (event.item as? ThreadItem.ToolCall)?.let { output.append("[tool] ${it.tool}\n") }
-                    is ThreadEvent.TurnFailed -> output.append("\n[failed] ${event.error.code}: ${event.error.message}\n")
+                    is TurnEvent.ItemDelta -> output.append(event.text)
+                    is TurnEvent.ItemStarted -> (event.item as? SessionItem.ToolCall)?.let { output.append("[tool] ${it.tool}\n") }
+                    is TurnEvent.TurnFailed -> output.append("\n[failed] ${event.error.code}: ${event.error.message}\n")
                     else -> Unit
                 }
             }
@@ -82,27 +99,72 @@ class QuickstartActivity : Activity() {
         }
     }
 
-    private suspend fun buildRuntime(): AgentRuntime {
-        val key = apiKey.text.toString()
-        val device = functionTools("device") {
-            tool("device_info", "The phone or tablet this app runs on.", readOnly = true) {
-                "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}"
-            }
-            tool("now", "The current local date and time.", readOnly = true) { java.util.Date().toString() }
+    private suspend fun openOrCreateQuickstartSession(agent: AgentRuntime): AgentSession {
+        val id = SessionId("quickstart")
+        return try {
+            agent.openSession(id)
+        } catch (_: NoSuchElementException) {
+            agent.createSession(SessionOptions(sessionId = id, title = "Quickstart"))
         }
-        return AndroidAgentRuntime.builder(this)
-            .model(OpenAiModelClient({ key }, model = model.text.toString(), baseUrl = baseUrl.text.toString(), stream = true))
-            .tools(device)
-            .buildAsync()
+    }
+
+    private fun buildRuntime(): AgentRuntime {
+        val key = apiKey.text.toString()
+        val flogStore = FlogSessionStore(File(filesDir, "agent-flog").absolutePath)
+        store = flogStore
+        return DefaultAgentRuntime(
+            store = flogStore,
+            config = RuntimeConfig(
+                modelClient = OpenAiModelClient({ key }, model = model.text.toString(), baseUrl = baseUrl.text.toString(), stream = true),
+                toolProviders = listOf(DeviceToolProvider()),
+            ),
+        )
     }
 
     override fun onDestroy() {
         scope.cancel()
-        runtime?.close()
+        val closingRuntime = runtime
+        val closingStore = store
+        runtime = null
+        store = null
+        shutdownScope.launch {
+            try {
+                closingRuntime?.shutdown()
+            } finally {
+                closingStore?.close()
+                shutdownScope.cancel()
+            }
+        }
         super.onDestroy()
     }
 
     private companion object {
         const val PADDING = 32
     }
+}
+
+private class DeviceToolProvider : ToolProvider {
+    override val providerId: String = "device"
+    override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
+
+    override suspend fun listTools(): List<ToolDescriptor> = listOf(
+        ToolDescriptor(
+            name = "device_info",
+            description = "The phone or tablet this app runs on.",
+            inputSchemaJson = """{"type":"object","properties":{}}""",
+            effectKind = RuntimeEffectKind.READ_ONLY.name,
+        ),
+        ToolDescriptor(
+            name = "now",
+            description = "The current local date and time.",
+            inputSchemaJson = """{"type":"object","properties":{}}""",
+            effectKind = RuntimeEffectKind.READ_ONLY.name,
+        ),
+    )
+
+    override suspend fun callTool(toolName: String, argumentsJson: String, context: ToolCallContext): ToolCallResult =
+        when (toolName) {
+            "device_info" -> ToolCallResult(true, "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}")
+            else -> ToolCallResult(true, java.util.Date().toString())
+        }
 }

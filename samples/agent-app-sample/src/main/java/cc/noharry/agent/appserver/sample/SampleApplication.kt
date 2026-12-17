@@ -1,13 +1,12 @@
 package cc.noharry.agent.appserver.sample
 
 import android.app.Application
-import cc.noharry.agent.appserver.server.AppServer
-import cc.noharry.agent.appserver.server.AppServerConfig
+import cc.noharry.agent.appserver.AndroidAppServerHost
 
-/** Starts the app server with nothing of its own: no features, the generic persona, no voice. */
+/** Starts the canonical app server with nothing of its own: no extra permissions, components, or plugins. */
 class SampleApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        AppServer.install(this, AppServerConfig(name = "agent-app-sample"))
+        AndroidAppServerHost.install(this, serverName = "agent-app-sample")
     }
 }

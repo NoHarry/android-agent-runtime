@@ -22,8 +22,12 @@ dependencies {
         // The published artifacts, through the BOM, from ./gradlew publishToMavenLocal: their POMs and Gradle metadata
         // must give an app everything it compiles and runs against.
         implementation(platform("cc.noharry:agent-bom:$version"))
+        implementation("cc.noharry:agent-api")
+        implementation("cc.noharry:agent-store")
         implementation("cc.noharry:agent-runtime")
     } else {
+        implementation(project(":agent-api"))
+        implementation(project(":agent-store"))
         implementation(project(":agent-runtime"))
     }
 

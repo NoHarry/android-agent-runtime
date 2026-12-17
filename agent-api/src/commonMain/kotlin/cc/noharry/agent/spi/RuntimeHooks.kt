@@ -4,7 +4,7 @@ package cc.noharry.agent.spi
 
 import cc.noharry.agent.InputOrigin
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
-import cc.noharry.agent.TurnResult
+import cc.noharry.agent.session.TurnResult
 import kotlin.jvm.JvmOverloads
 
 /**
@@ -54,11 +54,11 @@ data class ToolUseResult(
 
 /** Context passed to host hooks and policy rules. */
 data class HookContext(
-    /** Public conversation id ([cc.noharry.agent.AgentThread.id]). */
+    /** Public conversation id ([cc.noharry.agent.session.AgentSession.id]). */
     val sessionId: String,
     /** Unique execution-attempt id; it can change when a public turn is retried after process loss. */
     val runId: String,
-    /** Public turn id ([cc.noharry.agent.TurnResult.turnId]), scoped to [sessionId]. */
+    /** Public turn id ([cc.noharry.agent.session.TurnResult.turnId]), scoped to [sessionId]. */
     val requestId: String,
     val approvedConfirmation: Boolean = false,
     /** Transient input origin for the active turn; never persisted or derived from model arguments. */
@@ -111,8 +111,8 @@ sealed interface HookDecision {
      *
      * With [alwaysAsk] the person answers this call themselves, every time: APPROVE_ALL and REMEMBER do not approve it,
      * nor does a remembered area or a yes given to another call earlier in the turn; DENY_ALL still refuses it without
-     * asking. A yes covers this call only and is never remembered ([cc.noharry.agent.ApprovalScope.THREAD] counts as
-     * ONCE), and the approval tells a client so ([cc.noharry.agent.Approval.alwaysAsk]). A subagent has nobody to ask:
+     * asking. A yes covers this call only and is never remembered ([cc.noharry.agent.ApprovalScope.SESSION] counts as
+     * ONCE), and the approval tells a client so ([cc.noharry.agent.session.SessionItem.Approval.alwaysAsk]). A subagent has nobody to ask:
      * such a call in a subagent is refused, whatever policy it inherited. When several hooks ask about one call, it
      * asks every time if one of them says so.
      */

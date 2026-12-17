@@ -2,47 +2,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ConversationFileRulesTest {
-    private val thread = "agent-runtime/src/main/kotlin/cc/noharry/agent/runtime/thread/ThreadState.kt"
-    private val session = "agent-app-server/src/main/java/cc/noharry/agent/appserver/session/SessionState.kt"
+    private val runtimeSession = "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/runtime/session/SessionState.kt"
+    private val appServerCore = "agent-app-server/src/commonMain/kotlin/cc/noharry/agent/appserver/core/SessionState.kt"
 
     @Test fun aRenamedConversationWriterStillFailsEvenWithoutAnOldFilename() {
-        assertFalse(ConversationFileRules.problems(thread, "FileOutputStream(target).use { it.write(bytes) }").isEmpty())
-        assertFalse(ConversationFileRules.problems(session, "target.writeText(json)").isEmpty())
-        assertFalse(ConversationFileRules.problems(session, "import android.database.sqlite.SQLiteDatabase").isEmpty())
+        assertFalse(ConversationFileRules.problems(runtimeSession, "FileOutputStream(target).use { it.write(bytes) }").isEmpty())
+        assertFalse(ConversationFileRules.problems(appServerCore, "target.writeText(json)").isEmpty())
+        assertFalse(ConversationFileRules.problems(appServerCore, "import android.database.sqlite.SQLiteDatabase").isEmpty())
     }
 
     @Test fun anOldLedgerCannotReturnUnderAnotherProductionPackage() {
-        val path = "agent-app-server/src/main/java/cc/noharry/agent/appserver/settings/NewStore.kt"
+        val path = "agent-app-server/src/commonMain/kotlin/cc/noharry/agent/appserver/settings/NewStore.kt"
         assertFalse(ConversationFileRules.problems(path, "val file = File(root, \"usage-ledger.json\")").isEmpty())
         assertTrue(ConversationFileRules.problems(path, "val file = File(root, \"run-meta.json\")").isEmpty())
     }
 
-    @Test fun cleanupDriversVirtualViewsAndExplicitCachesRemainUsable() {
-        val cleanup = "agent-runtime/src/main/kotlin/cc/noharry/agent/runtime/log/LegacyDataCleanup.kt"
-        assertTrue(ConversationFileRules.problems(cleanup, "Files.deleteIfExists(root.toPath().resolve(\"turns.jsonl\"))").isEmpty())
-        val removedImporter = "agent-runtime/src/main/kotlin/cc/noharry/agent/runtime/log/legacy/Import.kt"
-        assertFalse(ConversationFileRules.problems(removedImporter, "File(root, \"turns.jsonl\").readText()").isEmpty())
-        val driver = "agent-runtime/src/main/kotlin/cc/noharry/agent/runtime/log/store/SqlLogStorage.kt"
-        assertTrue(ConversationFileRules.problems(driver, "import java.sql.Connection").isEmpty())
-        val virtual = "agent-app-server/src/main/java/cc/noharry/agent/appserver/session/SessionsVfsSource.kt"
-        assertTrue(ConversationFileRules.problems(virtual, "val virtual = \"turns.jsonl\"").isEmpty())
-        assertFalse(ConversationFileRules.problems(virtual, "target.writeText(json)").isEmpty())
-        val cache = "agent-app-server/src/main/java/cc/noharry/agent/appserver/runtime/ArtifactStore.kt"
-        assertTrue(ConversationFileRules.problems(cache, "target.writeText(html)").isEmpty())
-        assertFalse(ConversationFileRules.problems(cache, "val old = \"turns.jsonl\"").isEmpty())
+    @Test fun removedLegacyExemptionsAreNoLongerPermitted() {
+        val removedCleanup = "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/runtime/log/LegacyDataCleanup.kt"
+        assertFalse(ConversationFileRules.problems(removedCleanup, "Files.deleteIfExists(root.toPath().resolve(\"turns.jsonl\"))").isEmpty())
+        val removedSqlite = "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/runtime/log/store/SqlLogStorage.kt"
+        assertFalse(ConversationFileRules.problems(removedSqlite, "import java.sql.Connection").isEmpty())
+        val removedAppCleanup = "agent-app-server/src/androidMain/kotlin/cc/noharry/agent/appserver/session/AppLegacyCleanup.kt"
+        assertFalse(ConversationFileRules.problems(removedAppCleanup, "Files.newDirectoryStream(path)").isEmpty())
     }
 
     @Test fun fixtureWritersAndMigrationCommentsDoNotCountAsProductionStores() {
-        assertTrue(ConversationFileRules.problems(thread.replace("src/main", "src/test"), "file.writeText(json)").isEmpty())
-        assertTrue(ConversationFileRules.problems(thread, "/* Former .thread.json store. */\nval current = log.read()\n// file.writeText(old)").isEmpty())
+        assertTrue(ConversationFileRules.problems(runtimeSession.replace("src/commonMain", "src/commonTest"), "file.writeText(json)").isEmpty())
+        assertTrue(ConversationFileRules.problems(runtimeSession, "/* Former .thread.json store. */\nval current = store.loadEvents()\n// file.writeText(old)").isEmpty())
     }
 
     @Test fun runtimeAppServerBridgeFilesCannotBypassFileIoRules() {
-        val bridge = "agent-runtime/src/main/kotlin/cc/noharry/agent/runtime/AppServerLegacyCleanup.kt"
+        val bridge = "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/runtime/AppServerBridge.kt"
         assertFalse(ConversationFileRules.problems(bridge, "Files.newDirectoryStream(path)").isEmpty())
         assertFalse(ConversationFileRules.problems(bridge, "file.readText()").isEmpty())
         assertFalse(ConversationFileRules.problems(bridge, "sentinel.writeText(\"done\")").isEmpty())
-        val appCleanup = "agent-app-server/src/main/java/cc/noharry/agent/appserver/session/AppLegacyCleanup.kt"
-        assertTrue(ConversationFileRules.problems(appCleanup, "Files.newDirectoryStream(path)").isEmpty())
     }
 }

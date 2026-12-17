@@ -1,0 +1,426 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <cc.noharry:agent-models>
+final enum class cc.noharry.agent.models/ProviderAuthScheme : kotlin/Enum<cc.noharry.agent.models/ProviderAuthScheme> { // cc.noharry.agent.models/ProviderAuthScheme|null[0]
+    enum entry ANTHROPIC_API_KEY // cc.noharry.agent.models/ProviderAuthScheme.ANTHROPIC_API_KEY|null[0]
+    enum entry AWS_BEDROCK // cc.noharry.agent.models/ProviderAuthScheme.AWS_BEDROCK|null[0]
+    enum entry AZURE_API_KEY // cc.noharry.agent.models/ProviderAuthScheme.AZURE_API_KEY|null[0]
+    enum entry BEARER // cc.noharry.agent.models/ProviderAuthScheme.BEARER|null[0]
+    enum entry GITHUB_COPILOT // cc.noharry.agent.models/ProviderAuthScheme.GITHUB_COPILOT|null[0]
+    enum entry GOOGLE_API_KEY // cc.noharry.agent.models/ProviderAuthScheme.GOOGLE_API_KEY|null[0]
+    enum entry GOOGLE_VERTEX // cc.noharry.agent.models/ProviderAuthScheme.GOOGLE_VERTEX|null[0]
+    enum entry OPENAI_CODEX_OAUTH // cc.noharry.agent.models/ProviderAuthScheme.OPENAI_CODEX_OAUTH|null[0]
+    enum entry OPTIONAL_BEARER // cc.noharry.agent.models/ProviderAuthScheme.OPTIONAL_BEARER|null[0]
+
+    final val entries // cc.noharry.agent.models/ProviderAuthScheme.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.models/ProviderAuthScheme> // cc.noharry.agent.models/ProviderAuthScheme.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.models/ProviderAuthScheme // cc.noharry.agent.models/ProviderAuthScheme.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.models/ProviderAuthScheme> // cc.noharry.agent.models/ProviderAuthScheme.values|values#static(){}[0]
+}
+
+abstract fun interface cc.noharry.agent.models/ModelApiAdapter { // cc.noharry.agent.models/ModelApiAdapter|null[0]
+    abstract fun create(cc.noharry.agent.models/ResolvedModelConnection, cc.noharry.agent.models/ModelClientConfig, cc.noharry.agent.transport/HttpTransport): cc.noharry.agent.spi.model/ModelClient // cc.noharry.agent.models/ModelApiAdapter.create|create(cc.noharry.agent.models.ResolvedModelConnection;cc.noharry.agent.models.ModelClientConfig;cc.noharry.agent.transport.HttpTransport){}[0]
+}
+
+sealed interface cc.noharry.agent.models/ModelAuth { // cc.noharry.agent.models/ModelAuth|null[0]
+    final class ApiKey : cc.noharry.agent.models/ModelAuth { // cc.noharry.agent.models/ModelAuth.ApiKey|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.models/ModelAuth.ApiKey.<init>|<init>(kotlin.String){}[0]
+
+        final val value // cc.noharry.agent.models/ModelAuth.ApiKey.value|{}value[0]
+            final fun <get-value>(): kotlin/String // cc.noharry.agent.models/ModelAuth.ApiKey.value.<get-value>|<get-value>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.models/ModelAuth.ApiKey.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.models/ModelAuth.ApiKey // cc.noharry.agent.models/ModelAuth.ApiKey.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ModelAuth.ApiKey.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ModelAuth.ApiKey.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.models/ModelAuth.ApiKey.toString|toString(){}[0]
+    }
+
+    final class AwsSigV4 : cc.noharry.agent.models/ModelAuth { // cc.noharry.agent.models/ModelAuth.AwsSigV4|null[0]
+        constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String = ...) // cc.noharry.agent.models/ModelAuth.AwsSigV4.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String){}[0]
+
+        final val accessKeyId // cc.noharry.agent.models/ModelAuth.AwsSigV4.accessKeyId|{}accessKeyId[0]
+            final fun <get-accessKeyId>(): kotlin/String // cc.noharry.agent.models/ModelAuth.AwsSigV4.accessKeyId.<get-accessKeyId>|<get-accessKeyId>(){}[0]
+        final val region // cc.noharry.agent.models/ModelAuth.AwsSigV4.region|{}region[0]
+            final fun <get-region>(): kotlin/String // cc.noharry.agent.models/ModelAuth.AwsSigV4.region.<get-region>|<get-region>(){}[0]
+        final val secretAccessKey // cc.noharry.agent.models/ModelAuth.AwsSigV4.secretAccessKey|{}secretAccessKey[0]
+            final fun <get-secretAccessKey>(): kotlin/String // cc.noharry.agent.models/ModelAuth.AwsSigV4.secretAccessKey.<get-secretAccessKey>|<get-secretAccessKey>(){}[0]
+        final val sessionToken // cc.noharry.agent.models/ModelAuth.AwsSigV4.sessionToken|{}sessionToken[0]
+            final fun <get-sessionToken>(): kotlin/String? // cc.noharry.agent.models/ModelAuth.AwsSigV4.sessionToken.<get-sessionToken>|<get-sessionToken>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.models/ModelAuth.AwsSigV4.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.models/ModelAuth.AwsSigV4.component2|component2(){}[0]
+        final fun component3(): kotlin/String? // cc.noharry.agent.models/ModelAuth.AwsSigV4.component3|component3(){}[0]
+        final fun component4(): kotlin/String // cc.noharry.agent.models/ModelAuth.AwsSigV4.component4|component4(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String = ...): cc.noharry.agent.models/ModelAuth.AwsSigV4 // cc.noharry.agent.models/ModelAuth.AwsSigV4.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ModelAuth.AwsSigV4.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ModelAuth.AwsSigV4.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.models/ModelAuth.AwsSigV4.toString|toString(){}[0]
+    }
+
+    final class Bearer : cc.noharry.agent.models/ModelAuth { // cc.noharry.agent.models/ModelAuth.Bearer|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.models/ModelAuth.Bearer.<init>|<init>(kotlin.String){}[0]
+
+        final val token // cc.noharry.agent.models/ModelAuth.Bearer.token|{}token[0]
+            final fun <get-token>(): kotlin/String // cc.noharry.agent.models/ModelAuth.Bearer.token.<get-token>|<get-token>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.models/ModelAuth.Bearer.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.models/ModelAuth.Bearer // cc.noharry.agent.models/ModelAuth.Bearer.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ModelAuth.Bearer.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ModelAuth.Bearer.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.models/ModelAuth.Bearer.toString|toString(){}[0]
+    }
+
+    final class OpenAiCodexOAuth : cc.noharry.agent.models/ModelAuth { // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth|null[0]
+        constructor <init>(kotlin/String, kotlin/String? = ...) // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.<init>|<init>(kotlin.String;kotlin.String?){}[0]
+
+        final val accessToken // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.accessToken|{}accessToken[0]
+            final fun <get-accessToken>(): kotlin/String // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.accessToken.<get-accessToken>|<get-accessToken>(){}[0]
+        final val accountId // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.accountId|{}accountId[0]
+            final fun <get-accountId>(): kotlin/String? // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.accountId.<get-accountId>|<get-accountId>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.component2|component2(){}[0]
+        final fun copy(kotlin/String = ..., kotlin/String? = ...): cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.copy|copy(kotlin.String;kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth.toString|toString(){}[0]
+    }
+
+    final object None : cc.noharry.agent.models/ModelAuth { // cc.noharry.agent.models/ModelAuth.None|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ModelAuth.None.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ModelAuth.None.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.models/ModelAuth.None.toString|toString(){}[0]
+    }
+}
+
+final class cc.noharry.agent.model/AnthropicModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.model/AnthropicModelClient|null[0]
+    constructor <init>(kotlin/Function0<kotlin/String>, cc.noharry.agent.transport/HttpTransport = ...) // cc.noharry.agent.model/AnthropicModelClient.<init>|<init>(kotlin.Function0<kotlin.String>;cc.noharry.agent.transport.HttpTransport){}[0]
+    constructor <init>(kotlin/Function0<kotlin/String>, kotlin/String, kotlin/String = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., cc.noharry.agent.model/ServerSideSearchCapability = ..., cc.noharry.agent.transport/HttpTransport = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/String? = ...) // cc.noharry.agent.model/AnthropicModelClient.<init>|<init>(kotlin.Function0<kotlin.String>;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Boolean;cc.noharry.agent.model.ServerSideSearchCapability;cc.noharry.agent.transport.HttpTransport;kotlin.Boolean;kotlin.Int?;kotlin.String?){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.model/AnthropicModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.model/AnthropicModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.model/AnthropicModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.model/AnthropicModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+}
+
+final class cc.noharry.agent.model/DefaultWireModelClientFactory : cc.noharry.agent.model/WireModelClientFactory { // cc.noharry.agent.model/DefaultWireModelClientFactory|null[0]
+    constructor <init>() // cc.noharry.agent.model/DefaultWireModelClientFactory.<init>|<init>(){}[0]
+
+    final fun create(cc.noharry.agent.model/WireModelClientSpec): cc.noharry.agent.spi.model/ModelClient // cc.noharry.agent.model/DefaultWireModelClientFactory.create|create(cc.noharry.agent.model.WireModelClientSpec){}[0]
+}
+
+final class cc.noharry.agent.model/OpenAiModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.model/OpenAiModelClient|null[0]
+    constructor <init>(kotlin/Function0<kotlin/String>, cc.noharry.agent.transport/HttpTransport = ...) // cc.noharry.agent.model/OpenAiModelClient.<init>|<init>(kotlin.Function0<kotlin.String>;cc.noharry.agent.transport.HttpTransport){}[0]
+    constructor <init>(kotlin/Function0<kotlin/String>, kotlin/String, kotlin/String = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., cc.noharry.agent.model/ServerSideSearchCapability = ..., cc.noharry.agent.transport/HttpTransport = ..., kotlin/Int? = ..., kotlin/String? = ...) // cc.noharry.agent.model/OpenAiModelClient.<init>|<init>(kotlin.Function0<kotlin.String>;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Boolean;cc.noharry.agent.model.ServerSideSearchCapability;cc.noharry.agent.transport.HttpTransport;kotlin.Int?;kotlin.String?){}[0]
+    constructor <init>(kotlin/Function0<kotlin/String>, kotlin/String, kotlin/String = ..., kotlin/Boolean = ..., kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.model/ServerSideSearchCapability = ..., cc.noharry.agent.transport/HttpTransport = ..., kotlin/Int? = ..., kotlin/String? = ...) // cc.noharry.agent.model/OpenAiModelClient.<init>|<init>(kotlin.Function0<kotlin.String>;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.model.ServerSideSearchCapability;cc.noharry.agent.transport.HttpTransport;kotlin.Int?;kotlin.String?){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.model/OpenAiModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.model/OpenAiModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.model/OpenAiModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun supportsImageInput(cc.noharry.agent.spi.model/ModelRef?): kotlin/Boolean // cc.noharry.agent.model/OpenAiModelClient.supportsImageInput|supportsImageInput(cc.noharry.agent.spi.model.ModelRef?){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.model/OpenAiModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+}
+
+final class cc.noharry.agent.models.wire/AzureOpenAiModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.models.wire/AzureOpenAiModelClient|null[0]
+    constructor <init>(kotlin/String, kotlin/String, cc.noharry.agent.models/ModelAuth, kotlin/Boolean = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., cc.noharry.agent.transport/HttpTransport = ..., kotlin/String? = ...) // cc.noharry.agent.models.wire/AzureOpenAiModelClient.<init>|<init>(kotlin.String;kotlin.String;cc.noharry.agent.models.ModelAuth;kotlin.Boolean;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Int?;kotlin.collections.Map<kotlin.String,kotlin.String>;cc.noharry.agent.transport.HttpTransport;kotlin.String?){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.models.wire/AzureOpenAiModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.models.wire/AzureOpenAiModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.models.wire/AzureOpenAiModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.models.wire/AzureOpenAiModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+}
+
+final class cc.noharry.agent.models.wire/BedrockConverseModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.models.wire/BedrockConverseModelClient|null[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.models/ModelAuth, kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Boolean = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., cc.noharry.agent.transport/HttpTransport = ..., kotlin/Function0<kotlin/Long> = ...) // cc.noharry.agent.models.wire/BedrockConverseModelClient.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.models.ModelAuth;kotlin.Boolean;kotlin.Int?;kotlin.Boolean;kotlin.collections.Map<kotlin.String,kotlin.String>;cc.noharry.agent.transport.HttpTransport;kotlin.Function0<kotlin.Long>){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.models.wire/BedrockConverseModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.models.wire/BedrockConverseModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.models.wire/BedrockConverseModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.models.wire/BedrockConverseModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+
+    final object Companion { // cc.noharry.agent.models.wire/BedrockConverseModelClient.Companion|null[0]
+        final fun defaultBedrockBaseUrl(kotlin/String): kotlin/String // cc.noharry.agent.models.wire/BedrockConverseModelClient.Companion.defaultBedrockBaseUrl|defaultBedrockBaseUrl(kotlin.String){}[0]
+    }
+}
+
+final class cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient|null[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., cc.noharry.agent.models/ModelAuth, kotlin/Boolean = ..., kotlin/Int? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., cc.noharry.agent.transport/HttpTransport = ..., kotlin/Boolean = ..., kotlin/String? = ...) // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.<init>|<init>(kotlin.String;kotlin.String;cc.noharry.agent.models.ModelAuth;kotlin.Boolean;kotlin.Int?;kotlin.collections.Map<kotlin.String,kotlin.String>;cc.noharry.agent.transport.HttpTransport;kotlin.Boolean;kotlin.String?){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+
+    final object Companion { // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.Companion|null[0]
+        final const val DEFAULT_GEMINI_BASE_URL // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.Companion.DEFAULT_GEMINI_BASE_URL|{}DEFAULT_GEMINI_BASE_URL[0]
+            final fun <get-DEFAULT_GEMINI_BASE_URL>(): kotlin/String // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.Companion.DEFAULT_GEMINI_BASE_URL.<get-DEFAULT_GEMINI_BASE_URL>|<get-DEFAULT_GEMINI_BASE_URL>(){}[0]
+
+        final fun vertexBaseUrl(kotlin/String, kotlin/String): kotlin/String // cc.noharry.agent.models.wire/GoogleGenerativeAiModelClient.Companion.vertexBaseUrl|vertexBaseUrl(kotlin.String;kotlin.String){}[0]
+    }
+}
+
+final class cc.noharry.agent.models.wire/MistralModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.models.wire/MistralModelClient|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/String? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., cc.noharry.agent.transport/HttpTransport = ...) // cc.noharry.agent.models.wire/MistralModelClient.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.Boolean;kotlin.Int?;kotlin.String?;kotlin.collections.Map<kotlin.String,kotlin.String>;cc.noharry.agent.transport.HttpTransport){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.models.wire/MistralModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.models.wire/MistralModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.models.wire/MistralModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.models.wire/MistralModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+
+    final object Companion { // cc.noharry.agent.models.wire/MistralModelClient.Companion|null[0]
+        final const val DEFAULT_MISTRAL_BASE_URL // cc.noharry.agent.models.wire/MistralModelClient.Companion.DEFAULT_MISTRAL_BASE_URL|{}DEFAULT_MISTRAL_BASE_URL[0]
+            final fun <get-DEFAULT_MISTRAL_BASE_URL>(): kotlin/String // cc.noharry.agent.models.wire/MistralModelClient.Companion.DEFAULT_MISTRAL_BASE_URL.<get-DEFAULT_MISTRAL_BASE_URL>|<get-DEFAULT_MISTRAL_BASE_URL>(){}[0]
+
+        final fun normalizeToolCallId(kotlin/String): kotlin/String // cc.noharry.agent.models.wire/MistralModelClient.Companion.normalizeToolCallId|normalizeToolCallId(kotlin.String){}[0]
+    }
+}
+
+final class cc.noharry.agent.models.wire/OpenAiCodexModelClient : cc.noharry.agent.spi.model/ModelClient { // cc.noharry.agent.models.wire/OpenAiCodexModelClient|null[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., cc.noharry.agent.models/ModelAuth.OpenAiCodexOAuth, kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., cc.noharry.agent.transport/HttpTransport = ..., kotlin/String? = ...) // cc.noharry.agent.models.wire/OpenAiCodexModelClient.<init>|<init>(kotlin.String;kotlin.String;cc.noharry.agent.models.ModelAuth.OpenAiCodexOAuth;kotlin.Boolean;kotlin.Int?;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>;cc.noharry.agent.transport.HttpTransport;kotlin.String?){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.models.wire/OpenAiCodexModelClient.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.models.wire/OpenAiCodexModelClient.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+
+    final fun complete(cc.noharry.agent.spi.model/ModelRequest): kotlinx.coroutines.flow/Flow<cc.noharry.agent.spi.model/ModelEvent> // cc.noharry.agent.models.wire/OpenAiCodexModelClient.complete|complete(cc.noharry.agent.spi.model.ModelRequest){}[0]
+    final fun wireProfile(cc.noharry.agent.spi.model/ModelRequest): kotlin/String // cc.noharry.agent.models.wire/OpenAiCodexModelClient.wireProfile|wireProfile(cc.noharry.agent.spi.model.ModelRequest){}[0]
+
+    final object Companion { // cc.noharry.agent.models.wire/OpenAiCodexModelClient.Companion|null[0]
+        final const val DEFAULT_CODEX_BASE_URL // cc.noharry.agent.models.wire/OpenAiCodexModelClient.Companion.DEFAULT_CODEX_BASE_URL|{}DEFAULT_CODEX_BASE_URL[0]
+            final fun <get-DEFAULT_CODEX_BASE_URL>(): kotlin/String // cc.noharry.agent.models.wire/OpenAiCodexModelClient.Companion.DEFAULT_CODEX_BASE_URL.<get-DEFAULT_CODEX_BASE_URL>|<get-DEFAULT_CODEX_BASE_URL>(){}[0]
+    }
+}
+
+final class cc.noharry.agent.models/ModelClientConfig { // cc.noharry.agent.models/ModelClientConfig|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent.models/ModelAuth? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Boolean? = ..., kotlin/Boolean = ..., cc.noharry.agent.model/ServerSideSearchCapability? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...) // cc.noharry.agent.models/ModelClientConfig.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;cc.noharry.agent.models.ModelAuth?;kotlin.String?;kotlin.Boolean;kotlin.Int?;kotlin.Boolean?;kotlin.Boolean;cc.noharry.agent.model.ServerSideSearchCapability?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+
+    final val api // cc.noharry.agent.models/ModelClientConfig.api|{}api[0]
+        final fun <get-api>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.api.<get-api>|<get-api>(){}[0]
+    final val apiKeyEnv // cc.noharry.agent.models/ModelClientConfig.apiKeyEnv|{}apiKeyEnv[0]
+        final fun <get-apiKeyEnv>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.apiKeyEnv.<get-apiKeyEnv>|<get-apiKeyEnv>(){}[0]
+    final val auth // cc.noharry.agent.models/ModelClientConfig.auth|{}auth[0]
+        final fun <get-auth>(): cc.noharry.agent.models/ModelAuth? // cc.noharry.agent.models/ModelClientConfig.auth.<get-auth>|<get-auth>(){}[0]
+    final val azureApiVersion // cc.noharry.agent.models/ModelClientConfig.azureApiVersion|{}azureApiVersion[0]
+        final fun <get-azureApiVersion>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.azureApiVersion.<get-azureApiVersion>|<get-azureApiVersion>(){}[0]
+    final val azureDeployment // cc.noharry.agent.models/ModelClientConfig.azureDeployment|{}azureDeployment[0]
+        final fun <get-azureDeployment>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.azureDeployment.<get-azureDeployment>|<get-azureDeployment>(){}[0]
+    final val baseUrl // cc.noharry.agent.models/ModelClientConfig.baseUrl|{}baseUrl[0]
+        final fun <get-baseUrl>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.baseUrl.<get-baseUrl>|<get-baseUrl>(){}[0]
+    final val headers // cc.noharry.agent.models/ModelClientConfig.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ModelClientConfig.headers.<get-headers>|<get-headers>(){}[0]
+    final val maxOutputTokens // cc.noharry.agent.models/ModelClientConfig.maxOutputTokens|{}maxOutputTokens[0]
+        final fun <get-maxOutputTokens>(): kotlin/Int? // cc.noharry.agent.models/ModelClientConfig.maxOutputTokens.<get-maxOutputTokens>|<get-maxOutputTokens>(){}[0]
+    final val model // cc.noharry.agent.models/ModelClientConfig.model|{}model[0]
+        final fun <get-model>(): kotlin/String // cc.noharry.agent.models/ModelClientConfig.model.<get-model>|<get-model>(){}[0]
+    final val promptCaching // cc.noharry.agent.models/ModelClientConfig.promptCaching|{}promptCaching[0]
+        final fun <get-promptCaching>(): kotlin/Boolean? // cc.noharry.agent.models/ModelClientConfig.promptCaching.<get-promptCaching>|<get-promptCaching>(){}[0]
+    final val providerId // cc.noharry.agent.models/ModelClientConfig.providerId|{}providerId[0]
+        final fun <get-providerId>(): kotlin/String // cc.noharry.agent.models/ModelClientConfig.providerId.<get-providerId>|<get-providerId>(){}[0]
+    final val reasoningEffort // cc.noharry.agent.models/ModelClientConfig.reasoningEffort|{}reasoningEffort[0]
+        final fun <get-reasoningEffort>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.reasoningEffort.<get-reasoningEffort>|<get-reasoningEffort>(){}[0]
+    final val region // cc.noharry.agent.models/ModelClientConfig.region|{}region[0]
+        final fun <get-region>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.region.<get-region>|<get-region>(){}[0]
+    final val searchCapability // cc.noharry.agent.models/ModelClientConfig.searchCapability|{}searchCapability[0]
+        final fun <get-searchCapability>(): cc.noharry.agent.model/ServerSideSearchCapability? // cc.noharry.agent.models/ModelClientConfig.searchCapability.<get-searchCapability>|<get-searchCapability>(){}[0]
+    final val serverSideSearch // cc.noharry.agent.models/ModelClientConfig.serverSideSearch|{}serverSideSearch[0]
+        final fun <get-serverSideSearch>(): kotlin/Boolean // cc.noharry.agent.models/ModelClientConfig.serverSideSearch.<get-serverSideSearch>|<get-serverSideSearch>(){}[0]
+    final val stream // cc.noharry.agent.models/ModelClientConfig.stream|{}stream[0]
+        final fun <get-stream>(): kotlin/Boolean // cc.noharry.agent.models/ModelClientConfig.stream.<get-stream>|<get-stream>(){}[0]
+    final val vertexLocation // cc.noharry.agent.models/ModelClientConfig.vertexLocation|{}vertexLocation[0]
+        final fun <get-vertexLocation>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.vertexLocation.<get-vertexLocation>|<get-vertexLocation>(){}[0]
+    final val vertexProject // cc.noharry.agent.models/ModelClientConfig.vertexProject|{}vertexProject[0]
+        final fun <get-vertexProject>(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.vertexProject.<get-vertexProject>|<get-vertexProject>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.models/ModelClientConfig.component1|component1(){}[0]
+    final fun component10(): kotlin/Boolean? // cc.noharry.agent.models/ModelClientConfig.component10|component10(){}[0]
+    final fun component11(): kotlin/Boolean // cc.noharry.agent.models/ModelClientConfig.component11|component11(){}[0]
+    final fun component12(): cc.noharry.agent.model/ServerSideSearchCapability? // cc.noharry.agent.models/ModelClientConfig.component12|component12(){}[0]
+    final fun component13(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ModelClientConfig.component13|component13(){}[0]
+    final fun component14(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component14|component14(){}[0]
+    final fun component15(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component15|component15(){}[0]
+    final fun component16(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component16|component16(){}[0]
+    final fun component17(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component17|component17(){}[0]
+    final fun component18(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component18|component18(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.models/ModelClientConfig.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component5|component5(){}[0]
+    final fun component6(): cc.noharry.agent.models/ModelAuth? // cc.noharry.agent.models/ModelClientConfig.component6|component6(){}[0]
+    final fun component7(): kotlin/String? // cc.noharry.agent.models/ModelClientConfig.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // cc.noharry.agent.models/ModelClientConfig.component8|component8(){}[0]
+    final fun component9(): kotlin/Int? // cc.noharry.agent.models/ModelClientConfig.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent.models/ModelAuth? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Int? = ..., kotlin/Boolean? = ..., kotlin/Boolean = ..., cc.noharry.agent.model/ServerSideSearchCapability? = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent.models/ModelClientConfig // cc.noharry.agent.models/ModelClientConfig.copy|copy(kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;cc.noharry.agent.models.ModelAuth?;kotlin.String?;kotlin.Boolean;kotlin.Int?;kotlin.Boolean?;kotlin.Boolean;cc.noharry.agent.model.ServerSideSearchCapability?;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ModelClientConfig.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ModelClientConfig.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.models/ModelClientConfig.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.models/ModelClientRegistry { // cc.noharry.agent.models/ModelClientRegistry|null[0]
+    final fun createClient(cc.noharry.agent.models/ModelClientConfig, cc.noharry.agent.transport/HttpTransport = ..., kotlin/Function1<kotlin/String, kotlin/String?> = ...): cc.noharry.agent.spi.model/ModelClient // cc.noharry.agent.models/ModelClientRegistry.createClient|createClient(cc.noharry.agent.models.ModelClientConfig;cc.noharry.agent.transport.HttpTransport;kotlin.Function1<kotlin.String,kotlin.String?>){}[0]
+    final fun findProvider(kotlin/String): cc.noharry.agent.models/ModelProviderSpec? // cc.noharry.agent.models/ModelClientRegistry.findProvider|findProvider(kotlin.String){}[0]
+    final fun listProviders(): kotlin.collections/List<cc.noharry.agent.models/ModelProviderSpec> // cc.noharry.agent.models/ModelClientRegistry.listProviders|listProviders(){}[0]
+    final fun registerApi(kotlin/String, cc.noharry.agent.models/ModelApiAdapter) // cc.noharry.agent.models/ModelClientRegistry.registerApi|registerApi(kotlin.String;cc.noharry.agent.models.ModelApiAdapter){}[0]
+    final fun registerProvider(cc.noharry.agent.models/ModelProviderSpec) // cc.noharry.agent.models/ModelClientRegistry.registerProvider|registerProvider(cc.noharry.agent.models.ModelProviderSpec){}[0]
+    final fun resolve(cc.noharry.agent.models/ModelClientConfig, kotlin/Function1<kotlin/String, kotlin/String?> = ...): cc.noharry.agent.models/ResolvedModelConnection // cc.noharry.agent.models/ModelClientRegistry.resolve|resolve(cc.noharry.agent.models.ModelClientConfig;kotlin.Function1<kotlin.String,kotlin.String?>){}[0]
+    final fun supportedApis(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelClientRegistry.supportedApis|supportedApis(){}[0]
+
+    final object Companion { // cc.noharry.agent.models/ModelClientRegistry.Companion|null[0]
+        final fun default(): cc.noharry.agent.models/ModelClientRegistry // cc.noharry.agent.models/ModelClientRegistry.Companion.default|default(){}[0]
+    }
+}
+
+final class cc.noharry.agent.models/ModelProviderSpec { // cc.noharry.agent.models/ModelProviderSpec|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin.collections/List<cc.noharry.agent.models/ProviderEndpointSpec>, cc.noharry.agent.models/ProviderAuthScheme = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Boolean = ...) // cc.noharry.agent.models/ModelProviderSpec.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<cc.noharry.agent.models.ProviderEndpointSpec>;cc.noharry.agent.models.ProviderAuthScheme;kotlin.collections.List<kotlin.String>;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Boolean){}[0]
+
+    final val aliases // cc.noharry.agent.models/ModelProviderSpec.aliases|{}aliases[0]
+        final fun <get-aliases>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.aliases.<get-aliases>|<get-aliases>(){}[0]
+    final val allowedHosts // cc.noharry.agent.models/ModelProviderSpec.allowedHosts|{}allowedHosts[0]
+        final fun <get-allowedHosts>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.allowedHosts.<get-allowedHosts>|<get-allowedHosts>(){}[0]
+    final val authScheme // cc.noharry.agent.models/ModelProviderSpec.authScheme|{}authScheme[0]
+        final fun <get-authScheme>(): cc.noharry.agent.models/ProviderAuthScheme // cc.noharry.agent.models/ModelProviderSpec.authScheme.<get-authScheme>|<get-authScheme>(){}[0]
+    final val defaultApi // cc.noharry.agent.models/ModelProviderSpec.defaultApi|{}defaultApi[0]
+        final fun <get-defaultApi>(): kotlin/String // cc.noharry.agent.models/ModelProviderSpec.defaultApi.<get-defaultApi>|<get-defaultApi>(){}[0]
+    final val defaultHeaders // cc.noharry.agent.models/ModelProviderSpec.defaultHeaders|{}defaultHeaders[0]
+        final fun <get-defaultHeaders>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.defaultHeaders.<get-defaultHeaders>|<get-defaultHeaders>(){}[0]
+    final val displayName // cc.noharry.agent.models/ModelProviderSpec.displayName|{}displayName[0]
+        final fun <get-displayName>(): kotlin/String // cc.noharry.agent.models/ModelProviderSpec.displayName.<get-displayName>|<get-displayName>(){}[0]
+    final val effectiveAllowedHosts // cc.noharry.agent.models/ModelProviderSpec.effectiveAllowedHosts|{}effectiveAllowedHosts[0]
+        final fun <get-effectiveAllowedHosts>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.effectiveAllowedHosts.<get-effectiveAllowedHosts>|<get-effectiveAllowedHosts>(){}[0]
+    final val endpoints // cc.noharry.agent.models/ModelProviderSpec.endpoints|{}endpoints[0]
+        final fun <get-endpoints>(): kotlin.collections/List<cc.noharry.agent.models/ProviderEndpointSpec> // cc.noharry.agent.models/ModelProviderSpec.endpoints.<get-endpoints>|<get-endpoints>(){}[0]
+    final val envVars // cc.noharry.agent.models/ModelProviderSpec.envVars|{}envVars[0]
+        final fun <get-envVars>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.envVars.<get-envVars>|<get-envVars>(){}[0]
+    final val id // cc.noharry.agent.models/ModelProviderSpec.id|{}id[0]
+        final fun <get-id>(): kotlin/String // cc.noharry.agent.models/ModelProviderSpec.id.<get-id>|<get-id>(){}[0]
+    final val requiresApiKey // cc.noharry.agent.models/ModelProviderSpec.requiresApiKey|{}requiresApiKey[0]
+        final fun <get-requiresApiKey>(): kotlin/Boolean // cc.noharry.agent.models/ModelProviderSpec.requiresApiKey.<get-requiresApiKey>|<get-requiresApiKey>(){}[0]
+    final val supportedApis // cc.noharry.agent.models/ModelProviderSpec.supportedApis|{}supportedApis[0]
+        final fun <get-supportedApis>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.supportedApis.<get-supportedApis>|<get-supportedApis>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.models/ModelProviderSpec.component1|component1(){}[0]
+    final fun component10(): kotlin/Boolean // cc.noharry.agent.models/ModelProviderSpec.component10|component10(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.models/ModelProviderSpec.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.models/ModelProviderSpec.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<cc.noharry.agent.models/ProviderEndpointSpec> // cc.noharry.agent.models/ModelProviderSpec.component4|component4(){}[0]
+    final fun component5(): cc.noharry.agent.models/ProviderAuthScheme // cc.noharry.agent.models/ModelProviderSpec.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.component6|component6(){}[0]
+    final fun component7(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.component7|component7(){}[0]
+    final fun component8(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.component8|component8(){}[0]
+    final fun component9(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ModelProviderSpec.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<cc.noharry.agent.models/ProviderEndpointSpec> = ..., cc.noharry.agent.models/ProviderAuthScheme = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/Boolean = ...): cc.noharry.agent.models/ModelProviderSpec // cc.noharry.agent.models/ModelProviderSpec.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<cc.noharry.agent.models.ProviderEndpointSpec>;cc.noharry.agent.models.ProviderAuthScheme;kotlin.collections.List<kotlin.String>;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.Boolean){}[0]
+    final fun endpointFor(kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent.models/ProviderEndpointSpec? // cc.noharry.agent.models/ModelProviderSpec.endpointFor|endpointFor(kotlin.String?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ModelProviderSpec.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ModelProviderSpec.hashCode|hashCode(){}[0]
+    final fun matchesName(kotlin/String): kotlin/Boolean // cc.noharry.agent.models/ModelProviderSpec.matchesName|matchesName(kotlin.String){}[0]
+    final fun ownsUrl(kotlin/String): kotlin/Boolean // cc.noharry.agent.models/ModelProviderSpec.ownsUrl|ownsUrl(kotlin.String){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.models/ModelProviderSpec.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.models/ProviderEndpointSpec { // cc.noharry.agent.models/ProviderEndpointSpec|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...) // cc.noharry.agent.models/ProviderEndpointSpec.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+
+    final val api // cc.noharry.agent.models/ProviderEndpointSpec.api|{}api[0]
+        final fun <get-api>(): kotlin/String // cc.noharry.agent.models/ProviderEndpointSpec.api.<get-api>|<get-api>(){}[0]
+    final val baseUrl // cc.noharry.agent.models/ProviderEndpointSpec.baseUrl|{}baseUrl[0]
+        final fun <get-baseUrl>(): kotlin/String // cc.noharry.agent.models/ProviderEndpointSpec.baseUrl.<get-baseUrl>|<get-baseUrl>(){}[0]
+    final val headers // cc.noharry.agent.models/ProviderEndpointSpec.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ProviderEndpointSpec.headers.<get-headers>|<get-headers>(){}[0]
+    final val region // cc.noharry.agent.models/ProviderEndpointSpec.region|{}region[0]
+        final fun <get-region>(): kotlin/String // cc.noharry.agent.models/ProviderEndpointSpec.region.<get-region>|<get-region>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.models/ProviderEndpointSpec.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.models/ProviderEndpointSpec.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.models/ProviderEndpointSpec.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ProviderEndpointSpec.component4|component4(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ...): cc.noharry.agent.models/ProviderEndpointSpec // cc.noharry.agent.models/ProviderEndpointSpec.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.collections.Map<kotlin.String,kotlin.String>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ProviderEndpointSpec.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ProviderEndpointSpec.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.models/ProviderEndpointSpec.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.models/ResolvedModelConnection { // cc.noharry.agent.models/ResolvedModelConnection|null[0]
+    constructor <init>(cc.noharry.agent.models/ModelProviderSpec?, kotlin/String, kotlin/String, kotlin/String, cc.noharry.agent.models/ModelAuth, kotlin.collections/Map<kotlin/String, kotlin/String>, kotlin/String?) // cc.noharry.agent.models/ResolvedModelConnection.<init>|<init>(cc.noharry.agent.models.ModelProviderSpec?;kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.models.ModelAuth;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String?){}[0]
+
+    final val api // cc.noharry.agent.models/ResolvedModelConnection.api|{}api[0]
+        final fun <get-api>(): kotlin/String // cc.noharry.agent.models/ResolvedModelConnection.api.<get-api>|<get-api>(){}[0]
+    final val auth // cc.noharry.agent.models/ResolvedModelConnection.auth|{}auth[0]
+        final fun <get-auth>(): cc.noharry.agent.models/ModelAuth // cc.noharry.agent.models/ResolvedModelConnection.auth.<get-auth>|<get-auth>(){}[0]
+    final val baseUrl // cc.noharry.agent.models/ResolvedModelConnection.baseUrl|{}baseUrl[0]
+        final fun <get-baseUrl>(): kotlin/String // cc.noharry.agent.models/ResolvedModelConnection.baseUrl.<get-baseUrl>|<get-baseUrl>(){}[0]
+    final val headers // cc.noharry.agent.models/ResolvedModelConnection.headers|{}headers[0]
+        final fun <get-headers>(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ResolvedModelConnection.headers.<get-headers>|<get-headers>(){}[0]
+    final val model // cc.noharry.agent.models/ResolvedModelConnection.model|{}model[0]
+        final fun <get-model>(): kotlin/String // cc.noharry.agent.models/ResolvedModelConnection.model.<get-model>|<get-model>(){}[0]
+    final val provider // cc.noharry.agent.models/ResolvedModelConnection.provider|{}provider[0]
+        final fun <get-provider>(): cc.noharry.agent.models/ModelProviderSpec? // cc.noharry.agent.models/ResolvedModelConnection.provider.<get-provider>|<get-provider>(){}[0]
+    final val region // cc.noharry.agent.models/ResolvedModelConnection.region|{}region[0]
+        final fun <get-region>(): kotlin/String? // cc.noharry.agent.models/ResolvedModelConnection.region.<get-region>|<get-region>(){}[0]
+
+    final fun component1(): cc.noharry.agent.models/ModelProviderSpec? // cc.noharry.agent.models/ResolvedModelConnection.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.models/ResolvedModelConnection.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.models/ResolvedModelConnection.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.models/ResolvedModelConnection.component4|component4(){}[0]
+    final fun component5(): cc.noharry.agent.models/ModelAuth // cc.noharry.agent.models/ResolvedModelConnection.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/Map<kotlin/String, kotlin/String> // cc.noharry.agent.models/ResolvedModelConnection.component6|component6(){}[0]
+    final fun component7(): kotlin/String? // cc.noharry.agent.models/ResolvedModelConnection.component7|component7(){}[0]
+    final fun copy(cc.noharry.agent.models/ModelProviderSpec? = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.models/ModelAuth = ..., kotlin.collections/Map<kotlin/String, kotlin/String> = ..., kotlin/String? = ...): cc.noharry.agent.models/ResolvedModelConnection // cc.noharry.agent.models/ResolvedModelConnection.copy|copy(cc.noharry.agent.models.ModelProviderSpec?;kotlin.String;kotlin.String;kotlin.String;cc.noharry.agent.models.ModelAuth;kotlin.collections.Map<kotlin.String,kotlin.String>;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.models/ResolvedModelConnection.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.models/ResolvedModelConnection.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.models/ResolvedModelConnection.toString|toString(){}[0]
+}
+
+final object cc.noharry.agent.models/ModelApi { // cc.noharry.agent.models/ModelApi|null[0]
+    final const val ANTHROPIC_MESSAGES // cc.noharry.agent.models/ModelApi.ANTHROPIC_MESSAGES|{}ANTHROPIC_MESSAGES[0]
+        final fun <get-ANTHROPIC_MESSAGES>(): kotlin/String // cc.noharry.agent.models/ModelApi.ANTHROPIC_MESSAGES.<get-ANTHROPIC_MESSAGES>|<get-ANTHROPIC_MESSAGES>(){}[0]
+    final const val AZURE_OPENAI_RESPONSES // cc.noharry.agent.models/ModelApi.AZURE_OPENAI_RESPONSES|{}AZURE_OPENAI_RESPONSES[0]
+        final fun <get-AZURE_OPENAI_RESPONSES>(): kotlin/String // cc.noharry.agent.models/ModelApi.AZURE_OPENAI_RESPONSES.<get-AZURE_OPENAI_RESPONSES>|<get-AZURE_OPENAI_RESPONSES>(){}[0]
+    final const val BEDROCK_CONVERSE_STREAM // cc.noharry.agent.models/ModelApi.BEDROCK_CONVERSE_STREAM|{}BEDROCK_CONVERSE_STREAM[0]
+        final fun <get-BEDROCK_CONVERSE_STREAM>(): kotlin/String // cc.noharry.agent.models/ModelApi.BEDROCK_CONVERSE_STREAM.<get-BEDROCK_CONVERSE_STREAM>|<get-BEDROCK_CONVERSE_STREAM>(){}[0]
+    final const val GOOGLE_GENERATIVE_AI // cc.noharry.agent.models/ModelApi.GOOGLE_GENERATIVE_AI|{}GOOGLE_GENERATIVE_AI[0]
+        final fun <get-GOOGLE_GENERATIVE_AI>(): kotlin/String // cc.noharry.agent.models/ModelApi.GOOGLE_GENERATIVE_AI.<get-GOOGLE_GENERATIVE_AI>|<get-GOOGLE_GENERATIVE_AI>(){}[0]
+    final const val GOOGLE_VERTEX // cc.noharry.agent.models/ModelApi.GOOGLE_VERTEX|{}GOOGLE_VERTEX[0]
+        final fun <get-GOOGLE_VERTEX>(): kotlin/String // cc.noharry.agent.models/ModelApi.GOOGLE_VERTEX.<get-GOOGLE_VERTEX>|<get-GOOGLE_VERTEX>(){}[0]
+    final const val MISTRAL_CONVERSATIONS // cc.noharry.agent.models/ModelApi.MISTRAL_CONVERSATIONS|{}MISTRAL_CONVERSATIONS[0]
+        final fun <get-MISTRAL_CONVERSATIONS>(): kotlin/String // cc.noharry.agent.models/ModelApi.MISTRAL_CONVERSATIONS.<get-MISTRAL_CONVERSATIONS>|<get-MISTRAL_CONVERSATIONS>(){}[0]
+    final const val OPENAI_CODEX_RESPONSES // cc.noharry.agent.models/ModelApi.OPENAI_CODEX_RESPONSES|{}OPENAI_CODEX_RESPONSES[0]
+        final fun <get-OPENAI_CODEX_RESPONSES>(): kotlin/String // cc.noharry.agent.models/ModelApi.OPENAI_CODEX_RESPONSES.<get-OPENAI_CODEX_RESPONSES>|<get-OPENAI_CODEX_RESPONSES>(){}[0]
+    final const val OPENAI_COMPLETIONS // cc.noharry.agent.models/ModelApi.OPENAI_COMPLETIONS|{}OPENAI_COMPLETIONS[0]
+        final fun <get-OPENAI_COMPLETIONS>(): kotlin/String // cc.noharry.agent.models/ModelApi.OPENAI_COMPLETIONS.<get-OPENAI_COMPLETIONS>|<get-OPENAI_COMPLETIONS>(){}[0]
+    final const val OPENAI_RESPONSES // cc.noharry.agent.models/ModelApi.OPENAI_RESPONSES|{}OPENAI_RESPONSES[0]
+        final fun <get-OPENAI_RESPONSES>(): kotlin/String // cc.noharry.agent.models/ModelApi.OPENAI_RESPONSES.<get-OPENAI_RESPONSES>|<get-OPENAI_RESPONSES>(){}[0]
+
+    final val KNOWN // cc.noharry.agent.models/ModelApi.KNOWN|{}KNOWN[0]
+        final fun <get-KNOWN>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelApi.KNOWN.<get-KNOWN>|<get-KNOWN>(){}[0]
+
+    final fun normalize(kotlin/String): kotlin/String // cc.noharry.agent.models/ModelApi.normalize|normalize(kotlin.String){}[0]
+}
+
+final object cc.noharry.agent.models/ModelClients { // cc.noharry.agent.models/ModelClients|null[0]
+    final fun create(cc.noharry.agent.models/ModelClientConfig, cc.noharry.agent.transport/HttpTransport = ..., kotlin/Function1<kotlin/String, kotlin/String?> = ...): cc.noharry.agent.spi.model/ModelClient // cc.noharry.agent.models/ModelClients.create|create(cc.noharry.agent.models.ModelClientConfig;cc.noharry.agent.transport.HttpTransport;kotlin.Function1<kotlin.String,kotlin.String?>){}[0]
+    final fun provider(kotlin/String): cc.noharry.agent.models/ModelProviderSpec? // cc.noharry.agent.models/ModelClients.provider|provider(kotlin.String){}[0]
+    final fun providers(): kotlin.collections/List<cc.noharry.agent.models/ModelProviderSpec> // cc.noharry.agent.models/ModelClients.providers|providers(){}[0]
+    final fun resolve(cc.noharry.agent.models/ModelClientConfig, kotlin/Function1<kotlin/String, kotlin/String?> = ...): cc.noharry.agent.models/ResolvedModelConnection // cc.noharry.agent.models/ModelClients.resolve|resolve(cc.noharry.agent.models.ModelClientConfig;kotlin.Function1<kotlin.String,kotlin.String?>){}[0]
+    final fun supportedApis(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.models/ModelClients.supportedApis|supportedApis(){}[0]
+}
+
+final object cc.noharry.agent.models/ModelProviderCatalog { // cc.noharry.agent.models/ModelProviderCatalog|null[0]
+    final val builtIn // cc.noharry.agent.models/ModelProviderCatalog.builtIn|{}builtIn[0]
+        final fun <get-builtIn>(): kotlin.collections/List<cc.noharry.agent.models/ModelProviderSpec> // cc.noharry.agent.models/ModelProviderCatalog.builtIn.<get-builtIn>|<get-builtIn>(){}[0]
+
+    final fun find(kotlin/String): cc.noharry.agent.models/ModelProviderSpec? // cc.noharry.agent.models/ModelProviderCatalog.find|find(kotlin.String){}[0]
+}
+
+final fun cc.noharry.agent.models/defaultAgentModelsHttpTransport(): cc.noharry.agent.transport/HttpTransport // cc.noharry.agent.models/defaultAgentModelsHttpTransport|defaultAgentModelsHttpTransport(){}[0]
+final fun cc.noharry.agent.models/extractValidatedHttpHost(kotlin/String): kotlin/String? // cc.noharry.agent.models/extractValidatedHttpHost|extractValidatedHttpHost(kotlin.String){}[0]

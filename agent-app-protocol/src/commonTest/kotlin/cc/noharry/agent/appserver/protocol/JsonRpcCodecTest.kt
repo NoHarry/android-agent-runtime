@@ -68,21 +68,19 @@ class JsonRpcCodecTest {
     }
 
     @Test
-    fun itemsCarryTheirKindAsTypeAndLeaveFoldingToTheClient() {
-        val item: ConversationItem = ConversationItem.ToolCallItem(
-            id = 3, toolName = "navigation_route", status = ToolCallStatus.DONE, startedAt = 1, finishedAt = 2,
-        )
-        val json = ProtocolJson.encodeToString(ConversationItem.serializer(), item)
-        assertTrue(json.contains(""""type":"toolCall""""), json)
+    fun itemsCarryTheirKindAndLeaveFoldingToTheClient() {
+        val item = SessionItemDto(itemId = "3", turnId = "t-1", kind = "tool_call", status = "COMPLETED", tool = "navigation_route")
+        val json = ProtocolJson.encodeToString(SessionItemDto.serializer(), item)
+        assertTrue(json.contains(""""kind":"tool_call""""), json)
         assertFalse(json.contains("collapsed"))
-        assertEquals(item, ProtocolJson.decodeFromString(ConversationItem.serializer(), json))
+        assertEquals(item, ProtocolJson.decodeFromString(SessionItemDto.serializer(), json))
     }
 
     @Test
     fun aNewerPeersExtraFieldsAreSkipped() {
-        val json = """{"type":"message","id":1,"role":"ASSISTANT","content":"好","final":true,"speaker":"小博"}"""
-        val item = ProtocolJson.decodeFromString(ConversationItem.serializer(), json)
-        assertEquals(ConversationItem.MessageItem(1, TranscriptRole.ASSISTANT, "好", final = true), item)
+        val json = """{"itemId":"1","turnId":"t-1","kind":"agent_message","status":"COMPLETED","text":"好","speaker":"小博"}"""
+        val item = ProtocolJson.decodeFromString(SessionItemDto.serializer(), json)
+        assertEquals(SessionItemDto(itemId = "1", turnId = "t-1", kind = "agent_message", status = "COMPLETED", text = "好"), item)
     }
 
     private fun assertCode(code: Int, line: String) {

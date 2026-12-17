@@ -2,6 +2,7 @@ package cc.noharry.agent.appserver.sample.notes
 
 // guide:start tools
 import android.content.Context
+import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
@@ -12,14 +13,14 @@ import org.json.JSONObject
 
 /**
  * The assistant's own tools: notes kept as lines of a file in the app's storage. The model reaches them as
- * `mcp__notes__add_note`, `mcp__notes__list_notes` and `mcp__notes__clear_notes`. The two that change the notes say so
- * (`MUTATING`) and so ask before they run, unless the config names them; the one that only reads says so (`READ_ONLY`)
- * and never asks.
+ * `add_note`, `list_notes` and `clear_notes`. The two that change the notes say so (`MUTATING`) and ask under
+ * `ApprovalPolicy.ASK`; the one that only reads says so (`READ_ONLY`) and never asks.
  */
 class NotesTools(context: Context) : ToolProvider {
     private val file = File(context.filesDir, "notes.txt")
 
     override val providerId: String = "notes"
+    override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
 
     override suspend fun listTools(): List<ToolDescriptor> = listOf(
         ToolDescriptor(

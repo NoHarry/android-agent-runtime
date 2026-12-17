@@ -6,6 +6,7 @@
     <string name="runtime_tool_list_dir">列出工作区、skill 和 MCP 目录。</string>
     <string name="runtime_tool_read_file">读取工作区内容、skill 和工具定义。</string>
     <string name="runtime_tool_grep">搜索工作区文件内容。</string>
+    <string name="runtime_tool_glob">按路径模式查找工作区文件。</string>
     <string name="runtime_tool_write_file">写入工作区文件。</string>
     <string name="runtime_tool_edit_file">修改工作区文件。</string>
     <string name="runtime_tool_update_todo">维护任务步骤与进度。</string>

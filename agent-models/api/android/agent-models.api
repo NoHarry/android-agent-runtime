@@ -1,0 +1,366 @@
+public final class cc/noharry/agent/model/AnthropicModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Lcc/noharry/agent/transport/HttpTransport;ZLjava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Lcc/noharry/agent/transport/HttpTransport;ZLjava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/model/DefaultWireModelClientFactory : cc/noharry/agent/model/WireModelClientFactory {
+	public fun <init> ()V
+	public fun create (Lcc/noharry/agent/model/WireModelClientSpec;)Lcc/noharry/agent/spi/model/ModelClient;
+}
+
+public final class cc/noharry/agent/model/OpenAiModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public fun <init> (Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Lcc/noharry/agent/transport/HttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ZLcc/noharry/agent/model/ServerSideSearchCapability;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;ZLcc/noharry/agent/model/ServerSideSearchCapability;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/Integer;Ljava/lang/String;)V
+	public synthetic fun <init> (Lkotlin/jvm/functions/Function0;Ljava/lang/String;Ljava/lang/String;ZZLcc/noharry/agent/model/ServerSideSearchCapability;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/Integer;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelApi {
+	public static final field ANTHROPIC_MESSAGES Ljava/lang/String;
+	public static final field AZURE_OPENAI_RESPONSES Ljava/lang/String;
+	public static final field BEDROCK_CONVERSE_STREAM Ljava/lang/String;
+	public static final field GOOGLE_GENERATIVE_AI Ljava/lang/String;
+	public static final field GOOGLE_VERTEX Ljava/lang/String;
+	public static final field INSTANCE Lcc/noharry/agent/models/ModelApi;
+	public static final field MISTRAL_CONVERSATIONS Ljava/lang/String;
+	public static final field OPENAI_CODEX_RESPONSES Ljava/lang/String;
+	public static final field OPENAI_COMPLETIONS Ljava/lang/String;
+	public static final field OPENAI_RESPONSES Ljava/lang/String;
+	public final fun getKNOWN ()Ljava/util/Set;
+	public final fun normalize (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/models/ModelApiAdapter {
+	public abstract fun create (Lcc/noharry/agent/models/ResolvedModelConnection;Lcc/noharry/agent/models/ModelClientConfig;Lcc/noharry/agent/transport/HttpTransport;)Lcc/noharry/agent/spi/model/ModelClient;
+}
+
+public abstract interface class cc/noharry/agent/models/ModelAuth {
+}
+
+public final class cc/noharry/agent/models/ModelAuth$ApiKey : cc/noharry/agent/models/ModelAuth {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/models/ModelAuth$ApiKey;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ModelAuth$ApiKey;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/models/ModelAuth$ApiKey;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelAuth$AwsSigV4 : cc/noharry/agent/models/ModelAuth {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/models/ModelAuth$AwsSigV4;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ModelAuth$AwsSigV4;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/models/ModelAuth$AwsSigV4;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAccessKeyId ()Ljava/lang/String;
+	public final fun getRegion ()Ljava/lang/String;
+	public final fun getSecretAccessKey ()Ljava/lang/String;
+	public final fun getSessionToken ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelAuth$Bearer : cc/noharry/agent/models/ModelAuth {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/models/ModelAuth$Bearer;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ModelAuth$Bearer;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/models/ModelAuth$Bearer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getToken ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelAuth$None : cc/noharry/agent/models/ModelAuth {
+	public static final field INSTANCE Lcc/noharry/agent/models/ModelAuth$None;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelAuth$OpenAiCodexOAuth : cc/noharry/agent/models/ModelAuth {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/models/ModelAuth$OpenAiCodexOAuth;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ModelAuth$OpenAiCodexOAuth;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/models/ModelAuth$OpenAiCodexOAuth;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAccessToken ()Ljava/lang/String;
+	public final fun getAccountId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelClientConfig {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Boolean;ZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Boolean;ZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/Boolean;
+	public final fun component11 ()Z
+	public final fun component12 ()Lcc/noharry/agent/model/ServerSideSearchCapability;
+	public final fun component13 ()Ljava/util/Map;
+	public final fun component14 ()Ljava/lang/String;
+	public final fun component15 ()Ljava/lang/String;
+	public final fun component16 ()Ljava/lang/String;
+	public final fun component17 ()Ljava/lang/String;
+	public final fun component18 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcc/noharry/agent/models/ModelAuth;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Z
+	public final fun component9 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Boolean;ZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/models/ModelClientConfig;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ModelClientConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/Boolean;ZLcc/noharry/agent/model/ServerSideSearchCapability;Ljava/util/Map;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/models/ModelClientConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApi ()Ljava/lang/String;
+	public final fun getApiKeyEnv ()Ljava/lang/String;
+	public final fun getAuth ()Lcc/noharry/agent/models/ModelAuth;
+	public final fun getAzureApiVersion ()Ljava/lang/String;
+	public final fun getAzureDeployment ()Ljava/lang/String;
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getMaxOutputTokens ()Ljava/lang/Integer;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getPromptCaching ()Ljava/lang/Boolean;
+	public final fun getProviderId ()Ljava/lang/String;
+	public final fun getReasoningEffort ()Ljava/lang/String;
+	public final fun getRegion ()Ljava/lang/String;
+	public final fun getSearchCapability ()Lcc/noharry/agent/model/ServerSideSearchCapability;
+	public final fun getServerSideSearch ()Z
+	public final fun getStream ()Z
+	public final fun getVertexLocation ()Ljava/lang/String;
+	public final fun getVertexProject ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelClientRegistry {
+	public static final field Companion Lcc/noharry/agent/models/ModelClientRegistry$Companion;
+	public final fun createClient (Lcc/noharry/agent/models/ModelClientConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/jvm/functions/Function1;)Lcc/noharry/agent/spi/model/ModelClient;
+	public static synthetic fun createClient$default (Lcc/noharry/agent/models/ModelClientRegistry;Lcc/noharry/agent/models/ModelClientConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelClient;
+	public final fun findProvider (Ljava/lang/String;)Lcc/noharry/agent/models/ModelProviderSpec;
+	public final fun listProviders ()Ljava/util/List;
+	public final fun registerApi (Ljava/lang/String;Lcc/noharry/agent/models/ModelApiAdapter;)V
+	public final fun registerProvider (Lcc/noharry/agent/models/ModelProviderSpec;)V
+	public final fun resolve (Lcc/noharry/agent/models/ModelClientConfig;Lkotlin/jvm/functions/Function1;)Lcc/noharry/agent/models/ResolvedModelConnection;
+	public static synthetic fun resolve$default (Lcc/noharry/agent/models/ModelClientRegistry;Lcc/noharry/agent/models/ModelClientConfig;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcc/noharry/agent/models/ResolvedModelConnection;
+	public final fun supportedApis ()Ljava/util/Set;
+}
+
+public final class cc/noharry/agent/models/ModelClientRegistry$Companion {
+	public final fun default ()Lcc/noharry/agent/models/ModelClientRegistry;
+}
+
+public final class cc/noharry/agent/models/ModelClientSupportKt {
+	public static final fun extractValidatedHttpHost (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ModelClients {
+	public static final field INSTANCE Lcc/noharry/agent/models/ModelClients;
+	public final fun create (Lcc/noharry/agent/models/ModelClientConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/jvm/functions/Function1;)Lcc/noharry/agent/spi/model/ModelClient;
+	public static synthetic fun create$default (Lcc/noharry/agent/models/ModelClients;Lcc/noharry/agent/models/ModelClientConfig;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcc/noharry/agent/spi/model/ModelClient;
+	public final fun provider (Ljava/lang/String;)Lcc/noharry/agent/models/ModelProviderSpec;
+	public final fun providers ()Ljava/util/List;
+	public final fun resolve (Lcc/noharry/agent/models/ModelClientConfig;Lkotlin/jvm/functions/Function1;)Lcc/noharry/agent/models/ResolvedModelConnection;
+	public static synthetic fun resolve$default (Lcc/noharry/agent/models/ModelClients;Lcc/noharry/agent/models/ModelClientConfig;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcc/noharry/agent/models/ResolvedModelConnection;
+	public final fun supportedApis ()Ljava/util/Set;
+}
+
+public final class cc/noharry/agent/models/ModelProviderCatalog {
+	public static final field INSTANCE Lcc/noharry/agent/models/ModelProviderCatalog;
+	public final fun find (Ljava/lang/String;)Lcc/noharry/agent/models/ModelProviderSpec;
+	public final fun getBuiltIn ()Ljava/util/List;
+}
+
+public final class cc/noharry/agent/models/ModelProviderSpec {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/models/ProviderAuthScheme;Ljava/util/List;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Z)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/models/ProviderAuthScheme;Ljava/util/List;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Z
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Lcc/noharry/agent/models/ProviderAuthScheme;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/Set;
+	public final fun component8 ()Ljava/util/Set;
+	public final fun component9 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/models/ProviderAuthScheme;Ljava/util/List;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Z)Lcc/noharry/agent/models/ModelProviderSpec;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ModelProviderSpec;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lcc/noharry/agent/models/ProviderAuthScheme;Ljava/util/List;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;ZILjava/lang/Object;)Lcc/noharry/agent/models/ModelProviderSpec;
+	public final fun endpointFor (Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/models/ProviderEndpointSpec;
+	public static synthetic fun endpointFor$default (Lcc/noharry/agent/models/ModelProviderSpec;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/models/ProviderEndpointSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAliases ()Ljava/util/Set;
+	public final fun getAllowedHosts ()Ljava/util/Set;
+	public final fun getAuthScheme ()Lcc/noharry/agent/models/ProviderAuthScheme;
+	public final fun getDefaultApi ()Ljava/lang/String;
+	public final fun getDefaultHeaders ()Ljava/util/Map;
+	public final fun getDisplayName ()Ljava/lang/String;
+	public final fun getEffectiveAllowedHosts ()Ljava/util/Set;
+	public final fun getEndpoints ()Ljava/util/List;
+	public final fun getEnvVars ()Ljava/util/List;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getRequiresApiKey ()Z
+	public final fun getSupportedApis ()Ljava/util/Set;
+	public fun hashCode ()I
+	public final fun matchesName (Ljava/lang/String;)Z
+	public final fun ownsUrl (Ljava/lang/String;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/PlatformClockJvmKt {
+	public static final fun defaultAgentModelsHttpTransport ()Lcc/noharry/agent/transport/HttpTransport;
+}
+
+public final class cc/noharry/agent/models/ProviderAuthScheme : java/lang/Enum {
+	public static final field ANTHROPIC_API_KEY Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field AWS_BEDROCK Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field AZURE_API_KEY Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field BEARER Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field GITHUB_COPILOT Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field GOOGLE_API_KEY Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field GOOGLE_VERTEX Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field OPENAI_CODEX_OAUTH Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static final field OPTIONAL_BEARER Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/models/ProviderAuthScheme;
+	public static fun values ()[Lcc/noharry/agent/models/ProviderAuthScheme;
+}
+
+public final class cc/noharry/agent/models/ProviderEndpointSpec {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lcc/noharry/agent/models/ProviderEndpointSpec;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ProviderEndpointSpec;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/models/ProviderEndpointSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApi ()Ljava/lang/String;
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getRegion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/ResolvedModelConnection {
+	public fun <init> (Lcc/noharry/agent/models/ModelProviderSpec;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;Ljava/util/Map;Ljava/lang/String;)V
+	public final fun component1 ()Lcc/noharry/agent/models/ModelProviderSpec;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Lcc/noharry/agent/models/ModelAuth;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Lcc/noharry/agent/models/ModelProviderSpec;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;Ljava/util/Map;Ljava/lang/String;)Lcc/noharry/agent/models/ResolvedModelConnection;
+	public static synthetic fun copy$default (Lcc/noharry/agent/models/ResolvedModelConnection;Lcc/noharry/agent/models/ModelProviderSpec;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;Ljava/util/Map;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/models/ResolvedModelConnection;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getApi ()Ljava/lang/String;
+	public final fun getAuth ()Lcc/noharry/agent/models/ModelAuth;
+	public final fun getBaseUrl ()Ljava/lang/String;
+	public final fun getHeaders ()Ljava/util/Map;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getProvider ()Lcc/noharry/agent/models/ModelProviderSpec;
+	public final fun getRegion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/AzureOpenAiModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;ZLjava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/BedrockConverseModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public static final field Companion Lcc/noharry/agent/models/wire/BedrockConverseModelClient$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;ZLjava/lang/Integer;ZLjava/util/Map;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;ZLjava/lang/Integer;ZLjava/util/Map;Lcc/noharry/agent/transport/HttpTransport;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/BedrockConverseModelClient$Companion {
+	public final fun defaultBedrockBaseUrl (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/GoogleGenerativeAiModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public static final field Companion Lcc/noharry/agent/models/wire/GoogleGenerativeAiModelClient$Companion;
+	public static final field DEFAULT_GEMINI_BASE_URL Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;ZLjava/lang/Integer;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;ZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth;ZLjava/lang/Integer;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;ZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/GoogleGenerativeAiModelClient$Companion {
+	public final fun vertexBaseUrl (Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/MistralModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public static final field Companion Lcc/noharry/agent/models/wire/MistralModelClient$Companion;
+	public static final field DEFAULT_MISTRAL_BASE_URL Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/MistralModelClient$Companion {
+	public final fun normalizeToolCallId (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/OpenAiCodexModelClient : cc/noharry/agent/spi/model/ModelClient {
+	public static final field Companion Lcc/noharry/agent/models/wire/OpenAiCodexModelClient$Companion;
+	public static final field DEFAULT_CODEX_BASE_URL Ljava/lang/String;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth$OpenAiCodexOAuth;ZLjava/lang/Integer;Ljava/lang/String;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/models/ModelAuth$OpenAiCodexOAuth;ZLjava/lang/Integer;Ljava/lang/String;Ljava/util/Map;Lcc/noharry/agent/transport/HttpTransport;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun complete (Lcc/noharry/agent/spi/model/ModelRequest;)Lkotlinx/coroutines/flow/Flow;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun prepare (Lcc/noharry/agent/spi/model/ModelRequest;)Lcc/noharry/agent/spi/model/ModelRequest;
+	public fun supportsImageInput (Lcc/noharry/agent/spi/model/ModelRef;)Z
+	public fun wireProfile (Lcc/noharry/agent/spi/model/ModelRequest;)Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/models/wire/OpenAiCodexModelClient$Companion {
+}
+

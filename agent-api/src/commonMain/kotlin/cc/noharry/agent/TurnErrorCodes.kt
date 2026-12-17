@@ -1,7 +1,7 @@
 package cc.noharry.agent
 
 /**
- * Conversation-level codes returned in [TurnError] and [ThreadItem.Error]. Provider and tool failures may also use
+ * Conversation-level codes returned in [TurnError] and [cc.noharry.agent.session.SessionItem.Error]. Provider and tool failures may also use
  * the codes in [cc.noharry.agent.spi.reliability.RuntimeErrorCode]. Hosts should retain a fallback for unknown codes.
  */
 object TurnErrorCodes {

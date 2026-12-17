@@ -43,24 +43,20 @@ EXPERIMENTAL_MARK_NAMES = frozenset({
     "cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi",
 })
 REQUIRED_EXPERIMENTAL_ENTRY_POINTS = (
-    "cc.noharry.agent.appserver.server.AppServer",
-    "cc.noharry.agent.appserver.server.AppServerConfig",
-    "cc.noharry.agent.appserver.server.CoreAppServerConfig",
-    "cc.noharry.agent.appserver.server.AppServerInstance",
-    "cc.noharry.agent.appserver.server.AppServerPlugin",
-    "cc.noharry.agent.appserver.server.PluginDiscovery",
+    "cc.noharry.agent.appserver.core.AppServer",
+    "cc.noharry.agent.appserver.core.AppServerConfig",
+    "cc.noharry.agent.appserver.plugin.AppServerPlugin",
+    "cc.noharry.agent.appserver.PluginDiscovery",
 )
 CROSS_MODULE_EXPERIMENTAL_ENTRY_POINTS = (
     ("agent-app-protocol", ROOT / "agent-app-protocol" / "src" / "commonMain" / "kotlin", (
-        "cc.noharry.agent.appserver.protocol.client.ServerClient",
+        "cc.noharry.agent.appserver.protocol.client.AppClient",
     )),
-    ("agent-app-models", ROOT / "agent-app-models" / "src" / "commonMain" / "kotlin", (
+    ("agent-app-server", ROOT / "agent-app-server" / "src" / "commonMain" / "kotlin", (
         "cc.noharry.agent.appserver.models.CoreModelsPlugin",
     )),
-    ("agent-app-models", ROOT / "agent-app-models" / "src" / "androidMain" / "kotlin", (
+    ("agent-app-server", ROOT / "agent-app-server" / "src" / "androidMain" / "kotlin", (
         "cc.noharry.agent.appserver.models.ModelsPlugin",
-    )),
-    ("agent-android-use", ROOT / "agent-android-use" / "src" / "main" / "kotlin", (
         "cc.noharry.agent.androiduse.appserver.AndroidUsePlugin",
     )),
 )

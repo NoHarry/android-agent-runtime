@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
     }
 
     compileOptions {
@@ -25,6 +25,9 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":agent-api"))
+    implementation(project(":agent-store"))
     implementation(project(":agent-runtime"))
+    implementation(project(":agent-models"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$COROUTINES_VERSION")
 }

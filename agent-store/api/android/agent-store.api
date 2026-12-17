@@ -1,0 +1,1245 @@
+public abstract interface class cc/noharry/agent/store/AcquireResult {
+}
+
+public final class cc/noharry/agent/store/AcquireResult$Acquired : cc/noharry/agent/store/AcquireResult {
+	public fun <init> (Lcc/noharry/agent/store/TreeLease;)V
+	public final fun component1 ()Lcc/noharry/agent/store/TreeLease;
+	public final fun copy (Lcc/noharry/agent/store/TreeLease;)Lcc/noharry/agent/store/AcquireResult$Acquired;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/AcquireResult$Acquired;Lcc/noharry/agent/store/TreeLease;ILjava/lang/Object;)Lcc/noharry/agent/store/AcquireResult$Acquired;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLease ()Lcc/noharry/agent/store/TreeLease;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/AcquireResult$Busy : cc/noharry/agent/store/AcquireResult {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/AcquireResult$Busy;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/AcquireResult$Busy;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/AcquireResult$Busy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHolderHint ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/AcquireResult$Corrupt : cc/noharry/agent/store/AcquireResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/AcquireResult$Corrupt;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/AcquireResult$Corrupt;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/AcquireResult$Corrupt;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/AcquireResult$Deleted : cc/noharry/agent/store/AcquireResult {
+	public static final field INSTANCE Lcc/noharry/agent/store/AcquireResult$Deleted;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/store/CommitResult {
+}
+
+public final class cc/noharry/agent/store/CommitResult$Committed : cc/noharry/agent/store/CommitResult {
+	public fun <init> (JLjava/util/Map;Lcc/noharry/agent/store/OperationReceipt;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component3 ()Lcc/noharry/agent/store/OperationReceipt;
+	public final fun copy (JLjava/util/Map;Lcc/noharry/agent/store/OperationReceipt;)Lcc/noharry/agent/store/CommitResult$Committed;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/CommitResult$Committed;JLjava/util/Map;Lcc/noharry/agent/store/OperationReceipt;ILjava/lang/Object;)Lcc/noharry/agent/store/CommitResult$Committed;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAssignedSeqs ()Ljava/util/Map;
+	public final fun getReceipt ()Lcc/noharry/agent/store/OperationReceipt;
+	public final fun getTreeRevision ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CommitResult$Conflict : cc/noharry/agent/store/CommitResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/CommitResult$Conflict;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/CommitResult$Conflict;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/CommitResult$Conflict;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CommitResult$Corrupt : cc/noharry/agent/store/CommitResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/CommitResult$Corrupt;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/CommitResult$Corrupt;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/CommitResult$Corrupt;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CommitResult$Duplicate : cc/noharry/agent/store/CommitResult {
+	public fun <init> (Lcc/noharry/agent/store/OperationReceipt;)V
+	public final fun component1 ()Lcc/noharry/agent/store/OperationReceipt;
+	public final fun copy (Lcc/noharry/agent/store/OperationReceipt;)Lcc/noharry/agent/store/CommitResult$Duplicate;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/CommitResult$Duplicate;Lcc/noharry/agent/store/OperationReceipt;ILjava/lang/Object;)Lcc/noharry/agent/store/CommitResult$Duplicate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReceipt ()Lcc/noharry/agent/store/OperationReceipt;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CommitResult$StaleEpoch : cc/noharry/agent/store/CommitResult {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcc/noharry/agent/store/CommitResult$StaleEpoch;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/CommitResult$StaleEpoch;JILjava/lang/Object;)Lcc/noharry/agent/store/CommitResult$StaleEpoch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurrentEpoch ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CommitResult$StoreBusy : cc/noharry/agent/store/CommitResult {
+	public static final field INSTANCE Lcc/noharry/agent/store/CommitResult$StoreBusy;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CreateTreeRequest {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-YftmA5o ()Ljava/lang/String;
+	public final fun component2-3QwY-Co ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()J
+	public final fun copy-JTJmTIk (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJ)Lcc/noharry/agent/store/CreateTreeRequest;
+	public static synthetic fun copy-JTJmTIk$default (Lcc/noharry/agent/store/CreateTreeRequest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJILjava/lang/Object;)Lcc/noharry/agent/store/CreateTreeRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getCreatedAtEpochMillis ()J
+	public final fun getPinned ()Z
+	public final fun getRootSessionId-3QwY-Co ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public final fun getUserTitleSet ()Z
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/store/CreateTreeResult {
+}
+
+public final class cc/noharry/agent/store/CreateTreeResult$AlreadyExists : cc/noharry/agent/store/CreateTreeResult {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-YftmA5o ()Ljava/lang/String;
+	public final fun copy-fpX2ov4 (Ljava/lang/String;)Lcc/noharry/agent/store/CreateTreeResult$AlreadyExists;
+	public static synthetic fun copy-fpX2ov4$default (Lcc/noharry/agent/store/CreateTreeResult$AlreadyExists;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/CreateTreeResult$AlreadyExists;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CreateTreeResult$Conflict : cc/noharry/agent/store/CreateTreeResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/CreateTreeResult$Conflict;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/CreateTreeResult$Conflict;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/CreateTreeResult$Conflict;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CreateTreeResult$Created : cc/noharry/agent/store/CreateTreeResult {
+	public fun <init> (Lcc/noharry/agent/store/SessionSummaryRecord;)V
+	public final fun component1 ()Lcc/noharry/agent/store/SessionSummaryRecord;
+	public final fun copy (Lcc/noharry/agent/store/SessionSummaryRecord;)Lcc/noharry/agent/store/CreateTreeResult$Created;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/CreateTreeResult$Created;Lcc/noharry/agent/store/SessionSummaryRecord;ILjava/lang/Object;)Lcc/noharry/agent/store/CreateTreeResult$Created;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSummary ()Lcc/noharry/agent/store/SessionSummaryRecord;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/CreateTreeResult$Tombstoned : cc/noharry/agent/store/CreateTreeResult {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-YftmA5o ()Ljava/lang/String;
+	public final fun copy-fpX2ov4 (Ljava/lang/String;)Lcc/noharry/agent/store/CreateTreeResult$Tombstoned;
+	public static synthetic fun copy-fpX2ov4$default (Lcc/noharry/agent/store/CreateTreeResult$Tombstoned;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/CreateTreeResult$Tombstoned;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/store/DeleteTreeResult {
+}
+
+public final class cc/noharry/agent/store/DeleteTreeResult$Busy : cc/noharry/agent/store/DeleteTreeResult {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/DeleteTreeResult$Busy;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/DeleteTreeResult$Busy;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/DeleteTreeResult$Busy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHolderHint ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/DeleteTreeResult$Deleted : cc/noharry/agent/store/DeleteTreeResult {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-YftmA5o ()Ljava/lang/String;
+	public final fun copy-fpX2ov4 (Ljava/lang/String;)Lcc/noharry/agent/store/DeleteTreeResult$Deleted;
+	public static synthetic fun copy-fpX2ov4$default (Lcc/noharry/agent/store/DeleteTreeResult$Deleted;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/DeleteTreeResult$Deleted;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/DeleteTreeResult$NotFound : cc/noharry/agent/store/DeleteTreeResult {
+	public static final field INSTANCE Lcc/noharry/agent/store/DeleteTreeResult$NotFound;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/DeleteTreeResult$StaleEpoch : cc/noharry/agent/store/DeleteTreeResult {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcc/noharry/agent/store/DeleteTreeResult$StaleEpoch;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/DeleteTreeResult$StaleEpoch;JILjava/lang/Object;)Lcc/noharry/agent/store/DeleteTreeResult$StaleEpoch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurrentEpoch ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/DeliveryId {
+	public static final field Companion Lcc/noharry/agent/store/DeliveryId$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcc/noharry/agent/store/DeliveryId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/DeliveryId$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/DeliveryId$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize-NmI6D9g (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/String;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize-D2274Po (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/String;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/DeliveryId$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/DurabilityMode : java/lang/Enum {
+	public static final field BARRIER_SYNC Lcc/noharry/agent/store/DurabilityMode;
+	public static final field Companion Lcc/noharry/agent/store/DurabilityMode$Companion;
+	public static final field NO_SYNC Lcc/noharry/agent/store/DurabilityMode;
+	public static final field STRICT_SYNC Lcc/noharry/agent/store/DurabilityMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/store/DurabilityMode;
+	public static fun values ()[Lcc/noharry/agent/store/DurabilityMode;
+}
+
+public final class cc/noharry/agent/store/DurabilityMode$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/MemorySessionStore : cc/noharry/agent/store/SessionStore {
+	public static final field Companion Lcc/noharry/agent/store/MemorySessionStore$Companion;
+	public fun <init> ()V
+	public fun acquire-NVsodgA (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun commit-NVsodgA (Ljava/lang/String;Lcc/noharry/agent/store/SessionChange;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun createTree (Lcc/noharry/agent/store/CreateTreeRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun deleteTree-_ATOXXM (Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getSummary-jgVMtMk (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listPendingWork-wDbW07I (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listSessions (Lcc/noharry/agent/store/SessionQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun loadEvents-DPYcvGU (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun readEvent-Bkqu5QU (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun readObject-E7-e7Ac (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun receipt-AYAUxuw (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun stageObjectChunk-8Dda7ng (Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;Ljava/lang/String;Ljava/lang/String;I[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/store/MemorySessionStore$Companion {
+}
+
+public final class cc/noharry/agent/store/NewSessionSummary {
+	public static final field Companion Lcc/noharry/agent/store/NewSessionSummary$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-3QwY-Co ()Ljava/lang/String;
+	public final fun component2-JIdgjkk ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()J
+	public final fun copy-UtUKMGs (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJ)Lcc/noharry/agent/store/NewSessionSummary;
+	public static synthetic fun copy-UtUKMGs$default (Lcc/noharry/agent/store/NewSessionSummary;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJILjava/lang/Object;)Lcc/noharry/agent/store/NewSessionSummary;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getCreatedAtEpochMillis ()J
+	public final fun getParentSessionId-JIdgjkk ()Ljava/lang/String;
+	public final fun getPinned ()Z
+	public final fun getSessionId-3QwY-Co ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getUserTitleSet ()Z
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/NewSessionSummary$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/NewSessionSummary$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/NewSessionSummary;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/NewSessionSummary;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/NewSessionSummary$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/ObjectId {
+	public static final field Companion Lcc/noharry/agent/store/ObjectId$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcc/noharry/agent/store/ObjectId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/ObjectId$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/ObjectId$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize-wSw7aKQ (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/String;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize-VY2VzYo (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/String;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/ObjectId$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/ObjectRef {
+	public static final field Companion Lcc/noharry/agent/store/ObjectRef$Companion;
+	public synthetic fun <init> (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-auIDCvQ ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy-Y5yEHvc (Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/store/ObjectRef;
+	public static synthetic fun copy-Y5yEHvc$default (Lcc/noharry/agent/store/ObjectRef;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/ObjectRef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLength ()J
+	public final fun getMediaType ()Ljava/lang/String;
+	public final fun getObjectId-auIDCvQ ()Ljava/lang/String;
+	public final fun getSha256 ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/ObjectRef$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/ObjectRef$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/ObjectRef;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/ObjectRef;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/ObjectRef$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/OperationId {
+	public static final field Companion Lcc/noharry/agent/store/OperationId$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcc/noharry/agent/store/OperationId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/OperationId$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/OperationId$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize-opBwTy4 (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/String;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize-OPzLcEY (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/String;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/OperationId$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/OperationReceipt {
+	public static final field Companion Lcc/noharry/agent/store/OperationReceipt$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/util/Map;Ljava/util/List;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/util/Map;Ljava/util/List;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-5pgcJdE ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3-YftmA5o ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()J
+	public final fun copy-WRz6Q10 (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/util/Map;Ljava/util/List;J)Lcc/noharry/agent/store/OperationReceipt;
+	public static synthetic fun copy-WRz6Q10$default (Lcc/noharry/agent/store/OperationReceipt;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/util/Map;Ljava/util/List;JILjava/lang/Object;)Lcc/noharry/agent/store/OperationReceipt;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAssignedSeqs ()Ljava/util/Map;
+	public final fun getCommittedAtEpochMillis ()J
+	public final fun getInputDigest ()Ljava/lang/String;
+	public final fun getOperationId-5pgcJdE ()Ljava/lang/String;
+	public final fun getPublishedObjects ()Ljava/util/List;
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public final fun getTreeRevision ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/OperationReceipt$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/OperationReceipt$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/OperationReceipt;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/OperationReceipt;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/OperationReceipt$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/PendingEvent {
+	public static final field Companion Lcc/noharry/agent/store/PendingEvent$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-n36evpY ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4-_LOtInc ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()J
+	public final fun copy-X-7GGbM (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/store/PendingEvent;
+	public static synthetic fun copy-X-7GGbM$default (Lcc/noharry/agent/store/PendingEvent;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/store/PendingEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPayloadJson ()Ljava/lang/String;
+	public final fun getRecordedAtEpochMillis ()J
+	public final fun getSpanId ()Ljava/lang/String;
+	public final fun getStreamId-n36evpY ()Ljava/lang/String;
+	public final fun getTurnId-_LOtInc ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/PendingEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/PendingEvent$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/PendingEvent;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/PendingEvent;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/PendingEvent$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public abstract interface class cc/noharry/agent/store/PendingObject {
+	public abstract fun getExpectedSha256 ()Ljava/lang/String;
+	public abstract fun getMediaType ()Ljava/lang/String;
+	public abstract fun getObjectId-auIDCvQ ()Ljava/lang/String;
+	public abstract fun getStreamId-n36evpY ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/PendingObject$Inline : cc/noharry/agent/store/PendingObject {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[BLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()[B
+	public fun getExpectedSha256 ()Ljava/lang/String;
+	public fun getMediaType ()Ljava/lang/String;
+	public fun getObjectId-auIDCvQ ()Ljava/lang/String;
+	public fun getStreamId-n36evpY ()Ljava/lang/String;
+	public fun hashCode ()I
+}
+
+public final class cc/noharry/agent/store/PendingObject$Staged : cc/noharry/agent/store/PendingObject {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-auIDCvQ ()Ljava/lang/String;
+	public final fun component2-n36evpY ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun component5 ()Ljava/lang/String;
+	public final fun copy-BRsc_fE (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)Lcc/noharry/agent/store/PendingObject$Staged;
+	public static synthetic fun copy-BRsc_fE$default (Lcc/noharry/agent/store/PendingObject$Staged;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/PendingObject$Staged;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getExpectedSha256 ()Ljava/lang/String;
+	public fun getMediaType ()Ljava/lang/String;
+	public fun getObjectId-auIDCvQ ()Ljava/lang/String;
+	public fun getStreamId-n36evpY ()Ljava/lang/String;
+	public final fun getTotalLength ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/SessionChange {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;Lcc/noharry/agent/store/DurabilityMode;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/store/SummaryPatch;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;Lcc/noharry/agent/store/DurabilityMode;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/store/SummaryPatch;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-5pgcJdE ()Ljava/lang/String;
+	public final fun component10 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/store/WriteAuthority;
+	public final fun component4 ()Lcc/noharry/agent/store/DurabilityMode;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Lcc/noharry/agent/store/SummaryPatch;
+	public final fun copy-D8N0kTA (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;Lcc/noharry/agent/store/DurabilityMode;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/store/SummaryPatch;J)Lcc/noharry/agent/store/SessionChange;
+	public static synthetic fun copy-D8N0kTA$default (Lcc/noharry/agent/store/SessionChange;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;Lcc/noharry/agent/store/DurabilityMode;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcc/noharry/agent/store/SummaryPatch;JILjava/lang/Object;)Lcc/noharry/agent/store/SessionChange;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthority ()Lcc/noharry/agent/store/WriteAuthority;
+	public final fun getCommittedAtEpochMillis ()J
+	public final fun getDurability ()Lcc/noharry/agent/store/DurabilityMode;
+	public final fun getEvents ()Ljava/util/List;
+	public final fun getExpectedHeads ()Ljava/util/Map;
+	public final fun getInputDigest ()Ljava/lang/String;
+	public final fun getObjects ()Ljava/util/List;
+	public final fun getOperationId-5pgcJdE ()Ljava/lang/String;
+	public final fun getSummaryPatch ()Lcc/noharry/agent/store/SummaryPatch;
+	public final fun getWork ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/SessionPage {
+	public fun <init> (Ljava/util/List;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun copy (Ljava/util/List;Ljava/lang/String;Z)Lcc/noharry/agent/store/SessionPage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/SessionPage;Ljava/util/List;Ljava/lang/String;ZILjava/lang/Object;)Lcc/noharry/agent/store/SessionPage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public final fun getNextCursor ()Ljava/lang/String;
+	public final fun getPartial ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/SessionQuery {
+	public static final field Companion Lcc/noharry/agent/store/SessionQuery$Companion;
+	public static final field DEFAULT_LIMIT I
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2-XCqq2sU ()Ljava/lang/String;
+	public final fun component3-JIdgjkk ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()I
+	public final fun copy-W5O3jsA (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/String;I)Lcc/noharry/agent/store/SessionQuery;
+	public static synthetic fun copy-W5O3jsA$default (Lcc/noharry/agent/store/SessionQuery;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZZLjava/lang/String;IILjava/lang/Object;)Lcc/noharry/agent/store/SessionQuery;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getCursor ()Ljava/lang/String;
+	public final fun getIncludeDeleted ()Z
+	public final fun getIncludeSubagents ()Z
+	public final fun getLimit ()I
+	public final fun getParentSessionId-JIdgjkk ()Ljava/lang/String;
+	public final fun getPinnedFirst ()Z
+	public final fun getTreeId-XCqq2sU ()Ljava/lang/String;
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/SessionQuery$Companion {
+}
+
+public abstract interface class cc/noharry/agent/store/SessionStore {
+	public abstract fun acquire-NVsodgA (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun acquire-NVsodgA$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun commit-NVsodgA (Ljava/lang/String;Lcc/noharry/agent/store/SessionChange;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun createTree (Lcc/noharry/agent/store/CreateTreeRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun deleteTree-_ATOXXM (Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun deleteTree-_ATOXXM$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun getSummary-jgVMtMk (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun getSummary-jgVMtMk$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun listPendingWork-wDbW07I (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listPendingWork-wDbW07I$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun listSessions (Lcc/noharry/agent/store/SessionQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun listSessions$default (Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/store/SessionQuery;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun loadEvents-DPYcvGU (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun loadEvents-DPYcvGU$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public abstract fun readEvent-Bkqu5QU (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun readObject-E7-e7Ac (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun receipt-AYAUxuw (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun stageObjectChunk-8Dda7ng (Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;Ljava/lang/String;Ljava/lang/String;I[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/store/SessionStore$DefaultImpls {
+	public static synthetic fun acquire-NVsodgA$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun deleteTree-_ATOXXM$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun getSummary-jgVMtMk$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;ZLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun listPendingWork-wDbW07I$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun listSessions$default (Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/store/SessionQuery;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public static synthetic fun loadEvents-DPYcvGU$default (Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/store/SessionSummaryRecord {
+	public static final field Companion Lcc/noharry/agent/store/SessionSummaryRecord$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJJJJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJJJJZLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-3QwY-Co ()Ljava/lang/String;
+	public final fun component10 ()J
+	public final fun component11 ()J
+	public final fun component12 ()J
+	public final fun component13 ()Z
+	public final fun component2-YftmA5o ()Ljava/lang/String;
+	public final fun component3-JIdgjkk ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun component9 ()J
+	public final fun copy-8kvtE04 (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJJJJZ)Lcc/noharry/agent/store/SessionSummaryRecord;
+	public static synthetic fun copy-8kvtE04$default (Lcc/noharry/agent/store/SessionSummaryRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZJJJJZILjava/lang/Object;)Lcc/noharry/agent/store/SessionSummaryRecord;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getCreatedAtEpochMillis ()J
+	public final fun getDeleted ()Z
+	public final fun getHeadSeq ()J
+	public final fun getParentSessionId-JIdgjkk ()Ljava/lang/String;
+	public final fun getPinned ()Z
+	public final fun getSessionId-3QwY-Co ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public final fun getTreeRevision ()J
+	public final fun getUpdatedAtEpochMillis ()J
+	public final fun getUserTitleSet ()Z
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/SessionSummaryRecord$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/SessionSummaryRecord$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/SessionSummaryRecord;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/SessionSummaryRecord;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/SessionSummaryRecord$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public abstract interface class cc/noharry/agent/store/StageChunkResult {
+}
+
+public final class cc/noharry/agent/store/StageChunkResult$Conflict : cc/noharry/agent/store/StageChunkResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/StageChunkResult$Conflict;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/StageChunkResult$Conflict;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/StageChunkResult$Conflict;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/StageChunkResult$Corrupt : cc/noharry/agent/store/StageChunkResult {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcc/noharry/agent/store/StageChunkResult$Corrupt;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/StageChunkResult$Corrupt;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/StageChunkResult$Corrupt;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/StageChunkResult$Staged : cc/noharry/agent/store/StageChunkResult {
+	public synthetic fun <init> (Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-auIDCvQ ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy-cHKZVcY (Ljava/lang/String;II)Lcc/noharry/agent/store/StageChunkResult$Staged;
+	public static synthetic fun copy-cHKZVcY$default (Lcc/noharry/agent/store/StageChunkResult$Staged;Ljava/lang/String;IIILjava/lang/Object;)Lcc/noharry/agent/store/StageChunkResult$Staged;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getByteCount ()I
+	public final fun getChunkIndex ()I
+	public final fun getObjectId-auIDCvQ ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/StageChunkResult$StaleEpoch : cc/noharry/agent/store/StageChunkResult {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcc/noharry/agent/store/StageChunkResult$StaleEpoch;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/StageChunkResult$StaleEpoch;JILjava/lang/Object;)Lcc/noharry/agent/store/StageChunkResult$StaleEpoch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCurrentEpoch ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/StoreLimits {
+	public static final field DEFAULT_CHUNK_BYTES I
+	public static final field INSTANCE Lcc/noharry/agent/store/StoreLimits;
+	public static final field MAX_OBJECT_BYTES J
+}
+
+public final class cc/noharry/agent/store/StoredEvent {
+	public static final field Companion Lcc/noharry/agent/store/StoredEvent$Companion;
+	public synthetic fun <init> (Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-n36evpY ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4-_LOtInc ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()J
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy-BGby9Cw (Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;)Lcc/noharry/agent/store/StoredEvent;
+	public static synthetic fun copy-BGby9Cw$default (Lcc/noharry/agent/store/StoredEvent;Ljava/lang/String;JJLjava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/store/StoredEvent;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPayloadJson ()Ljava/lang/String;
+	public final fun getRecordedAtEpochMillis ()J
+	public final fun getSeq ()J
+	public final fun getSpanId ()Ljava/lang/String;
+	public final fun getStreamId-n36evpY ()Ljava/lang/String;
+	public final fun getTreeRevision ()J
+	public final fun getTurnId-_LOtInc ()Ljava/lang/String;
+	public final fun getType ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/StoredEvent$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/StoredEvent$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/StoredEvent;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/StoredEvent;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/StoredEvent$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/StreamId {
+	public static final field Companion Lcc/noharry/agent/store/StreamId$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcc/noharry/agent/store/StreamId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/StreamId$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/StreamId$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize-P6Anf20 (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/String;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize-1JA4DmY (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/String;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/StreamId$Companion {
+	public final fun forSession-CfE7Gk8 (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getHOST-n36evpY ()Ljava/lang/String;
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/SummaryPatch {
+	public static final field Companion Lcc/noharry/agent/store/SummaryPatch$Companion;
+	public fun <init> ()V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/Boolean;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/Boolean;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-JIdgjkk ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/Boolean;
+	public final fun component8 ()Ljava/lang/Long;
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy-cqxdHBE (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/Boolean;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;)Lcc/noharry/agent/store/SummaryPatch;
+	public static synthetic fun copy-cqxdHBE$default (Lcc/noharry/agent/store/SummaryPatch;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZZLjava/lang/Boolean;Ljava/lang/Long;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/store/SummaryPatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdditionalPatches ()Ljava/util/List;
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getClearTitle ()Z
+	public final fun getCreatedSessions ()Ljava/util/List;
+	public final fun getPinned ()Ljava/lang/Boolean;
+	public final fun getSessionId-JIdgjkk ()Ljava/lang/String;
+	public final fun getTitle ()Ljava/lang/String;
+	public final fun getTitleIsUserSet ()Z
+	public final fun getUpdatedAtEpochMillis ()Ljava/lang/Long;
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/SummaryPatch$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/SummaryPatch$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/SummaryPatch;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/SummaryPatch;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/SummaryPatch$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/TreeId {
+	public static final field Companion Lcc/noharry/agent/store/TreeId$Companion;
+	public static final synthetic fun box-impl (Ljava/lang/String;)Lcc/noharry/agent/store/TreeId;
+	public static fun constructor-impl (Ljava/lang/String;)Ljava/lang/String;
+	public fun equals (Ljava/lang/Object;)Z
+	public static fun equals-impl (Ljava/lang/String;Ljava/lang/Object;)Z
+	public static final fun equals-impl0 (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public static fun hashCode-impl (Ljava/lang/String;)I
+	public fun toString ()Ljava/lang/String;
+	public static fun toString-impl (Ljava/lang/String;)Ljava/lang/String;
+	public final synthetic fun unbox-impl ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/TreeId$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/TreeId$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun deserialize-2BHHnLc (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/String;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public final fun serialize-pdMNXSE (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/String;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/TreeId$Companion {
+	public final fun getHOST-YftmA5o ()Ljava/lang/String;
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public abstract interface class cc/noharry/agent/store/TreeLease {
+	public abstract fun getEpoch ()J
+	public abstract fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public abstract fun release (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class cc/noharry/agent/store/WorkChange {
+	public static final field Companion Lcc/noharry/agent/store/WorkChange$Companion;
+	public abstract fun getDeliveryId-d5defKI ()Ljava/lang/String;
+	public abstract fun getRecordedAtEpochMillis ()J
+}
+
+public final class cc/noharry/agent/store/WorkChange$Cancel : cc/noharry/agent/store/WorkChange {
+	public static final field Companion Lcc/noharry/agent/store/WorkChange$Cancel$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-d5defKI ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun copy-zU3W9g0 (Ljava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/store/WorkChange$Cancel;
+	public static synthetic fun copy-zU3W9g0$default (Lcc/noharry/agent/store/WorkChange$Cancel;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/store/WorkChange$Cancel;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDeliveryId-d5defKI ()Ljava/lang/String;
+	public final fun getReason ()Ljava/lang/String;
+	public fun getRecordedAtEpochMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/WorkChange$Cancel$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/WorkChange$Cancel$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/WorkChange$Cancel;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/WorkChange$Cancel;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Cancel$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Claim : cc/noharry/agent/store/WorkChange {
+	public static final field Companion Lcc/noharry/agent/store/WorkChange$Claim$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-d5defKI ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun copy-fyujVLY (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/store/WorkChange$Claim;
+	public static synthetic fun copy-fyujVLY$default (Lcc/noharry/agent/store/WorkChange$Claim;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/store/WorkChange$Claim;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClaimToken ()Ljava/lang/String;
+	public final fun getClaimedBy ()Ljava/lang/String;
+	public fun getDeliveryId-d5defKI ()Ljava/lang/String;
+	public fun getRecordedAtEpochMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/WorkChange$Claim$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/WorkChange$Claim$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/WorkChange$Claim;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/WorkChange$Claim;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Claim$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Complete : cc/noharry/agent/store/WorkChange {
+	public static final field Companion Lcc/noharry/agent/store/WorkChange$Complete$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-d5defKI ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun copy-zU3W9g0 (Ljava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/store/WorkChange$Complete;
+	public static synthetic fun copy-zU3W9g0$default (Lcc/noharry/agent/store/WorkChange$Complete;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/store/WorkChange$Complete;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClaimToken ()Ljava/lang/String;
+	public fun getDeliveryId-d5defKI ()Ljava/lang/String;
+	public fun getRecordedAtEpochMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/WorkChange$Complete$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/WorkChange$Complete$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/WorkChange$Complete;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/WorkChange$Complete;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Complete$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Consume : cc/noharry/agent/store/WorkChange {
+	public static final field Companion Lcc/noharry/agent/store/WorkChange$Consume$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-d5defKI ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun copy-zU3W9g0 (Ljava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/store/WorkChange$Consume;
+	public static synthetic fun copy-zU3W9g0$default (Lcc/noharry/agent/store/WorkChange$Consume;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/store/WorkChange$Consume;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClaimToken ()Ljava/lang/String;
+	public fun getDeliveryId-d5defKI ()Ljava/lang/String;
+	public fun getRecordedAtEpochMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/WorkChange$Consume$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/WorkChange$Consume$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/WorkChange$Consume;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/WorkChange$Consume;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Consume$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Enqueue : cc/noharry/agent/store/WorkChange {
+	public static final field Companion Lcc/noharry/agent/store/WorkChange$Enqueue$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-d5defKI ()Ljava/lang/String;
+	public final fun component2-n36evpY ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()J
+	public final fun copy-Hwj0CwU (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/store/WorkChange$Enqueue;
+	public static synthetic fun copy-Hwj0CwU$default (Lcc/noharry/agent/store/WorkChange$Enqueue;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/store/WorkChange$Enqueue;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDeliveryId-d5defKI ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getPayloadJson ()Ljava/lang/String;
+	public fun getRecordedAtEpochMillis ()J
+	public final fun getTargetStreamId-n36evpY ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/WorkChange$Enqueue$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/WorkChange$Enqueue$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/WorkChange$Enqueue;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/WorkChange$Enqueue;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkChange$Enqueue$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkItem {
+	public static final field Companion Lcc/noharry/agent/store/WorkItem$Companion;
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WorkStatus;Ljava/lang/String;Ljava/lang/String;JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WorkStatus;Ljava/lang/String;Ljava/lang/String;JJLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-d5defKI ()Ljava/lang/String;
+	public final fun component10 ()J
+	public final fun component2-YftmA5o ()Ljava/lang/String;
+	public final fun component3-n36evpY ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcc/noharry/agent/store/WorkStatus;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()J
+	public final fun copy-IujIO2k (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WorkStatus;Ljava/lang/String;Ljava/lang/String;JJ)Lcc/noharry/agent/store/WorkItem;
+	public static synthetic fun copy-IujIO2k$default (Lcc/noharry/agent/store/WorkItem;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/store/WorkStatus;Ljava/lang/String;Ljava/lang/String;JJILjava/lang/Object;)Lcc/noharry/agent/store/WorkItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClaimToken ()Ljava/lang/String;
+	public final fun getClaimedBy ()Ljava/lang/String;
+	public final fun getCreatedAtEpochMillis ()J
+	public final fun getDeliveryId-d5defKI ()Ljava/lang/String;
+	public final fun getKind ()Ljava/lang/String;
+	public final fun getPayloadJson ()Ljava/lang/String;
+	public final fun getStatus ()Lcc/noharry/agent/store/WorkStatus;
+	public final fun getTargetStreamId-n36evpY ()Ljava/lang/String;
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public final fun getUpdatedAtEpochMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/store/WorkItem$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/store/WorkItem$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/store/WorkItem;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/store/WorkItem;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkItem$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/store/WorkStatus : java/lang/Enum {
+	public static final field CANCELLED Lcc/noharry/agent/store/WorkStatus;
+	public static final field CLAIMED Lcc/noharry/agent/store/WorkStatus;
+	public static final field COMPLETED Lcc/noharry/agent/store/WorkStatus;
+	public static final field CONSUMED Lcc/noharry/agent/store/WorkStatus;
+	public static final field Companion Lcc/noharry/agent/store/WorkStatus$Companion;
+	public static final field PENDING Lcc/noharry/agent/store/WorkStatus;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/store/WorkStatus;
+	public static fun values ()[Lcc/noharry/agent/store/WorkStatus;
+}
+
+public final class cc/noharry/agent/store/WorkStatus$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public abstract interface class cc/noharry/agent/store/WriteAuthority {
+}
+
+public final class cc/noharry/agent/store/WriteAuthority$HostOwner : cc/noharry/agent/store/WriteAuthority {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcc/noharry/agent/store/WriteAuthority$HostOwner;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/WriteAuthority$HostOwner;JILjava/lang/Object;)Lcc/noharry/agent/store/WriteAuthority$HostOwner;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEpoch ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/WriteAuthority$Ingress : cc/noharry/agent/store/WriteAuthority {
+	public static final field INSTANCE Lcc/noharry/agent/store/WriteAuthority$Ingress;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/WriteAuthority$TreeOwner : cc/noharry/agent/store/WriteAuthority {
+	public synthetic fun <init> (Ljava/lang/String;JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-YftmA5o ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun copy-A5znKQE (Ljava/lang/String;J)Lcc/noharry/agent/store/WriteAuthority$TreeOwner;
+	public static synthetic fun copy-A5znKQE$default (Lcc/noharry/agent/store/WriteAuthority$TreeOwner;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/store/WriteAuthority$TreeOwner;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEpoch ()J
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/file/engine/FlogSessionStore : cc/noharry/agent/store/SessionStore {
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/store/file/platform/FlogConfig;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/store/file/platform/FlogConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun acquire-NVsodgA (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun awaitCatalogReady (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun commit-NVsodgA (Ljava/lang/String;Lcc/noharry/agent/store/SessionChange;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun createTree (Lcc/noharry/agent/store/CreateTreeRequest;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun deleteTree-_ATOXXM (Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun flushCatalogCache (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getSummary-jgVMtMk (Ljava/lang/String;ZLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listPendingWork-wDbW07I (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listSessions (Lcc/noharry/agent/store/SessionQuery;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun loadEvents-DPYcvGU (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/Integer;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun prepareForBackground (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun readEvent-Bkqu5QU (Ljava/lang/String;Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun readObject-E7-e7Ac (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun receipt-AYAUxuw (Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun stageObjectChunk-8Dda7ng (Ljava/lang/String;Lcc/noharry/agent/store/WriteAuthority;Ljava/lang/String;Ljava/lang/String;I[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/store/file/platform/FlogConfig {
+	public fun <init> ()V
+	public fun <init> (Lcc/noharry/agent/store/DurabilityMode;Ljava/lang/Boolean;IZJI)V
+	public synthetic fun <init> (Lcc/noharry/agent/store/DurabilityMode;Ljava/lang/Boolean;IZJIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcc/noharry/agent/store/DurabilityMode;
+	public final fun component2 ()Ljava/lang/Boolean;
+	public final fun component3 ()I
+	public final fun component4 ()Z
+	public final fun component5 ()J
+	public final fun component6 ()I
+	public final fun copy (Lcc/noharry/agent/store/DurabilityMode;Ljava/lang/Boolean;IZJI)Lcc/noharry/agent/store/file/platform/FlogConfig;
+	public static synthetic fun copy$default (Lcc/noharry/agent/store/file/platform/FlogConfig;Lcc/noharry/agent/store/DurabilityMode;Ljava/lang/Boolean;IZJIILjava/lang/Object;)Lcc/noharry/agent/store/file/platform/FlogConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChunkSliceBytes ()I
+	public final fun getDefaultDurability ()Lcc/noharry/agent/store/DurabilityMode;
+	public final fun getEnableCatalogCache ()Z
+	public final fun getMaxObjectBytes ()J
+	public final fun getSectorAlignBarriers ()Ljava/lang/Boolean;
+	public final fun getTailSummaryInterval ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/store/file/platform/PlatformFileStore$Companion {
+	public static final field DEFAULT_LOCK_OWNER Ljava/lang/String;
+}
+

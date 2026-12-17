@@ -46,7 +46,7 @@ class InteractionProtocolTest {
 
     private fun sampleFormRequest(): InteractionRequest = InteractionRequest(
         interactionId = "elic-1",
-        threadId = "t-42",
+        sessionId = "s-42",
         turnId = "turn-7",
         mode = InteractionMode.FORM,
         title = "Booking preferences",
@@ -83,7 +83,7 @@ class InteractionProtocolTest {
     fun urlInteractionAndResolvedNotificationsRoundTripCleanly() {
         val urlRequest = InteractionRequest(
             interactionId = "elic-url-9",
-            threadId = "t-9",
+            sessionId = "s-9",
             mode = InteractionMode.URL,
             title = "Connect account",
             message = "Complete OAuth sign-in in your browser.",
@@ -101,7 +101,7 @@ class InteractionProtocolTest {
         )) {
             val resolved = InteractionResolvedNotification(
                 interactionId = "elic-url-9",
-                threadId = "t-9",
+                sessionId = "s-9",
                 decision = decision,
                 resolvedAtEpochMillis = 1_700_000_050_000L,
                 reason = if (decision == InteractionDecision.DECLINE) "User declined" else null,
@@ -119,10 +119,10 @@ class InteractionProtocolTest {
         assertEquals(MethodKind.SERVER_NOTIFICATION, assertNotNull(byName["interaction/requested"]).kind)
         assertEquals(MethodKind.SERVER_NOTIFICATION, assertNotNull(byName["interaction/resolved"]).kind)
 
-        val caps = ClientCapabilities(interactions = true)
-        val capsJson = ProtocolJson.encodeToString(ClientCapabilities.serializer(), caps)
-        assertEquals(caps, ProtocolJson.decodeFromString(ClientCapabilities.serializer(), capsJson))
-        assertFalse(ProtocolJson.decodeFromString(ClientCapabilities.serializer(), "{}").interactions)
+        val init = InitializeParams(clientName = "ui", capabilities = setOf("interactions"))
+        val initJson = ProtocolJson.encodeToString(InitializeParams.serializer(), init)
+        assertEquals(init, ProtocolJson.decodeFromString(InitializeParams.serializer(), initJson))
+        assertFalse("interactions" in ProtocolJson.decodeFromString(InitializeParams.serializer(), """{"clientName":"ui"}""").capabilities)
     }
 
     @Test

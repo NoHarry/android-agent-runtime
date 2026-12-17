@@ -49,6 +49,9 @@ data class ModelRequest(
     /** Provider tool-selection hint. */
     @property:ExperimentalAgentRuntimeApi
     val toolChoice: String? = null,
+    /** Explicit per-request reasoning effort (`none`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`). */
+    @property:ExperimentalAgentRuntimeApi
+    val reasoningEffort: String? = null,
 )
 
 /** Provider/model/variant reference. */

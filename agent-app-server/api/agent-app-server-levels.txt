@@ -1,642 +1,169 @@
+cc.noharry.agent.androiduse.appserver.AndroidUsePlugin | host | android | object AndroidUsePlugin : AppServerPlugin
+cc.noharry.agent.androiduse.appserver.AndroidUsePlugin.TOOL_SERVER_ID | host | android | const val TOOL_SERVER_ID: String
+cc.noharry.agent.androiduse.appserver.AndroidUsePlugin.bindContext | host | android | fun bindContext(context: Context)
+cc.noharry.agent.androiduse.appserver.loadAndroidUseEnabled | host | android | fun loadAndroidUseEnabled(context: Context): Boolean
+cc.noharry.agent.androiduse.appserver.repairAndroidUse | host | android | suspend fun repairAndroidUse(context: Context, gapMillis: Long = 1_000L, waitMillis: Long = 5_000L): Boolean
+cc.noharry.agent.androiduse.appserver.saveAndroidUseEnabled | host | android | fun saveAndroidUseEnabled(context: Context, enabled: Boolean)
+cc.noharry.agent.appserver.AndroidAppServerHost | host | android | class AndroidAppServerHost private constructor( val profileDir: File, val flogStore: FlogSessionStore, val server: AppServer, )
+cc.noharry.agent.appserver.AndroidAppServerHost.Companion | host | android | companion object
+cc.noharry.agent.appserver.AndroidAppServerHost.Companion.DEFAULT_PROFILE_DIR_NAME | host | android | const val DEFAULT_PROFILE_DIR_NAME: String
+cc.noharry.agent.appserver.AndroidAppServerHost.Companion.activeOrNull | host | android | fun activeOrNull(): AndroidAppServerHost?
+cc.noharry.agent.appserver.AndroidAppServerHost.Companion.connect | host | android | fun connect(context: Context, connectionId: String? = null, capacity: Int = 256): BoundedMessageChannel
+cc.noharry.agent.appserver.AndroidAppServerHost.Companion.install | host | android | fun install( context: Context, clientFactory: WireModelClientFactory, profileName: String = DEFAULT_PROFILE_DIR_NAME, serverName: String = "agent-app-server-android", profilePolicy: ProfilePermissionPolicy = ProfilePermissionPolicy(), flogConfig: FlogConfig = FlogConfig(), toolProviders: List<ToolProvider> = emptyList(), plugins: List<AppServerPlugin> = emptyList(), ignoredPlugins: Set<String> = emptySet(), discoverManifestPlugins: Boolean = true, startOnBoot: Boolean = false, configure: ((AppServerConfig) -> AppServerConfig)? = null, ): AndroidAppServerHost
+cc.noharry.agent.appserver.AndroidAppServerHost.Companion.install | host | android | fun install( context: Context, serverName: String = "agent-app-server-android", profileName: String = DEFAULT_PROFILE_DIR_NAME, profilePolicy: ProfilePermissionPolicy = ProfilePermissionPolicy(), toolProviders: List<ToolProvider> = emptyList(), plugins: List<AppServerPlugin> = emptyList(), ignoredPlugins: Set<String> = emptySet(), discoverManifestPlugins: Boolean = true, startOnBoot: Boolean = false, configure: ((AppServerConfig) -> AppServerConfig)? = null, ): AndroidAppServerHost
+cc.noharry.agent.appserver.AndroidAppServerHost.attach | host | android | fun attach(channel: MessageChannel, connectionId: String? = null): String
+cc.noharry.agent.appserver.AndroidAppServerHost.openInProcessChannel | host | android | fun openInProcessChannel(connectionId: String? = null, capacity: Int = 256): BoundedMessageChannel
+cc.noharry.agent.appserver.AndroidAppServerHost.prepareForBackground | host | android | suspend fun prepareForBackground(timeoutMillis: Long = 5_000L): Boolean
+cc.noharry.agent.appserver.AndroidAppServerHost.resumeFromBackground | host | android | fun resumeFromBackground()
+cc.noharry.agent.appserver.AndroidAppServerHost.shutdown | host | android | suspend fun shutdown()
+cc.noharry.agent.appserver.AndroidAppServerHost.start | host | android | suspend fun start()
+cc.noharry.agent.appserver.AndroidAppServerHost.submitBackgroundIngress | host | android | suspend fun submitBackgroundIngress( operationId: OperationId, deliveryId: DeliveryId, source: String, targetTreeId: TreeId, targetSessionId: SessionId, kind: String, payloadJson: String, ): CommitResult
 cc.noharry.agent.appserver.AppServerPluginApi | host | common | annotation class AppServerPluginApi
+cc.noharry.agent.appserver.AppServerTesting | test | android | object AppServerTesting
+cc.noharry.agent.appserver.AppServerTesting.reset | test | android | suspend fun reset()
 cc.noharry.agent.appserver.BootReceiver | host | android | class BootReceiver : BroadcastReceiver()
-cc.noharry.agent.appserver.FoundException | plugin | android | class FoundException(val finding: Finding) : IOException(finding.logText())
 cc.noharry.agent.appserver.InternalAppServerApi | host | common | annotation class InternalAppServerApi
-cc.noharry.agent.appserver.console.saveFileAtomically | plugin | android | fun saveFileAtomically(file: File, text: String)
-cc.noharry.agent.appserver.console.setAsideUnreadable | plugin | android | fun setAsideUnreadable(file: File)
-cc.noharry.agent.appserver.console.singleLine | plugin | android | fun singleLine(text: String): String
-cc.noharry.agent.appserver.evidence.AppDiagnostics | host | android | class AppDiagnostics internal constructor( private val logKey: String, private val appendTransport: suspend (DiagnosticEntry, Long) -> Unit = { _, _ -> }, private val appContext: android.content.Context? = null, private val onEntry: (DiagnosticEntry) -> Unit = {}, private val onTokenUsage: (TokenDelta) -> Unit = {}, private val nowMillis: () -> Long = { System.currentTimeMillis() }, private val keepsLog: Boolean = true, )
-cc.noharry.agent.appserver.evidence.AppDiagnostics.flush | host | android | suspend fun flush()
-cc.noharry.agent.appserver.evidence.AppDiagnostics.transport | host | android | fun transport(provider: ModelProvider): HttpTransport
-cc.noharry.agent.appserver.evidence.SAMPLE_DEBUG_CASE_PACK_PROMPT_SHA256 | test | android | const val SAMPLE_DEBUG_CASE_PACK_PROMPT_SHA256: String
-cc.noharry.agent.appserver.finding | plugin | android | fun Throwable.finding(): Finding
-cc.noharry.agent.appserver.http.AppServerHttpTransport | plugin | android | class AppServerHttpTransport( context: Context, private val callTimeoutSeconds: Long = CALL_TIMEOUT_SECONDS, private val followRedirects: Boolean = true, ) : HttpTransport
-cc.noharry.agent.appserver.http.appServerHttpClient | plugin | android | fun appServerHttpClient(context: Context): OkHttpClient.Builder
-cc.noharry.agent.appserver.httpFailure | plugin | android | fun httpFailure(status: Int, message: String?): Finding
-cc.noharry.agent.appserver.mcp.DEBUG_MCP_PROVIDER_TOOLS_JSON | plugin | android | const val DEBUG_MCP_PROVIDER_TOOLS_JSON
-cc.noharry.agent.appserver.mcp.McpResource | plugin | android | data class McpResource(val server: String, val serverLabel: String, val uri: String, val name: String, val description: String)
-cc.noharry.agent.appserver.mcp.McpResourceCatalog | plugin | android | object McpResourceCatalog
-cc.noharry.agent.appserver.mcp.McpResourceCatalog.forget | plugin | android | fun forget(serverId: String)
-cc.noharry.agent.appserver.mcp.McpResourceCatalog.resources | plugin | android | suspend fun resources(context: Context, now: Long = System.currentTimeMillis()): List<McpResource>
-cc.noharry.agent.appserver.mcp.McpSecrets | plugin | android | object McpSecrets
-cc.noharry.agent.appserver.mcp.McpSecrets.clear | plugin | android | fun clear(context: Context, id: String)
-cc.noharry.agent.appserver.mcp.McpSecrets.requestHeaders | plugin | android | fun requestHeaders(context: Context, id: String): Map<String, String>
-cc.noharry.agent.appserver.mcp.McpSecrets.requestQuery | plugin | android | fun requestQuery(context: Context, id: String): Map<String, String>
-cc.noharry.agent.appserver.mcp.McpToolCatalogCache | plugin | android | class McpToolCatalogCache( private val scope: CoroutineScope, private val failureRetryDelayMillis: Long = 0L, private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000 }, ) : McpToolCatalog
-cc.noharry.agent.appserver.mcp.McpToolCatalogCache.refresh | plugin | android | fun refresh(fetch: suspend () -> List<ToolDescriptor>)
-cc.noharry.agent.appserver.mcp.McpToolCatalogs | plugin | android | object McpToolCatalogs
-cc.noharry.agent.appserver.mcp.McpToolCatalogs.cache | plugin | android | fun cache(serverId: String): McpToolCatalogCache
-cc.noharry.agent.appserver.mcp.McpToolCatalogs.tools | plugin | android | suspend fun tools(context: Context, server: McpServer): List<ToolDescriptor>
-cc.noharry.agent.appserver.mcp.ScreenMcpMessages | plugin | android | class ScreenMcpMessages(private val context: Context) : McpClientMessages
-cc.noharry.agent.appserver.mcp.ScreenMcpMessages.isNetwork | plugin | android | fun isNetwork(problem: String): Boolean
-cc.noharry.agent.appserver.mcp.ToolsJsonMcpProvider | plugin | android | class ToolsJsonMcpProvider internal constructor( private val catalog: CatalogData, ) : McpClientProvider, ToolCatalogCacheIdentity
-cc.noharry.agent.appserver.mcp.ToolsJsonMcpProvider.Companion | plugin | android | companion object
-cc.noharry.agent.appserver.mcp.ToolsJsonMcpProvider.Companion.fromAssets | plugin | android | fun fromAssets(context: Context): ToolsJsonMcpProvider
-cc.noharry.agent.appserver.mcp.loadMcpProviders | plugin | android | fun loadMcpProviders(context: Context): List<McpProviderState>
-cc.noharry.agent.appserver.mcp.loadMcpServers | plugin | android | fun loadMcpServers(context: Context): List<McpServer>
-cc.noharry.agent.appserver.mcp.mcpResourceClient | plugin | android | suspend fun mcpResourceClient(context: Context, serverId: String): McpRpcClient?
-cc.noharry.agent.appserver.mcp.readMcpResourceAll | plugin | android | suspend fun readMcpResourceAll(context: Context, serverId: String, uri: String): List<JsonObject>?
-cc.noharry.agent.appserver.mcp.readMcpTool | plugin | android | suspend fun readMcpTool(context: Context, serverId: String, tool: String, arguments: JsonObject): JsonObject?
-cc.noharry.agent.appserver.model.ConnectionKey | plugin | android | class ConnectionKey internal constructor( private val value: String, val typed: Boolean, private val destinations: (String) -> Boolean, )
-cc.noharry.agent.appserver.model.ConnectionKey.Companion | plugin | android | companion object
-cc.noharry.agent.appserver.model.ConnectionKey.Companion.typed | plugin | android | fun typed(value: String): ConnectionKey
-cc.noharry.agent.appserver.model.ConnectionKey.allows | plugin | android | fun allows(url: String): Boolean
-cc.noharry.agent.appserver.model.ConnectionKey.fingerprint | plugin | android | fun fingerprint(vararg parts: String): String
-cc.noharry.agent.appserver.model.ConnectionKey.isBlank | plugin | android | val isBlank: Boolean get()
-cc.noharry.agent.appserver.model.ConnectionKey.sendTo | plugin | android | fun sendTo(url: String): String
-cc.noharry.agent.appserver.model.DEFAULT_LOCAL_API_KEY | plugin | android | const val DEFAULT_LOCAL_API_KEY
-cc.noharry.agent.appserver.model.ErrorRule | plugin | android | class ErrorRule(val kind: ModelFailureKind, val status: Int? = null, val pattern: String? = null)
-cc.noharry.agent.appserver.model.ErrorRule.matches | plugin | android | fun matches(failure: ModelFailure): Boolean
-cc.noharry.agent.appserver.model.FetchFallback | plugin | android | object FetchFallback
-cc.noharry.agent.appserver.model.FetchFallback.enabled | plugin | android | fun enabled(context: Context): Boolean
-cc.noharry.agent.appserver.model.FetchFallback.set | plugin | android | fun set(context: Context, enabled: Boolean)
-cc.noharry.agent.appserver.model.ModelCatalogClient | plugin | android | class ModelCatalogClient( private val transport: HttpTransport, )
-cc.noharry.agent.appserver.model.ModelCatalogClient.fetch | plugin | android | suspend fun fetch( provider: ModelProvider, apiKey: ConnectionKey, baseUrl: String, modelsUrl: String? = null, idPrefix: String = "", ): List<String>
-cc.noharry.agent.appserver.model.ModelCatalogClient.fetch | plugin | android | suspend fun fetch( provider: ModelProvider, apiKey: String, baseUrl: String, modelsUrl: String? = null, idPrefix: String = "", ): List<String>
-cc.noharry.agent.appserver.model.ModelFailure | plugin | android | class ModelFailure(val status: Int?, val body: String, val code: RuntimeErrorCode, val timedOut: Boolean = false)
-cc.noharry.agent.appserver.model.ModelFailureKind | plugin | android | enum class ModelFailureKind(val code: RuntimeErrorCode, val recoverable: Boolean)
-cc.noharry.agent.appserver.model.ModelFailureKind.AUTH | plugin | android | AUTH
-cc.noharry.agent.appserver.model.ModelFailureKind.CONTEXT_WINDOW | plugin | android | CONTEXT_WINDOW
-cc.noharry.agent.appserver.model.ModelFailureKind.QUOTA | plugin | android | QUOTA
-cc.noharry.agent.appserver.model.ModelFailureKind.RATE_LIMIT | plugin | android | RATE_LIMIT
-cc.noharry.agent.appserver.model.ModelFailureKind.SERVER | plugin | android | SERVER
-cc.noharry.agent.appserver.model.ModelFailureKind.TIMEOUT | plugin | android | TIMEOUT
-cc.noharry.agent.appserver.model.ModelPreset | host | android | class ModelPreset( val baseUrl: String, val model: String, val apiKey: String = "", val endpoint: ProviderEndpoint = ProviderEndpoint.CHAT_COMPLETIONS, val label: String = model, )
-cc.noharry.agent.appserver.model.ModelService | plugin | android | class ModelService( val id: String, val label: String, val endpoints: List<ServiceEndpoint>, val hosts: Set<String> = emptySet(), val keyHint: String = "", val models: List<ServiceModel> = emptyList(), val modelsUrl: String? = null, val listsModels: Boolean = true, val listedIdPrefix: String = "", val usageFields: UsageFields? = null, val errors: List<ErrorRule> = emptyList(), val retry: RetryPolicy? = null, val balance: Boolean = false, val relayCheck: Boolean = false, val source: String = "", val asOf: String = "", val defaultModel: String? = null, val hostRegions: Map<String, String> = emptyMap(), val keyPages: Map<String, String> = emptyMap(), )
-cc.noharry.agent.appserver.model.ModelService.allHosts | plugin | android | val allHosts: Set<String>
-cc.noharry.agent.appserver.model.ModelService.defaultEndpointFor | plugin | android | fun defaultEndpointFor(provider: ModelProvider): ServiceEndpoint?
-cc.noharry.agent.appserver.model.ModelService.defaultRegion | plugin | android | val defaultRegion: String get()
-cc.noharry.agent.appserver.model.ModelService.endpointFor | plugin | android | fun endpointFor(provider: ModelProvider, endpoint: ProviderEndpoint? = null): ServiceEndpoint?
-cc.noharry.agent.appserver.model.ModelService.model | plugin | android | fun model(id: String): ServiceModel?
-cc.noharry.agent.appserver.model.ModelService.regionOf | plugin | android | fun regionOf(baseUrl: String): String?
-cc.noharry.agent.appserver.model.ModelService.serves | plugin | android | fun serves(baseUrl: String): Boolean
-cc.noharry.agent.appserver.model.ModelService.view | plugin | android | fun view(): ServiceView
-cc.noharry.agent.appserver.model.ON_DEVICE_FIRST_EVENT_TIMEOUT_MS | plugin | android | const val ON_DEVICE_FIRST_EVENT_TIMEOUT_MS
-cc.noharry.agent.appserver.model.ProviderAdapter | host | android | interface ProviderAdapter
-cc.noharry.agent.appserver.model.ProviderAdapter.balance | host | android | suspend fun balance(context: Context, service: ModelService, apiKey: ConnectionKey, relayUrl: String?): BalanceView?
-cc.noharry.agent.appserver.model.ProviderAdapter.check | host | android | suspend fun check(context: Context, service: ModelService, profile: ProviderProfile, apiKey: ConnectionKey): ServiceCheckView?
-cc.noharry.agent.appserver.model.ProviderAdapter.checked | host | android | fun checked(context: Context, service: ModelService, profile: ProviderProfile, apiKey: ConnectionKey): ServiceCheckView?
-cc.noharry.agent.appserver.model.ProviderAdapter.classify | host | android | fun classify(service: ModelService, failure: ModelFailure): ModelFailureKind?
-cc.noharry.agent.appserver.model.ProviderAdapter.facts | host | android | fun facts(service: ModelService, model: String): ModelFacts?
-cc.noharry.agent.appserver.model.ProviderAdapter.hasLookup | host | android | fun hasLookup(context: Context, config: ProviderConfig, profile: ProviderProfile): Boolean
-cc.noharry.agent.appserver.model.ProviderAdapter.listModels | host | android | suspend fun listModels(context: Context, service: ModelService, profile: ProviderProfile, apiKey: ConnectionKey): List<String>?
-cc.noharry.agent.appserver.model.ProviderAdapter.lookup | host | android | fun lookup(context: Context, config: ProviderConfig, profile: ProviderProfile): WebLookup?
-cc.noharry.agent.appserver.model.ProviderAdapter.nativeUpdates | host | android | fun nativeUpdates(context: Context, config: ProviderConfig, profile: ProviderProfile): Boolean
-cc.noharry.agent.appserver.model.ProviderAdapter.price | host | android | fun price(service: ModelService, model: String, region: String?, day: LocalDate): ModelPrice?
-cc.noharry.agent.appserver.model.ProviderAdapter.routes | host | android | fun routes(app: Context): List<RouteModule>
-cc.noharry.agent.appserver.model.ProviderAdapter.serviceOf | host | android | fun serviceOf(baseUrl: String): ModelService?
-cc.noharry.agent.appserver.model.ProviderAdapter.services | host | android | val services: List<ModelService> get()
-cc.noharry.agent.appserver.model.ProviderAdapter.shareKeys | host | android | fun shareKeys(profiles: List<ProviderProfile>): List<ProviderProfile>
-cc.noharry.agent.appserver.model.ProviderConfig | host | android | data class ProviderConfig( val values: Map<String, String>, val sourcePath: String?, val expectedPaths: List<String>, val profiles: List<ProviderProfile>, val defaultProfileId: String, val activeProfileId: String, val manualProfileEnabled: Boolean, )
-cc.noharry.agent.appserver.model.ProviderConfig.Companion | host | android | companion object
-cc.noharry.agent.appserver.model.ProviderConfig.Companion.load | host | android | fun load(context: Context): ProviderConfig
-cc.noharry.agent.appserver.model.ProviderConfig.Companion.saveProviderOverride | host | android | fun saveProviderOverride( context: Context, provider: ModelProvider, apiKey: String, model: String, baseUrl: String, )
-cc.noharry.agent.appserver.model.ProviderConfig.activeProfile | host | android | val activeProfile: ProviderProfile
-cc.noharry.agent.appserver.model.ProviderConfig.client | host | android | fun client( profile: ProviderProfile, stream: Boolean, diagnostics: AppDiagnostics? = null, outputTokens: Long? = modelFacts(profile.baseUrl, profile.model).requestOutputTokens, ): ModelClient
-cc.noharry.agent.appserver.model.ProviderConfig.client | host | android | fun client( provider: ModelProvider, stream: Boolean, diagnostics: AppDiagnostics? = null, ): ModelClient
-cc.noharry.agent.appserver.model.ProviderConfig.editState | host | android | fun editState(profile: ProviderProfile): ProviderEditState
-cc.noharry.agent.appserver.model.ProviderConfig.editState | host | android | fun editState(provider: ModelProvider): ProviderEditState
-cc.noharry.agent.appserver.model.ProviderConfig.editState | host | android | fun editState(provider: ModelProvider, selectedModel: String): ProviderEditState
-cc.noharry.agent.appserver.model.ProviderConfig.effectiveApiKey | host | android | fun effectiveApiKey(profile: ProviderProfile): String
-cc.noharry.agent.appserver.model.ProviderConfig.isReady | host | android | fun isReady(profile: ProviderProfile): Boolean
-cc.noharry.agent.appserver.model.ProviderConfig.isReady | host | android | fun isReady(provider: ModelProvider): Boolean
-cc.noharry.agent.appserver.model.ProviderConfig.keyFor | host | android | fun keyFor(profileId: String, typed: String?): String
-cc.noharry.agent.appserver.model.ProviderConfig.missingFinding | host | android | fun missingFinding(profile: ProviderProfile): Finding
-cc.noharry.agent.appserver.model.ProviderConfig.missingMessage | host | android | fun missingMessage(context: Context, profile: ProviderProfile): String
-cc.noharry.agent.appserver.model.ProviderConfig.missingMessage | host | android | fun missingMessage(context: Context, provider: ModelProvider): String
-cc.noharry.agent.appserver.model.ProviderConfig.modelRef | host | android | fun modelRef(profile: ProviderProfile): ModelRef
-cc.noharry.agent.appserver.model.ProviderConfig.modelRef | host | android | fun modelRef(provider: ModelProvider): ModelRef
-cc.noharry.agent.appserver.model.ProviderConfig.provider | host | android | val provider: ModelProvider
-cc.noharry.agent.appserver.model.ProviderConfig.streamEnabled | host | android | val streamEnabled: Boolean
-cc.noharry.agent.appserver.model.ProviderConfig.summary | host | android | fun summary(profile: ProviderProfile): String
-cc.noharry.agent.appserver.model.ProviderConfig.summary | host | android | fun summary(provider: ModelProvider): String
-cc.noharry.agent.appserver.model.ProviderProfile | host | android | data class ProviderProfile( val id: String, val label: String, val provider: ModelProvider, val apiKey: String, val model: String, val baseUrl: String, val endpoint: ProviderEndpoint = ProviderEndpoint.defaultFor(provider), val variant: String = "", val streamEnabled: Boolean? = null, val serverSideSearch: Boolean = true, val searchCapability: String = "", val endpointGiven: Boolean = true, )
-cc.noharry.agent.appserver.model.ProviderProfile.displayLabel | host | android | val displayLabel: String
-cc.noharry.agent.appserver.model.RetryPolicy | plugin | android | class RetryPolicy(val attempts: Int, val initialBackoffMillis: Long, val maxBackoffMillis: Long)
-cc.noharry.agent.appserver.model.ScriptedModel | host | android | class ScriptedModel(script: Script.() -> Unit) : ModelClient
-cc.noharry.agent.appserver.model.ScriptedModel.Script | host | android | class Script internal constructor()
-cc.noharry.agent.appserver.model.ScriptedModel.Script.on | host | android | fun on(pattern: Regex, turn: Turn.(MatchResult) -> Unit)
-cc.noharry.agent.appserver.model.ScriptedModel.Script.on | host | android | fun on(words: String, turn: Turn.() -> Unit)
-cc.noharry.agent.appserver.model.ScriptedModel.Script.otherwise | host | android | fun otherwise(turn: Turn.(said: String) -> Unit)
-cc.noharry.agent.appserver.model.ScriptedModel.Turn | host | android | class Turn internal constructor()
-cc.noharry.agent.appserver.model.ScriptedModel.Turn.answer | host | android | fun answer(text: (results: List<String>) -> String)
-cc.noharry.agent.appserver.model.ScriptedModel.Turn.answer | host | android | fun answer(text: String)
-cc.noharry.agent.appserver.model.ScriptedModel.Turn.call | host | android | fun call(provider: String, tool: String, arguments: Map<String, Any?> = emptyMap())
-cc.noharry.agent.appserver.model.ScriptedModel.Turn.call | host | android | fun call(provider: String, tool: String, arguments: String)
-cc.noharry.agent.appserver.model.SearchBackend | plugin | android | object SearchBackend
-cc.noharry.agent.appserver.model.SearchBackend.load | plugin | android | fun load(context: Context): Map<String, Boolean>
-cc.noharry.agent.appserver.model.SearchBackend.set | plugin | android | fun set(context: Context, profileId: String, api: Boolean)
-cc.noharry.agent.appserver.model.SearchBackend.usesApi | plugin | android | fun usesApi(context: Context, profileId: String): Boolean
-cc.noharry.agent.appserver.model.SearchBackend.usesApi | plugin | android | val usesApi: StateFlow<Map<String, Boolean>>
-cc.noharry.agent.appserver.model.ServiceEndpoint | plugin | android | class ServiceEndpoint(val endpoint: ProviderEndpoint, val baseUrl: String, val region: String = "")
-cc.noharry.agent.appserver.model.ServiceModel | plugin | android | class ServiceModel( val id: String, val facts: ModelFacts = ModelFacts(), val price: ModelPrice? = null, val aliases: Set<String> = emptySet(), val prices: List<ModelPrice> = emptyList(), )
-cc.noharry.agent.appserver.model.ServiceModel.isNamed | plugin | android | fun isNamed(id: String): Boolean
-cc.noharry.agent.appserver.model.ServiceModel.priceIn | plugin | android | fun priceIn(region: String?, day: LocalDate): ModelPrice?
-cc.noharry.agent.appserver.model.UsageFields | plugin | android | class UsageFields(val cacheHit: String, val cacheMiss: String? = null)
-cc.noharry.agent.appserver.model.WebLookup | host | android | interface WebLookup : WebSearchProvider, WebFetchFallback
-cc.noharry.agent.appserver.model.buildConfigValues | plugin | android | fun buildConfigValues(): Map<String, String>
-cc.noharry.agent.appserver.model.isLocalBaseUrl | plugin | android | fun String.isLocalBaseUrl(): Boolean
-cc.noharry.agent.appserver.model.kindBy | plugin | android | fun ModelFailure.kindBy(rules: List<ErrorRule>): ModelFailureKind?
-cc.noharry.agent.appserver.model.modelFacts | plugin | android | fun modelFacts(baseUrl: String, model: String): ModelFacts
-cc.noharry.agent.appserver.model.modelPrice | plugin | android | fun modelPrice(model: String, baseUrl: String? = null, day: LocalDate = LocalDate.now()): ModelPrice?
-cc.noharry.agent.appserver.model.orDefault | plugin | android | fun String?.orDefault(default: String): String
-cc.noharry.agent.appserver.model.preferenceKey | plugin | android | fun String.preferenceKey(): String
-cc.noharry.agent.appserver.model.saveContextWindow | plugin | android | fun saveContextWindow(context: Context, profile: ProviderEditState, tokens: Long?)
-cc.noharry.agent.appserver.model.saveOutputTokens | plugin | android | fun saveOutputTokens(context: Context, profile: ProviderEditState, tokens: Long?)
-cc.noharry.agent.appserver.model.toStreamOverride | plugin | android | fun String?.toStreamOverride(): Boolean?
-cc.noharry.agent.appserver.model.webLookup | plugin | android | fun ProviderConfig.webLookup(context: Context, profile: ProviderProfile): WebLookup?
-cc.noharry.agent.appserver.model.withMadeUpCallsSearched | plugin | android | fun Flow<ModelEvent>.withMadeUpCallsSearched(request: ModelRequest): Flow<ModelEvent>
-cc.noharry.agent.appserver.model.withTextToolCalls | plugin | android | fun Flow<ModelEvent>.withTextToolCalls( toolNames: Set<String>, newId: () -> String = { "text-call-${UUID.randomUUID()}" }, ): Flow<ModelEvent>
-cc.noharry.agent.appserver.runtime.ANSWERABLE_STATUSES | plugin | android | val ANSWERABLE_STATUSES
-cc.noharry.agent.appserver.runtime.AnswerProblems | host | android | class AnswerProblems(val failures: List<String> = emptyList(), val warnings: List<String> = emptyList())
-cc.noharry.agent.appserver.runtime.AnswerProblems.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.AnswerProblems.Companion.NONE | host | android | val NONE
-cc.noharry.agent.appserver.runtime.BLOCKED_ANSWER_CODE | plugin | android | const val BLOCKED_ANSWER_CODE
-cc.noharry.agent.appserver.runtime.BuiltInFeatures | host | android | class BuiltInFeatures( val fileWriting: Boolean = false, val web: Boolean = false, val scripts: Boolean = false, val subagents: Boolean = false, )
-cc.noharry.agent.appserver.runtime.BuiltInFeatures.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.BuiltInFeatures.Companion.NONE | host | android | val NONE
-cc.noharry.agent.appserver.runtime.Cues | plugin | android | class Cues(private val chinese: List<String>, english: List<String>)
-cc.noharry.agent.appserver.runtime.Cues.heardIn | plugin | android | fun heardIn(text: String): Boolean
-cc.noharry.agent.appserver.runtime.ExecutionMessage | plugin | android | sealed interface ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionMessage.Ended | plugin | android | data object Ended : ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionMessage.Failure | plugin | android | data class Failure(val message: String) : ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionMessage.ObserverIssue | plugin | android | data class ObserverIssue(val observer: String) : ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionMessage.Runtime | plugin | android | data class Runtime(val event: ThreadEvent) : ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionMessage.Speech | plugin | android | data class Speech(val text: String, val final: Boolean) : ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionMessage.Stopped | plugin | android | data object Stopped : ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionMessage.ToolStatus | plugin | android | data class ToolStatus(val name: String, val callId: String, val phase: String) : ExecutionMessage
-cc.noharry.agent.appserver.runtime.ExecutionSubscription | plugin | android | class ExecutionSubscription( private val channel: Channel<ExecutionMessage>, private val unsubscribe: () -> Unit, ) : AutoCloseable
-cc.noharry.agent.appserver.runtime.ExecutionSubscription.events | plugin | android | val events: ReceiveChannel<ExecutionMessage> get()
-cc.noharry.agent.appserver.runtime.ExecutionSubscription.finish | plugin | android | fun finish()
-cc.noharry.agent.appserver.runtime.HostModels | host | android | interface HostModels
-cc.noharry.agent.appserver.runtime.HostModels.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.HostModels.Companion.NONE | host | android | val NONE: HostModels
-cc.noharry.agent.appserver.runtime.HostModels.client | host | android | fun client(profile: ProviderProfile, stream: Boolean, diagnostics: AppDiagnostics?): ModelClient
-cc.noharry.agent.appserver.runtime.HostModels.contextTokens | host | android | fun contextTokens(model: String): Long?
-cc.noharry.agent.appserver.runtime.HostModels.firstEventTimeoutMs | host | android | fun firstEventTimeoutMs(profile: ProviderProfile): Long?
-cc.noharry.agent.appserver.runtime.HostModels.isReady | host | android | fun isReady(profile: ProviderProfile): Boolean
-cc.noharry.agent.appserver.runtime.HostModels.missing | host | android | fun missing(profile: ProviderProfile): Finding
-cc.noharry.agent.appserver.runtime.HostModels.missingMessage | host | android | fun missingMessage(context: Context, profile: ProviderProfile): String
-cc.noharry.agent.appserver.runtime.HostModels.models | host | android | fun models(profileId: String): List<String>
-cc.noharry.agent.appserver.runtime.HostModels.owns | host | android | fun owns(profileId: String): Boolean
-cc.noharry.agent.appserver.runtime.HostModels.savedValues | host | android | fun savedValues(context: Context): Map<String, String>
-cc.noharry.agent.appserver.runtime.HostModels.selected | host | android | fun selected(profile: ProviderProfile)
-cc.noharry.agent.appserver.runtime.HostModels.withProfiles | host | android | fun withProfiles(context: Context, profiles: List<ProviderProfile>): List<ProviderProfile>
-cc.noharry.agent.appserver.runtime.PARTIAL_ANSWER_CODE | plugin | android | const val PARTIAL_ANSWER_CODE
-cc.noharry.agent.appserver.runtime.Persona | host | android | class Persona(val name: String, val identity: String, val language: String? = null)
-cc.noharry.agent.appserver.runtime.Persona.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.Persona.Companion.GENERIC | host | android | val GENERIC
-cc.noharry.agent.appserver.runtime.PreviousExchange | plugin | android | data class PreviousExchange( val sessionId: String, val turnId: String, val userText: String, val assistantText: String, val status: String, val completion: String, val scene: String = "", )
-cc.noharry.agent.appserver.runtime.ProviderPresets | host | android | class ProviderPresets( val configText: String = "", val localOverridesText: String = "", val values: Map<String, String> = emptyMap(), val source: String = "", val sections: Map<String, String> = emptyMap(), )
-cc.noharry.agent.appserver.runtime.ProviderPresets.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.ProviderPresets.Companion.NONE | host | android | val NONE
-cc.noharry.agent.appserver.runtime.ReplayCheck | host | android | interface ReplayCheck
-cc.noharry.agent.appserver.runtime.ReplayCheck.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.ReplayCheck.Companion.NONE | host | android | val NONE: ReplayCheck
-cc.noharry.agent.appserver.runtime.ReplayCheck.answerProblems | host | android | fun answerProblems(request: String, answer: String): AnswerProblems
-cc.noharry.agent.appserver.runtime.ReplayCheck.requiresAction | host | android | fun requiresAction(request: String): Boolean
-cc.noharry.agent.appserver.runtime.RunAddOns | host | android | interface RunAddOns
-cc.noharry.agent.appserver.runtime.RunAddOns.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.RunAddOns.Companion.NONE | host | android | val NONE: RunAddOns
-cc.noharry.agent.appserver.runtime.RunAddOns.contextLines | host | android | fun contextLines(facts: RunFacts): List<String>
-cc.noharry.agent.appserver.runtime.RunAddOns.describeTool | host | android | fun describeTool(tool: ToolDescriptor): ToolDescriptor
-cc.noharry.agent.appserver.runtime.RunAddOns.loopSettings | host | android | fun loopSettings(defaults: cc.noharry.agent.runtime.LoopSettings): cc.noharry.agent.runtime.LoopSettings
-cc.noharry.agent.appserver.runtime.RunAddOns.mountsBundledTools | host | android | fun mountsBundledTools(): Boolean
-cc.noharry.agent.appserver.runtime.RunAddOns.protocolRules | host | android | fun protocolRules(): cc.noharry.agent.runtime.ProtocolRules
-cc.noharry.agent.appserver.runtime.RunAddOns.queryOnlyInSubagents | host | android | fun queryOnlyInSubagents(context: Context): Set<String>
-cc.noharry.agent.appserver.runtime.RunAddOns.runHooks | host | android | fun runHooks(facts: RunFacts): List<RuntimeHook>
-cc.noharry.agent.appserver.runtime.RunAddOns.subagentKinds | host | android | fun subagentKinds(): List<SubagentKind>
-cc.noharry.agent.appserver.runtime.RunAddOns.systemRules | host | android | fun systemRules(facts: RunFacts): List<String>
-cc.noharry.agent.appserver.runtime.RunAddOns.toolNote | host | android | fun toolNote(): ToolNote?
-cc.noharry.agent.appserver.runtime.RunAddOns.toolWrapper | host | android | fun toolWrapper(context: Context, sessionContext: String, simulated: Boolean): (ToolProvider) -> ToolProvider
-cc.noharry.agent.appserver.runtime.RunAnnouncer | host | android | interface RunAnnouncer
-cc.noharry.agent.appserver.runtime.RunAnnouncer.announce | host | android | fun announce(text: String): Boolean
-cc.noharry.agent.appserver.runtime.RunAnnouncer.announceFirst | host | android | fun announceFirst(text: String): Boolean
-cc.noharry.agent.appserver.runtime.RunAnnouncer.busy | host | android | val busy: Boolean
-cc.noharry.agent.appserver.runtime.RunAnnouncer.observe | host | android | fun observe(runScope: RuntimeRunScope, event: ThreadEvent, ownsUi: (RuntimeRunScope) -> Boolean)
-cc.noharry.agent.appserver.runtime.RunAnnouncer.speakWireSpeech | host | android | fun speakWireSpeech(taskId: String, text: String, final: Boolean)
-cc.noharry.agent.appserver.runtime.RunAnnouncer.stop | host | android | fun stop()
-cc.noharry.agent.appserver.runtime.RunFacts | host | android | class RunFacts( val context: Context, val userInput: String, val child: Boolean, val webSearch: Boolean, val subagentTypes: Set<String>, val previousQuestion: String? = null, val imageInput: Boolean = false, val appInFront: Boolean? = null, val hostModel: Boolean = false, val editor: Boolean = false, val threadId: String = "", )
-cc.noharry.agent.appserver.runtime.RuntimeRunScope | host | android | data class RuntimeRunScope( val requestId: String, val sessionId: String, )
-cc.noharry.agent.appserver.runtime.RuntimeRunScope.ownsUi | host | android | fun ownsUi(activeRequestId: String?, activeSessionId: String?, selectedSessionId: String): Boolean
-cc.noharry.agent.appserver.runtime.SpokenRuns | plugin | android | object SpokenRuns
-cc.noharry.agent.appserver.runtime.SpokenRuns.contains | plugin | android | fun contains(runId: String): Boolean
-cc.noharry.agent.appserver.runtime.SpokenRuns.mark | plugin | android | fun mark(runId: String)
-cc.noharry.agent.appserver.runtime.SpokenRuns.next | plugin | android | fun next(): String
-cc.noharry.agent.appserver.runtime.ToolNote | host | android | class ToolNote(val field: String, val description: String, val applies: (toolName: String) -> Boolean = { true })
-cc.noharry.agent.appserver.runtime.ToolNote.of | host | android | fun of(argumentsJson: String): String?
-cc.noharry.agent.appserver.runtime.ToolNotes | plugin | android | object ToolNotes
-cc.noharry.agent.appserver.runtime.ToolNotes.of | plugin | android | fun of(toolName: String, argumentsJson: String): String?
-cc.noharry.agent.appserver.runtime.VoicePort | host | android | interface VoicePort
-cc.noharry.agent.appserver.runtime.VoicePort.Companion | host | android | companion object
-cc.noharry.agent.appserver.runtime.VoicePort.Companion.NONE | host | android | val NONE: VoicePort
-cc.noharry.agent.appserver.runtime.VoicePort.active | host | android | val active: StateFlow<Boolean> get()
-cc.noharry.agent.appserver.runtime.VoicePort.chime | host | android | fun chime()
-cc.noharry.agent.appserver.runtime.VoicePort.deviceAnnouncer | host | android | fun deviceAnnouncer(context: Context, scope: CoroutineScope, followsSwitch: Boolean = true, onStatus: (String) -> Unit = {}): RunAnnouncer?
-cc.noharry.agent.appserver.runtime.VoicePort.listenAfterReport | host | android | fun listenAfterReport(context: Context, since: Long)
-cc.noharry.agent.appserver.runtime.VoicePort.ready | host | android | suspend fun ready(context: Context): Boolean
-cc.noharry.agent.appserver.runtime.VoicePort.refresh | host | android | fun refresh(context: Context)
-cc.noharry.agent.appserver.runtime.VoicePort.silence | host | android | fun silence(requestId: String)
-cc.noharry.agent.appserver.runtime.VoicePort.speak | host | android | fun speak(event: ThreadEvent, requestId: String, owns: () -> Boolean, say: () -> Unit)
-cc.noharry.agent.appserver.runtime.VoicePort.textAnnouncer | host | android | fun textAnnouncer(scope: CoroutineScope, output: (text: String, final: Boolean) -> Unit): RunAnnouncer?
-cc.noharry.agent.appserver.runtime.encodeSessionId | plugin | android | fun encodeSessionId(sessionId: String): String
-cc.noharry.agent.appserver.runtime.followUpQuestion | plugin | android | fun ThreadEvent.followUpQuestion(): Pair<String, String>?
-cc.noharry.agent.appserver.runtime.generatedImageBytes | plugin | android | suspend fun generatedImageBytes(context: Context, reference: String): ByteArray?
-cc.noharry.agent.appserver.runtime.generatedImageFile | plugin | android | fun generatedImageFile(context: Context, reference: String): File?
-cc.noharry.agent.appserver.runtime.imageExtension | plugin | android | fun imageExtension(bytes: ByteArray): String
-cc.noharry.agent.appserver.runtime.lateAnswerText | plugin | android | fun lateAnswerText(question: String, answer: String): String
-cc.noharry.agent.appserver.runtime.modelText | plugin | android | fun <T> modelText(chinese: T, english: T): T
-cc.noharry.agent.appserver.runtime.screenFileName | plugin | android | fun screenFileName(prefix: String, nowMillis: Long = System.currentTimeMillis(), random: Random = Random.Default): String
-cc.noharry.agent.appserver.runtime.sessionPicturesDir | plugin | android | fun sessionPicturesDir(context: Context, sessionId: String): File
-cc.noharry.agent.appserver.server.AndroidAppServerPlatform | host | android | class AndroidAppServerPlatform( context: Context, override val storageRootPath: String = defaultAndroidStorageRoot(context.applicationContext), override val workspaceRootPath: String = defaultAndroidWorkspaceRoot(context.applicationContext), override val strings: AppServerStrings = AppServerStrings.DEFAULT, override val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate, override val ioDispatcher: CoroutineDispatcher = Dispatchers.IO, override val pluginSwitches: PluginSwitches = PreferenceSwitches(context.applicationContext), override val hooks: AppServerPlatformHooks = AndroidPlatformHooks(context.applicationContext), ) : AppServerPlatform
-cc.noharry.agent.appserver.server.AppServer | host | common | expect object AppServer
-cc.noharry.agent.appserver.server.AppServer.connect | host | android | fun connect(context: Context): MessageChannel
-cc.noharry.agent.appserver.server.AppServer.install | host | android | fun install(app: Application, config: AppServerConfig)
-cc.noharry.agent.appserver.server.AppServer.resetApprovals | host | android | fun resetApprovals()
-cc.noharry.agent.appserver.server.AppServer.start | host | android | actual fun start( platform: AppServerPlatform, config: CoreAppServerConfig, ): AppServerInstance
-cc.noharry.agent.appserver.server.AppServer.start | host | common | fun start( platform: AppServerPlatform, config: CoreAppServerConfig = CoreAppServerConfig(), ): AppServerInstance
-cc.noharry.agent.appserver.server.AppServer.start | host | ios | actual fun start( platform: AppServerPlatform, config: CoreAppServerConfig, ): AppServerInstance
-cc.noharry.agent.appserver.server.AppServer.start | host | jvm | actual fun start( platform: AppServerPlatform, config: CoreAppServerConfig, ): AppServerInstance
-cc.noharry.agent.appserver.server.AppServer.wakeUp | host | android | fun wakeUp(context: Context)
-cc.noharry.agent.appserver.server.AppServerConfig | host | android | class AppServerConfig( val name: String, val persona: Persona = Persona.GENERIC, val tools: (Context) -> List<ToolProvider> = { emptyList() }, val rules: List<String> = emptyList(), val skills: (Context) -> List<RuntimeSkill> = { emptyList() }, val hooks: List<RuntimeHook> = emptyList(), val model: ModelPreset? = null, val approvals: ConfirmationMode = ConfirmationMode.ASK_EVERY_TIME, val unaskedTools: Set<String> = emptySet(), val simulatedModel: (() -> ModelClient)? = null, val simulatedBackend: Boolean = false, val builtIns: BuiltInFeatures = BuiltInFeatures.NONE, val plugins: List<AppServerPlugin> = emptyList(), val debugSockets: Boolean = false, val diagnostics: Boolean = false, val presets: ProviderPresets = ProviderPresets.NONE, val voice: VoicePort = VoicePort.NONE, val models: HostModels = HostModels.NONE, val runs: RunAddOns = RunAddOns.NONE, val replayCheck: ReplayCheck = ReplayCheck.NONE, @RawRes val extraTrustRoots: Int? = null, val scene: String = DEFAULT_SCENE, val trustedPublishers: Set<String> = emptySet(), val allowUnsignedPackages: Boolean = false, val maxScriptToolSeconds: Int = 30, val ignoredPlugins: Set<String> = emptySet(), val modelFacts: Map<String, ModelFacts> = emptyMap(), val modelPrices: Map<String, ModelPrice> = emptyMap(), )
-cc.noharry.agent.appserver.server.AppServerInstance | host | common | class AppServerInstance internal constructor( val platform: AppServerPlatform, val config: CoreAppServerConfig, private val scope: CoroutineScope, val plugins: CorePluginHost, val hub: CoreServerHub, ) : AutoCloseable
-cc.noharry.agent.appserver.server.AppServerInstance.attach | host | common | fun attach(channel: MessageChannel, queueLimit: Int = config.channelCapacity)
-cc.noharry.agent.appserver.server.AppServerInstance.connect | host | common | fun connect( clientInfo: ClientInfo = ClientInfo(name = config.name, version = serverInfo.version), capabilities: ClientCapabilities = ClientCapabilities(), clientScope: CoroutineScope? = null, onError: (Throwable) -> Unit = config.onError, ): ServerClient
-cc.noharry.agent.appserver.server.AppServerInstance.interactions | host | common | val interactions: InteractionBroker get()
-cc.noharry.agent.appserver.server.AppServerInstance.isClosed | host | common | val isClosed: Boolean get()
-cc.noharry.agent.appserver.server.AppServerInstance.openChannel | host | common | fun openChannel(capacity: Int = config.channelCapacity): BoundedMessageChannel
-cc.noharry.agent.appserver.server.AppServerInstance.request | host | common | suspend fun <P, R> request(method: RequestMethod<P, R>, params: P): R
-cc.noharry.agent.appserver.server.AppServerInstance.serverInfo | host | common | val serverInfo: ServerInfo get()
-cc.noharry.agent.appserver.server.AppServerInstance.service | host | common | fun <T : Any> service(key: ServiceKey<T>): T?
-cc.noharry.agent.appserver.server.AppServerPlatform | host | common | interface AppServerPlatform
-cc.noharry.agent.appserver.server.AppServerPlatform.appVersion | host | common | val appVersion: String get()
-cc.noharry.agent.appserver.server.AppServerPlatform.hooks | host | common | val hooks: AppServerPlatformHooks get()
-cc.noharry.agent.appserver.server.AppServerPlatform.ioDispatcher | host | common | val ioDispatcher: CoroutineDispatcher
-cc.noharry.agent.appserver.server.AppServerPlatform.mainDispatcher | host | common | val mainDispatcher: CoroutineDispatcher
-cc.noharry.agent.appserver.server.AppServerPlatform.pluginSwitches | host | common | val pluginSwitches: PluginSwitches get()
-cc.noharry.agent.appserver.server.AppServerPlatform.readAssetOrNull | host | common | fun readAssetOrNull(path: String): ByteArray?
-cc.noharry.agent.appserver.server.AppServerPlatform.storageRootPath | host | common | val storageRootPath: String
-cc.noharry.agent.appserver.server.AppServerPlatform.strings | host | common | val strings: AppServerStrings get()
-cc.noharry.agent.appserver.server.AppServerPlatform.workspaceRootPath | host | common | val workspaceRootPath: String
-cc.noharry.agent.appserver.server.AppServerPlatformHooks | host | common | interface AppServerPlatformHooks
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.Companion | host | common | companion object
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.Companion.NONE | host | common | val NONE: AppServerPlatformHooks
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.isFatalError | host | common | fun isFatalError(error: Throwable): Boolean
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.isStorageFailure | host | common | fun isStorageFailure(error: Throwable): Boolean
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.isVmFailure | host | common | fun isVmFailure(error: Throwable): Boolean
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.logError | host | common | fun logError(tag: String, message: String, throwable: Throwable? = null)
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.logWarning | host | common | fun logWarning(tag: String, message: String, throwable: Throwable? = null)
-cc.noharry.agent.appserver.server.AppServerPlatformHooks.onStartOnBootChanged | host | common | fun onStartOnBootChanged(enabled: Boolean)
-cc.noharry.agent.appserver.server.AppServerPlugin | host | android | interface AppServerPlugin
-cc.noharry.agent.appserver.server.AppServerPlugin.apply | host | android | fun apply(ctx: PluginContext)
-cc.noharry.agent.appserver.server.AppServerPlugin.clearWhileOff | host | android | fun clearWhileOff(app: Application, clearing: DataClearing): Boolean
-cc.noharry.agent.appserver.server.AppServerPlugin.id | host | android | val id: String
-cc.noharry.agent.appserver.server.AppServerPlugin.needs | host | android | val needs: Set<String> get()
-cc.noharry.agent.appserver.server.AppServerPlugin.preserveHostDataOnClear | host | android | val preserveHostDataOnClear: Boolean get()
-cc.noharry.agent.appserver.server.AppServerPlugin.required | host | android | val required: Boolean get()
-cc.noharry.agent.appserver.server.AppServerStrings | host | common | data class AppServerStrings( val defaultThreadTitle: String = "New conversation", val userTurnLabel: String = "You", val noAssistantOnScreen: String = "no assistant on screen", val serverClosed: String = "The server is closed.", val notInitialized: String = "initialize first", val emptyTurn: String = "empty turn", val threadNotFound: String = "no thread", val interactionNotFound: String = "Interaction not found.", val interactionAlreadyResolved: String = "Interaction was already resolved.", val interactionCancelledOnDisconnect: String = "Interaction cancelled because the connection closed.", val interactionCancelledOnShutdown: String = "Interaction cancelled because the server stopped.", val invalidPageLimit: String = "invalid transcript page limit", val invalidPageCursor: String = "invalid transcript cursor", val storageFailed: String = "Storage write failed.", val answerNotSent: String = "Answer not sent", val voiceSteeringTitle: String = "Added by voice", val subagentReportTitle: String = "Background tasks", val subagentRunning: String = "Running", val subagentStalled: String = "No progress", val subagentCompleted: String = "Done", val subagentFailed: String = "Failed", val subagentCancelled: String = "Cancelled", val subagentTimedOut: String = "Timed out", val truncatedInDebugUi: String = "[truncated in debug UI]", )
-cc.noharry.agent.appserver.server.AppServerStrings.Companion | host | common | companion object
-cc.noharry.agent.appserver.server.AppServerStrings.Companion.DEFAULT | host | common | val DEFAULT: AppServerStrings
-cc.noharry.agent.appserver.server.AppServerTesting | test | android | object AppServerTesting
-cc.noharry.agent.appserver.server.AppServerTesting.Prompt | test | android | class Prompt(val system: String, val runContext: String, val skills: List<Pair<String, String>>)
-cc.noharry.agent.appserver.server.AppServerTesting.Prompt.text | test | android | val text: String get()
-cc.noharry.agent.appserver.server.AppServerTesting.completedTurn | test | android | fun completedTurn(event: ThreadEvent.TurnCompleted, result: RuntimeResult?): ThreadEvent.TurnCompleted
-cc.noharry.agent.appserver.server.AppServerTesting.deleteMcpServer | test | android | fun deleteMcpServer(context: Context, id: String): Boolean
-cc.noharry.agent.appserver.server.AppServerTesting.install | test | android | fun install(config: AppServerConfig)
-cc.noharry.agent.appserver.server.AppServerTesting.models | test | android | suspend fun models(context: Context, profile: cc.noharry.agent.appserver.model.ProviderProfile, apiKey: String): List<String>
-cc.noharry.agent.appserver.server.AppServerTesting.noteToolCall | test | android | fun noteToolCall(toolName: String, argumentsJson: String, note: String)
-cc.noharry.agent.appserver.server.AppServerTesting.prompt | test | android | fun prompt(context: Context, input: String, skills: List<RuntimeSkill>? = null, history: String = ""): Prompt
-cc.noharry.agent.appserver.server.AppServerTesting.requestsAnswered | test | android | fun requestsAnswered(modules: List<RouteModule>): Set<String>
-cc.noharry.agent.appserver.server.AppServerTesting.reset | test | android | fun reset()
-cc.noharry.agent.appserver.server.AppServerTesting.running | test | android | fun running(additions: PluginAdditions)
-cc.noharry.agent.appserver.server.AppServerTesting.saveMcpServer | test | android | fun saveMcpServer(context: Context, draft: McpServerDraft): Result<String>
-cc.noharry.agent.appserver.server.AppServerTesting.switchMcpProvider | test | android | fun switchMcpProvider(context: Context, id: String, enabled: Boolean)
-cc.noharry.agent.appserver.server.AsWebAuthenticationSessionLauncher | host | ios | class AsWebAuthenticationSessionLauncher( private val presentationContextProvider: () -> ASWebAuthenticationPresentationContextProvidingProtocol? = { null }, ) : IosAuthSessionLauncher
-cc.noharry.agent.appserver.server.Assistant | plugin | android | interface Assistant
-cc.noharry.agent.appserver.server.Assistant.ask | plugin | android | suspend fun <P, R> ask(method: RequestMethod<P, R>, params: P): R?
-cc.noharry.agent.appserver.server.Assistant.card | plugin | android | suspend fun card(command: OverlayCommand): String?
-cc.noharry.agent.appserver.server.Assistant.ensureRunning | plugin | android | fun ensureRunning(done: (String?) -> Unit = {})
-cc.noharry.agent.appserver.server.Assistant.inFront | plugin | android | val inFront: Boolean
-cc.noharry.agent.appserver.server.Assistant.ready | plugin | android | val ready: Boolean
-cc.noharry.agent.appserver.server.Assistant.start | plugin | android | fun start(open: Boolean, done: (String?) -> Unit = {})
-cc.noharry.agent.appserver.server.Assistant.tell | plugin | android | fun <P> tell(method: NotificationMethod<P>, params: P)
-cc.noharry.agent.appserver.server.Assistant.wake | plugin | android | fun wake(origin: String, taken: (Boolean) -> Unit)
-cc.noharry.agent.appserver.server.CoreAppServerConfig | host | common | data class CoreAppServerConfig( val name: String = "app-server", val version: String = "", val features: Set<String> = emptySet(), val approvals: ConfirmationMode = ConfirmationMode.ASK_EVERY_TIME, val plugins: List<CoreAppServerPlugin> = emptyList(), val pluginRegistry: PluginRegistry? = null, val ignoredPlugins: Set<String> = emptySet(), val modules: List<RouteModule> = emptyList(), val channelCapacity: Int = DEFAULT_CHANNEL_CAPACITY, val onError: (Throwable) -> Unit = {}, val turnExecutor: CoreTurnExecutor? = null, )
-cc.noharry.agent.appserver.server.CoreAppServerPlugin | host | common | interface CoreAppServerPlugin
-cc.noharry.agent.appserver.server.CoreAppServerPlugin.apply | host | common | fun apply(ctx: CorePluginContext)
-cc.noharry.agent.appserver.server.CoreAppServerPlugin.clearWhileOff | host | common | fun clearWhileOff(platform: AppServerPlatform, clearing: DataClearing): Boolean
-cc.noharry.agent.appserver.server.CoreAppServerPlugin.id | host | common | val id: String
-cc.noharry.agent.appserver.server.CoreAppServerPlugin.needs | host | common | val needs: Set<String> get()
-cc.noharry.agent.appserver.server.CoreAppServerPlugin.preserveHostDataOnClear | host | common | val preserveHostDataOnClear: Boolean get()
-cc.noharry.agent.appserver.server.CoreAppServerPlugin.required | host | common | val required: Boolean get()
-cc.noharry.agent.appserver.server.CorePluginAdditions | host | common | class CorePluginAdditions( val offers: Set<String> = emptySet(), val routes: Map<String, PluginRoute> = emptyMap(), val skills: List<PluginSkill> = emptyList(), val rules: List<String> = emptyList(), val mcpServers: List<PluginMcpServer> = emptyList(), val hooks: List<RuntimeHook> = emptyList(), val tools: List<CorePluginTools> = emptyList(), val toolWrappers: List<(ToolProvider) -> ToolProvider> = emptyList(), val dataClearers: List<(DataClearing) -> Boolean> = emptyList(), val preservedHostNamespaces: Set<String> = emptySet(), val clockChanged: List<() -> Unit> = emptyList(), private val services: Map<ServiceKey<*>, Any> = emptyMap(), ) : ServiceLookup
-cc.noharry.agent.appserver.server.CorePluginAdditions.Companion | host | common | companion object
-cc.noharry.agent.appserver.server.CorePluginAdditions.Companion.NONE | host | common | val NONE: CorePluginAdditions
-cc.noharry.agent.appserver.server.CorePluginAdditions.clearData | host | common | fun clearData(clearing: DataClearing, onWarning: (String, Throwable) -> Unit = { _, _ -> }): Boolean
-cc.noharry.agent.appserver.server.CorePluginAdditions.startsOnBoot | host | common | val startsOnBoot: Boolean get()
-cc.noharry.agent.appserver.server.CorePluginContext | host | common | interface CorePluginContext : ServiceLookup
-cc.noharry.agent.appserver.server.CorePluginContext.hooks | host | common | fun hooks(hooks: List<RuntimeHook>)
-cc.noharry.agent.appserver.server.CorePluginContext.interactions | host | common | val interactions: InteractionBroker
-cc.noharry.agent.appserver.server.CorePluginContext.mcpServers | host | common | fun mcpServers(servers: List<PluginMcpServer>)
-cc.noharry.agent.appserver.server.CorePluginContext.offer | host | common | fun offer(feature: String)
-cc.noharry.agent.appserver.server.CorePluginContext.offers | host | common | fun offers(feature: String): Boolean
-cc.noharry.agent.appserver.server.CorePluginContext.onClearData | host | common | fun onClearData(clear: (DataClearing) -> Boolean)
-cc.noharry.agent.appserver.server.CorePluginContext.onStop | host | common | fun onStop(block: () -> Unit)
-cc.noharry.agent.appserver.server.CorePluginContext.platform | host | common | val platform: AppServerPlatform
-cc.noharry.agent.appserver.server.CorePluginContext.provide | host | common | fun <T : Any> provide(key: ServiceKey<T>, service: T)
-cc.noharry.agent.appserver.server.CorePluginContext.publish | host | common | fun publish(block: PublishedState.() -> Unit)
-cc.noharry.agent.appserver.server.CorePluginContext.request | host | common | suspend fun <P, R> request(method: RequestMethod<P, R>, params: P): R
-cc.noharry.agent.appserver.server.CorePluginContext.routes | host | common | fun routes(module: RouteModule)
-cc.noharry.agent.appserver.server.CorePluginContext.rules | host | common | fun rules(rules: List<String>)
-cc.noharry.agent.appserver.server.CorePluginContext.scope | host | common | val scope: CoroutineScope
-cc.noharry.agent.appserver.server.CorePluginContext.skills | host | common | fun skills(skills: List<PluginSkill>)
-cc.noharry.agent.appserver.server.CorePluginContext.startOnBoot | host | common | fun startOnBoot(clockChanged: () -> Unit = {})
-cc.noharry.agent.appserver.server.CorePluginContext.tools | host | common | fun tools(askBeforeActions: Boolean = false, provide: (mounted: List<ToolProvider>) -> List<ToolProvider>)
-cc.noharry.agent.appserver.server.CorePluginContext.wrapTools | host | common | fun wrapTools(wrap: (ToolProvider) -> ToolProvider)
-cc.noharry.agent.appserver.server.CorePluginHost | host | common | class CorePluginHost( private val platform: AppServerPlatform, plugins: List<CoreAppServerPlugin> = emptyList(), discovered: List<CoreAppServerPlugin> = emptyList(), private val store: PluginSwitches = platform.pluginSwitches, private val interactions: InteractionBroker = NoOpInteractionBroker, private val baseFeatures: () -> Set<String> = { emptySet() }, private val requestHandler: suspend (RequestMethod<*, *>, Any?) -> Any? = { method, _ -> throw JsonRpcException(JsonRpcErrorCodes.METHOD_NOT_FOUND, method.name) }, ) : ServiceLookup
-cc.noharry.agent.appserver.server.CorePluginHost.add | host | common | fun add(plugin: CoreAppServerPlugin)
-cc.noharry.agent.appserver.server.CorePluginHost.additions | host | common | var additions: CorePluginAdditions
-cc.noharry.agent.appserver.server.CorePluginHost.clearData | host | common | fun clearData(clearing: DataClearing): Boolean
-cc.noharry.agent.appserver.server.CorePluginHost.close | host | common | fun close()
-cc.noharry.agent.appserver.server.CorePluginHost.onChange | host | common | var onChange: (CorePluginAdditions) -> Unit
-cc.noharry.agent.appserver.server.CorePluginHost.plugin | host | common | fun plugin(id: String): CoreAppServerPlugin?
-cc.noharry.agent.appserver.server.CorePluginHost.plugins | host | common | fun plugins(): List<CoreAppServerPlugin>
-cc.noharry.agent.appserver.server.CorePluginHost.publishInto | host | common | fun publishInto(published: PublishedState)
-cc.noharry.agent.appserver.server.CorePluginHost.remove | host | common | fun remove(id: String)
-cc.noharry.agent.appserver.server.CorePluginHost.replace | host | common | fun replace(plugin: CoreAppServerPlugin): CoreAppServerPlugin
-cc.noharry.agent.appserver.server.CorePluginHost.setEnabled | host | common | fun setEnabled(id: String, enabled: Boolean): List<PluginView>
-cc.noharry.agent.appserver.server.CorePluginHost.startAll | host | common | fun startAll()
-cc.noharry.agent.appserver.server.CorePluginHost.stateOf | host | common | fun stateOf(id: String): PluginState?
-cc.noharry.agent.appserver.server.CorePluginHost.views | host | common | fun views(): List<PluginView>
-cc.noharry.agent.appserver.server.CorePluginTools | host | common | class CorePluginTools( val askBeforeActions: Boolean, val provide: (List<ToolProvider>) -> List<ToolProvider>, )
-cc.noharry.agent.appserver.server.CoreServerHub | host | common | class CoreServerHub internal constructor( internal val backend: ServerBackend, internal val settings: SettingsBackend, internal val main: CoroutineDispatcher, internal val scope: CoroutineScope, serverInfo: ServerInfo, modules: List<RouteModule> = emptyList(), internal val strings: AppServerStrings = AppServerStrings.DEFAULT, private val hooks: AppServerPlatformHooks = AppServerPlatformHooks.NONE, private val startSources: () -> Unit = {}, private val onError: (Throwable) -> Unit = {}, private val features: (() -> Set<String>)? = null, private val closeSources: () -> Unit = {}, includeSubagents: Boolean = false, dynamicRoute: (String) -> PluginRoute? = { null }, pluginOverridesBuiltIn: (String) -> Boolean = { false }, mapFetchModelsError: (Throwable) -> JsonRpcException? = { null }, private val errorMapper: ((String, Throwable) -> Throwable)? = null, )
-cc.noharry.agent.appserver.server.CoreServerHub.attach | host | common | fun attach(channel: MessageChannel, queueLimit: Int = defaultQueueLimit(channel))
-cc.noharry.agent.appserver.server.CoreServerHub.broadcast | host | common | fun broadcast(notification: JsonRpcNotification)
-cc.noharry.agent.appserver.server.CoreServerHub.close | host | common | fun close()
-cc.noharry.agent.appserver.server.CoreServerHub.connectionCount | host | common | val connectionCount: Int get()
-cc.noharry.agent.appserver.server.CoreServerHub.featuresChanged | host | common | fun featuresChanged()
-cc.noharry.agent.appserver.server.CoreServerHub.interactions | host | common | val interactions: InteractionBroker get()
-cc.noharry.agent.appserver.server.CoreServerHub.isClosed | host | common | val isClosed: Boolean get()
-cc.noharry.agent.appserver.server.CoreServerHub.publish | host | common | fun publish(state: ServerState)
-cc.noharry.agent.appserver.server.CoreServerHub.published | host | common | val published: ServerState? get()
-cc.noharry.agent.appserver.server.CoreServerHub.serverInfo | host | common | val serverInfo: ServerInfo get()
-cc.noharry.agent.appserver.server.CoreTurnEvent | host | common | sealed interface CoreTurnEvent
-cc.noharry.agent.appserver.server.CoreTurnEvent.Activity | host | common | data class Activity( val activity: RunActivity, val tool: String = "", val runtimeStatus: String = "", ) : CoreTurnEvent
-cc.noharry.agent.appserver.server.CoreTurnEvent.AssistantDelta | host | common | data class AssistantDelta(val delta: String) : CoreTurnEvent
-cc.noharry.agent.appserver.server.CoreTurnEvent.Completed | host | common | data class Completed(val outcome: RunOutcome) : CoreTurnEvent
-cc.noharry.agent.appserver.server.CoreTurnEvent.Item | host | common | data class Item(val item: ConversationItem) : CoreTurnEvent
-cc.noharry.agent.appserver.server.CoreTurnEvent.Message | host | common | data class Message( val content: String, val role: TranscriptRole = TranscriptRole.ASSISTANT, val final: Boolean = role == TranscriptRole.ASSISTANT, ) : CoreTurnEvent
-cc.noharry.agent.appserver.server.CoreTurnEvent.ToolCall | host | common | data class ToolCall( val toolCallId: String, val toolName: String, val argumentsJson: String? = null, val resultJson: String? = null, val status: ToolCallStatus = ToolCallStatus.RUNNING, ) : CoreTurnEvent
-cc.noharry.agent.appserver.server.CoreTurnExecutor | host | common | fun interface CoreTurnExecutor
-cc.noharry.agent.appserver.server.CoreTurnExecutor.Companion | host | common | companion object
-cc.noharry.agent.appserver.server.CoreTurnExecutor.Companion.SERVICE_KEY | host | common | val SERVICE_KEY: ServiceKey<CoreTurnExecutor>
-cc.noharry.agent.appserver.server.CoreTurnExecutor.executeTurn | host | common | suspend fun executeTurn( threadId: String, turnId: String, input: String, emitEvent: suspend (CoreTurnEvent) -> Unit, )
-cc.noharry.agent.appserver.server.CoreTurnExecutor.interrupt | host | common | fun interrupt(threadId: String, turnId: String)
-cc.noharry.agent.appserver.server.CoreTurnExecutor.steer | host | common | fun steer(threadId: String, turnId: String, text: String): Boolean
-cc.noharry.agent.appserver.server.DataClearing | host | common | class DataClearing(val sessionId: String?, val also: Set<String> = emptySet())
-cc.noharry.agent.appserver.server.DataClearing.alsoClears | host | common | fun alsoClears(id: String): Boolean
-cc.noharry.agent.appserver.server.Delivery | host | android | class Delivery( val shown: String, val title: String, val forModel: String, val said: String? = null, val showCard: Boolean = false, val key: String? = null, val threadId: String? = null, val delivered: () -> Unit = {}, )
-cc.noharry.agent.appserver.server.Fact | plugin | android | data class Fact( val threadId: String?, val seq: Long, val at: Long, val kind: String, val key: String?, val body: JsonObject, val callId: String?, val turnId: String?, )
-cc.noharry.agent.appserver.server.FactView | plugin | android | interface FactView<S : Any>
-cc.noharry.agent.appserver.server.FactView.follow | plugin | android | fun follow(listener: (threadId: String?, state: S) -> Unit): AutoCloseable
-cc.noharry.agent.appserver.server.FactView.followHost | plugin | android | fun followHost(listener: (state: S) -> Unit): AutoCloseable
-cc.noharry.agent.appserver.server.FactView.host | plugin | android | suspend fun host(): S
-cc.noharry.agent.appserver.server.FactView.thread | plugin | android | suspend fun thread(threadId: String): S
-cc.noharry.agent.appserver.server.ForegroundApp | plugin | android | class ForegroundApp(val label: String, val packageName: String)
-cc.noharry.agent.appserver.server.ForegroundApps | plugin | android | fun interface ForegroundApps
-cc.noharry.agent.appserver.server.ForegroundApps.current | plugin | android | fun current(context: Context): ForegroundApp?
-cc.noharry.agent.appserver.server.InMemoryPluginSwitches | host | common | class InMemoryPluginSwitches : PluginSwitches
-cc.noharry.agent.appserver.server.InteractionBroker | host | common | interface InteractionBroker
-cc.noharry.agent.appserver.server.InteractionBroker.ask | host | common | suspend fun ask(request: InteractionRequest): InteractionResponse
-cc.noharry.agent.appserver.server.InteractionBroker.cancel | host | common | fun cancel(interactionId: String, reason: String? = null): Boolean
-cc.noharry.agent.appserver.server.InteractionBroker.pending | host | common | fun pending(): List<InteractionRequest>
-cc.noharry.agent.appserver.server.InteractionBroker.respond | host | common | fun respond(params: InteractionRespondParams)
-cc.noharry.agent.appserver.server.IosAppServerPlatform | host | ios | class IosAppServerPlatform( override val storageRootPath: String = defaultIosStorageRootPath(), override val workspaceRootPath: String = defaultIosWorkspaceRootPath(), override val strings: AppServerStrings = AppServerStrings.DEFAULT, override val mainDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1), override val ioDispatcher: CoroutineDispatcher = Dispatchers.IO, override val appVersion: String = defaultIosAppVersion(), override val pluginSwitches: PluginSwitches = InMemoryPluginSwitches(), override val hooks: AppServerPlatformHooks = IosPlatformHooks, private val assetBasePath: String? = NSBundle.mainBundle.resourcePath, val authSessionLauncher: IosAuthSessionLauncher = AsWebAuthenticationSessionLauncher(), val logStorageFactory: IosLogStorageFactory = IosLogStorage.DefaultFactory, val keychainStore: IosKeychainStore = IosKeychainStore(service = defaultIosKeychainService()), ) : AppServerPlatform
-cc.noharry.agent.appserver.server.IosAppServerPlatform.blobsDirectoryPath | host | ios | fun blobsDirectoryPath(): String
-cc.noharry.agent.appserver.server.IosAppServerPlatform.createHttpTransport | host | ios | fun createHttpTransport( connectTimeoutMillis: Long = DEFAULT_CONNECT_TIMEOUT_MILLIS, readTimeoutMillis: Long = DEFAULT_READ_TIMEOUT_MILLIS, ): HttpTransport
-cc.noharry.agent.appserver.server.IosAppServerPlatform.databasePath | host | ios | fun databasePath(): String
-cc.noharry.agent.appserver.server.IosAppServerPlatform.ensureDirectories | host | ios | fun ensureDirectories()
-cc.noharry.agent.appserver.server.IosAppServerPlatform.openLogStorage | host | ios | fun openLogStorage( readOnly: Boolean = false, init: () -> IosCommitBatch = { IosCommitBatch() }, ): IosLogStorage
-cc.noharry.agent.appserver.server.IosAuthSessionLauncher | host | ios | fun interface IosAuthSessionLauncher
-cc.noharry.agent.appserver.server.IosAuthSessionLauncher.authenticate | host | ios | suspend fun authenticate(request: IosAuthSessionRequest): IosAuthSessionResult
-cc.noharry.agent.appserver.server.IosAuthSessionRequest | host | ios | data class IosAuthSessionRequest( val authorizationUrl: String, val callbackUrlScheme: String, val prefersEphemeralWebBrowserSession: Boolean = false, )
-cc.noharry.agent.appserver.server.IosAuthSessionResult | host | ios | sealed interface IosAuthSessionResult
-cc.noharry.agent.appserver.server.IosAuthSessionResult.Callback | host | ios | data class Callback(val callbackUrl: String) : IosAuthSessionResult
-cc.noharry.agent.appserver.server.IosAuthSessionResult.Cancelled | host | ios | data object Cancelled : IosAuthSessionResult
-cc.noharry.agent.appserver.server.IosAuthSessionResult.Failed | host | ios | data class Failed( val message: String, val errorCode: Long? = null, ) : IosAuthSessionResult
-cc.noharry.agent.appserver.server.IosPlatformHooks | host | ios | object IosPlatformHooks : AppServerPlatformHooks
-cc.noharry.agent.appserver.server.JvmAppServerPlatform | host | jvm | class JvmAppServerPlatform( override val storageRootPath: String, override val workspaceRootPath: String = storageRootPath, override val strings: AppServerStrings = AppServerStrings.DEFAULT, override val mainDispatcher: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1), override val ioDispatcher: CoroutineDispatcher = Dispatchers.IO, override val appVersion: String = "", override val pluginSwitches: PluginSwitches = InMemoryPluginSwitches(), override val hooks: AppServerPlatformHooks = JvmPlatformHooks, private val assetsRootPath: String? = null, private val classLoader: ClassLoader? = JvmAppServerPlatform::class.java.classLoader, ) : AppServerPlatform
-cc.noharry.agent.appserver.server.JvmPlatformHooks | host | jvm | object JvmPlatformHooks : AppServerPlatformHooks
-cc.noharry.agent.appserver.server.OutsideTurns | plugin | android | interface OutsideTurns
-cc.noharry.agent.appserver.server.OutsideTurns.cancel | plugin | android | suspend fun cancel(sessionId: String, runId: String)
-cc.noharry.agent.appserver.server.OutsideTurns.follow | plugin | android | fun follow(runId: String): ExecutionSubscription
-cc.noharry.agent.appserver.server.OutsideTurns.input | plugin | android | suspend fun input(sessionId: String, runId: String, messageId: String, text: String, questionId: String?): SteerResult
-cc.noharry.agent.appserver.server.OutsideTurns.run | plugin | android | suspend fun run(text: String, runId: String, sessionId: String)
-cc.noharry.agent.appserver.server.OwnToolServer | test | android | class OwnToolServer(val mainAgentOnly: Boolean = false, val service: Boolean = true, val worksDevice: Boolean = false, val acts: ToolActs? = null)
-cc.noharry.agent.appserver.server.PluginAdditions | test | android | class PluginAdditions( val offers: Set<String> = emptySet(), val providerAdapters: List<ProviderAdapter> = emptyList(), val tools: List<PluginTools> = emptyList(), val toolWrappers: List<(ToolProvider) -> ToolProvider> = emptyList(), val inputs: List<suspend (String, String, PreviousExchange?) -> String?> = emptyList(), val routes: Map<String, PluginRoute> = emptyMap(), val skills: List<PluginSkill> = emptyList(), val rules: List<String> = emptyList(), val mcpServers: List<PluginMcpServer> = emptyList(), val toolServers: List<PluginToolServer> = emptyList(), val runTools: List<(RunFacts) -> List<ToolProvider>> = emptyList(), val contextLines: List<(RunFacts) -> List<String>> = emptyList(), val contextProviders: List<(RunFacts) -> List<RuntimeContextProvider>> = emptyList(), val ownToolServers: Map<String, OwnToolServer> = emptyMap(), val dataClearers: List<(DataClearing) -> Boolean> = emptyList(), val preservedHostNamespaces: Set<String> = emptySet(), val clockChanged: List<() -> Unit> = emptyList(), val runHooks: List<(RunFacts) -> List<RuntimeHook>> = emptyList(), val skillSections: List<(Context) -> Set<String>> = emptyList(), val turnLabels: List<(String) -> String?> = emptyList(), val localTurns: List<() -> Unit> = emptyList(), private val services: Map<Class<*>, Any> = emptyMap(), )
-cc.noharry.agent.appserver.server.PluginAdditions.Companion | test | android | companion object
-cc.noharry.agent.appserver.server.PluginAdditions.Companion.NONE | test | android | val NONE
-cc.noharry.agent.appserver.server.PluginAdditions.acts | test | android | fun acts(server: String, tool: String, arguments: String): Boolean?
-cc.noharry.agent.appserver.server.PluginAdditions.clearData | test | android | fun clearData(clearing: DataClearing): Boolean
-cc.noharry.agent.appserver.server.PluginAdditions.localTurnStarted | test | android | fun localTurnStarted()
-cc.noharry.agent.appserver.server.PluginAdditions.mainAgentOnly | test | android | fun mainAgentOnly(server: String): Boolean
-cc.noharry.agent.appserver.server.PluginAdditions.ownsByPrefix | test | android | fun ownsByPrefix(server: String): Boolean
-cc.noharry.agent.appserver.server.PluginAdditions.ownsToolServer | test | android | fun ownsToolServer(server: String): Boolean
-cc.noharry.agent.appserver.server.PluginAdditions.service | test | android | fun <T : Any> service(key: ServiceKey<T>): T?
-cc.noharry.agent.appserver.server.PluginAdditions.service | test | android | fun <T : Any> service(type: Class<T>): T?
-cc.noharry.agent.appserver.server.PluginAdditions.skillSections | test | android | fun skillSections(context: Context): Set<String>
-cc.noharry.agent.appserver.server.PluginAdditions.startsOnBoot | test | android | val startsOnBoot: Boolean get()
-cc.noharry.agent.appserver.server.PluginAdditions.turnLabel | test | android | fun turnLabel(text: String): String?
-cc.noharry.agent.appserver.server.PluginContext | host | android | interface PluginContext
-cc.noharry.agent.appserver.server.PluginContext.app | host | android | val app: Application
-cc.noharry.agent.appserver.server.PluginContext.approvalMode | host | android | val approvalMode: ConfirmationMode
-cc.noharry.agent.appserver.server.PluginContext.assistant | plugin | android | val assistant: Assistant
-cc.noharry.agent.appserver.server.PluginContext.contextLines | plugin | android | fun contextLines(lines: (RunFacts) -> List<String>)
-cc.noharry.agent.appserver.server.PluginContext.contextProviders | plugin | android | fun contextProviders(provide: (RunFacts) -> List<RuntimeContextProvider>)
-cc.noharry.agent.appserver.server.PluginContext.currentThread | plugin | android | fun currentThread(): String?
-cc.noharry.agent.appserver.server.PluginContext.deliver | host | android | suspend fun deliver(delivery: Delivery)
-cc.noharry.agent.appserver.server.PluginContext.describeTool | host | android | fun describeTool(tool: ToolDescriptor): ToolDescriptor
-cc.noharry.agent.appserver.server.PluginContext.facts | plugin | android | val facts: PluginFacts
-cc.noharry.agent.appserver.server.PluginContext.mcpServers | host | android | fun mcpServers(servers: List<PluginMcpServer>)
-cc.noharry.agent.appserver.server.PluginContext.offer | plugin | android | fun offer(feature: String)
-cc.noharry.agent.appserver.server.PluginContext.offers | plugin | android | fun offers(feature: String): Boolean
-cc.noharry.agent.appserver.server.PluginContext.onAppInFront | plugin | android | fun onAppInFront(block: (inFront: Boolean) -> Unit)
-cc.noharry.agent.appserver.server.PluginContext.onClearData | plugin | android | fun onClearData(clear: (DataClearing) -> Boolean)
-cc.noharry.agent.appserver.server.PluginContext.onLocalTurn | plugin | android | fun onLocalTurn(block: () -> Unit)
-cc.noharry.agent.appserver.server.PluginContext.onPresenterReady | plugin | android | fun onPresenterReady(block: (ready: Boolean) -> Unit)
-cc.noharry.agent.appserver.server.PluginContext.onStop | host | android | fun onStop(block: () -> Unit)
-cc.noharry.agent.appserver.server.PluginContext.outsideTurns | plugin | android | val outsideTurns: OutsideTurns
-cc.noharry.agent.appserver.server.PluginContext.ownToolServer | host | android | fun ownToolServer( id: String, mainAgentOnly: Boolean = false, service: Boolean = true, worksDevice: Boolean = false, acts: ((tool: String, arguments: String) -> Boolean?)? = null, )
-cc.noharry.agent.appserver.server.PluginContext.prepareInput | plugin | android | fun prepareInput(prepare: suspend (sessionId: String, text: String, previous: PreviousExchange?) -> String?)
-cc.noharry.agent.appserver.server.PluginContext.provide | plugin | android | fun <T : Any> provide(key: ServiceKey<T>, service: T)
-cc.noharry.agent.appserver.server.PluginContext.provide | plugin | android | fun <T : Any> provide(type: Class<T>, service: T)
-cc.noharry.agent.appserver.server.PluginContext.providerAdapter | plugin | android | fun providerAdapter(adapter: ProviderAdapter)
-cc.noharry.agent.appserver.server.PluginContext.publish | host | android | fun publish(block: PublishedState.() -> Unit)
-cc.noharry.agent.appserver.server.PluginContext.redact | plugin | android | fun redact(values: () -> Collection<String>)
-cc.noharry.agent.appserver.server.PluginContext.reportFailure | plugin | android | fun reportFailure(where: String, error: Throwable)
-cc.noharry.agent.appserver.server.PluginContext.request | plugin | android | suspend fun <P, R> request(method: RequestMethod<P, R>, params: P): R
-cc.noharry.agent.appserver.server.PluginContext.routes | host | android | fun routes(module: RouteModule)
-cc.noharry.agent.appserver.server.PluginContext.rules | host | android | fun rules(rules: List<String>)
-cc.noharry.agent.appserver.server.PluginContext.runHooks | plugin | android | fun runHooks(provide: (RunFacts) -> List<RuntimeHook>)
-cc.noharry.agent.appserver.server.PluginContext.runTools | plugin | android | fun runTools(provide: (RunFacts) -> List<ToolProvider>)
-cc.noharry.agent.appserver.server.PluginContext.scope | host | android | val scope: CoroutineScope
-cc.noharry.agent.appserver.server.PluginContext.service | plugin | android | fun <T : Any> service(key: ServiceKey<T>): T?
-cc.noharry.agent.appserver.server.PluginContext.service | plugin | android | fun <T : Any> service(type: Class<T>): T?
-cc.noharry.agent.appserver.server.PluginContext.skillSections | plugin | android | fun skillSections(on: (Context) -> Set<String>)
-cc.noharry.agent.appserver.server.PluginContext.skills | host | android | fun skills(skills: List<PluginSkill>)
-cc.noharry.agent.appserver.server.PluginContext.speech | plugin | android | val speech: Speech
-cc.noharry.agent.appserver.server.PluginContext.startOnBoot | host | android | fun startOnBoot(clockChanged: () -> Unit = {})
-cc.noharry.agent.appserver.server.PluginContext.toolServers | host | android | fun toolServers(servers: List<PluginToolServer>)
-cc.noharry.agent.appserver.server.PluginContext.tools | host | android | fun tools(askBeforeActions: Boolean = false, provide: (context: Context, mounted: List<ToolProvider>) -> List<ToolProvider>)
-cc.noharry.agent.appserver.server.PluginContext.turnLabel | plugin | android | fun turnLabel(label: (text: String) -> String?)
-cc.noharry.agent.appserver.server.PluginContext.turns | plugin | android | val turns: Turns
-cc.noharry.agent.appserver.server.PluginContext.usage | plugin | android | val usage: PluginUsage
-cc.noharry.agent.appserver.server.PluginContext.voice | host | android | val voice: VoicePort
-cc.noharry.agent.appserver.server.PluginContext.wrapTools | plugin | android | fun wrapTools(wrap: (ToolProvider) -> ToolProvider)
-cc.noharry.agent.appserver.server.PluginDiscovery | host | android | object PluginDiscovery
-cc.noharry.agent.appserver.server.PluginDiscovery.MANIFEST_VALUE | host | android | const val MANIFEST_VALUE: String
-cc.noharry.agent.appserver.server.PluginDiscovery.find | test | android | fun find(app: Context, config: AppServerConfig): List<AppServerPlugin>
-cc.noharry.agent.appserver.server.PluginFacts | plugin | android | interface PluginFacts
-cc.noharry.agent.appserver.server.PluginFacts.append | plugin | android | suspend fun append(threadId: String?, kind: String, body: JsonObject, key: String? = null): Long
-cc.noharry.agent.appserver.server.PluginFacts.event | plugin | android | suspend fun event(threadId: String?, seq: Long): SessionEvent?
-cc.noharry.agent.appserver.server.PluginFacts.namespace | plugin | android | val namespace: String
-cc.noharry.agent.appserver.server.PluginFacts.post | plugin | android | fun post(threadId: String?, kind: String, body: JsonObject)
-cc.noharry.agent.appserver.server.PluginFacts.projection | plugin | android | fun <S : Any> projection(projection: LogProjection<S>): FactView<S>
-cc.noharry.agent.appserver.server.PluginFacts.putBlob | plugin | android | suspend fun putBlob(threadId: String?, bytes: ByteArray, mediaType: String): String
-cc.noharry.agent.appserver.server.PluginFacts.readBlob | plugin | android | suspend fun readBlob(threadId: String?, sha256: String): ByteArray?
-cc.noharry.agent.appserver.server.PluginFacts.renders | plugin | android | fun renders(kind: String, row: (Fact) -> TranscriptRow?)
-cc.noharry.agent.appserver.server.PluginHost | test | android | class PluginHost( private val app: Application, plugins: List<AppServerPlugin>, store: PluginSwitches = PreferenceSwitches(app), main: CoroutineContext = Dispatchers.Main.immediate, private val conversation: suspend (Context, Delivery) -> Unit = { context, delivery -> RuntimeSession.deliver(context, delivery) }, discovered: List<AppServerPlugin> = emptyList(), )
-cc.noharry.agent.appserver.server.PluginHost.additions | test | android | var additions: PluginAdditions
-cc.noharry.agent.appserver.server.PluginHost.publishInto | test | android | fun publishInto(published: PublishedState)
-cc.noharry.agent.appserver.server.PluginHost.setEnabled | test | android | fun setEnabled(id: String, enabled: Boolean): List<PluginView>
-cc.noharry.agent.appserver.server.PluginHost.startAll | test | android | fun startAll()
-cc.noharry.agent.appserver.server.PluginMcpServer | host | common | class PluginMcpServer( val name: String, val label: String, val url: String, val headers: () -> Map<String, String> = { emptyMap() }, val query: () -> Map<String, String> = { emptyMap() }, val askBeforeActions: Boolean = false, val readOnlyHints: Boolean = true, )
-cc.noharry.agent.appserver.server.PluginRegistry | host | common | class PluginRegistry
-cc.noharry.agent.appserver.server.PluginRegistry.Companion | host | common | companion object
-cc.noharry.agent.appserver.server.PluginRegistry.Companion.of | host | common | fun of(vararg plugins: CoreAppServerPlugin): PluginRegistry
-cc.noharry.agent.appserver.server.PluginRegistry.all | host | common | fun all(): List<CoreAppServerPlugin>
-cc.noharry.agent.appserver.server.PluginRegistry.contains | host | common | operator fun contains(id: String): Boolean
-cc.noharry.agent.appserver.server.PluginRegistry.get | host | common | operator fun get(id: String): CoreAppServerPlugin?
-cc.noharry.agent.appserver.server.PluginRegistry.register | host | common | fun register(plugin: CoreAppServerPlugin): PluginRegistry
-cc.noharry.agent.appserver.server.PluginRegistry.registerAll | host | common | fun registerAll(items: Iterable<CoreAppServerPlugin>): PluginRegistry
-cc.noharry.agent.appserver.server.PluginRegistry.size | host | common | val size: Int get()
-cc.noharry.agent.appserver.server.PluginRegistry.unregister | host | common | fun unregister(id: String): Boolean
-cc.noharry.agent.appserver.server.PluginRoute | test | common | typealias PluginRoute
-cc.noharry.agent.appserver.server.PluginSkill | host | common | class PluginSkill(val name: String, val description: String, val text: String, val preload: Boolean = false)
-cc.noharry.agent.appserver.server.PluginState | host | common | enum class PluginState
-cc.noharry.agent.appserver.server.PluginState.FAILED | host | common | FAILED
-cc.noharry.agent.appserver.server.PluginState.LEFT_OUT | host | common | LEFT_OUT
-cc.noharry.agent.appserver.server.PluginState.REGISTERED | host | common | REGISTERED
-cc.noharry.agent.appserver.server.PluginState.RUNNING | host | common | RUNNING
-cc.noharry.agent.appserver.server.PluginState.STOPPED | host | common | STOPPED
-cc.noharry.agent.appserver.server.PluginSwitches | host | common | interface PluginSwitches
-cc.noharry.agent.appserver.server.PluginSwitches.forget | host | common | fun forget(id: String)
-cc.noharry.agent.appserver.server.PluginSwitches.isOn | host | common | fun isOn(id: String): Boolean
-cc.noharry.agent.appserver.server.PluginSwitches.set | host | common | fun set(id: String, on: Boolean)
-cc.noharry.agent.appserver.server.PluginToolServer | host | android | class PluginToolServer( val id: String, val label: String, val title: (Context) -> String, val onAtFirst: Boolean = false, val worksDevice: Boolean = false, val notificationAccess: ((Context) -> Boolean)? = null, val provider: (context: Context, wrap: (ToolProvider) -> ToolProvider) -> ToolProvider, )
-cc.noharry.agent.appserver.server.PluginTools | test | android | class PluginTools(val askBeforeActions: Boolean, val provide: (Context, List<ToolProvider>) -> List<ToolProvider>)
-cc.noharry.agent.appserver.server.PluginUsage | plugin | android | interface PluginUsage
-cc.noharry.agent.appserver.server.PluginUsage.record | plugin | android | fun record(threadId: String?, purpose: String, model: String, usage: ModelUsage)
-cc.noharry.agent.appserver.server.PreferencesSource | plugin | android | object PreferencesSource
-cc.noharry.agent.appserver.server.PreferencesSource.changed | plugin | android | fun changed()
-cc.noharry.agent.appserver.server.PreferencesSource.changes | plugin | android | val changes: SharedFlow<Unit>
-cc.noharry.agent.appserver.server.PreferencesSource.read | plugin | android | fun read(context: Context): Preferences
-cc.noharry.agent.appserver.server.PublishedState | host | common | interface PublishedState
-cc.noharry.agent.appserver.server.PublishedState.broadcast | host | common | fun broadcast(notification: JsonRpcNotification)
-cc.noharry.agent.appserver.server.PublishedState.current | host | common | val current: ServerState
-cc.noharry.agent.appserver.server.PublishedState.follow | host | common | fun <T> follow(flow: Flow<T>, into: ServerState.(T) -> ServerState)
-cc.noharry.agent.appserver.server.PublishedState.update | host | common | fun update(change: ServerState.() -> ServerState)
-cc.noharry.agent.appserver.server.RouteModule | host | common | fun interface RouteModule
-cc.noharry.agent.appserver.server.RouteModule.install | host | common | fun RouteTable.install()
-cc.noharry.agent.appserver.server.RouteTable | host | common | interface RouteTable
-cc.noharry.agent.appserver.server.RouteTable.on | host | common | fun <P, R> on(method: RequestMethod<P, R>, block: suspend (P) -> R)
-cc.noharry.agent.appserver.server.ServiceKey | host | common | data class ServiceKey<T : Any>( val stableId: String, val type: KClass<T>, )
-cc.noharry.agent.appserver.server.ServiceKey.cast | host | common | fun cast(value: Any): T
-cc.noharry.agent.appserver.server.ServiceLookup | host | common | interface ServiceLookup
-cc.noharry.agent.appserver.server.ServiceLookup.service | host | common | fun <T : Any> service(key: ServiceKey<T>): T?
-cc.noharry.agent.appserver.server.ServiceRegistry | host | common | class ServiceRegistry : ServiceLookup
-cc.noharry.agent.appserver.server.ServiceRegistry.clear | host | common | fun clear()
-cc.noharry.agent.appserver.server.ServiceRegistry.keys | host | common | fun keys(): Set<ServiceKey<*>>
-cc.noharry.agent.appserver.server.ServiceRegistry.register | host | common | fun <T : Any> register(key: ServiceKey<T>, service: T)
-cc.noharry.agent.appserver.server.ServiceRegistry.snapshot | host | common | fun snapshot(): Map<ServiceKey<*>, Any>
-cc.noharry.agent.appserver.server.ServiceRegistry.unregister | host | common | fun <T : Any> unregister(key: ServiceKey<T>): T?
-cc.noharry.agent.appserver.server.Speech | plugin | android | interface Speech
-cc.noharry.agent.appserver.server.Speech.announceFirst | plugin | android | fun announceFirst(text: String): Boolean
-cc.noharry.agent.appserver.server.Speech.heard | plugin | android | fun heard(text: String, forRun: String = text, modelText: String? = null, onNewTurn: () -> Unit = {})
-cc.noharry.agent.appserver.server.Speech.preview | plugin | android | fun preview(text: String, done: (Boolean) -> Unit)
-cc.noharry.agent.appserver.server.Speech.silence | plugin | android | fun silence()
-cc.noharry.agent.appserver.server.Speech.speaking | plugin | android | val speaking: Boolean
-cc.noharry.agent.appserver.server.TranscriptRow | plugin | android | data class TranscriptRow(val role: TranscriptRole, val text: String, val title: String? = null)
-cc.noharry.agent.appserver.server.TurnSubmissionReceipt | plugin | android | data class TurnSubmissionReceipt( val threadId: String, val turnId: String, val generation: Long, )
-cc.noharry.agent.appserver.server.Turns | plugin | android | interface Turns
-cc.noharry.agent.appserver.server.Turns.checkHostedSearch | plugin | android | fun checkHostedSearch(text: String, stream: Boolean = false)
-cc.noharry.agent.appserver.server.Turns.newConversation | plugin | android | fun newConversation()
-cc.noharry.agent.appserver.server.Turns.newConversationIfQuiet | plugin | android | fun newConversationIfQuiet(): Boolean
-cc.noharry.agent.appserver.server.Turns.note | plugin | android | fun note(text: String)
-cc.noharry.agent.appserver.server.Turns.recentExchanges | plugin | android | suspend fun recentExchanges(limit: Int = OUTSIDE_CONTEXT_TURNS): List<Pair<String, String>>
-cc.noharry.agent.appserver.server.Turns.record | plugin | android | fun record(words: String, reply: String, label: String, speak: Boolean = true, forModel: String? = null, usage: List<cc.noharry.agent.SideUsage> = emptyList())
-cc.noharry.agent.appserver.server.Turns.recordIn | plugin | android | fun recordIn(threadId: String, words: String, reply: String, label: String)
-cc.noharry.agent.appserver.server.Turns.replace | plugin | android | fun replace(text: String, live: Boolean = true, stream: Boolean? = null)
-cc.noharry.agent.appserver.server.Turns.replaceTurn | plugin | android | fun replaceTurn(text: String, live: Boolean = true, stream: Boolean? = null): TurnSubmissionReceipt?
-cc.noharry.agent.appserver.server.Turns.running | plugin | android | val running: Boolean
-cc.noharry.agent.appserver.server.Turns.start | plugin | android | fun start(text: String, spoken: Boolean = false, modelText: String? = null, live: Boolean = false, stream: Boolean? = null)
-cc.noharry.agent.appserver.server.Turns.stop | plugin | android | fun stop()
-cc.noharry.agent.appserver.server.Turns.stopTurn | plugin | android | fun stopTurn(receipt: TurnSubmissionReceipt? = null): Boolean
-cc.noharry.agent.appserver.server.Turns.submit | plugin | android | fun submit( text: String, spoken: Boolean = false, modelText: String? = null, live: Boolean = false, stream: Boolean? = null, ): TurnSubmissionReceipt?
-cc.noharry.agent.appserver.server.Turns.watch | plugin | android | fun watch(listener: (ServerState) -> Unit): () -> Unit
-cc.noharry.agent.appserver.server.coreModules | plugin | android | fun coreModules(app: Context): List<RouteModule>
-cc.noharry.agent.appserver.server.foregroundApp | plugin | android | fun foregroundApp(context: Context): ForegroundApp?
-cc.noharry.agent.appserver.server.isStorageFailure | plugin | android | fun isStorageFailure(error: Throwable): Boolean
-cc.noharry.agent.appserver.server.serviceKey | host | common | inline fun <reified T : Any> serviceKey(stableId: String): ServiceKey<T>
-cc.noharry.agent.appserver.session.SESSION_QUERY_INDEX_PATH | plugin | android | const val SESSION_QUERY_INDEX_PATH
-cc.noharry.agent.appserver.session.SessionSettings | plugin | android | object SessionSettings
-cc.noharry.agent.appserver.session.SessionSettings.init | plugin | android | fun init(context: Context)
-cc.noharry.agent.appserver.session.SessionSettings.policy | plugin | android | val policy: StateFlow<SessionPolicy>
-cc.noharry.agent.appserver.session.SessionSettings.save | plugin | android | fun save(context: Context, policy: SessionPolicy)
-cc.noharry.agent.appserver.session.UiState | plugin | common | typealias UiState
-cc.noharry.agent.appserver.skills.DEFAULT_SUBAGENT_TOOLS | plugin | android | val DEFAULT_SUBAGENT_TOOLS
-cc.noharry.agent.appserver.skills.RuntimeSkill | host | android | data class RuntimeSkill( val id: String, val label: String, val description: String, val assetPath: String, val enabled: Boolean, val preload: Boolean = false, val manifestPath: String? = null, val requiresToolServer: String? = null, val requiresSection: String? = null, val mainAgentOnly: Boolean = false, val file: java.io.File? = null, val systemPrompt: Boolean = false, val text: String? = null, )
-cc.noharry.agent.appserver.skills.SubagentKind | host | android | data class SubagentKind( val id: String, @StringRes val label: Int, val description: String, val assetPath: String, val maxLookups: Int = MAX_CHILD_LOOKUPS, val searchApi: Boolean? = null, val enabled: Boolean = true, val tools: Set<SubagentToolGroup> = DEFAULT_SUBAGENT_TOOLS, val requiresWebLookup: Boolean = false, val reportClosing: String? = null, )
-cc.noharry.agent.appserver.skills.SubagentKind.searches | host | android | val searches: Boolean get()
-cc.noharry.agent.appserver.skills.SubagentSettings | plugin | android | data class SubagentSettings( val allowDeviceControl: Boolean = false, val model: String = "", val enabled: Boolean = true, val searchApi: Boolean = false, )
-cc.noharry.agent.appserver.skills.SubagentToolGroup | host | android | enum class SubagentToolGroup(val wire: String, private val chinese: String, private val english: String, val changes: Boolean = false)
-cc.noharry.agent.appserver.skills.SubagentToolGroup.Companion | host | android | companion object
-cc.noharry.agent.appserver.skills.SubagentToolGroup.DEVICE_CONTROL | host | android | DEVICE_CONTROL
-cc.noharry.agent.appserver.skills.SubagentToolGroup.DEVICE_QUERY | host | android | DEVICE_QUERY
-cc.noharry.agent.appserver.skills.SubagentToolGroup.FETCH | host | android | FETCH
-cc.noharry.agent.appserver.skills.SubagentToolGroup.READ | host | android | READ
-cc.noharry.agent.appserver.skills.SubagentToolGroup.SEARCH | host | android | SEARCH
-cc.noharry.agent.appserver.skills.SubagentToolGroup.SERVICES | host | android | SERVICES
-cc.noharry.agent.appserver.skills.SubagentToolGroup.TODO | host | android | TODO
-cc.noharry.agent.appserver.skills.SubagentToolGroup.WRITE | host | android | WRITE
-cc.noharry.agent.appserver.skills.SubagentToolGroup.label | host | android | val label: String get()
-cc.noharry.agent.appserver.skills.loadSubagentKinds | plugin | android | fun loadSubagentKinds(context: Context): List<SubagentKind>
-cc.noharry.agent.appserver.skills.loadSubagentSettings | plugin | android | fun loadSubagentSettings(context: Context): SubagentSettings
-cc.noharry.agent.appserver.skills.saveSubagentKind | plugin | android | fun saveSubagentKind(context: Context, id: String, enabled: Boolean)
-cc.noharry.agent.appserver.skills.saveSubagentSettings | plugin | android | fun saveSubagentSettings(context: Context, settings: SubagentSettings)
-cc.noharry.agent.appserver.skills.withSections | plugin | android | fun String.withSections(on: Set<String>): String
-cc.noharry.agent.appserver.tools.LastPrompt | plugin | android | object LastPrompt
-cc.noharry.agent.appserver.tools.LastPrompt.record | plugin | android | fun record(requestBody: String)
-cc.noharry.agent.appserver.tools.LastPrompt.stats | plugin | android | var stats: PromptStats?
-cc.noharry.agent.appserver.tools.PromptStats | plugin | android | data class PromptStats(val staticBytes: Int, val toolBytes: Int, val toolGroups: Int, val shortened: Boolean)
-cc.noharry.agent.appserver.tools.PromptStats.Companion | plugin | android | companion object
-cc.noharry.agent.appserver.tools.PromptStats.Companion.of | plugin | android | fun of(system: String): PromptStats?
-cc.noharry.agent.appserver.tools.PromptStats.finding | plugin | android | fun finding(): Finding
-cc.noharry.agent.appserver.tools.PromptStats.overBudget | plugin | android | val overBudget: Boolean get()
-cc.noharry.agent.appserver.tools.SchemaValidation | plugin | android | sealed interface SchemaValidation
-cc.noharry.agent.appserver.tools.SchemaValidation.Invalid | plugin | android | data class Invalid( val code: String, val message: String, val schemaPath: String? = null, ) : SchemaValidation
-cc.noharry.agent.appserver.tools.SchemaValidation.Valid | plugin | android | data object Valid : SchemaValidation
-cc.noharry.agent.appserver.tools.Sensitive | plugin | android | enum class Sensitive
-cc.noharry.agent.appserver.tools.Sensitive.LONG_NUMBER | plugin | android | LONG_NUMBER
-cc.noharry.agent.appserver.tools.Sensitive.SECRET | plugin | android | SECRET
-cc.noharry.agent.appserver.tools.isServiceTool | plugin | android | fun isServiceTool(toolName: String): Boolean
-cc.noharry.agent.appserver.tools.isTransaction | plugin | android | fun isTransaction(toolName: String): Boolean
-cc.noharry.agent.appserver.tools.sensitiveIn | plugin | android | fun sensitiveIn(text: String): Sensitive?
-cc.noharry.agent.appserver.tools.validateInputSchema | plugin | android | fun validateInputSchema(inputSchemaJson: String, argumentsJson: String): SchemaValidation
-cc.noharry.agent.appserver.usage.TokenDelta | plugin | android | data class TokenDelta( val inputTokens: Int, val outputTokens: Int, val totalTokens: Int, val cachedInputTokens: Int, val cacheHitTokens: Int, val cacheMissTokens: Int, val reasoningTokens: Int = 0, val cacheWriteTokens: Int = 0, )
-cc.noharry.agent.appserver.usage.UsageStore | plugin | android | object UsageStore
-cc.noharry.agent.appserver.usage.UsageStore.init | plugin | android | fun init(context: Context)
-cc.noharry.agent.appserver.usage.UsageStore.prices | plugin | android | val prices: StateFlow<PriceBook>
-cc.noharry.agent.appserver.usage.UsageStore.read | plugin | android | suspend fun read(): Pair<UsageDays, PriceBook>
-cc.noharry.agent.appserver.usage.UsageStore.usage | plugin | android | val usage: StateFlow<UsageDays>
-cc.noharry.agent.appserver.usage.toModelUsage | plugin | android | fun TokenDelta.toModelUsage()
+cc.noharry.agent.appserver.IosAppServerHost | host | ios | class IosAppServerHost private constructor( val profileRoot: String, val flogStore: FlogSessionStore, val server: AppServer, )
+cc.noharry.agent.appserver.IosAppServerHost.Companion | host | ios | companion object
+cc.noharry.agent.appserver.IosAppServerHost.Companion.DEFAULT_BACKGROUND_DRAIN_TIMEOUT_MS | host | ios | const val DEFAULT_BACKGROUND_DRAIN_TIMEOUT_MS: Long
+cc.noharry.agent.appserver.IosAppServerHost.Companion.open | host | ios | fun open( appGroupProfileRoot: String, clientFactory: WireModelClientFactory, serverName: String = "agent-app-server-ios-v2", profilePolicy: ProfilePermissionPolicy = ProfilePermissionPolicy(), flogConfig: FlogConfig = FlogConfig(), toolProviders: List<ToolProvider> = emptyList(), plugins: List<AppServerPlugin> = emptyList(), configure: ((AppServerConfig) -> AppServerConfig)? = null, ): IosAppServerHost
+cc.noharry.agent.appserver.IosAppServerHost.attach | host | ios | fun attach(channel: MessageChannel, connectionId: String? = null): String
+cc.noharry.agent.appserver.IosAppServerHost.openInProcessChannel | host | ios | fun openInProcessChannel(connectionId: String? = null, capacity: Int = 256): BoundedMessageChannel
+cc.noharry.agent.appserver.IosAppServerHost.prepareForBackground | host | ios | suspend fun prepareForBackground(timeoutMillis: Long = DEFAULT_BACKGROUND_DRAIN_TIMEOUT_MS): Boolean
+cc.noharry.agent.appserver.IosAppServerHost.resumeFromBackground | host | ios | fun resumeFromBackground()
+cc.noharry.agent.appserver.IosAppServerHost.shutdown | host | ios | suspend fun shutdown()
+cc.noharry.agent.appserver.IosAppServerHost.start | host | ios | suspend fun start()
+cc.noharry.agent.appserver.IosAppServerHost.submitExtensionIngress | host | ios | suspend fun submitExtensionIngress( operationId: OperationId, deliveryId: DeliveryId, source: String, targetTreeId: TreeId, targetSessionId: SessionId, kind: String, payloadJson: String, ): CommitResult
+cc.noharry.agent.appserver.JvmAppServerHost | host | jvm | class JvmAppServerHost private constructor( val profileDir: File, val flogStore: FlogSessionStore, val server: AppServer, )
+cc.noharry.agent.appserver.JvmAppServerHost.Companion | host | jvm | companion object
+cc.noharry.agent.appserver.JvmAppServerHost.Companion.open | host | jvm | fun open( profileDir: File, clientFactory: WireModelClientFactory, serverName: String = "agent-app-server-jvm-v2", profilePolicy: ProfilePermissionPolicy = ProfilePermissionPolicy(), flogConfig: FlogConfig = FlogConfig(), toolProviders: List<ToolProvider> = emptyList(), plugins: List<AppServerPlugin> = emptyList(), configure: ((AppServerConfig) -> AppServerConfig)? = null, ): JvmAppServerHost
+cc.noharry.agent.appserver.JvmAppServerHost.attach | host | jvm | fun attach(channel: MessageChannel, connectionId: String? = null): String
+cc.noharry.agent.appserver.JvmAppServerHost.openInProcessChannel | host | jvm | fun openInProcessChannel(connectionId: String? = null, capacity: Int = 256): BoundedMessageChannel
+cc.noharry.agent.appserver.JvmAppServerHost.shutdown | host | jvm | suspend fun shutdown()
+cc.noharry.agent.appserver.JvmAppServerHost.start | host | jvm | suspend fun start()
+cc.noharry.agent.appserver.PluginDiscovery | host | android | object PluginDiscovery
+cc.noharry.agent.appserver.PluginDiscovery.MANIFEST_VALUE | host | android | const val MANIFEST_VALUE: String
+cc.noharry.agent.appserver.PluginDiscovery.find | host | android | fun find( app: Context, listedPlugins: List<AppServerPlugin> = emptyList(), ignoredPlugins: Set<String> = emptySet(), ): List<AppServerPlugin>
+cc.noharry.agent.appserver.android.AndroidKeystoreKek | host | android | class AndroidKeystoreKek( val keyAlias: String = DEFAULT_ALIAS, private val allowTestFallback: Boolean = false, )
+cc.noharry.agent.appserver.android.AndroidKeystoreKek.Companion | host | android | companion object
+cc.noharry.agent.appserver.android.AndroidKeystoreKek.Companion.DEFAULT_ALIAS | host | android | const val DEFAULT_ALIAS: String
+cc.noharry.agent.appserver.android.AndroidKeystoreKek.unwrap | host | android | fun unwrap(wrapped: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray
+cc.noharry.agent.appserver.android.AndroidKeystoreKek.wrap | host | android | fun wrap(plaintext: ByteArray, associatedData: ByteArray = ByteArray(0)): ByteArray
+cc.noharry.agent.appserver.android.DebugLocalSocketServer | host | android | class DebugLocalSocketServer( private val server: AppServer, val socketName: String, private val onError: (Throwable) -> Unit = {}, )
+cc.noharry.agent.appserver.android.DebugLocalSocketServer.close | host | android | fun close()
+cc.noharry.agent.appserver.android.DebugLocalSocketServer.start | host | android | fun start(): Boolean
+cc.noharry.agent.appserver.android.SafWorkspace | host | android | data class SafWorkspace(val uri: Uri, val label: String)
+cc.noharry.agent.appserver.android.SafWorkspaceBridge | host | android | object SafWorkspaceBridge
+cc.noharry.agent.appserver.android.SafWorkspaceBridge.clearWorkspace | host | android | fun clearWorkspace(context: Context)
+cc.noharry.agent.appserver.android.SafWorkspaceBridge.documentTree | host | android | fun documentTree(context: Context): DocumentFile?
+cc.noharry.agent.appserver.android.SafWorkspaceBridge.saveWorkspace | host | android | fun saveWorkspace(context: Context, uri: Uri)
+cc.noharry.agent.appserver.android.SafWorkspaceBridge.selectedWorkspace | host | android | fun selectedWorkspace(context: Context): SafWorkspace?
+cc.noharry.agent.appserver.android.SafWorkspaceBridge.selectionState | host | android | fun selectionState(context: Context): WorkspaceSelectionState
+cc.noharry.agent.appserver.android.TurnForegroundController | host | android | class TurnForegroundController( private val context: Context, private val channelId: String = DEFAULT_CHANNEL_ID, private val channelName: String = "Agent Turns", private val notificationId: Int = DEFAULT_NOTIFICATION_ID, private val onActiveCountChanged: (activeTurns: Int, notification: Notification) -> Unit = { _, _ -> }, ) : HostTurnLifecycleHook
+cc.noharry.agent.appserver.android.TurnForegroundController.Companion | host | android | companion object
+cc.noharry.agent.appserver.android.TurnForegroundController.Companion.DEFAULT_CHANNEL_ID | host | android | const val DEFAULT_CHANNEL_ID: String
+cc.noharry.agent.appserver.android.TurnForegroundController.Companion.DEFAULT_NOTIFICATION_ID | host | android | const val DEFAULT_NOTIFICATION_ID: Int
+cc.noharry.agent.appserver.android.TurnForegroundController.activeTurnCount | host | android | fun activeTurnCount(): Int
+cc.noharry.agent.appserver.android.TurnForegroundController.buildNotification | host | android | fun buildNotification(activeCount: Int = activeTurns.get(), titleOverride: String? = null): Notification
+cc.noharry.agent.appserver.android.TurnForegroundController.demoteIfIdle | host | android | fun demoteIfIdle(service: Service): Boolean
+cc.noharry.agent.appserver.android.TurnForegroundController.promoteService | host | android | fun promoteService(service: Service, title: String? = null)
+cc.noharry.agent.appserver.android.WorkManagerWakeup | host | android | object WorkManagerWakeup
+cc.noharry.agent.appserver.android.WorkManagerWakeup.drainDeliveriesOnce | host | android | suspend fun drainDeliveriesOnce( host: AndroidAppServerHost, effectBuilder: suspend (DeliveryId, TreeId, SessionId, String, String, Long) -> List<PendingEvent>, ): Int
+cc.noharry.agent.appserver.android.WorkManagerWakeup.submitWakeup | host | android | suspend fun submitWakeup( host: AndroidAppServerHost, operationId: OperationId, deliveryId: DeliveryId, source: String, targetTreeId: TreeId, targetSessionId: SessionId, kind: String, payloadJson: String, ): CommitResult
+cc.noharry.agent.appserver.core.AppServer | host | common | class AppServer(val config: AppServerConfig)
+cc.noharry.agent.appserver.core.AppServer.attach | host | common | fun attach(channel: MessageChannel, connectionId: String? = null): String
+cc.noharry.agent.appserver.core.AppServer.contributeExtension | host | common | suspend fun contributeExtension(sessionId: SessionId, contribution: ExtensionContribution): CommitResult
+cc.noharry.agent.appserver.core.AppServer.currentConfig | host | common | fun currentConfig(): ConfigSnapshotDto
+cc.noharry.agent.appserver.core.AppServer.installPlugin | host | common | suspend fun installPlugin(plugin: AppServerPlugin): Boolean
+cc.noharry.agent.appserver.core.AppServer.interruptAllActiveTurns | host | common | suspend fun interruptAllActiveTurns()
+cc.noharry.agent.appserver.core.AppServer.prepareForBackground | host | common | suspend fun prepareForBackground(timeoutMillis: Long = 5_000L): Boolean
+cc.noharry.agent.appserver.core.AppServer.registerExtensionRoute | host | common | suspend fun registerExtensionRoute(route: ExtensionRoute)
+cc.noharry.agent.appserver.core.AppServer.registerSecrets | host | common | suspend fun registerSecrets(explicitShortLiterals: Boolean = false, supplier: () -> Collection<String>): AutoCloseable
+cc.noharry.agent.appserver.core.AppServer.resumeFromBackground | host | common | fun resumeFromBackground()
+cc.noharry.agent.appserver.core.AppServer.runHostDeliveryPass | host | common | suspend fun runHostDeliveryPass(effectBuilder: suspend (DeliveryId, TreeId, SessionId, String, String, Long) -> List<PendingEvent>): Int
+cc.noharry.agent.appserver.core.AppServer.scheduleHostDelivery | host | common | suspend fun scheduleHostDelivery(deliveryId: DeliveryId, targetTreeId: TreeId, targetSessionId: SessionId, kind: String, payloadJson: String): CommitResult
+cc.noharry.agent.appserver.core.AppServer.shutdown | host | common | suspend fun shutdown()
+cc.noharry.agent.appserver.core.AppServer.start | host | common | suspend fun start()
+cc.noharry.agent.appserver.core.AppServer.subagentHost | host | common | val subagentHost: SubagentHost get()
+cc.noharry.agent.appserver.core.AppServer.submitIngress | host | common | suspend fun submitIngress(operationId: OperationId, deliveryId: DeliveryId, source: String, targetTreeId: TreeId, targetSessionId: SessionId, kind: String, payloadJson: String): CommitResult
+cc.noharry.agent.appserver.core.AppServer.uninstallPlugin | host | common | suspend fun uninstallPlugin(pluginId: String): Boolean
+cc.noharry.agent.appserver.core.AppServerConfig | host | common | class AppServerConfig( val store: SessionStore, val clientFactory: WireModelClientFactory, val serverName: String = "agent-app-server", val serverVersion: String = "1.0.0", val profileId: String = "default", val profilePolicy: ProfilePermissionPolicy = ProfilePermissionPolicy(), val initialProviderId: String = "default", val initialBaseUrl: String = "http://127.0.0.1:8080/v1", val initialWire: String = "chat_completions", val initialModel: String = "default", val initialApiKey: String? = null, val initialHeaders: Map<String, String> = emptyMap(), val officialProviderIds: Set<String> = emptySet(), val officialEndpoints: List<OfficialProviderEndpoint> = emptyList(), val envLookup: (String) -> String? = { null }, val httpTransport: HttpTransport? = null, val remoteModelListFetcher: (suspend (String, String, Map<String, String>) -> List<String>)? = null, val configFileReader: (suspend () -> ByteArray?)? = null, val configFileWriter: (suspend (ByteArray) -> Unit)? = null, val configPublishValidator: (suspend (ConfigSnapshotDto) -> Unit)? = null, val systemInstructions: String = "", val toolProviders: List<ToolProvider> = emptyList(), val completionHooks: List<CompletionHook> = emptyList(), val contextContributors: List<ContextContributor> = emptyList(), val compactionStrategy: CompactionStrategy? = null, val turnLifecycleHooks: List<HostTurnLifecycleHook> = emptyList(), val plugins: List<AppServerPlugin> = emptyList(), val metricsExporter: (suspend (SessionStore, TreeId, SessionId) -> String)? = null, val outboundChannelCapacity: Int = ServerConnectionSession.DEFAULT_OUTBOUND_CAPACITY, val durableChannelCapacity: Int = ServerConnectionSession.DEFAULT_DURABLE_CAPACITY, val dispatcher: CoroutineDispatcher = Dispatchers.Default, val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() }, val enforcedSandboxMode: SandboxMode? = null, val providerTrustLevels: Map<String, ToolExecutionTrustLevel> = emptyMap(), val requiredProviderIds: Set<String> = emptySet(), val defaultMaxToolCallsPerTurn: Int? = null, val defaultReasoningEffort: String? = null, val maxHistoryChars: Int? = null, val trustedAutoApproveProviderIds: Set<String> = emptySet(), )
+cc.noharry.agent.appserver.core.ConnectionCeiling | host | common | data class ConnectionCeiling( val interactive: Boolean = true, val maxApprovalPolicy: ApprovalPolicy = ApprovalPolicy.APPROVE_ALL, val shellEnabled: Boolean = true, val fileEditEnabled: Boolean = true, val sandboxMode: SandboxMode = SandboxMode.OFF, val pinnedCanonicalEndpoint: String? = null, val allowedDomains: Set<String>? = null, )
+cc.noharry.agent.appserver.core.EffectivePermissionPolicy | host | common | data class EffectivePermissionPolicy( val approvalPolicy: ApprovalPolicy, val interactive: Boolean, val shellEnabled: Boolean, val fileEditEnabled: Boolean, val sandboxMode: SandboxMode, val allowedDomains: Set<String>?, val workspaceRoot: String?, val allowUnsignedPackages: Boolean, )
+cc.noharry.agent.appserver.core.OfficialProviderEndpoint | host | common | data class OfficialProviderEndpoint(val providerId: String, val baseUrl: String, val wire: String)
+cc.noharry.agent.appserver.core.PermissionIntersector | host | common | object PermissionIntersector
+cc.noharry.agent.appserver.core.PermissionIntersector.CODE_CEILING_WIDENING | host | common | const val CODE_CEILING_WIDENING: String
+cc.noharry.agent.appserver.core.PermissionIntersector.CODE_DOMAIN_NOT_ALLOWED | host | common | const val CODE_DOMAIN_NOT_ALLOWED: String
+cc.noharry.agent.appserver.core.PermissionIntersector.CODE_FILE_EDIT_DISABLED | host | common | const val CODE_FILE_EDIT_DISABLED: String
+cc.noharry.agent.appserver.core.PermissionIntersector.CODE_INCOMPATIBLE_SANDBOX_MODE | host | common | const val CODE_INCOMPATIBLE_SANDBOX_MODE: String
+cc.noharry.agent.appserver.core.PermissionIntersector.CODE_INTERACTION_UNAVAILABLE | host | common | const val CODE_INTERACTION_UNAVAILABLE: String
+cc.noharry.agent.appserver.core.PermissionIntersector.CODE_PERMISSION_DENIED | host | common | const val CODE_PERMISSION_DENIED: String
+cc.noharry.agent.appserver.core.PermissionIntersector.CODE_SHELL_DISABLED | host | common | const val CODE_SHELL_DISABLED: String
+cc.noharry.agent.appserver.core.PermissionIntersector.evaluateTool | host | common | fun evaluateTool(effective: EffectivePermissionPolicy, tool: ToolPermissionContext): ToolPermissionDecision
+cc.noharry.agent.appserver.core.PermissionIntersector.intersect | host | common | fun intersect( profile: ProfilePermissionPolicy, connection: ConnectionCeiling = ConnectionCeiling(), session: SessionPermissionPolicy = SessionPermissionPolicy(), turn: TurnPermissionPolicy = TurnPermissionPolicy(), ): EffectivePermissionPolicy
+cc.noharry.agent.appserver.core.PermissionIntersector.intersectDomains | host | common | fun intersectDomains(a: Set<String>?, b: Set<String>?): Set<String>?
+cc.noharry.agent.appserver.core.PermissionIntersector.intersectSubagentCeiling | host | common | fun intersectSubagentCeiling(parent: ConnectionCeiling?): ConnectionCeiling
+cc.noharry.agent.appserver.core.PermissionIntersector.stricterApproval | host | common | fun stricterApproval(a: ApprovalPolicy, b: ApprovalPolicy): ApprovalPolicy
+cc.noharry.agent.appserver.core.PermissionIntersector.stricterSandbox | host | common | fun stricterSandbox(a: SandboxMode, b: SandboxMode): SandboxMode
+cc.noharry.agent.appserver.core.PermissionIntersector.strictnessOf | host | common | fun strictnessOf(policy: ApprovalPolicy): Int
+cc.noharry.agent.appserver.core.PermissionIntersector.validateNoWidening | host | common | fun validateNoWidening( baseline: ProfilePermissionPolicy, candidate: ProfilePermissionPolicy, ceiling: ConnectionCeiling? = null, ): String?
+cc.noharry.agent.appserver.core.PermissionIntersector.validateSandboxCompatibility | host | common | fun validateSandboxCompatibility(hostEnforced: SandboxMode, requestedMin: SandboxMode): String?
+cc.noharry.agent.appserver.core.PermissionIntersector.weakerSandbox | host | common | fun weakerSandbox(a: SandboxMode, b: SandboxMode): SandboxMode
+cc.noharry.agent.appserver.core.ProfilePermissionPolicy | host | common | data class ProfilePermissionPolicy( val maxApprovalPolicy: ApprovalPolicy = ApprovalPolicy.ASK, val shellEnabled: Boolean = true, val fileEditEnabled: Boolean = true, val sandboxMode: SandboxMode = SandboxMode.AUTO, val workspaceRoot: String? = null, val trustedPluginPublishers: Set<String> = emptySet(), val allowUnsignedPackages: Boolean = false, )
+cc.noharry.agent.appserver.core.SandboxMode | host | common | enum class SandboxMode(val strictness: Int)
+cc.noharry.agent.appserver.core.SessionPermissionPolicy | host | common | data class SessionPermissionPolicy( val approvalPolicy: ApprovalPolicy? = null, val workspaceId: String? = null, val allowedDomains: Set<String>? = null, val shellEnabled: Boolean? = null, val fileEditEnabled: Boolean? = null, )
+cc.noharry.agent.appserver.core.ToolPermissionContext | host | common | data class ToolPermissionContext( val toolName: String, val effectKind: RuntimeEffectKind = RuntimeEffectKind.UNKNOWN, val domain: String? = null, val requiresShell: Boolean = false, val requiresFileEdit: Boolean = false, val askBeforeAction: Boolean = false, val untrustedPackage: Boolean = false, val alreadyRememberedInSession: Boolean = false, val providerId: String? = null, val trustedAutoApprove: Boolean = false, )
+cc.noharry.agent.appserver.core.ToolPermissionDecision | host | common | sealed interface ToolPermissionDecision
+cc.noharry.agent.appserver.core.ToolPermissionDecision.Allow | host | common | data object Allow : ToolPermissionDecision
+cc.noharry.agent.appserver.core.ToolPermissionDecision.Deny | host | common | data class Deny(val code: String, val reason: String) : ToolPermissionDecision
+cc.noharry.agent.appserver.core.ToolPermissionDecision.RequireApproval | host | common | data class RequireApproval(val alwaysAsk: Boolean, val reason: String) : ToolPermissionDecision
+cc.noharry.agent.appserver.core.TurnPermissionPolicy | host | common | data class TurnPermissionPolicy(val approvalPolicy: ApprovalPolicy? = null, val interactive: Boolean = true, val isSubagent: Boolean = false)
+cc.noharry.agent.appserver.ios.IosKeychainException | host | ios | class IosKeychainException( val status: Int, message: String, cause: Throwable? = null, ) : RuntimeException(message, cause)
+cc.noharry.agent.appserver.ios.IosKeychainException.Companion | host | ios | companion object
+cc.noharry.agent.appserver.ios.IosKeychainException.Companion.ERR_SEC_MISSING_ENTITLEMENT | host | ios | const val ERR_SEC_MISSING_ENTITLEMENT: Int
+cc.noharry.agent.appserver.ios.IosKeychainException.Companion.ERR_SEC_NOT_AVAILABLE | host | ios | const val ERR_SEC_NOT_AVAILABLE: Int
+cc.noharry.agent.appserver.ios.IosKeychainException.isMissingEntitlement | host | ios | val isMissingEntitlement: Boolean get()
+cc.noharry.agent.appserver.ios.IosKeychainException.isUnavailableInEnvironment | host | ios | val isUnavailableInEnvironment: Boolean
+cc.noharry.agent.appserver.ios.IosKeychainStore | host | ios | class IosKeychainStore internal constructor( val service: String, val accessGroup: String? = null, private val allowMissingEntitlementFallback: Boolean = false, private val primaryBackend: IosKeychainBackend = SecurityFrameworkKeychainBackend, private val fallbackBackend: IosKeychainBackend = InMemoryKeychainBackend(), )
+cc.noharry.agent.appserver.ios.IosKeychainStore.constructor | host | ios | constructor( service: String, accessGroup: String? = null, allowMissingEntitlementFallback: Boolean = false, )
+cc.noharry.agent.appserver.ios.IosKeychainStore.contains | host | ios | fun contains(account: String): Boolean
+cc.noharry.agent.appserver.ios.IosKeychainStore.delete | host | ios | fun delete(account: String): Boolean
+cc.noharry.agent.appserver.ios.IosKeychainStore.deleteAll | host | ios | fun deleteAll(): Boolean
+cc.noharry.agent.appserver.ios.IosKeychainStore.get | host | ios | fun get(account: String): ByteArray?
+cc.noharry.agent.appserver.ios.IosKeychainStore.getString | host | ios | fun getString(account: String): String?
+cc.noharry.agent.appserver.ios.IosKeychainStore.isUsingFallback | host | ios | val isUsingFallback: Boolean
+cc.noharry.agent.appserver.ios.IosKeychainStore.put | host | ios | fun put(account: String, secret: ByteArray)
+cc.noharry.agent.appserver.ios.IosKeychainStore.putString | host | ios | fun putString(account: String, value: String)
+cc.noharry.agent.appserver.models.CoreModelsPlugin | host | common | object CoreModelsPlugin : AppServerPlugin
+cc.noharry.agent.appserver.models.CoreModelsPlugin.clientFactory | host | common | fun clientFactory(): WireModelClientFactory
+cc.noharry.agent.appserver.models.CoreModelsPlugin.officialEndpoints | host | common | fun officialEndpoints(): List<OfficialProviderEndpoint>
+cc.noharry.agent.appserver.models.ModelsPlugin | host | android | object ModelsPlugin : AppServerPlugin
+cc.noharry.agent.appserver.models.ModelsPlugin.clientFactory | host | android | fun clientFactory(): WireModelClientFactory
+cc.noharry.agent.appserver.models.ModelsPlugin.officialEndpoints | host | android | fun officialEndpoints(): List<OfficialProviderEndpoint>
+cc.noharry.agent.appserver.plugin.AppServerPlugin | host | common | interface AppServerPlugin
+cc.noharry.agent.appserver.plugin.AppServerPlugin.isSigned | host | common | val isSigned: Boolean get()
+cc.noharry.agent.appserver.plugin.AppServerPlugin.onShutdown | host | common | suspend fun onShutdown()
+cc.noharry.agent.appserver.plugin.AppServerPlugin.pluginId | host | common | val pluginId: String
+cc.noharry.agent.appserver.plugin.AppServerPlugin.register | host | common | suspend fun register(registrar: PluginRegistrar, runtimeBridge: PluginRuntimeBridge)
+cc.noharry.agent.appserver.plugin.AppServerPlugin.trustedPublisher | host | common | val trustedPublisher: String? get()
+cc.noharry.agent.appserver.plugin.HostTurnLifecycleHook | plugin | common | interface HostTurnLifecycleHook
+cc.noharry.agent.appserver.plugin.HostTurnLifecycleHook.afterTurn | plugin | common | suspend fun afterTurn(sessionId: SessionId, turnId: TurnId, status: TurnStatus)
+cc.noharry.agent.appserver.plugin.HostTurnLifecycleHook.beforeSessionDelete | plugin | common | suspend fun beforeSessionDelete(sessionId: SessionId)
+cc.noharry.agent.appserver.plugin.HostTurnLifecycleHook.beforeTurn | plugin | common | suspend fun beforeTurn(sessionId: SessionId, turnId: TurnId, interactive: Boolean)
+cc.noharry.agent.appserver.plugin.PluginRegistrar | plugin | common | interface PluginRegistrar
+cc.noharry.agent.appserver.plugin.PluginRegistrar.addCompletionHook | plugin | common | fun addCompletionHook(hook: CompletionHook)
+cc.noharry.agent.appserver.plugin.PluginRegistrar.addCompletionHookFactory | plugin | common | fun addCompletionHookFactory(factory: () -> CompletionHook)
+cc.noharry.agent.appserver.plugin.PluginRegistrar.addContextContributor | plugin | common | fun addContextContributor(contributor: ContextContributor)
+cc.noharry.agent.appserver.plugin.PluginRegistrar.addExtensionRoute | plugin | common | fun addExtensionRoute(route: ExtensionRoute)
+cc.noharry.agent.appserver.plugin.PluginRegistrar.addFeatureFlag | plugin | common | fun addFeatureFlag(feature: String)
+cc.noharry.agent.appserver.plugin.PluginRegistrar.addToolProvider | plugin | common | fun addToolProvider(provider: ToolProvider)
+cc.noharry.agent.appserver.plugin.PluginRegistrar.addTurnLifecycleHook | plugin | common | fun addTurnLifecycleHook(hook: HostTurnLifecycleHook)
+cc.noharry.agent.appserver.plugin.PluginRegistrar.setCompactionStrategy | plugin | common | fun setCompactionStrategy(strategy: CompactionStrategy)
+cc.noharry.agent.appserver.plugin.PluginRuntimeBridge | plugin | common | interface PluginRuntimeBridge
+cc.noharry.agent.appserver.plugin.PluginRuntimeBridge.contributeExtension | plugin | common | suspend fun contributeExtension(sessionId: SessionId, contribution: ExtensionContribution): CommitResult
+cc.noharry.agent.appserver.plugin.PluginRuntimeBridge.subagentChildBinding | plugin | common | suspend fun subagentChildBinding( parentSessionId: SessionId, parentTurnId: TurnId?, childSessionId: SessionId, childTurnId: TurnId, ): TurnExecutionBinding?
+cc.noharry.agent.appserver.plugin.PluginRuntimeBridge.subagentHost | plugin | common | val subagentHost: SubagentHost? get()
+cc.noharry.agent.appserver.rpc.ExtensionRoute | plugin | common | data class ExtensionRoute( val method: String, val ownerId: String, val requiresInteractive: Boolean = false, val handler: ExtensionRpcHandler, )
+cc.noharry.agent.appserver.rpc.ExtensionRpcContext | plugin | common | data class ExtensionRpcContext( val connectionId: String, val method: String, val ceiling: ConnectionCeiling, val focusedSessionId: String?, )
+cc.noharry.agent.appserver.rpc.ExtensionRpcHandler | plugin | common | fun interface ExtensionRpcHandler
+cc.noharry.agent.appserver.rpc.ExtensionRpcHandler.handle | plugin | common | suspend fun handle(params: JsonElement?, context: ExtensionRpcContext): JsonElement?

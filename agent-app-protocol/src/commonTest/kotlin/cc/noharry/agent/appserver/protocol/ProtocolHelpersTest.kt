@@ -125,13 +125,14 @@ class ProtocolHelpersTest {
         assertEquals("0.0%", ContextUsage(inputTokens = 0L, windowTokens = 1_000_000L).percentText)
 
         val html = "<h1>你好</h1>"
-        val item = ConversationItem.ToolCallItem(
-            id = 1L,
-            toolName = "write_file",
+        val item = SessionItemDto(
+            itemId = "1",
+            turnId = "t-1",
+            kind = "tool_call",
+            status = "COMPLETED",
+            tool = "write_file",
             argumentsJson = """{"content":"$html"}""",
-            resultJson = """{"ok":true,"path":"/scratch/demo.html"}""",
-            status = ToolCallStatus.DONE,
-            startedAt = 1L,
+            output = """{"ok":true,"path":"/scratch/demo.html"}""",
         )
         val preview = assertNotNull(item.toHtmlArtifactPreview())
         assertEquals(html.encodeToByteArray().size.toLong(), preview.bytes)

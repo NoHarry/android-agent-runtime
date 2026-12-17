@@ -1,0 +1,1353 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <cc.noharry:agent-store>
+final enum class cc.noharry.agent.store/DurabilityMode : kotlin/Enum<cc.noharry.agent.store/DurabilityMode> { // cc.noharry.agent.store/DurabilityMode|null[0]
+    enum entry BARRIER_SYNC // cc.noharry.agent.store/DurabilityMode.BARRIER_SYNC|null[0]
+    enum entry NO_SYNC // cc.noharry.agent.store/DurabilityMode.NO_SYNC|null[0]
+    enum entry STRICT_SYNC // cc.noharry.agent.store/DurabilityMode.STRICT_SYNC|null[0]
+
+    final val entries // cc.noharry.agent.store/DurabilityMode.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.store/DurabilityMode> // cc.noharry.agent.store/DurabilityMode.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.store/DurabilityMode // cc.noharry.agent.store/DurabilityMode.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.store/DurabilityMode> // cc.noharry.agent.store/DurabilityMode.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // cc.noharry.agent.store/DurabilityMode.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/DurabilityMode> // cc.noharry.agent.store/DurabilityMode.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // cc.noharry.agent.store/DurabilityMode.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+final enum class cc.noharry.agent.store/WorkStatus : kotlin/Enum<cc.noharry.agent.store/WorkStatus> { // cc.noharry.agent.store/WorkStatus|null[0]
+    enum entry CANCELLED // cc.noharry.agent.store/WorkStatus.CANCELLED|null[0]
+    enum entry CLAIMED // cc.noharry.agent.store/WorkStatus.CLAIMED|null[0]
+    enum entry COMPLETED // cc.noharry.agent.store/WorkStatus.COMPLETED|null[0]
+    enum entry CONSUMED // cc.noharry.agent.store/WorkStatus.CONSUMED|null[0]
+    enum entry PENDING // cc.noharry.agent.store/WorkStatus.PENDING|null[0]
+
+    final val entries // cc.noharry.agent.store/WorkStatus.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.store/WorkStatus> // cc.noharry.agent.store/WorkStatus.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.store/WorkStatus // cc.noharry.agent.store/WorkStatus.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.store/WorkStatus> // cc.noharry.agent.store/WorkStatus.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // cc.noharry.agent.store/WorkStatus.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkStatus> // cc.noharry.agent.store/WorkStatus.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // cc.noharry.agent.store/WorkStatus.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+abstract interface cc.noharry.agent.store/SessionStore { // cc.noharry.agent.store/SessionStore|null[0]
+    abstract suspend fun acquire(cc.noharry.agent.store/TreeId, kotlin/String? = ...): cc.noharry.agent.store/AcquireResult // cc.noharry.agent.store/SessionStore.acquire|acquire(cc.noharry.agent.store.TreeId;kotlin.String?){}[0]
+    abstract suspend fun close() // cc.noharry.agent.store/SessionStore.close|close(){}[0]
+    abstract suspend fun commit(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/SessionChange): cc.noharry.agent.store/CommitResult // cc.noharry.agent.store/SessionStore.commit|commit(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.SessionChange){}[0]
+    abstract suspend fun createTree(cc.noharry.agent.store/CreateTreeRequest): cc.noharry.agent.store/CreateTreeResult // cc.noharry.agent.store/SessionStore.createTree|createTree(cc.noharry.agent.store.CreateTreeRequest){}[0]
+    abstract suspend fun deleteTree(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/WriteAuthority? = ..., kotlin/Long = ...): cc.noharry.agent.store/DeleteTreeResult // cc.noharry.agent.store/SessionStore.deleteTree|deleteTree(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.WriteAuthority?;kotlin.Long){}[0]
+    abstract suspend fun getSummary(cc.noharry.agent.session/SessionId, kotlin/Boolean = ...): cc.noharry.agent.store/SessionSummaryRecord? // cc.noharry.agent.store/SessionStore.getSummary|getSummary(cc.noharry.agent.session.SessionId;kotlin.Boolean){}[0]
+    abstract suspend fun listPendingWork(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId? = ...): kotlin.collections/List<cc.noharry.agent.store/WorkItem> // cc.noharry.agent.store/SessionStore.listPendingWork|listPendingWork(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId?){}[0]
+    abstract suspend fun listSessions(cc.noharry.agent.store/SessionQuery = ...): cc.noharry.agent.store/SessionPage // cc.noharry.agent.store/SessionStore.listSessions|listSessions(cc.noharry.agent.store.SessionQuery){}[0]
+    abstract suspend fun loadEvents(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/Long = ..., cc.noharry.agent.session/TurnId? = ..., kotlin/Int? = ...): kotlin.collections/List<cc.noharry.agent.store/StoredEvent> // cc.noharry.agent.store/SessionStore.loadEvents|loadEvents(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.Long;cc.noharry.agent.session.TurnId?;kotlin.Int?){}[0]
+    abstract suspend fun readEvent(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/Long): cc.noharry.agent.store/StoredEvent? // cc.noharry.agent.store/SessionStore.readEvent|readEvent(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.Long){}[0]
+    abstract suspend fun readObject(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, cc.noharry.agent.store/ObjectId): kotlin/ByteArray? // cc.noharry.agent.store/SessionStore.readObject|readObject(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;cc.noharry.agent.store.ObjectId){}[0]
+    abstract suspend fun receipt(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/OperationId): cc.noharry.agent.store/OperationReceipt? // cc.noharry.agent.store/SessionStore.receipt|receipt(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.OperationId){}[0]
+    abstract suspend fun stageObjectChunk(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/WriteAuthority, cc.noharry.agent.store/StreamId, cc.noharry.agent.store/ObjectId, kotlin/Int, kotlin/ByteArray): cc.noharry.agent.store/StageChunkResult // cc.noharry.agent.store/SessionStore.stageObjectChunk|stageObjectChunk(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.WriteAuthority;cc.noharry.agent.store.StreamId;cc.noharry.agent.store.ObjectId;kotlin.Int;kotlin.ByteArray){}[0]
+}
+
+abstract interface cc.noharry.agent.store/TreeLease { // cc.noharry.agent.store/TreeLease|null[0]
+    abstract val epoch // cc.noharry.agent.store/TreeLease.epoch|{}epoch[0]
+        abstract fun <get-epoch>(): kotlin/Long // cc.noharry.agent.store/TreeLease.epoch.<get-epoch>|<get-epoch>(){}[0]
+    abstract val treeId // cc.noharry.agent.store/TreeLease.treeId|{}treeId[0]
+        abstract fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/TreeLease.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    abstract suspend fun release() // cc.noharry.agent.store/TreeLease.release|release(){}[0]
+}
+
+sealed interface cc.noharry.agent.store/AcquireResult { // cc.noharry.agent.store/AcquireResult|null[0]
+    final class Acquired : cc.noharry.agent.store/AcquireResult { // cc.noharry.agent.store/AcquireResult.Acquired|null[0]
+        constructor <init>(cc.noharry.agent.store/TreeLease) // cc.noharry.agent.store/AcquireResult.Acquired.<init>|<init>(cc.noharry.agent.store.TreeLease){}[0]
+
+        final val lease // cc.noharry.agent.store/AcquireResult.Acquired.lease|{}lease[0]
+            final fun <get-lease>(): cc.noharry.agent.store/TreeLease // cc.noharry.agent.store/AcquireResult.Acquired.lease.<get-lease>|<get-lease>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/TreeLease // cc.noharry.agent.store/AcquireResult.Acquired.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.store/TreeLease = ...): cc.noharry.agent.store/AcquireResult.Acquired // cc.noharry.agent.store/AcquireResult.Acquired.copy|copy(cc.noharry.agent.store.TreeLease){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/AcquireResult.Acquired.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/AcquireResult.Acquired.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/AcquireResult.Acquired.toString|toString(){}[0]
+    }
+
+    final class Busy : cc.noharry.agent.store/AcquireResult { // cc.noharry.agent.store/AcquireResult.Busy|null[0]
+        constructor <init>(kotlin/String? = ...) // cc.noharry.agent.store/AcquireResult.Busy.<init>|<init>(kotlin.String?){}[0]
+
+        final val holderHint // cc.noharry.agent.store/AcquireResult.Busy.holderHint|{}holderHint[0]
+            final fun <get-holderHint>(): kotlin/String? // cc.noharry.agent.store/AcquireResult.Busy.holderHint.<get-holderHint>|<get-holderHint>(){}[0]
+
+        final fun component1(): kotlin/String? // cc.noharry.agent.store/AcquireResult.Busy.component1|component1(){}[0]
+        final fun copy(kotlin/String? = ...): cc.noharry.agent.store/AcquireResult.Busy // cc.noharry.agent.store/AcquireResult.Busy.copy|copy(kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/AcquireResult.Busy.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/AcquireResult.Busy.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/AcquireResult.Busy.toString|toString(){}[0]
+    }
+
+    final class Corrupt : cc.noharry.agent.store/AcquireResult { // cc.noharry.agent.store/AcquireResult.Corrupt|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.store/AcquireResult.Corrupt.<init>|<init>(kotlin.String){}[0]
+
+        final val reason // cc.noharry.agent.store/AcquireResult.Corrupt.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // cc.noharry.agent.store/AcquireResult.Corrupt.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.store/AcquireResult.Corrupt.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.store/AcquireResult.Corrupt // cc.noharry.agent.store/AcquireResult.Corrupt.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/AcquireResult.Corrupt.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/AcquireResult.Corrupt.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/AcquireResult.Corrupt.toString|toString(){}[0]
+    }
+
+    final object Deleted : cc.noharry.agent.store/AcquireResult { // cc.noharry.agent.store/AcquireResult.Deleted|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/AcquireResult.Deleted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/AcquireResult.Deleted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/AcquireResult.Deleted.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.store/CommitResult { // cc.noharry.agent.store/CommitResult|null[0]
+    final class Committed : cc.noharry.agent.store/CommitResult { // cc.noharry.agent.store/CommitResult.Committed|null[0]
+        constructor <init>(kotlin/Long, kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long>, cc.noharry.agent.store/OperationReceipt) // cc.noharry.agent.store/CommitResult.Committed.<init>|<init>(kotlin.Long;kotlin.collections.Map<cc.noharry.agent.store.StreamId,kotlin.Long>;cc.noharry.agent.store.OperationReceipt){}[0]
+
+        final val assignedSeqs // cc.noharry.agent.store/CommitResult.Committed.assignedSeqs|{}assignedSeqs[0]
+            final fun <get-assignedSeqs>(): kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> // cc.noharry.agent.store/CommitResult.Committed.assignedSeqs.<get-assignedSeqs>|<get-assignedSeqs>(){}[0]
+        final val receipt // cc.noharry.agent.store/CommitResult.Committed.receipt|{}receipt[0]
+            final fun <get-receipt>(): cc.noharry.agent.store/OperationReceipt // cc.noharry.agent.store/CommitResult.Committed.receipt.<get-receipt>|<get-receipt>(){}[0]
+        final val treeRevision // cc.noharry.agent.store/CommitResult.Committed.treeRevision|{}treeRevision[0]
+            final fun <get-treeRevision>(): kotlin/Long // cc.noharry.agent.store/CommitResult.Committed.treeRevision.<get-treeRevision>|<get-treeRevision>(){}[0]
+
+        final fun component1(): kotlin/Long // cc.noharry.agent.store/CommitResult.Committed.component1|component1(){}[0]
+        final fun component2(): kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> // cc.noharry.agent.store/CommitResult.Committed.component2|component2(){}[0]
+        final fun component3(): cc.noharry.agent.store/OperationReceipt // cc.noharry.agent.store/CommitResult.Committed.component3|component3(){}[0]
+        final fun copy(kotlin/Long = ..., kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> = ..., cc.noharry.agent.store/OperationReceipt = ...): cc.noharry.agent.store/CommitResult.Committed // cc.noharry.agent.store/CommitResult.Committed.copy|copy(kotlin.Long;kotlin.collections.Map<cc.noharry.agent.store.StreamId,kotlin.Long>;cc.noharry.agent.store.OperationReceipt){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CommitResult.Committed.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CommitResult.Committed.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CommitResult.Committed.toString|toString(){}[0]
+    }
+
+    final class Conflict : cc.noharry.agent.store/CommitResult { // cc.noharry.agent.store/CommitResult.Conflict|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.store/CommitResult.Conflict.<init>|<init>(kotlin.String){}[0]
+
+        final val reason // cc.noharry.agent.store/CommitResult.Conflict.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // cc.noharry.agent.store/CommitResult.Conflict.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.store/CommitResult.Conflict.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.store/CommitResult.Conflict // cc.noharry.agent.store/CommitResult.Conflict.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CommitResult.Conflict.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CommitResult.Conflict.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CommitResult.Conflict.toString|toString(){}[0]
+    }
+
+    final class Corrupt : cc.noharry.agent.store/CommitResult { // cc.noharry.agent.store/CommitResult.Corrupt|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.store/CommitResult.Corrupt.<init>|<init>(kotlin.String){}[0]
+
+        final val reason // cc.noharry.agent.store/CommitResult.Corrupt.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // cc.noharry.agent.store/CommitResult.Corrupt.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.store/CommitResult.Corrupt.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.store/CommitResult.Corrupt // cc.noharry.agent.store/CommitResult.Corrupt.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CommitResult.Corrupt.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CommitResult.Corrupt.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CommitResult.Corrupt.toString|toString(){}[0]
+    }
+
+    final class Duplicate : cc.noharry.agent.store/CommitResult { // cc.noharry.agent.store/CommitResult.Duplicate|null[0]
+        constructor <init>(cc.noharry.agent.store/OperationReceipt) // cc.noharry.agent.store/CommitResult.Duplicate.<init>|<init>(cc.noharry.agent.store.OperationReceipt){}[0]
+
+        final val receipt // cc.noharry.agent.store/CommitResult.Duplicate.receipt|{}receipt[0]
+            final fun <get-receipt>(): cc.noharry.agent.store/OperationReceipt // cc.noharry.agent.store/CommitResult.Duplicate.receipt.<get-receipt>|<get-receipt>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/OperationReceipt // cc.noharry.agent.store/CommitResult.Duplicate.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.store/OperationReceipt = ...): cc.noharry.agent.store/CommitResult.Duplicate // cc.noharry.agent.store/CommitResult.Duplicate.copy|copy(cc.noharry.agent.store.OperationReceipt){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CommitResult.Duplicate.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CommitResult.Duplicate.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CommitResult.Duplicate.toString|toString(){}[0]
+    }
+
+    final class StaleEpoch : cc.noharry.agent.store/CommitResult { // cc.noharry.agent.store/CommitResult.StaleEpoch|null[0]
+        constructor <init>(kotlin/Long) // cc.noharry.agent.store/CommitResult.StaleEpoch.<init>|<init>(kotlin.Long){}[0]
+
+        final val currentEpoch // cc.noharry.agent.store/CommitResult.StaleEpoch.currentEpoch|{}currentEpoch[0]
+            final fun <get-currentEpoch>(): kotlin/Long // cc.noharry.agent.store/CommitResult.StaleEpoch.currentEpoch.<get-currentEpoch>|<get-currentEpoch>(){}[0]
+
+        final fun component1(): kotlin/Long // cc.noharry.agent.store/CommitResult.StaleEpoch.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): cc.noharry.agent.store/CommitResult.StaleEpoch // cc.noharry.agent.store/CommitResult.StaleEpoch.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CommitResult.StaleEpoch.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CommitResult.StaleEpoch.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CommitResult.StaleEpoch.toString|toString(){}[0]
+    }
+
+    final object StoreBusy : cc.noharry.agent.store/CommitResult { // cc.noharry.agent.store/CommitResult.StoreBusy|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CommitResult.StoreBusy.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CommitResult.StoreBusy.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CommitResult.StoreBusy.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.store/CreateTreeResult { // cc.noharry.agent.store/CreateTreeResult|null[0]
+    final class AlreadyExists : cc.noharry.agent.store/CreateTreeResult { // cc.noharry.agent.store/CreateTreeResult.AlreadyExists|null[0]
+        constructor <init>(cc.noharry.agent.store/TreeId) // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.<init>|<init>(cc.noharry.agent.store.TreeId){}[0]
+
+        final val treeId // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.treeId|{}treeId[0]
+            final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.store/TreeId = ...): cc.noharry.agent.store/CreateTreeResult.AlreadyExists // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.copy|copy(cc.noharry.agent.store.TreeId){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CreateTreeResult.AlreadyExists.toString|toString(){}[0]
+    }
+
+    final class Conflict : cc.noharry.agent.store/CreateTreeResult { // cc.noharry.agent.store/CreateTreeResult.Conflict|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.store/CreateTreeResult.Conflict.<init>|<init>(kotlin.String){}[0]
+
+        final val reason // cc.noharry.agent.store/CreateTreeResult.Conflict.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // cc.noharry.agent.store/CreateTreeResult.Conflict.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.store/CreateTreeResult.Conflict.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.store/CreateTreeResult.Conflict // cc.noharry.agent.store/CreateTreeResult.Conflict.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CreateTreeResult.Conflict.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CreateTreeResult.Conflict.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CreateTreeResult.Conflict.toString|toString(){}[0]
+    }
+
+    final class Created : cc.noharry.agent.store/CreateTreeResult { // cc.noharry.agent.store/CreateTreeResult.Created|null[0]
+        constructor <init>(cc.noharry.agent.store/SessionSummaryRecord) // cc.noharry.agent.store/CreateTreeResult.Created.<init>|<init>(cc.noharry.agent.store.SessionSummaryRecord){}[0]
+
+        final val summary // cc.noharry.agent.store/CreateTreeResult.Created.summary|{}summary[0]
+            final fun <get-summary>(): cc.noharry.agent.store/SessionSummaryRecord // cc.noharry.agent.store/CreateTreeResult.Created.summary.<get-summary>|<get-summary>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/SessionSummaryRecord // cc.noharry.agent.store/CreateTreeResult.Created.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.store/SessionSummaryRecord = ...): cc.noharry.agent.store/CreateTreeResult.Created // cc.noharry.agent.store/CreateTreeResult.Created.copy|copy(cc.noharry.agent.store.SessionSummaryRecord){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CreateTreeResult.Created.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CreateTreeResult.Created.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CreateTreeResult.Created.toString|toString(){}[0]
+    }
+
+    final class Tombstoned : cc.noharry.agent.store/CreateTreeResult { // cc.noharry.agent.store/CreateTreeResult.Tombstoned|null[0]
+        constructor <init>(cc.noharry.agent.store/TreeId) // cc.noharry.agent.store/CreateTreeResult.Tombstoned.<init>|<init>(cc.noharry.agent.store.TreeId){}[0]
+
+        final val treeId // cc.noharry.agent.store/CreateTreeResult.Tombstoned.treeId|{}treeId[0]
+            final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/CreateTreeResult.Tombstoned.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/CreateTreeResult.Tombstoned.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.store/TreeId = ...): cc.noharry.agent.store/CreateTreeResult.Tombstoned // cc.noharry.agent.store/CreateTreeResult.Tombstoned.copy|copy(cc.noharry.agent.store.TreeId){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CreateTreeResult.Tombstoned.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CreateTreeResult.Tombstoned.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/CreateTreeResult.Tombstoned.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.store/DeleteTreeResult { // cc.noharry.agent.store/DeleteTreeResult|null[0]
+    final class Busy : cc.noharry.agent.store/DeleteTreeResult { // cc.noharry.agent.store/DeleteTreeResult.Busy|null[0]
+        constructor <init>(kotlin/String? = ...) // cc.noharry.agent.store/DeleteTreeResult.Busy.<init>|<init>(kotlin.String?){}[0]
+
+        final val holderHint // cc.noharry.agent.store/DeleteTreeResult.Busy.holderHint|{}holderHint[0]
+            final fun <get-holderHint>(): kotlin/String? // cc.noharry.agent.store/DeleteTreeResult.Busy.holderHint.<get-holderHint>|<get-holderHint>(){}[0]
+
+        final fun component1(): kotlin/String? // cc.noharry.agent.store/DeleteTreeResult.Busy.component1|component1(){}[0]
+        final fun copy(kotlin/String? = ...): cc.noharry.agent.store/DeleteTreeResult.Busy // cc.noharry.agent.store/DeleteTreeResult.Busy.copy|copy(kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/DeleteTreeResult.Busy.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/DeleteTreeResult.Busy.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/DeleteTreeResult.Busy.toString|toString(){}[0]
+    }
+
+    final class Deleted : cc.noharry.agent.store/DeleteTreeResult { // cc.noharry.agent.store/DeleteTreeResult.Deleted|null[0]
+        constructor <init>(cc.noharry.agent.store/TreeId) // cc.noharry.agent.store/DeleteTreeResult.Deleted.<init>|<init>(cc.noharry.agent.store.TreeId){}[0]
+
+        final val treeId // cc.noharry.agent.store/DeleteTreeResult.Deleted.treeId|{}treeId[0]
+            final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/DeleteTreeResult.Deleted.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/DeleteTreeResult.Deleted.component1|component1(){}[0]
+        final fun copy(cc.noharry.agent.store/TreeId = ...): cc.noharry.agent.store/DeleteTreeResult.Deleted // cc.noharry.agent.store/DeleteTreeResult.Deleted.copy|copy(cc.noharry.agent.store.TreeId){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/DeleteTreeResult.Deleted.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/DeleteTreeResult.Deleted.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/DeleteTreeResult.Deleted.toString|toString(){}[0]
+    }
+
+    final class StaleEpoch : cc.noharry.agent.store/DeleteTreeResult { // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch|null[0]
+        constructor <init>(kotlin/Long) // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.<init>|<init>(kotlin.Long){}[0]
+
+        final val currentEpoch // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.currentEpoch|{}currentEpoch[0]
+            final fun <get-currentEpoch>(): kotlin/Long // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.currentEpoch.<get-currentEpoch>|<get-currentEpoch>(){}[0]
+
+        final fun component1(): kotlin/Long // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): cc.noharry.agent.store/DeleteTreeResult.StaleEpoch // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/DeleteTreeResult.StaleEpoch.toString|toString(){}[0]
+    }
+
+    final object NotFound : cc.noharry.agent.store/DeleteTreeResult { // cc.noharry.agent.store/DeleteTreeResult.NotFound|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/DeleteTreeResult.NotFound.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/DeleteTreeResult.NotFound.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/DeleteTreeResult.NotFound.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.store/PendingObject { // cc.noharry.agent.store/PendingObject|null[0]
+    abstract val expectedSha256 // cc.noharry.agent.store/PendingObject.expectedSha256|{}expectedSha256[0]
+        abstract fun <get-expectedSha256>(): kotlin/String? // cc.noharry.agent.store/PendingObject.expectedSha256.<get-expectedSha256>|<get-expectedSha256>(){}[0]
+    abstract val mediaType // cc.noharry.agent.store/PendingObject.mediaType|{}mediaType[0]
+        abstract fun <get-mediaType>(): kotlin/String // cc.noharry.agent.store/PendingObject.mediaType.<get-mediaType>|<get-mediaType>(){}[0]
+    abstract val objectId // cc.noharry.agent.store/PendingObject.objectId|{}objectId[0]
+        abstract fun <get-objectId>(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/PendingObject.objectId.<get-objectId>|<get-objectId>(){}[0]
+    abstract val streamId // cc.noharry.agent.store/PendingObject.streamId|{}streamId[0]
+        abstract fun <get-streamId>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/PendingObject.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+    final class Inline : cc.noharry.agent.store/PendingObject { // cc.noharry.agent.store/PendingObject.Inline|null[0]
+        constructor <init>(cc.noharry.agent.store/ObjectId, cc.noharry.agent.store/StreamId, kotlin/String, kotlin/ByteArray, kotlin/String? = ...) // cc.noharry.agent.store/PendingObject.Inline.<init>|<init>(cc.noharry.agent.store.ObjectId;cc.noharry.agent.store.StreamId;kotlin.String;kotlin.ByteArray;kotlin.String?){}[0]
+
+        final val bytes // cc.noharry.agent.store/PendingObject.Inline.bytes|{}bytes[0]
+            final fun <get-bytes>(): kotlin/ByteArray // cc.noharry.agent.store/PendingObject.Inline.bytes.<get-bytes>|<get-bytes>(){}[0]
+        final val expectedSha256 // cc.noharry.agent.store/PendingObject.Inline.expectedSha256|{}expectedSha256[0]
+            final fun <get-expectedSha256>(): kotlin/String? // cc.noharry.agent.store/PendingObject.Inline.expectedSha256.<get-expectedSha256>|<get-expectedSha256>(){}[0]
+        final val mediaType // cc.noharry.agent.store/PendingObject.Inline.mediaType|{}mediaType[0]
+            final fun <get-mediaType>(): kotlin/String // cc.noharry.agent.store/PendingObject.Inline.mediaType.<get-mediaType>|<get-mediaType>(){}[0]
+        final val objectId // cc.noharry.agent.store/PendingObject.Inline.objectId|{}objectId[0]
+            final fun <get-objectId>(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/PendingObject.Inline.objectId.<get-objectId>|<get-objectId>(){}[0]
+        final val streamId // cc.noharry.agent.store/PendingObject.Inline.streamId|{}streamId[0]
+            final fun <get-streamId>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/PendingObject.Inline.streamId.<get-streamId>|<get-streamId>(){}[0]
+
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/PendingObject.Inline.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/PendingObject.Inline.hashCode|hashCode(){}[0]
+    }
+
+    final class Staged : cc.noharry.agent.store/PendingObject { // cc.noharry.agent.store/PendingObject.Staged|null[0]
+        constructor <init>(cc.noharry.agent.store/ObjectId, cc.noharry.agent.store/StreamId, kotlin/String, kotlin/Long, kotlin/String? = ...) // cc.noharry.agent.store/PendingObject.Staged.<init>|<init>(cc.noharry.agent.store.ObjectId;cc.noharry.agent.store.StreamId;kotlin.String;kotlin.Long;kotlin.String?){}[0]
+
+        final val expectedSha256 // cc.noharry.agent.store/PendingObject.Staged.expectedSha256|{}expectedSha256[0]
+            final fun <get-expectedSha256>(): kotlin/String? // cc.noharry.agent.store/PendingObject.Staged.expectedSha256.<get-expectedSha256>|<get-expectedSha256>(){}[0]
+        final val mediaType // cc.noharry.agent.store/PendingObject.Staged.mediaType|{}mediaType[0]
+            final fun <get-mediaType>(): kotlin/String // cc.noharry.agent.store/PendingObject.Staged.mediaType.<get-mediaType>|<get-mediaType>(){}[0]
+        final val objectId // cc.noharry.agent.store/PendingObject.Staged.objectId|{}objectId[0]
+            final fun <get-objectId>(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/PendingObject.Staged.objectId.<get-objectId>|<get-objectId>(){}[0]
+        final val streamId // cc.noharry.agent.store/PendingObject.Staged.streamId|{}streamId[0]
+            final fun <get-streamId>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/PendingObject.Staged.streamId.<get-streamId>|<get-streamId>(){}[0]
+        final val totalLength // cc.noharry.agent.store/PendingObject.Staged.totalLength|{}totalLength[0]
+            final fun <get-totalLength>(): kotlin/Long // cc.noharry.agent.store/PendingObject.Staged.totalLength.<get-totalLength>|<get-totalLength>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/PendingObject.Staged.component1|component1(){}[0]
+        final fun component2(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/PendingObject.Staged.component2|component2(){}[0]
+        final fun component3(): kotlin/String // cc.noharry.agent.store/PendingObject.Staged.component3|component3(){}[0]
+        final fun component4(): kotlin/Long // cc.noharry.agent.store/PendingObject.Staged.component4|component4(){}[0]
+        final fun component5(): kotlin/String? // cc.noharry.agent.store/PendingObject.Staged.component5|component5(){}[0]
+        final fun copy(cc.noharry.agent.store/ObjectId = ..., cc.noharry.agent.store/StreamId = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/String? = ...): cc.noharry.agent.store/PendingObject.Staged // cc.noharry.agent.store/PendingObject.Staged.copy|copy(cc.noharry.agent.store.ObjectId;cc.noharry.agent.store.StreamId;kotlin.String;kotlin.Long;kotlin.String?){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/PendingObject.Staged.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/PendingObject.Staged.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/PendingObject.Staged.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.store/StageChunkResult { // cc.noharry.agent.store/StageChunkResult|null[0]
+    final class Conflict : cc.noharry.agent.store/StageChunkResult { // cc.noharry.agent.store/StageChunkResult.Conflict|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.store/StageChunkResult.Conflict.<init>|<init>(kotlin.String){}[0]
+
+        final val reason // cc.noharry.agent.store/StageChunkResult.Conflict.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // cc.noharry.agent.store/StageChunkResult.Conflict.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.store/StageChunkResult.Conflict.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.store/StageChunkResult.Conflict // cc.noharry.agent.store/StageChunkResult.Conflict.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/StageChunkResult.Conflict.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.Conflict.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/StageChunkResult.Conflict.toString|toString(){}[0]
+    }
+
+    final class Corrupt : cc.noharry.agent.store/StageChunkResult { // cc.noharry.agent.store/StageChunkResult.Corrupt|null[0]
+        constructor <init>(kotlin/String) // cc.noharry.agent.store/StageChunkResult.Corrupt.<init>|<init>(kotlin.String){}[0]
+
+        final val reason // cc.noharry.agent.store/StageChunkResult.Corrupt.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String // cc.noharry.agent.store/StageChunkResult.Corrupt.reason.<get-reason>|<get-reason>(){}[0]
+
+        final fun component1(): kotlin/String // cc.noharry.agent.store/StageChunkResult.Corrupt.component1|component1(){}[0]
+        final fun copy(kotlin/String = ...): cc.noharry.agent.store/StageChunkResult.Corrupt // cc.noharry.agent.store/StageChunkResult.Corrupt.copy|copy(kotlin.String){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/StageChunkResult.Corrupt.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.Corrupt.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/StageChunkResult.Corrupt.toString|toString(){}[0]
+    }
+
+    final class Staged : cc.noharry.agent.store/StageChunkResult { // cc.noharry.agent.store/StageChunkResult.Staged|null[0]
+        constructor <init>(cc.noharry.agent.store/ObjectId, kotlin/Int, kotlin/Int) // cc.noharry.agent.store/StageChunkResult.Staged.<init>|<init>(cc.noharry.agent.store.ObjectId;kotlin.Int;kotlin.Int){}[0]
+
+        final val byteCount // cc.noharry.agent.store/StageChunkResult.Staged.byteCount|{}byteCount[0]
+            final fun <get-byteCount>(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.Staged.byteCount.<get-byteCount>|<get-byteCount>(){}[0]
+        final val chunkIndex // cc.noharry.agent.store/StageChunkResult.Staged.chunkIndex|{}chunkIndex[0]
+            final fun <get-chunkIndex>(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.Staged.chunkIndex.<get-chunkIndex>|<get-chunkIndex>(){}[0]
+        final val objectId // cc.noharry.agent.store/StageChunkResult.Staged.objectId|{}objectId[0]
+            final fun <get-objectId>(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/StageChunkResult.Staged.objectId.<get-objectId>|<get-objectId>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/StageChunkResult.Staged.component1|component1(){}[0]
+        final fun component2(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.Staged.component2|component2(){}[0]
+        final fun component3(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.Staged.component3|component3(){}[0]
+        final fun copy(cc.noharry.agent.store/ObjectId = ..., kotlin/Int = ..., kotlin/Int = ...): cc.noharry.agent.store/StageChunkResult.Staged // cc.noharry.agent.store/StageChunkResult.Staged.copy|copy(cc.noharry.agent.store.ObjectId;kotlin.Int;kotlin.Int){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/StageChunkResult.Staged.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.Staged.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/StageChunkResult.Staged.toString|toString(){}[0]
+    }
+
+    final class StaleEpoch : cc.noharry.agent.store/StageChunkResult { // cc.noharry.agent.store/StageChunkResult.StaleEpoch|null[0]
+        constructor <init>(kotlin/Long) // cc.noharry.agent.store/StageChunkResult.StaleEpoch.<init>|<init>(kotlin.Long){}[0]
+
+        final val currentEpoch // cc.noharry.agent.store/StageChunkResult.StaleEpoch.currentEpoch|{}currentEpoch[0]
+            final fun <get-currentEpoch>(): kotlin/Long // cc.noharry.agent.store/StageChunkResult.StaleEpoch.currentEpoch.<get-currentEpoch>|<get-currentEpoch>(){}[0]
+
+        final fun component1(): kotlin/Long // cc.noharry.agent.store/StageChunkResult.StaleEpoch.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): cc.noharry.agent.store/StageChunkResult.StaleEpoch // cc.noharry.agent.store/StageChunkResult.StaleEpoch.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/StageChunkResult.StaleEpoch.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/StageChunkResult.StaleEpoch.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/StageChunkResult.StaleEpoch.toString|toString(){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.store/WorkChange { // cc.noharry.agent.store/WorkChange|null[0]
+    abstract val deliveryId // cc.noharry.agent.store/WorkChange.deliveryId|{}deliveryId[0]
+        abstract fun <get-deliveryId>(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.deliveryId.<get-deliveryId>|<get-deliveryId>(){}[0]
+    abstract val recordedAtEpochMillis // cc.noharry.agent.store/WorkChange.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+        abstract fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkChange.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+
+    final class Cancel : cc.noharry.agent.store/WorkChange { // cc.noharry.agent.store/WorkChange.Cancel|null[0]
+        constructor <init>(cc.noharry.agent.store/DeliveryId, kotlin/String? = ..., kotlin/Long) // cc.noharry.agent.store/WorkChange.Cancel.<init>|<init>(cc.noharry.agent.store.DeliveryId;kotlin.String?;kotlin.Long){}[0]
+
+        final val deliveryId // cc.noharry.agent.store/WorkChange.Cancel.deliveryId|{}deliveryId[0]
+            final fun <get-deliveryId>(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Cancel.deliveryId.<get-deliveryId>|<get-deliveryId>(){}[0]
+        final val reason // cc.noharry.agent.store/WorkChange.Cancel.reason|{}reason[0]
+            final fun <get-reason>(): kotlin/String? // cc.noharry.agent.store/WorkChange.Cancel.reason.<get-reason>|<get-reason>(){}[0]
+        final val recordedAtEpochMillis // cc.noharry.agent.store/WorkChange.Cancel.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+            final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkChange.Cancel.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Cancel.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // cc.noharry.agent.store/WorkChange.Cancel.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // cc.noharry.agent.store/WorkChange.Cancel.component3|component3(){}[0]
+        final fun copy(cc.noharry.agent.store/DeliveryId = ..., kotlin/String? = ..., kotlin/Long = ...): cc.noharry.agent.store/WorkChange.Cancel // cc.noharry.agent.store/WorkChange.Cancel.copy|copy(cc.noharry.agent.store.DeliveryId;kotlin.String?;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WorkChange.Cancel.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WorkChange.Cancel.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WorkChange.Cancel.toString|toString(){}[0]
+
+        final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/WorkChange.Cancel> { // cc.noharry.agent.store/WorkChange.Cancel.$serializer|null[0]
+            final val descriptor // cc.noharry.agent.store/WorkChange.Cancel.$serializer.descriptor|{}descriptor[0]
+                final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/WorkChange.Cancel.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+            final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/WorkChange.Cancel.$serializer.childSerializers|childSerializers(){}[0]
+            final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/WorkChange.Cancel // cc.noharry.agent.store/WorkChange.Cancel.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+            final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/WorkChange.Cancel) // cc.noharry.agent.store/WorkChange.Cancel.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.WorkChange.Cancel){}[0]
+        }
+
+        final object Companion { // cc.noharry.agent.store/WorkChange.Cancel.Companion|null[0]
+            final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkChange.Cancel> // cc.noharry.agent.store/WorkChange.Cancel.Companion.serializer|serializer(){}[0]
+        }
+    }
+
+    final class Claim : cc.noharry.agent.store/WorkChange { // cc.noharry.agent.store/WorkChange.Claim|null[0]
+        constructor <init>(cc.noharry.agent.store/DeliveryId, kotlin/String, kotlin/String, kotlin/Long) // cc.noharry.agent.store/WorkChange.Claim.<init>|<init>(cc.noharry.agent.store.DeliveryId;kotlin.String;kotlin.String;kotlin.Long){}[0]
+
+        final val claimToken // cc.noharry.agent.store/WorkChange.Claim.claimToken|{}claimToken[0]
+            final fun <get-claimToken>(): kotlin/String // cc.noharry.agent.store/WorkChange.Claim.claimToken.<get-claimToken>|<get-claimToken>(){}[0]
+        final val claimedBy // cc.noharry.agent.store/WorkChange.Claim.claimedBy|{}claimedBy[0]
+            final fun <get-claimedBy>(): kotlin/String // cc.noharry.agent.store/WorkChange.Claim.claimedBy.<get-claimedBy>|<get-claimedBy>(){}[0]
+        final val deliveryId // cc.noharry.agent.store/WorkChange.Claim.deliveryId|{}deliveryId[0]
+            final fun <get-deliveryId>(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Claim.deliveryId.<get-deliveryId>|<get-deliveryId>(){}[0]
+        final val recordedAtEpochMillis // cc.noharry.agent.store/WorkChange.Claim.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+            final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkChange.Claim.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Claim.component1|component1(){}[0]
+        final fun component2(): kotlin/String // cc.noharry.agent.store/WorkChange.Claim.component2|component2(){}[0]
+        final fun component3(): kotlin/String // cc.noharry.agent.store/WorkChange.Claim.component3|component3(){}[0]
+        final fun component4(): kotlin/Long // cc.noharry.agent.store/WorkChange.Claim.component4|component4(){}[0]
+        final fun copy(cc.noharry.agent.store/DeliveryId = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long = ...): cc.noharry.agent.store/WorkChange.Claim // cc.noharry.agent.store/WorkChange.Claim.copy|copy(cc.noharry.agent.store.DeliveryId;kotlin.String;kotlin.String;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WorkChange.Claim.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WorkChange.Claim.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WorkChange.Claim.toString|toString(){}[0]
+
+        final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/WorkChange.Claim> { // cc.noharry.agent.store/WorkChange.Claim.$serializer|null[0]
+            final val descriptor // cc.noharry.agent.store/WorkChange.Claim.$serializer.descriptor|{}descriptor[0]
+                final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/WorkChange.Claim.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+            final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/WorkChange.Claim.$serializer.childSerializers|childSerializers(){}[0]
+            final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/WorkChange.Claim // cc.noharry.agent.store/WorkChange.Claim.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+            final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/WorkChange.Claim) // cc.noharry.agent.store/WorkChange.Claim.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.WorkChange.Claim){}[0]
+        }
+
+        final object Companion { // cc.noharry.agent.store/WorkChange.Claim.Companion|null[0]
+            final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkChange.Claim> // cc.noharry.agent.store/WorkChange.Claim.Companion.serializer|serializer(){}[0]
+        }
+    }
+
+    final class Complete : cc.noharry.agent.store/WorkChange { // cc.noharry.agent.store/WorkChange.Complete|null[0]
+        constructor <init>(cc.noharry.agent.store/DeliveryId, kotlin/String? = ..., kotlin/Long) // cc.noharry.agent.store/WorkChange.Complete.<init>|<init>(cc.noharry.agent.store.DeliveryId;kotlin.String?;kotlin.Long){}[0]
+
+        final val claimToken // cc.noharry.agent.store/WorkChange.Complete.claimToken|{}claimToken[0]
+            final fun <get-claimToken>(): kotlin/String? // cc.noharry.agent.store/WorkChange.Complete.claimToken.<get-claimToken>|<get-claimToken>(){}[0]
+        final val deliveryId // cc.noharry.agent.store/WorkChange.Complete.deliveryId|{}deliveryId[0]
+            final fun <get-deliveryId>(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Complete.deliveryId.<get-deliveryId>|<get-deliveryId>(){}[0]
+        final val recordedAtEpochMillis // cc.noharry.agent.store/WorkChange.Complete.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+            final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkChange.Complete.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Complete.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // cc.noharry.agent.store/WorkChange.Complete.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // cc.noharry.agent.store/WorkChange.Complete.component3|component3(){}[0]
+        final fun copy(cc.noharry.agent.store/DeliveryId = ..., kotlin/String? = ..., kotlin/Long = ...): cc.noharry.agent.store/WorkChange.Complete // cc.noharry.agent.store/WorkChange.Complete.copy|copy(cc.noharry.agent.store.DeliveryId;kotlin.String?;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WorkChange.Complete.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WorkChange.Complete.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WorkChange.Complete.toString|toString(){}[0]
+
+        final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/WorkChange.Complete> { // cc.noharry.agent.store/WorkChange.Complete.$serializer|null[0]
+            final val descriptor // cc.noharry.agent.store/WorkChange.Complete.$serializer.descriptor|{}descriptor[0]
+                final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/WorkChange.Complete.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+            final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/WorkChange.Complete.$serializer.childSerializers|childSerializers(){}[0]
+            final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/WorkChange.Complete // cc.noharry.agent.store/WorkChange.Complete.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+            final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/WorkChange.Complete) // cc.noharry.agent.store/WorkChange.Complete.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.WorkChange.Complete){}[0]
+        }
+
+        final object Companion { // cc.noharry.agent.store/WorkChange.Complete.Companion|null[0]
+            final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkChange.Complete> // cc.noharry.agent.store/WorkChange.Complete.Companion.serializer|serializer(){}[0]
+        }
+    }
+
+    final class Consume : cc.noharry.agent.store/WorkChange { // cc.noharry.agent.store/WorkChange.Consume|null[0]
+        constructor <init>(cc.noharry.agent.store/DeliveryId, kotlin/String? = ..., kotlin/Long) // cc.noharry.agent.store/WorkChange.Consume.<init>|<init>(cc.noharry.agent.store.DeliveryId;kotlin.String?;kotlin.Long){}[0]
+
+        final val claimToken // cc.noharry.agent.store/WorkChange.Consume.claimToken|{}claimToken[0]
+            final fun <get-claimToken>(): kotlin/String? // cc.noharry.agent.store/WorkChange.Consume.claimToken.<get-claimToken>|<get-claimToken>(){}[0]
+        final val deliveryId // cc.noharry.agent.store/WorkChange.Consume.deliveryId|{}deliveryId[0]
+            final fun <get-deliveryId>(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Consume.deliveryId.<get-deliveryId>|<get-deliveryId>(){}[0]
+        final val recordedAtEpochMillis // cc.noharry.agent.store/WorkChange.Consume.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+            final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkChange.Consume.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Consume.component1|component1(){}[0]
+        final fun component2(): kotlin/String? // cc.noharry.agent.store/WorkChange.Consume.component2|component2(){}[0]
+        final fun component3(): kotlin/Long // cc.noharry.agent.store/WorkChange.Consume.component3|component3(){}[0]
+        final fun copy(cc.noharry.agent.store/DeliveryId = ..., kotlin/String? = ..., kotlin/Long = ...): cc.noharry.agent.store/WorkChange.Consume // cc.noharry.agent.store/WorkChange.Consume.copy|copy(cc.noharry.agent.store.DeliveryId;kotlin.String?;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WorkChange.Consume.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WorkChange.Consume.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WorkChange.Consume.toString|toString(){}[0]
+
+        final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/WorkChange.Consume> { // cc.noharry.agent.store/WorkChange.Consume.$serializer|null[0]
+            final val descriptor // cc.noharry.agent.store/WorkChange.Consume.$serializer.descriptor|{}descriptor[0]
+                final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/WorkChange.Consume.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+            final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/WorkChange.Consume.$serializer.childSerializers|childSerializers(){}[0]
+            final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/WorkChange.Consume // cc.noharry.agent.store/WorkChange.Consume.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+            final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/WorkChange.Consume) // cc.noharry.agent.store/WorkChange.Consume.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.WorkChange.Consume){}[0]
+        }
+
+        final object Companion { // cc.noharry.agent.store/WorkChange.Consume.Companion|null[0]
+            final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkChange.Consume> // cc.noharry.agent.store/WorkChange.Consume.Companion.serializer|serializer(){}[0]
+        }
+    }
+
+    final class Enqueue : cc.noharry.agent.store/WorkChange { // cc.noharry.agent.store/WorkChange.Enqueue|null[0]
+        constructor <init>(cc.noharry.agent.store/DeliveryId, cc.noharry.agent.store/StreamId, kotlin/String, kotlin/String, kotlin/Long) // cc.noharry.agent.store/WorkChange.Enqueue.<init>|<init>(cc.noharry.agent.store.DeliveryId;cc.noharry.agent.store.StreamId;kotlin.String;kotlin.String;kotlin.Long){}[0]
+
+        final val deliveryId // cc.noharry.agent.store/WorkChange.Enqueue.deliveryId|{}deliveryId[0]
+            final fun <get-deliveryId>(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Enqueue.deliveryId.<get-deliveryId>|<get-deliveryId>(){}[0]
+        final val kind // cc.noharry.agent.store/WorkChange.Enqueue.kind|{}kind[0]
+            final fun <get-kind>(): kotlin/String // cc.noharry.agent.store/WorkChange.Enqueue.kind.<get-kind>|<get-kind>(){}[0]
+        final val payloadJson // cc.noharry.agent.store/WorkChange.Enqueue.payloadJson|{}payloadJson[0]
+            final fun <get-payloadJson>(): kotlin/String // cc.noharry.agent.store/WorkChange.Enqueue.payloadJson.<get-payloadJson>|<get-payloadJson>(){}[0]
+        final val recordedAtEpochMillis // cc.noharry.agent.store/WorkChange.Enqueue.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+            final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkChange.Enqueue.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+        final val targetStreamId // cc.noharry.agent.store/WorkChange.Enqueue.targetStreamId|{}targetStreamId[0]
+            final fun <get-targetStreamId>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/WorkChange.Enqueue.targetStreamId.<get-targetStreamId>|<get-targetStreamId>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkChange.Enqueue.component1|component1(){}[0]
+        final fun component2(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/WorkChange.Enqueue.component2|component2(){}[0]
+        final fun component3(): kotlin/String // cc.noharry.agent.store/WorkChange.Enqueue.component3|component3(){}[0]
+        final fun component4(): kotlin/String // cc.noharry.agent.store/WorkChange.Enqueue.component4|component4(){}[0]
+        final fun component5(): kotlin/Long // cc.noharry.agent.store/WorkChange.Enqueue.component5|component5(){}[0]
+        final fun copy(cc.noharry.agent.store/DeliveryId = ..., cc.noharry.agent.store/StreamId = ..., kotlin/String = ..., kotlin/String = ..., kotlin/Long = ...): cc.noharry.agent.store/WorkChange.Enqueue // cc.noharry.agent.store/WorkChange.Enqueue.copy|copy(cc.noharry.agent.store.DeliveryId;cc.noharry.agent.store.StreamId;kotlin.String;kotlin.String;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WorkChange.Enqueue.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WorkChange.Enqueue.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WorkChange.Enqueue.toString|toString(){}[0]
+
+        final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/WorkChange.Enqueue> { // cc.noharry.agent.store/WorkChange.Enqueue.$serializer|null[0]
+            final val descriptor // cc.noharry.agent.store/WorkChange.Enqueue.$serializer.descriptor|{}descriptor[0]
+                final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/WorkChange.Enqueue.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+            final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/WorkChange.Enqueue.$serializer.childSerializers|childSerializers(){}[0]
+            final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/WorkChange.Enqueue // cc.noharry.agent.store/WorkChange.Enqueue.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+            final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/WorkChange.Enqueue) // cc.noharry.agent.store/WorkChange.Enqueue.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.WorkChange.Enqueue){}[0]
+        }
+
+        final object Companion { // cc.noharry.agent.store/WorkChange.Enqueue.Companion|null[0]
+            final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkChange.Enqueue> // cc.noharry.agent.store/WorkChange.Enqueue.Companion.serializer|serializer(){}[0]
+        }
+    }
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // cc.noharry.agent.store/WorkChange.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkChange> // cc.noharry.agent.store/WorkChange.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // cc.noharry.agent.store/WorkChange.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+sealed interface cc.noharry.agent.store/WriteAuthority { // cc.noharry.agent.store/WriteAuthority|null[0]
+    final class HostOwner : cc.noharry.agent.store/WriteAuthority { // cc.noharry.agent.store/WriteAuthority.HostOwner|null[0]
+        constructor <init>(kotlin/Long) // cc.noharry.agent.store/WriteAuthority.HostOwner.<init>|<init>(kotlin.Long){}[0]
+
+        final val epoch // cc.noharry.agent.store/WriteAuthority.HostOwner.epoch|{}epoch[0]
+            final fun <get-epoch>(): kotlin/Long // cc.noharry.agent.store/WriteAuthority.HostOwner.epoch.<get-epoch>|<get-epoch>(){}[0]
+
+        final fun component1(): kotlin/Long // cc.noharry.agent.store/WriteAuthority.HostOwner.component1|component1(){}[0]
+        final fun copy(kotlin/Long = ...): cc.noharry.agent.store/WriteAuthority.HostOwner // cc.noharry.agent.store/WriteAuthority.HostOwner.copy|copy(kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WriteAuthority.HostOwner.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WriteAuthority.HostOwner.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WriteAuthority.HostOwner.toString|toString(){}[0]
+    }
+
+    final class TreeOwner : cc.noharry.agent.store/WriteAuthority { // cc.noharry.agent.store/WriteAuthority.TreeOwner|null[0]
+        constructor <init>(cc.noharry.agent.store/TreeId, kotlin/Long) // cc.noharry.agent.store/WriteAuthority.TreeOwner.<init>|<init>(cc.noharry.agent.store.TreeId;kotlin.Long){}[0]
+
+        final val epoch // cc.noharry.agent.store/WriteAuthority.TreeOwner.epoch|{}epoch[0]
+            final fun <get-epoch>(): kotlin/Long // cc.noharry.agent.store/WriteAuthority.TreeOwner.epoch.<get-epoch>|<get-epoch>(){}[0]
+        final val treeId // cc.noharry.agent.store/WriteAuthority.TreeOwner.treeId|{}treeId[0]
+            final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/WriteAuthority.TreeOwner.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+        final fun component1(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/WriteAuthority.TreeOwner.component1|component1(){}[0]
+        final fun component2(): kotlin/Long // cc.noharry.agent.store/WriteAuthority.TreeOwner.component2|component2(){}[0]
+        final fun copy(cc.noharry.agent.store/TreeId = ..., kotlin/Long = ...): cc.noharry.agent.store/WriteAuthority.TreeOwner // cc.noharry.agent.store/WriteAuthority.TreeOwner.copy|copy(cc.noharry.agent.store.TreeId;kotlin.Long){}[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WriteAuthority.TreeOwner.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WriteAuthority.TreeOwner.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WriteAuthority.TreeOwner.toString|toString(){}[0]
+    }
+
+    final object Ingress : cc.noharry.agent.store/WriteAuthority { // cc.noharry.agent.store/WriteAuthority.Ingress|null[0]
+        final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WriteAuthority.Ingress.equals|equals(kotlin.Any?){}[0]
+        final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WriteAuthority.Ingress.hashCode|hashCode(){}[0]
+        final fun toString(): kotlin/String // cc.noharry.agent.store/WriteAuthority.Ingress.toString|toString(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store.file.engine/FlogSessionStore : cc.noharry.agent.store/SessionStore { // cc.noharry.agent.store.file.engine/FlogSessionStore|null[0]
+    constructor <init>(kotlin/String, cc.noharry.agent.store.file.platform/FlogConfig = ...) // cc.noharry.agent.store.file.engine/FlogSessionStore.<init>|<init>(kotlin.String;cc.noharry.agent.store.file.platform.FlogConfig){}[0]
+
+    final suspend fun acquire(cc.noharry.agent.store/TreeId, kotlin/String?): cc.noharry.agent.store/AcquireResult // cc.noharry.agent.store.file.engine/FlogSessionStore.acquire|acquire(cc.noharry.agent.store.TreeId;kotlin.String?){}[0]
+    final suspend fun awaitCatalogReady() // cc.noharry.agent.store.file.engine/FlogSessionStore.awaitCatalogReady|awaitCatalogReady(){}[0]
+    final suspend fun close() // cc.noharry.agent.store.file.engine/FlogSessionStore.close|close(){}[0]
+    final suspend fun commit(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/SessionChange): cc.noharry.agent.store/CommitResult // cc.noharry.agent.store.file.engine/FlogSessionStore.commit|commit(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.SessionChange){}[0]
+    final suspend fun createTree(cc.noharry.agent.store/CreateTreeRequest): cc.noharry.agent.store/CreateTreeResult // cc.noharry.agent.store.file.engine/FlogSessionStore.createTree|createTree(cc.noharry.agent.store.CreateTreeRequest){}[0]
+    final suspend fun deleteTree(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/WriteAuthority?, kotlin/Long): cc.noharry.agent.store/DeleteTreeResult // cc.noharry.agent.store.file.engine/FlogSessionStore.deleteTree|deleteTree(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.WriteAuthority?;kotlin.Long){}[0]
+    final suspend fun flushCatalogCache() // cc.noharry.agent.store.file.engine/FlogSessionStore.flushCatalogCache|flushCatalogCache(){}[0]
+    final suspend fun getSummary(cc.noharry.agent.session/SessionId, kotlin/Boolean): cc.noharry.agent.store/SessionSummaryRecord? // cc.noharry.agent.store.file.engine/FlogSessionStore.getSummary|getSummary(cc.noharry.agent.session.SessionId;kotlin.Boolean){}[0]
+    final suspend fun listPendingWork(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId?): kotlin.collections/List<cc.noharry.agent.store/WorkItem> // cc.noharry.agent.store.file.engine/FlogSessionStore.listPendingWork|listPendingWork(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId?){}[0]
+    final suspend fun listSessions(cc.noharry.agent.store/SessionQuery): cc.noharry.agent.store/SessionPage // cc.noharry.agent.store.file.engine/FlogSessionStore.listSessions|listSessions(cc.noharry.agent.store.SessionQuery){}[0]
+    final suspend fun loadEvents(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/Long, cc.noharry.agent.session/TurnId?, kotlin/Int?): kotlin.collections/List<cc.noharry.agent.store/StoredEvent> // cc.noharry.agent.store.file.engine/FlogSessionStore.loadEvents|loadEvents(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.Long;cc.noharry.agent.session.TurnId?;kotlin.Int?){}[0]
+    final suspend fun prepareForBackground(): kotlin/Int // cc.noharry.agent.store.file.engine/FlogSessionStore.prepareForBackground|prepareForBackground(){}[0]
+    final suspend fun readEvent(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/Long): cc.noharry.agent.store/StoredEvent? // cc.noharry.agent.store.file.engine/FlogSessionStore.readEvent|readEvent(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.Long){}[0]
+    final suspend fun readObject(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, cc.noharry.agent.store/ObjectId): kotlin/ByteArray? // cc.noharry.agent.store.file.engine/FlogSessionStore.readObject|readObject(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;cc.noharry.agent.store.ObjectId){}[0]
+    final suspend fun receipt(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/OperationId): cc.noharry.agent.store/OperationReceipt? // cc.noharry.agent.store.file.engine/FlogSessionStore.receipt|receipt(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.OperationId){}[0]
+    final suspend fun stageObjectChunk(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/WriteAuthority, cc.noharry.agent.store/StreamId, cc.noharry.agent.store/ObjectId, kotlin/Int, kotlin/ByteArray): cc.noharry.agent.store/StageChunkResult // cc.noharry.agent.store.file.engine/FlogSessionStore.stageObjectChunk|stageObjectChunk(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.WriteAuthority;cc.noharry.agent.store.StreamId;cc.noharry.agent.store.ObjectId;kotlin.Int;kotlin.ByteArray){}[0]
+}
+
+final class cc.noharry.agent.store.file.platform/FlogConfig { // cc.noharry.agent.store.file.platform/FlogConfig|null[0]
+    constructor <init>(cc.noharry.agent.store/DurabilityMode = ..., kotlin/Boolean? = ..., kotlin/Int = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Int = ...) // cc.noharry.agent.store.file.platform/FlogConfig.<init>|<init>(cc.noharry.agent.store.DurabilityMode;kotlin.Boolean?;kotlin.Int;kotlin.Boolean;kotlin.Long;kotlin.Int){}[0]
+
+    final val chunkSliceBytes // cc.noharry.agent.store.file.platform/FlogConfig.chunkSliceBytes|{}chunkSliceBytes[0]
+        final fun <get-chunkSliceBytes>(): kotlin/Int // cc.noharry.agent.store.file.platform/FlogConfig.chunkSliceBytes.<get-chunkSliceBytes>|<get-chunkSliceBytes>(){}[0]
+    final val defaultDurability // cc.noharry.agent.store.file.platform/FlogConfig.defaultDurability|{}defaultDurability[0]
+        final fun <get-defaultDurability>(): cc.noharry.agent.store/DurabilityMode // cc.noharry.agent.store.file.platform/FlogConfig.defaultDurability.<get-defaultDurability>|<get-defaultDurability>(){}[0]
+    final val enableCatalogCache // cc.noharry.agent.store.file.platform/FlogConfig.enableCatalogCache|{}enableCatalogCache[0]
+        final fun <get-enableCatalogCache>(): kotlin/Boolean // cc.noharry.agent.store.file.platform/FlogConfig.enableCatalogCache.<get-enableCatalogCache>|<get-enableCatalogCache>(){}[0]
+    final val maxObjectBytes // cc.noharry.agent.store.file.platform/FlogConfig.maxObjectBytes|{}maxObjectBytes[0]
+        final fun <get-maxObjectBytes>(): kotlin/Long // cc.noharry.agent.store.file.platform/FlogConfig.maxObjectBytes.<get-maxObjectBytes>|<get-maxObjectBytes>(){}[0]
+    final val sectorAlignBarriers // cc.noharry.agent.store.file.platform/FlogConfig.sectorAlignBarriers|{}sectorAlignBarriers[0]
+        final fun <get-sectorAlignBarriers>(): kotlin/Boolean? // cc.noharry.agent.store.file.platform/FlogConfig.sectorAlignBarriers.<get-sectorAlignBarriers>|<get-sectorAlignBarriers>(){}[0]
+    final val tailSummaryInterval // cc.noharry.agent.store.file.platform/FlogConfig.tailSummaryInterval|{}tailSummaryInterval[0]
+        final fun <get-tailSummaryInterval>(): kotlin/Int // cc.noharry.agent.store.file.platform/FlogConfig.tailSummaryInterval.<get-tailSummaryInterval>|<get-tailSummaryInterval>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/DurabilityMode // cc.noharry.agent.store.file.platform/FlogConfig.component1|component1(){}[0]
+    final fun component2(): kotlin/Boolean? // cc.noharry.agent.store.file.platform/FlogConfig.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // cc.noharry.agent.store.file.platform/FlogConfig.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean // cc.noharry.agent.store.file.platform/FlogConfig.component4|component4(){}[0]
+    final fun component5(): kotlin/Long // cc.noharry.agent.store.file.platform/FlogConfig.component5|component5(){}[0]
+    final fun component6(): kotlin/Int // cc.noharry.agent.store.file.platform/FlogConfig.component6|component6(){}[0]
+    final fun copy(cc.noharry.agent.store/DurabilityMode = ..., kotlin/Boolean? = ..., kotlin/Int = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Int = ...): cc.noharry.agent.store.file.platform/FlogConfig // cc.noharry.agent.store.file.platform/FlogConfig.copy|copy(cc.noharry.agent.store.DurabilityMode;kotlin.Boolean?;kotlin.Int;kotlin.Boolean;kotlin.Long;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store.file.platform/FlogConfig.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store.file.platform/FlogConfig.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store.file.platform/FlogConfig.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.store/CreateTreeRequest { // cc.noharry.agent.store/CreateTreeRequest|null[0]
+    constructor <init>(cc.noharry.agent.store/TreeId, cc.noharry.agent.session/SessionId, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ...) // cc.noharry.agent.store/CreateTreeRequest.<init>|<init>(cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Long){}[0]
+
+    final val alias // cc.noharry.agent.store/CreateTreeRequest.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/String? // cc.noharry.agent.store/CreateTreeRequest.alias.<get-alias>|<get-alias>(){}[0]
+    final val createdAtEpochMillis // cc.noharry.agent.store/CreateTreeRequest.createdAtEpochMillis|{}createdAtEpochMillis[0]
+        final fun <get-createdAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/CreateTreeRequest.createdAtEpochMillis.<get-createdAtEpochMillis>|<get-createdAtEpochMillis>(){}[0]
+    final val pinned // cc.noharry.agent.store/CreateTreeRequest.pinned|{}pinned[0]
+        final fun <get-pinned>(): kotlin/Boolean // cc.noharry.agent.store/CreateTreeRequest.pinned.<get-pinned>|<get-pinned>(){}[0]
+    final val rootSessionId // cc.noharry.agent.store/CreateTreeRequest.rootSessionId|{}rootSessionId[0]
+        final fun <get-rootSessionId>(): cc.noharry.agent.session/SessionId // cc.noharry.agent.store/CreateTreeRequest.rootSessionId.<get-rootSessionId>|<get-rootSessionId>(){}[0]
+    final val title // cc.noharry.agent.store/CreateTreeRequest.title|{}title[0]
+        final fun <get-title>(): kotlin/String? // cc.noharry.agent.store/CreateTreeRequest.title.<get-title>|<get-title>(){}[0]
+    final val treeId // cc.noharry.agent.store/CreateTreeRequest.treeId|{}treeId[0]
+        final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/CreateTreeRequest.treeId.<get-treeId>|<get-treeId>(){}[0]
+    final val userTitleSet // cc.noharry.agent.store/CreateTreeRequest.userTitleSet|{}userTitleSet[0]
+        final fun <get-userTitleSet>(): kotlin/Boolean // cc.noharry.agent.store/CreateTreeRequest.userTitleSet.<get-userTitleSet>|<get-userTitleSet>(){}[0]
+    final val workspaceId // cc.noharry.agent.store/CreateTreeRequest.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.store/CreateTreeRequest.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/CreateTreeRequest.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.session/SessionId // cc.noharry.agent.store/CreateTreeRequest.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.store/CreateTreeRequest.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.store/CreateTreeRequest.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.store/CreateTreeRequest.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.store/CreateTreeRequest.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.store/CreateTreeRequest.component7|component7(){}[0]
+    final fun component8(): kotlin/Long // cc.noharry.agent.store/CreateTreeRequest.component8|component8(){}[0]
+    final fun copy(cc.noharry.agent.store/TreeId = ..., cc.noharry.agent.session/SessionId = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ...): cc.noharry.agent.store/CreateTreeRequest // cc.noharry.agent.store/CreateTreeRequest.copy|copy(cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/CreateTreeRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/CreateTreeRequest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/CreateTreeRequest.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.store/MemorySessionStore : cc.noharry.agent.store/SessionStore { // cc.noharry.agent.store/MemorySessionStore|null[0]
+    constructor <init>() // cc.noharry.agent.store/MemorySessionStore.<init>|<init>(){}[0]
+
+    final suspend fun acquire(cc.noharry.agent.store/TreeId, kotlin/String?): cc.noharry.agent.store/AcquireResult // cc.noharry.agent.store/MemorySessionStore.acquire|acquire(cc.noharry.agent.store.TreeId;kotlin.String?){}[0]
+    final suspend fun close() // cc.noharry.agent.store/MemorySessionStore.close|close(){}[0]
+    final suspend fun commit(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/SessionChange): cc.noharry.agent.store/CommitResult // cc.noharry.agent.store/MemorySessionStore.commit|commit(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.SessionChange){}[0]
+    final suspend fun createTree(cc.noharry.agent.store/CreateTreeRequest): cc.noharry.agent.store/CreateTreeResult // cc.noharry.agent.store/MemorySessionStore.createTree|createTree(cc.noharry.agent.store.CreateTreeRequest){}[0]
+    final suspend fun deleteTree(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/WriteAuthority?, kotlin/Long): cc.noharry.agent.store/DeleteTreeResult // cc.noharry.agent.store/MemorySessionStore.deleteTree|deleteTree(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.WriteAuthority?;kotlin.Long){}[0]
+    final suspend fun getSummary(cc.noharry.agent.session/SessionId, kotlin/Boolean): cc.noharry.agent.store/SessionSummaryRecord? // cc.noharry.agent.store/MemorySessionStore.getSummary|getSummary(cc.noharry.agent.session.SessionId;kotlin.Boolean){}[0]
+    final suspend fun listPendingWork(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId?): kotlin.collections/List<cc.noharry.agent.store/WorkItem> // cc.noharry.agent.store/MemorySessionStore.listPendingWork|listPendingWork(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId?){}[0]
+    final suspend fun listSessions(cc.noharry.agent.store/SessionQuery): cc.noharry.agent.store/SessionPage // cc.noharry.agent.store/MemorySessionStore.listSessions|listSessions(cc.noharry.agent.store.SessionQuery){}[0]
+    final suspend fun loadEvents(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/Long, cc.noharry.agent.session/TurnId?, kotlin/Int?): kotlin.collections/List<cc.noharry.agent.store/StoredEvent> // cc.noharry.agent.store/MemorySessionStore.loadEvents|loadEvents(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.Long;cc.noharry.agent.session.TurnId?;kotlin.Int?){}[0]
+    final suspend fun readEvent(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/Long): cc.noharry.agent.store/StoredEvent? // cc.noharry.agent.store/MemorySessionStore.readEvent|readEvent(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.Long){}[0]
+    final suspend fun readObject(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, cc.noharry.agent.store/ObjectId): kotlin/ByteArray? // cc.noharry.agent.store/MemorySessionStore.readObject|readObject(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;cc.noharry.agent.store.ObjectId){}[0]
+    final suspend fun receipt(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/OperationId): cc.noharry.agent.store/OperationReceipt? // cc.noharry.agent.store/MemorySessionStore.receipt|receipt(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.OperationId){}[0]
+    final suspend fun stageObjectChunk(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/WriteAuthority, cc.noharry.agent.store/StreamId, cc.noharry.agent.store/ObjectId, kotlin/Int, kotlin/ByteArray): cc.noharry.agent.store/StageChunkResult // cc.noharry.agent.store/MemorySessionStore.stageObjectChunk|stageObjectChunk(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.WriteAuthority;cc.noharry.agent.store.StreamId;cc.noharry.agent.store.ObjectId;kotlin.Int;kotlin.ByteArray){}[0]
+
+    final object Companion // cc.noharry.agent.store/MemorySessionStore.Companion|null[0]
+}
+
+final class cc.noharry.agent.store/NewSessionSummary { // cc.noharry.agent.store/NewSessionSummary|null[0]
+    constructor <init>(cc.noharry.agent.session/SessionId, cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ...) // cc.noharry.agent.store/NewSessionSummary.<init>|<init>(cc.noharry.agent.session.SessionId;cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Long){}[0]
+
+    final val alias // cc.noharry.agent.store/NewSessionSummary.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/String? // cc.noharry.agent.store/NewSessionSummary.alias.<get-alias>|<get-alias>(){}[0]
+    final val createdAtEpochMillis // cc.noharry.agent.store/NewSessionSummary.createdAtEpochMillis|{}createdAtEpochMillis[0]
+        final fun <get-createdAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/NewSessionSummary.createdAtEpochMillis.<get-createdAtEpochMillis>|<get-createdAtEpochMillis>(){}[0]
+    final val parentSessionId // cc.noharry.agent.store/NewSessionSummary.parentSessionId|{}parentSessionId[0]
+        final fun <get-parentSessionId>(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/NewSessionSummary.parentSessionId.<get-parentSessionId>|<get-parentSessionId>(){}[0]
+    final val pinned // cc.noharry.agent.store/NewSessionSummary.pinned|{}pinned[0]
+        final fun <get-pinned>(): kotlin/Boolean // cc.noharry.agent.store/NewSessionSummary.pinned.<get-pinned>|<get-pinned>(){}[0]
+    final val sessionId // cc.noharry.agent.store/NewSessionSummary.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): cc.noharry.agent.session/SessionId // cc.noharry.agent.store/NewSessionSummary.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val title // cc.noharry.agent.store/NewSessionSummary.title|{}title[0]
+        final fun <get-title>(): kotlin/String? // cc.noharry.agent.store/NewSessionSummary.title.<get-title>|<get-title>(){}[0]
+    final val userTitleSet // cc.noharry.agent.store/NewSessionSummary.userTitleSet|{}userTitleSet[0]
+        final fun <get-userTitleSet>(): kotlin/Boolean // cc.noharry.agent.store/NewSessionSummary.userTitleSet.<get-userTitleSet>|<get-userTitleSet>(){}[0]
+    final val workspaceId // cc.noharry.agent.store/NewSessionSummary.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.store/NewSessionSummary.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): cc.noharry.agent.session/SessionId // cc.noharry.agent.store/NewSessionSummary.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/NewSessionSummary.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.store/NewSessionSummary.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.store/NewSessionSummary.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.store/NewSessionSummary.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.store/NewSessionSummary.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.store/NewSessionSummary.component7|component7(){}[0]
+    final fun component8(): kotlin/Long // cc.noharry.agent.store/NewSessionSummary.component8|component8(){}[0]
+    final fun copy(cc.noharry.agent.session/SessionId = ..., cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ...): cc.noharry.agent.store/NewSessionSummary // cc.noharry.agent.store/NewSessionSummary.copy|copy(cc.noharry.agent.session.SessionId;cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/NewSessionSummary.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/NewSessionSummary.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/NewSessionSummary.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/NewSessionSummary> { // cc.noharry.agent.store/NewSessionSummary.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/NewSessionSummary.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/NewSessionSummary.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/NewSessionSummary.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/NewSessionSummary // cc.noharry.agent.store/NewSessionSummary.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/NewSessionSummary) // cc.noharry.agent.store/NewSessionSummary.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.NewSessionSummary){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/NewSessionSummary.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/NewSessionSummary> // cc.noharry.agent.store/NewSessionSummary.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/ObjectRef { // cc.noharry.agent.store/ObjectRef|null[0]
+    constructor <init>(cc.noharry.agent.store/ObjectId, kotlin/Long, kotlin/String, kotlin/String) // cc.noharry.agent.store/ObjectRef.<init>|<init>(cc.noharry.agent.store.ObjectId;kotlin.Long;kotlin.String;kotlin.String){}[0]
+
+    final val length // cc.noharry.agent.store/ObjectRef.length|{}length[0]
+        final fun <get-length>(): kotlin/Long // cc.noharry.agent.store/ObjectRef.length.<get-length>|<get-length>(){}[0]
+    final val mediaType // cc.noharry.agent.store/ObjectRef.mediaType|{}mediaType[0]
+        final fun <get-mediaType>(): kotlin/String // cc.noharry.agent.store/ObjectRef.mediaType.<get-mediaType>|<get-mediaType>(){}[0]
+    final val objectId // cc.noharry.agent.store/ObjectRef.objectId|{}objectId[0]
+        final fun <get-objectId>(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/ObjectRef.objectId.<get-objectId>|<get-objectId>(){}[0]
+    final val sha256 // cc.noharry.agent.store/ObjectRef.sha256|{}sha256[0]
+        final fun <get-sha256>(): kotlin/String // cc.noharry.agent.store/ObjectRef.sha256.<get-sha256>|<get-sha256>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/ObjectRef.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // cc.noharry.agent.store/ObjectRef.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.store/ObjectRef.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.store/ObjectRef.component4|component4(){}[0]
+    final fun copy(cc.noharry.agent.store/ObjectId = ..., kotlin/Long = ..., kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.store/ObjectRef // cc.noharry.agent.store/ObjectRef.copy|copy(cc.noharry.agent.store.ObjectId;kotlin.Long;kotlin.String;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/ObjectRef.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/ObjectRef.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/ObjectRef.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/ObjectRef> { // cc.noharry.agent.store/ObjectRef.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/ObjectRef.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/ObjectRef.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/ObjectRef.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/ObjectRef // cc.noharry.agent.store/ObjectRef.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/ObjectRef) // cc.noharry.agent.store/ObjectRef.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.ObjectRef){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/ObjectRef.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/ObjectRef> // cc.noharry.agent.store/ObjectRef.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/OperationReceipt { // cc.noharry.agent.store/OperationReceipt|null[0]
+    constructor <init>(cc.noharry.agent.store/OperationId, kotlin/String, cc.noharry.agent.store/TreeId, kotlin/Long, kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long>, kotlin.collections/List<cc.noharry.agent.store/ObjectRef> = ..., kotlin/Long) // cc.noharry.agent.store/OperationReceipt.<init>|<init>(cc.noharry.agent.store.OperationId;kotlin.String;cc.noharry.agent.store.TreeId;kotlin.Long;kotlin.collections.Map<cc.noharry.agent.store.StreamId,kotlin.Long>;kotlin.collections.List<cc.noharry.agent.store.ObjectRef>;kotlin.Long){}[0]
+
+    final val assignedSeqs // cc.noharry.agent.store/OperationReceipt.assignedSeqs|{}assignedSeqs[0]
+        final fun <get-assignedSeqs>(): kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> // cc.noharry.agent.store/OperationReceipt.assignedSeqs.<get-assignedSeqs>|<get-assignedSeqs>(){}[0]
+    final val committedAtEpochMillis // cc.noharry.agent.store/OperationReceipt.committedAtEpochMillis|{}committedAtEpochMillis[0]
+        final fun <get-committedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/OperationReceipt.committedAtEpochMillis.<get-committedAtEpochMillis>|<get-committedAtEpochMillis>(){}[0]
+    final val inputDigest // cc.noharry.agent.store/OperationReceipt.inputDigest|{}inputDigest[0]
+        final fun <get-inputDigest>(): kotlin/String // cc.noharry.agent.store/OperationReceipt.inputDigest.<get-inputDigest>|<get-inputDigest>(){}[0]
+    final val operationId // cc.noharry.agent.store/OperationReceipt.operationId|{}operationId[0]
+        final fun <get-operationId>(): cc.noharry.agent.store/OperationId // cc.noharry.agent.store/OperationReceipt.operationId.<get-operationId>|<get-operationId>(){}[0]
+    final val publishedObjects // cc.noharry.agent.store/OperationReceipt.publishedObjects|{}publishedObjects[0]
+        final fun <get-publishedObjects>(): kotlin.collections/List<cc.noharry.agent.store/ObjectRef> // cc.noharry.agent.store/OperationReceipt.publishedObjects.<get-publishedObjects>|<get-publishedObjects>(){}[0]
+    final val treeId // cc.noharry.agent.store/OperationReceipt.treeId|{}treeId[0]
+        final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/OperationReceipt.treeId.<get-treeId>|<get-treeId>(){}[0]
+    final val treeRevision // cc.noharry.agent.store/OperationReceipt.treeRevision|{}treeRevision[0]
+        final fun <get-treeRevision>(): kotlin/Long // cc.noharry.agent.store/OperationReceipt.treeRevision.<get-treeRevision>|<get-treeRevision>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/OperationId // cc.noharry.agent.store/OperationReceipt.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.store/OperationReceipt.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/OperationReceipt.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // cc.noharry.agent.store/OperationReceipt.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> // cc.noharry.agent.store/OperationReceipt.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<cc.noharry.agent.store/ObjectRef> // cc.noharry.agent.store/OperationReceipt.component6|component6(){}[0]
+    final fun component7(): kotlin/Long // cc.noharry.agent.store/OperationReceipt.component7|component7(){}[0]
+    final fun copy(cc.noharry.agent.store/OperationId = ..., kotlin/String = ..., cc.noharry.agent.store/TreeId = ..., kotlin/Long = ..., kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> = ..., kotlin.collections/List<cc.noharry.agent.store/ObjectRef> = ..., kotlin/Long = ...): cc.noharry.agent.store/OperationReceipt // cc.noharry.agent.store/OperationReceipt.copy|copy(cc.noharry.agent.store.OperationId;kotlin.String;cc.noharry.agent.store.TreeId;kotlin.Long;kotlin.collections.Map<cc.noharry.agent.store.StreamId,kotlin.Long>;kotlin.collections.List<cc.noharry.agent.store.ObjectRef>;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/OperationReceipt.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/OperationReceipt.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/OperationReceipt.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/OperationReceipt> { // cc.noharry.agent.store/OperationReceipt.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/OperationReceipt.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/OperationReceipt.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/OperationReceipt.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/OperationReceipt // cc.noharry.agent.store/OperationReceipt.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/OperationReceipt) // cc.noharry.agent.store/OperationReceipt.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.OperationReceipt){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/OperationReceipt.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.store/OperationReceipt.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/OperationReceipt> // cc.noharry.agent.store/OperationReceipt.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/PendingEvent { // cc.noharry.agent.store/PendingEvent|null[0]
+    constructor <init>(cc.noharry.agent.store/StreamId, kotlin/String, kotlin/String, cc.noharry.agent.session/TurnId? = ..., kotlin/String? = ..., kotlin/Long) // cc.noharry.agent.store/PendingEvent.<init>|<init>(cc.noharry.agent.store.StreamId;kotlin.String;kotlin.String;cc.noharry.agent.session.TurnId?;kotlin.String?;kotlin.Long){}[0]
+
+    final val payloadJson // cc.noharry.agent.store/PendingEvent.payloadJson|{}payloadJson[0]
+        final fun <get-payloadJson>(): kotlin/String // cc.noharry.agent.store/PendingEvent.payloadJson.<get-payloadJson>|<get-payloadJson>(){}[0]
+    final val recordedAtEpochMillis // cc.noharry.agent.store/PendingEvent.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+        final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/PendingEvent.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+    final val spanId // cc.noharry.agent.store/PendingEvent.spanId|{}spanId[0]
+        final fun <get-spanId>(): kotlin/String? // cc.noharry.agent.store/PendingEvent.spanId.<get-spanId>|<get-spanId>(){}[0]
+    final val streamId // cc.noharry.agent.store/PendingEvent.streamId|{}streamId[0]
+        final fun <get-streamId>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/PendingEvent.streamId.<get-streamId>|<get-streamId>(){}[0]
+    final val turnId // cc.noharry.agent.store/PendingEvent.turnId|{}turnId[0]
+        final fun <get-turnId>(): cc.noharry.agent.session/TurnId? // cc.noharry.agent.store/PendingEvent.turnId.<get-turnId>|<get-turnId>(){}[0]
+    final val type // cc.noharry.agent.store/PendingEvent.type|{}type[0]
+        final fun <get-type>(): kotlin/String // cc.noharry.agent.store/PendingEvent.type.<get-type>|<get-type>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/PendingEvent.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.store/PendingEvent.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.store/PendingEvent.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.session/TurnId? // cc.noharry.agent.store/PendingEvent.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.store/PendingEvent.component5|component5(){}[0]
+    final fun component6(): kotlin/Long // cc.noharry.agent.store/PendingEvent.component6|component6(){}[0]
+    final fun copy(cc.noharry.agent.store/StreamId = ..., kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.session/TurnId? = ..., kotlin/String? = ..., kotlin/Long = ...): cc.noharry.agent.store/PendingEvent // cc.noharry.agent.store/PendingEvent.copy|copy(cc.noharry.agent.store.StreamId;kotlin.String;kotlin.String;cc.noharry.agent.session.TurnId?;kotlin.String?;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/PendingEvent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/PendingEvent.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/PendingEvent.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/PendingEvent> { // cc.noharry.agent.store/PendingEvent.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/PendingEvent.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/PendingEvent.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/PendingEvent.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/PendingEvent // cc.noharry.agent.store/PendingEvent.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/PendingEvent) // cc.noharry.agent.store/PendingEvent.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.PendingEvent){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/PendingEvent.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/PendingEvent> // cc.noharry.agent.store/PendingEvent.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/SessionChange { // cc.noharry.agent.store/SessionChange|null[0]
+    constructor <init>(cc.noharry.agent.store/OperationId, kotlin/String, cc.noharry.agent.store/WriteAuthority, cc.noharry.agent.store/DurabilityMode = ..., kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> = ..., kotlin.collections/List<cc.noharry.agent.store/PendingEvent> = ..., kotlin.collections/List<cc.noharry.agent.store/PendingObject> = ..., kotlin.collections/List<cc.noharry.agent.store/WorkChange> = ..., cc.noharry.agent.store/SummaryPatch? = ..., kotlin/Long = ...) // cc.noharry.agent.store/SessionChange.<init>|<init>(cc.noharry.agent.store.OperationId;kotlin.String;cc.noharry.agent.store.WriteAuthority;cc.noharry.agent.store.DurabilityMode;kotlin.collections.Map<cc.noharry.agent.store.StreamId,kotlin.Long>;kotlin.collections.List<cc.noharry.agent.store.PendingEvent>;kotlin.collections.List<cc.noharry.agent.store.PendingObject>;kotlin.collections.List<cc.noharry.agent.store.WorkChange>;cc.noharry.agent.store.SummaryPatch?;kotlin.Long){}[0]
+
+    final val authority // cc.noharry.agent.store/SessionChange.authority|{}authority[0]
+        final fun <get-authority>(): cc.noharry.agent.store/WriteAuthority // cc.noharry.agent.store/SessionChange.authority.<get-authority>|<get-authority>(){}[0]
+    final val committedAtEpochMillis // cc.noharry.agent.store/SessionChange.committedAtEpochMillis|{}committedAtEpochMillis[0]
+        final fun <get-committedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/SessionChange.committedAtEpochMillis.<get-committedAtEpochMillis>|<get-committedAtEpochMillis>(){}[0]
+    final val durability // cc.noharry.agent.store/SessionChange.durability|{}durability[0]
+        final fun <get-durability>(): cc.noharry.agent.store/DurabilityMode // cc.noharry.agent.store/SessionChange.durability.<get-durability>|<get-durability>(){}[0]
+    final val events // cc.noharry.agent.store/SessionChange.events|{}events[0]
+        final fun <get-events>(): kotlin.collections/List<cc.noharry.agent.store/PendingEvent> // cc.noharry.agent.store/SessionChange.events.<get-events>|<get-events>(){}[0]
+    final val expectedHeads // cc.noharry.agent.store/SessionChange.expectedHeads|{}expectedHeads[0]
+        final fun <get-expectedHeads>(): kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> // cc.noharry.agent.store/SessionChange.expectedHeads.<get-expectedHeads>|<get-expectedHeads>(){}[0]
+    final val inputDigest // cc.noharry.agent.store/SessionChange.inputDigest|{}inputDigest[0]
+        final fun <get-inputDigest>(): kotlin/String // cc.noharry.agent.store/SessionChange.inputDigest.<get-inputDigest>|<get-inputDigest>(){}[0]
+    final val objects // cc.noharry.agent.store/SessionChange.objects|{}objects[0]
+        final fun <get-objects>(): kotlin.collections/List<cc.noharry.agent.store/PendingObject> // cc.noharry.agent.store/SessionChange.objects.<get-objects>|<get-objects>(){}[0]
+    final val operationId // cc.noharry.agent.store/SessionChange.operationId|{}operationId[0]
+        final fun <get-operationId>(): cc.noharry.agent.store/OperationId // cc.noharry.agent.store/SessionChange.operationId.<get-operationId>|<get-operationId>(){}[0]
+    final val summaryPatch // cc.noharry.agent.store/SessionChange.summaryPatch|{}summaryPatch[0]
+        final fun <get-summaryPatch>(): cc.noharry.agent.store/SummaryPatch? // cc.noharry.agent.store/SessionChange.summaryPatch.<get-summaryPatch>|<get-summaryPatch>(){}[0]
+    final val work // cc.noharry.agent.store/SessionChange.work|{}work[0]
+        final fun <get-work>(): kotlin.collections/List<cc.noharry.agent.store/WorkChange> // cc.noharry.agent.store/SessionChange.work.<get-work>|<get-work>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/OperationId // cc.noharry.agent.store/SessionChange.component1|component1(){}[0]
+    final fun component10(): kotlin/Long // cc.noharry.agent.store/SessionChange.component10|component10(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.store/SessionChange.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.store/WriteAuthority // cc.noharry.agent.store/SessionChange.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.store/DurabilityMode // cc.noharry.agent.store/SessionChange.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> // cc.noharry.agent.store/SessionChange.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<cc.noharry.agent.store/PendingEvent> // cc.noharry.agent.store/SessionChange.component6|component6(){}[0]
+    final fun component7(): kotlin.collections/List<cc.noharry.agent.store/PendingObject> // cc.noharry.agent.store/SessionChange.component7|component7(){}[0]
+    final fun component8(): kotlin.collections/List<cc.noharry.agent.store/WorkChange> // cc.noharry.agent.store/SessionChange.component8|component8(){}[0]
+    final fun component9(): cc.noharry.agent.store/SummaryPatch? // cc.noharry.agent.store/SessionChange.component9|component9(){}[0]
+    final fun copy(cc.noharry.agent.store/OperationId = ..., kotlin/String = ..., cc.noharry.agent.store/WriteAuthority = ..., cc.noharry.agent.store/DurabilityMode = ..., kotlin.collections/Map<cc.noharry.agent.store/StreamId, kotlin/Long> = ..., kotlin.collections/List<cc.noharry.agent.store/PendingEvent> = ..., kotlin.collections/List<cc.noharry.agent.store/PendingObject> = ..., kotlin.collections/List<cc.noharry.agent.store/WorkChange> = ..., cc.noharry.agent.store/SummaryPatch? = ..., kotlin/Long = ...): cc.noharry.agent.store/SessionChange // cc.noharry.agent.store/SessionChange.copy|copy(cc.noharry.agent.store.OperationId;kotlin.String;cc.noharry.agent.store.WriteAuthority;cc.noharry.agent.store.DurabilityMode;kotlin.collections.Map<cc.noharry.agent.store.StreamId,kotlin.Long>;kotlin.collections.List<cc.noharry.agent.store.PendingEvent>;kotlin.collections.List<cc.noharry.agent.store.PendingObject>;kotlin.collections.List<cc.noharry.agent.store.WorkChange>;cc.noharry.agent.store.SummaryPatch?;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/SessionChange.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/SessionChange.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/SessionChange.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.store/SessionPage { // cc.noharry.agent.store/SessionPage|null[0]
+    constructor <init>(kotlin.collections/List<cc.noharry.agent.store/SessionSummaryRecord>, kotlin/String? = ..., kotlin/Boolean = ...) // cc.noharry.agent.store/SessionPage.<init>|<init>(kotlin.collections.List<cc.noharry.agent.store.SessionSummaryRecord>;kotlin.String?;kotlin.Boolean){}[0]
+
+    final val items // cc.noharry.agent.store/SessionPage.items|{}items[0]
+        final fun <get-items>(): kotlin.collections/List<cc.noharry.agent.store/SessionSummaryRecord> // cc.noharry.agent.store/SessionPage.items.<get-items>|<get-items>(){}[0]
+    final val nextCursor // cc.noharry.agent.store/SessionPage.nextCursor|{}nextCursor[0]
+        final fun <get-nextCursor>(): kotlin/String? // cc.noharry.agent.store/SessionPage.nextCursor.<get-nextCursor>|<get-nextCursor>(){}[0]
+    final val partial // cc.noharry.agent.store/SessionPage.partial|{}partial[0]
+        final fun <get-partial>(): kotlin/Boolean // cc.noharry.agent.store/SessionPage.partial.<get-partial>|<get-partial>(){}[0]
+
+    final fun component1(): kotlin.collections/List<cc.noharry.agent.store/SessionSummaryRecord> // cc.noharry.agent.store/SessionPage.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // cc.noharry.agent.store/SessionPage.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean // cc.noharry.agent.store/SessionPage.component3|component3(){}[0]
+    final fun copy(kotlin.collections/List<cc.noharry.agent.store/SessionSummaryRecord> = ..., kotlin/String? = ..., kotlin/Boolean = ...): cc.noharry.agent.store/SessionPage // cc.noharry.agent.store/SessionPage.copy|copy(kotlin.collections.List<cc.noharry.agent.store.SessionSummaryRecord>;kotlin.String?;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/SessionPage.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/SessionPage.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/SessionPage.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.store/SessionQuery { // cc.noharry.agent.store/SessionQuery|null[0]
+    constructor <init>(kotlin/String? = ..., cc.noharry.agent.store/TreeId? = ..., cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Int = ...) // cc.noharry.agent.store/SessionQuery.<init>|<init>(kotlin.String?;cc.noharry.agent.store.TreeId?;cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.String?;kotlin.Int){}[0]
+
+    final val alias // cc.noharry.agent.store/SessionQuery.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/String? // cc.noharry.agent.store/SessionQuery.alias.<get-alias>|<get-alias>(){}[0]
+    final val cursor // cc.noharry.agent.store/SessionQuery.cursor|{}cursor[0]
+        final fun <get-cursor>(): kotlin/String? // cc.noharry.agent.store/SessionQuery.cursor.<get-cursor>|<get-cursor>(){}[0]
+    final val includeDeleted // cc.noharry.agent.store/SessionQuery.includeDeleted|{}includeDeleted[0]
+        final fun <get-includeDeleted>(): kotlin/Boolean // cc.noharry.agent.store/SessionQuery.includeDeleted.<get-includeDeleted>|<get-includeDeleted>(){}[0]
+    final val includeSubagents // cc.noharry.agent.store/SessionQuery.includeSubagents|{}includeSubagents[0]
+        final fun <get-includeSubagents>(): kotlin/Boolean // cc.noharry.agent.store/SessionQuery.includeSubagents.<get-includeSubagents>|<get-includeSubagents>(){}[0]
+    final val limit // cc.noharry.agent.store/SessionQuery.limit|{}limit[0]
+        final fun <get-limit>(): kotlin/Int // cc.noharry.agent.store/SessionQuery.limit.<get-limit>|<get-limit>(){}[0]
+    final val parentSessionId // cc.noharry.agent.store/SessionQuery.parentSessionId|{}parentSessionId[0]
+        final fun <get-parentSessionId>(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/SessionQuery.parentSessionId.<get-parentSessionId>|<get-parentSessionId>(){}[0]
+    final val pinnedFirst // cc.noharry.agent.store/SessionQuery.pinnedFirst|{}pinnedFirst[0]
+        final fun <get-pinnedFirst>(): kotlin/Boolean // cc.noharry.agent.store/SessionQuery.pinnedFirst.<get-pinnedFirst>|<get-pinnedFirst>(){}[0]
+    final val treeId // cc.noharry.agent.store/SessionQuery.treeId|{}treeId[0]
+        final fun <get-treeId>(): cc.noharry.agent.store/TreeId? // cc.noharry.agent.store/SessionQuery.treeId.<get-treeId>|<get-treeId>(){}[0]
+    final val workspaceId // cc.noharry.agent.store/SessionQuery.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.store/SessionQuery.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): kotlin/String? // cc.noharry.agent.store/SessionQuery.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.store/TreeId? // cc.noharry.agent.store/SessionQuery.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/SessionQuery.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.store/SessionQuery.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.store/SessionQuery.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.store/SessionQuery.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.store/SessionQuery.component7|component7(){}[0]
+    final fun component8(): kotlin/String? // cc.noharry.agent.store/SessionQuery.component8|component8(){}[0]
+    final fun component9(): kotlin/Int // cc.noharry.agent.store/SessionQuery.component9|component9(){}[0]
+    final fun copy(kotlin/String? = ..., cc.noharry.agent.store/TreeId? = ..., cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Int = ...): cc.noharry.agent.store/SessionQuery // cc.noharry.agent.store/SessionQuery.copy|copy(kotlin.String?;cc.noharry.agent.store.TreeId?;cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.String?;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/SessionQuery.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/SessionQuery.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/SessionQuery.toString|toString(){}[0]
+
+    final object Companion { // cc.noharry.agent.store/SessionQuery.Companion|null[0]
+        final const val DEFAULT_LIMIT // cc.noharry.agent.store/SessionQuery.Companion.DEFAULT_LIMIT|{}DEFAULT_LIMIT[0]
+            final fun <get-DEFAULT_LIMIT>(): kotlin/Int // cc.noharry.agent.store/SessionQuery.Companion.DEFAULT_LIMIT.<get-DEFAULT_LIMIT>|<get-DEFAULT_LIMIT>(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/SessionSummaryRecord { // cc.noharry.agent.store/SessionSummaryRecord|null[0]
+    constructor <init>(cc.noharry.agent.session/SessionId, cc.noharry.agent.store/TreeId, cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Boolean = ...) // cc.noharry.agent.store/SessionSummaryRecord.<init>|<init>(cc.noharry.agent.session.SessionId;cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Boolean){}[0]
+
+    final val alias // cc.noharry.agent.store/SessionSummaryRecord.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/String? // cc.noharry.agent.store/SessionSummaryRecord.alias.<get-alias>|<get-alias>(){}[0]
+    final val createdAtEpochMillis // cc.noharry.agent.store/SessionSummaryRecord.createdAtEpochMillis|{}createdAtEpochMillis[0]
+        final fun <get-createdAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.createdAtEpochMillis.<get-createdAtEpochMillis>|<get-createdAtEpochMillis>(){}[0]
+    final val deleted // cc.noharry.agent.store/SessionSummaryRecord.deleted|{}deleted[0]
+        final fun <get-deleted>(): kotlin/Boolean // cc.noharry.agent.store/SessionSummaryRecord.deleted.<get-deleted>|<get-deleted>(){}[0]
+    final val headSeq // cc.noharry.agent.store/SessionSummaryRecord.headSeq|{}headSeq[0]
+        final fun <get-headSeq>(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.headSeq.<get-headSeq>|<get-headSeq>(){}[0]
+    final val parentSessionId // cc.noharry.agent.store/SessionSummaryRecord.parentSessionId|{}parentSessionId[0]
+        final fun <get-parentSessionId>(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/SessionSummaryRecord.parentSessionId.<get-parentSessionId>|<get-parentSessionId>(){}[0]
+    final val pinned // cc.noharry.agent.store/SessionSummaryRecord.pinned|{}pinned[0]
+        final fun <get-pinned>(): kotlin/Boolean // cc.noharry.agent.store/SessionSummaryRecord.pinned.<get-pinned>|<get-pinned>(){}[0]
+    final val sessionId // cc.noharry.agent.store/SessionSummaryRecord.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): cc.noharry.agent.session/SessionId // cc.noharry.agent.store/SessionSummaryRecord.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val title // cc.noharry.agent.store/SessionSummaryRecord.title|{}title[0]
+        final fun <get-title>(): kotlin/String? // cc.noharry.agent.store/SessionSummaryRecord.title.<get-title>|<get-title>(){}[0]
+    final val treeId // cc.noharry.agent.store/SessionSummaryRecord.treeId|{}treeId[0]
+        final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/SessionSummaryRecord.treeId.<get-treeId>|<get-treeId>(){}[0]
+    final val treeRevision // cc.noharry.agent.store/SessionSummaryRecord.treeRevision|{}treeRevision[0]
+        final fun <get-treeRevision>(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.treeRevision.<get-treeRevision>|<get-treeRevision>(){}[0]
+    final val updatedAtEpochMillis // cc.noharry.agent.store/SessionSummaryRecord.updatedAtEpochMillis|{}updatedAtEpochMillis[0]
+        final fun <get-updatedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.updatedAtEpochMillis.<get-updatedAtEpochMillis>|<get-updatedAtEpochMillis>(){}[0]
+    final val userTitleSet // cc.noharry.agent.store/SessionSummaryRecord.userTitleSet|{}userTitleSet[0]
+        final fun <get-userTitleSet>(): kotlin/Boolean // cc.noharry.agent.store/SessionSummaryRecord.userTitleSet.<get-userTitleSet>|<get-userTitleSet>(){}[0]
+    final val workspaceId // cc.noharry.agent.store/SessionSummaryRecord.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.store/SessionSummaryRecord.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): cc.noharry.agent.session/SessionId // cc.noharry.agent.store/SessionSummaryRecord.component1|component1(){}[0]
+    final fun component10(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.component10|component10(){}[0]
+    final fun component11(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.component11|component11(){}[0]
+    final fun component12(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.component12|component12(){}[0]
+    final fun component13(): kotlin/Boolean // cc.noharry.agent.store/SessionSummaryRecord.component13|component13(){}[0]
+    final fun component2(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/SessionSummaryRecord.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/SessionSummaryRecord.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.store/SessionSummaryRecord.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.store/SessionSummaryRecord.component5|component5(){}[0]
+    final fun component6(): kotlin/String? // cc.noharry.agent.store/SessionSummaryRecord.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.store/SessionSummaryRecord.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // cc.noharry.agent.store/SessionSummaryRecord.component8|component8(){}[0]
+    final fun component9(): kotlin/Long // cc.noharry.agent.store/SessionSummaryRecord.component9|component9(){}[0]
+    final fun copy(cc.noharry.agent.session/SessionId = ..., cc.noharry.agent.store/TreeId = ..., cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Boolean = ...): cc.noharry.agent.store/SessionSummaryRecord // cc.noharry.agent.store/SessionSummaryRecord.copy|copy(cc.noharry.agent.session.SessionId;cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/SessionSummaryRecord.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/SessionSummaryRecord.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/SessionSummaryRecord.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/SessionSummaryRecord> { // cc.noharry.agent.store/SessionSummaryRecord.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/SessionSummaryRecord.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/SessionSummaryRecord.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/SessionSummaryRecord.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/SessionSummaryRecord // cc.noharry.agent.store/SessionSummaryRecord.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/SessionSummaryRecord) // cc.noharry.agent.store/SessionSummaryRecord.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.SessionSummaryRecord){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/SessionSummaryRecord.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/SessionSummaryRecord> // cc.noharry.agent.store/SessionSummaryRecord.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/StoredEvent { // cc.noharry.agent.store/StoredEvent|null[0]
+    constructor <init>(cc.noharry.agent.store/StreamId, kotlin/Long, kotlin/Long, cc.noharry.agent.session/TurnId? = ..., kotlin/String? = ..., kotlin/String, kotlin/Long, kotlin/String) // cc.noharry.agent.store/StoredEvent.<init>|<init>(cc.noharry.agent.store.StreamId;kotlin.Long;kotlin.Long;cc.noharry.agent.session.TurnId?;kotlin.String?;kotlin.String;kotlin.Long;kotlin.String){}[0]
+
+    final val payloadJson // cc.noharry.agent.store/StoredEvent.payloadJson|{}payloadJson[0]
+        final fun <get-payloadJson>(): kotlin/String // cc.noharry.agent.store/StoredEvent.payloadJson.<get-payloadJson>|<get-payloadJson>(){}[0]
+    final val recordedAtEpochMillis // cc.noharry.agent.store/StoredEvent.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+        final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/StoredEvent.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+    final val seq // cc.noharry.agent.store/StoredEvent.seq|{}seq[0]
+        final fun <get-seq>(): kotlin/Long // cc.noharry.agent.store/StoredEvent.seq.<get-seq>|<get-seq>(){}[0]
+    final val spanId // cc.noharry.agent.store/StoredEvent.spanId|{}spanId[0]
+        final fun <get-spanId>(): kotlin/String? // cc.noharry.agent.store/StoredEvent.spanId.<get-spanId>|<get-spanId>(){}[0]
+    final val streamId // cc.noharry.agent.store/StoredEvent.streamId|{}streamId[0]
+        final fun <get-streamId>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/StoredEvent.streamId.<get-streamId>|<get-streamId>(){}[0]
+    final val treeRevision // cc.noharry.agent.store/StoredEvent.treeRevision|{}treeRevision[0]
+        final fun <get-treeRevision>(): kotlin/Long // cc.noharry.agent.store/StoredEvent.treeRevision.<get-treeRevision>|<get-treeRevision>(){}[0]
+    final val turnId // cc.noharry.agent.store/StoredEvent.turnId|{}turnId[0]
+        final fun <get-turnId>(): cc.noharry.agent.session/TurnId? // cc.noharry.agent.store/StoredEvent.turnId.<get-turnId>|<get-turnId>(){}[0]
+    final val type // cc.noharry.agent.store/StoredEvent.type|{}type[0]
+        final fun <get-type>(): kotlin/String // cc.noharry.agent.store/StoredEvent.type.<get-type>|<get-type>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/StoredEvent.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // cc.noharry.agent.store/StoredEvent.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.store/StoredEvent.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.session/TurnId? // cc.noharry.agent.store/StoredEvent.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.store/StoredEvent.component5|component5(){}[0]
+    final fun component6(): kotlin/String // cc.noharry.agent.store/StoredEvent.component6|component6(){}[0]
+    final fun component7(): kotlin/Long // cc.noharry.agent.store/StoredEvent.component7|component7(){}[0]
+    final fun component8(): kotlin/String // cc.noharry.agent.store/StoredEvent.component8|component8(){}[0]
+    final fun copy(cc.noharry.agent.store/StreamId = ..., kotlin/Long = ..., kotlin/Long = ..., cc.noharry.agent.session/TurnId? = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/String = ...): cc.noharry.agent.store/StoredEvent // cc.noharry.agent.store/StoredEvent.copy|copy(cc.noharry.agent.store.StreamId;kotlin.Long;kotlin.Long;cc.noharry.agent.session.TurnId?;kotlin.String?;kotlin.String;kotlin.Long;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/StoredEvent.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/StoredEvent.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/StoredEvent.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/StoredEvent> { // cc.noharry.agent.store/StoredEvent.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/StoredEvent.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/StoredEvent.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/StoredEvent.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/StoredEvent // cc.noharry.agent.store/StoredEvent.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/StoredEvent) // cc.noharry.agent.store/StoredEvent.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.StoredEvent){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/StoredEvent.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/StoredEvent> // cc.noharry.agent.store/StoredEvent.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/SummaryPatch { // cc.noharry.agent.store/SummaryPatch|null[0]
+    constructor <init>(cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean? = ..., kotlin/Long? = ..., kotlin.collections/List<cc.noharry.agent.store/NewSessionSummary> = ..., kotlin.collections/List<cc.noharry.agent.store/SummaryPatch> = ...) // cc.noharry.agent.store/SummaryPatch.<init>|<init>(cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean?;kotlin.Long?;kotlin.collections.List<cc.noharry.agent.store.NewSessionSummary>;kotlin.collections.List<cc.noharry.agent.store.SummaryPatch>){}[0]
+
+    final val additionalPatches // cc.noharry.agent.store/SummaryPatch.additionalPatches|{}additionalPatches[0]
+        final fun <get-additionalPatches>(): kotlin.collections/List<cc.noharry.agent.store/SummaryPatch> // cc.noharry.agent.store/SummaryPatch.additionalPatches.<get-additionalPatches>|<get-additionalPatches>(){}[0]
+    final val alias // cc.noharry.agent.store/SummaryPatch.alias|{}alias[0]
+        final fun <get-alias>(): kotlin/String? // cc.noharry.agent.store/SummaryPatch.alias.<get-alias>|<get-alias>(){}[0]
+    final val clearTitle // cc.noharry.agent.store/SummaryPatch.clearTitle|{}clearTitle[0]
+        final fun <get-clearTitle>(): kotlin/Boolean // cc.noharry.agent.store/SummaryPatch.clearTitle.<get-clearTitle>|<get-clearTitle>(){}[0]
+    final val createdSessions // cc.noharry.agent.store/SummaryPatch.createdSessions|{}createdSessions[0]
+        final fun <get-createdSessions>(): kotlin.collections/List<cc.noharry.agent.store/NewSessionSummary> // cc.noharry.agent.store/SummaryPatch.createdSessions.<get-createdSessions>|<get-createdSessions>(){}[0]
+    final val pinned // cc.noharry.agent.store/SummaryPatch.pinned|{}pinned[0]
+        final fun <get-pinned>(): kotlin/Boolean? // cc.noharry.agent.store/SummaryPatch.pinned.<get-pinned>|<get-pinned>(){}[0]
+    final val sessionId // cc.noharry.agent.store/SummaryPatch.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/SummaryPatch.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val title // cc.noharry.agent.store/SummaryPatch.title|{}title[0]
+        final fun <get-title>(): kotlin/String? // cc.noharry.agent.store/SummaryPatch.title.<get-title>|<get-title>(){}[0]
+    final val titleIsUserSet // cc.noharry.agent.store/SummaryPatch.titleIsUserSet|{}titleIsUserSet[0]
+        final fun <get-titleIsUserSet>(): kotlin/Boolean // cc.noharry.agent.store/SummaryPatch.titleIsUserSet.<get-titleIsUserSet>|<get-titleIsUserSet>(){}[0]
+    final val updatedAtEpochMillis // cc.noharry.agent.store/SummaryPatch.updatedAtEpochMillis|{}updatedAtEpochMillis[0]
+        final fun <get-updatedAtEpochMillis>(): kotlin/Long? // cc.noharry.agent.store/SummaryPatch.updatedAtEpochMillis.<get-updatedAtEpochMillis>|<get-updatedAtEpochMillis>(){}[0]
+    final val workspaceId // cc.noharry.agent.store/SummaryPatch.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.store/SummaryPatch.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): cc.noharry.agent.session/SessionId? // cc.noharry.agent.store/SummaryPatch.component1|component1(){}[0]
+    final fun component10(): kotlin.collections/List<cc.noharry.agent.store/SummaryPatch> // cc.noharry.agent.store/SummaryPatch.component10|component10(){}[0]
+    final fun component2(): kotlin/String? // cc.noharry.agent.store/SummaryPatch.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.store/SummaryPatch.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.store/SummaryPatch.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.store/SummaryPatch.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.store/SummaryPatch.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean? // cc.noharry.agent.store/SummaryPatch.component7|component7(){}[0]
+    final fun component8(): kotlin/Long? // cc.noharry.agent.store/SummaryPatch.component8|component8(){}[0]
+    final fun component9(): kotlin.collections/List<cc.noharry.agent.store/NewSessionSummary> // cc.noharry.agent.store/SummaryPatch.component9|component9(){}[0]
+    final fun copy(cc.noharry.agent.session/SessionId? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean? = ..., kotlin/Long? = ..., kotlin.collections/List<cc.noharry.agent.store/NewSessionSummary> = ..., kotlin.collections/List<cc.noharry.agent.store/SummaryPatch> = ...): cc.noharry.agent.store/SummaryPatch // cc.noharry.agent.store/SummaryPatch.copy|copy(cc.noharry.agent.session.SessionId?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean?;kotlin.Long?;kotlin.collections.List<cc.noharry.agent.store.NewSessionSummary>;kotlin.collections.List<cc.noharry.agent.store.SummaryPatch>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/SummaryPatch.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/SummaryPatch.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/SummaryPatch.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/SummaryPatch> { // cc.noharry.agent.store/SummaryPatch.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/SummaryPatch.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/SummaryPatch.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/SummaryPatch.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/SummaryPatch // cc.noharry.agent.store/SummaryPatch.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/SummaryPatch) // cc.noharry.agent.store/SummaryPatch.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.SummaryPatch){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/SummaryPatch.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.store/SummaryPatch.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/SummaryPatch> // cc.noharry.agent.store/SummaryPatch.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.store/WorkItem { // cc.noharry.agent.store/WorkItem|null[0]
+    constructor <init>(cc.noharry.agent.store/DeliveryId, cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/String, kotlin/String, cc.noharry.agent.store/WorkStatus, kotlin/String? = ..., kotlin/String? = ..., kotlin/Long, kotlin/Long) // cc.noharry.agent.store/WorkItem.<init>|<init>(cc.noharry.agent.store.DeliveryId;cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.String;kotlin.String;cc.noharry.agent.store.WorkStatus;kotlin.String?;kotlin.String?;kotlin.Long;kotlin.Long){}[0]
+
+    final val claimToken // cc.noharry.agent.store/WorkItem.claimToken|{}claimToken[0]
+        final fun <get-claimToken>(): kotlin/String? // cc.noharry.agent.store/WorkItem.claimToken.<get-claimToken>|<get-claimToken>(){}[0]
+    final val claimedBy // cc.noharry.agent.store/WorkItem.claimedBy|{}claimedBy[0]
+        final fun <get-claimedBy>(): kotlin/String? // cc.noharry.agent.store/WorkItem.claimedBy.<get-claimedBy>|<get-claimedBy>(){}[0]
+    final val createdAtEpochMillis // cc.noharry.agent.store/WorkItem.createdAtEpochMillis|{}createdAtEpochMillis[0]
+        final fun <get-createdAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkItem.createdAtEpochMillis.<get-createdAtEpochMillis>|<get-createdAtEpochMillis>(){}[0]
+    final val deliveryId // cc.noharry.agent.store/WorkItem.deliveryId|{}deliveryId[0]
+        final fun <get-deliveryId>(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkItem.deliveryId.<get-deliveryId>|<get-deliveryId>(){}[0]
+    final val kind // cc.noharry.agent.store/WorkItem.kind|{}kind[0]
+        final fun <get-kind>(): kotlin/String // cc.noharry.agent.store/WorkItem.kind.<get-kind>|<get-kind>(){}[0]
+    final val payloadJson // cc.noharry.agent.store/WorkItem.payloadJson|{}payloadJson[0]
+        final fun <get-payloadJson>(): kotlin/String // cc.noharry.agent.store/WorkItem.payloadJson.<get-payloadJson>|<get-payloadJson>(){}[0]
+    final val status // cc.noharry.agent.store/WorkItem.status|{}status[0]
+        final fun <get-status>(): cc.noharry.agent.store/WorkStatus // cc.noharry.agent.store/WorkItem.status.<get-status>|<get-status>(){}[0]
+    final val targetStreamId // cc.noharry.agent.store/WorkItem.targetStreamId|{}targetStreamId[0]
+        final fun <get-targetStreamId>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/WorkItem.targetStreamId.<get-targetStreamId>|<get-targetStreamId>(){}[0]
+    final val treeId // cc.noharry.agent.store/WorkItem.treeId|{}treeId[0]
+        final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/WorkItem.treeId.<get-treeId>|<get-treeId>(){}[0]
+    final val updatedAtEpochMillis // cc.noharry.agent.store/WorkItem.updatedAtEpochMillis|{}updatedAtEpochMillis[0]
+        final fun <get-updatedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.store/WorkItem.updatedAtEpochMillis.<get-updatedAtEpochMillis>|<get-updatedAtEpochMillis>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/WorkItem.component1|component1(){}[0]
+    final fun component10(): kotlin/Long // cc.noharry.agent.store/WorkItem.component10|component10(){}[0]
+    final fun component2(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/WorkItem.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/WorkItem.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.store/WorkItem.component4|component4(){}[0]
+    final fun component5(): kotlin/String // cc.noharry.agent.store/WorkItem.component5|component5(){}[0]
+    final fun component6(): cc.noharry.agent.store/WorkStatus // cc.noharry.agent.store/WorkItem.component6|component6(){}[0]
+    final fun component7(): kotlin/String? // cc.noharry.agent.store/WorkItem.component7|component7(){}[0]
+    final fun component8(): kotlin/String? // cc.noharry.agent.store/WorkItem.component8|component8(){}[0]
+    final fun component9(): kotlin/Long // cc.noharry.agent.store/WorkItem.component9|component9(){}[0]
+    final fun copy(cc.noharry.agent.store/DeliveryId = ..., cc.noharry.agent.store/TreeId = ..., cc.noharry.agent.store/StreamId = ..., kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.store/WorkStatus = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/Long = ...): cc.noharry.agent.store/WorkItem // cc.noharry.agent.store/WorkItem.copy|copy(cc.noharry.agent.store.DeliveryId;cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.String;kotlin.String;cc.noharry.agent.store.WorkStatus;kotlin.String?;kotlin.String?;kotlin.Long;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/WorkItem.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/WorkItem.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/WorkItem.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/WorkItem> { // cc.noharry.agent.store/WorkItem.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/WorkItem.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/WorkItem.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/WorkItem.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/WorkItem // cc.noharry.agent.store/WorkItem.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/WorkItem) // cc.noharry.agent.store/WorkItem.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.WorkItem){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/WorkItem.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.store/WorkItem.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/WorkItem> // cc.noharry.agent.store/WorkItem.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final value class cc.noharry.agent.store/DeliveryId { // cc.noharry.agent.store/DeliveryId|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.store/DeliveryId.<init>|<init>(kotlin.String){}[0]
+
+    final val value // cc.noharry.agent.store/DeliveryId.value|{}value[0]
+        final fun <get-value>(): kotlin/String // cc.noharry.agent.store/DeliveryId.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/DeliveryId.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/DeliveryId.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/DeliveryId.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/DeliveryId> { // cc.noharry.agent.store/DeliveryId.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/DeliveryId.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/DeliveryId.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/DeliveryId.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/DeliveryId // cc.noharry.agent.store/DeliveryId.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/DeliveryId) // cc.noharry.agent.store/DeliveryId.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.DeliveryId){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/DeliveryId.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/DeliveryId> // cc.noharry.agent.store/DeliveryId.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final value class cc.noharry.agent.store/ObjectId { // cc.noharry.agent.store/ObjectId|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.store/ObjectId.<init>|<init>(kotlin.String){}[0]
+
+    final val value // cc.noharry.agent.store/ObjectId.value|{}value[0]
+        final fun <get-value>(): kotlin/String // cc.noharry.agent.store/ObjectId.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/ObjectId.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/ObjectId.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/ObjectId.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/ObjectId> { // cc.noharry.agent.store/ObjectId.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/ObjectId.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/ObjectId.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/ObjectId.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/ObjectId // cc.noharry.agent.store/ObjectId.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/ObjectId) // cc.noharry.agent.store/ObjectId.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.ObjectId){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/ObjectId.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/ObjectId> // cc.noharry.agent.store/ObjectId.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final value class cc.noharry.agent.store/OperationId { // cc.noharry.agent.store/OperationId|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.store/OperationId.<init>|<init>(kotlin.String){}[0]
+
+    final val value // cc.noharry.agent.store/OperationId.value|{}value[0]
+        final fun <get-value>(): kotlin/String // cc.noharry.agent.store/OperationId.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/OperationId.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/OperationId.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/OperationId.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/OperationId> { // cc.noharry.agent.store/OperationId.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/OperationId.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/OperationId.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/OperationId.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/OperationId // cc.noharry.agent.store/OperationId.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/OperationId) // cc.noharry.agent.store/OperationId.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.OperationId){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/OperationId.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/OperationId> // cc.noharry.agent.store/OperationId.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final value class cc.noharry.agent.store/StreamId { // cc.noharry.agent.store/StreamId|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.store/StreamId.<init>|<init>(kotlin.String){}[0]
+
+    final val value // cc.noharry.agent.store/StreamId.value|{}value[0]
+        final fun <get-value>(): kotlin/String // cc.noharry.agent.store/StreamId.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/StreamId.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/StreamId.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/StreamId.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/StreamId> { // cc.noharry.agent.store/StreamId.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/StreamId.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/StreamId.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/StreamId.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/StreamId.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/StreamId) // cc.noharry.agent.store/StreamId.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.StreamId){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/StreamId.Companion|null[0]
+        final val HOST // cc.noharry.agent.store/StreamId.Companion.HOST|{}HOST[0]
+            final fun <get-HOST>(): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/StreamId.Companion.HOST.<get-HOST>|<get-HOST>(){}[0]
+
+        final fun forSession(cc.noharry.agent.session/SessionId): cc.noharry.agent.store/StreamId // cc.noharry.agent.store/StreamId.Companion.forSession|forSession(cc.noharry.agent.session.SessionId){}[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/StreamId> // cc.noharry.agent.store/StreamId.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final value class cc.noharry.agent.store/TreeId { // cc.noharry.agent.store/TreeId|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.store/TreeId.<init>|<init>(kotlin.String){}[0]
+
+    final val value // cc.noharry.agent.store/TreeId.value|{}value[0]
+        final fun <get-value>(): kotlin/String // cc.noharry.agent.store/TreeId.value.<get-value>|<get-value>(){}[0]
+
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.store/TreeId.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.store/TreeId.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.store/TreeId.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.store/TreeId> { // cc.noharry.agent.store/TreeId.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.store/TreeId.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.store/TreeId.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.store/TreeId.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/TreeId.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.store/TreeId) // cc.noharry.agent.store/TreeId.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.store.TreeId){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.store/TreeId.Companion|null[0]
+        final val HOST // cc.noharry.agent.store/TreeId.Companion.HOST|{}HOST[0]
+            final fun <get-HOST>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.store/TreeId.Companion.HOST.<get-HOST>|<get-HOST>(){}[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.store/TreeId> // cc.noharry.agent.store/TreeId.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final object cc.noharry.agent.store/StoreLimits { // cc.noharry.agent.store/StoreLimits|null[0]
+    final const val DEFAULT_CHUNK_BYTES // cc.noharry.agent.store/StoreLimits.DEFAULT_CHUNK_BYTES|{}DEFAULT_CHUNK_BYTES[0]
+        final fun <get-DEFAULT_CHUNK_BYTES>(): kotlin/Int // cc.noharry.agent.store/StoreLimits.DEFAULT_CHUNK_BYTES.<get-DEFAULT_CHUNK_BYTES>|<get-DEFAULT_CHUNK_BYTES>(){}[0]
+    final const val MAX_OBJECT_BYTES // cc.noharry.agent.store/StoreLimits.MAX_OBJECT_BYTES|{}MAX_OBJECT_BYTES[0]
+        final fun <get-MAX_OBJECT_BYTES>(): kotlin/Long // cc.noharry.agent.store/StoreLimits.MAX_OBJECT_BYTES.<get-MAX_OBJECT_BYTES>|<get-MAX_OBJECT_BYTES>(){}[0]
+}

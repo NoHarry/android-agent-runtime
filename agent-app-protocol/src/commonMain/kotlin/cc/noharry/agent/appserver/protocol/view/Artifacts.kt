@@ -1,34 +1,29 @@
 package cc.noharry.agent.appserver.protocol.view
 
+import cc.noharry.agent.appserver.protocol.ArtifactPreview
+import cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi
+import cc.noharry.agent.appserver.protocol.SessionItemDto
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
-import cc.noharry.agent.appserver.protocol.ToolCallStatus
-import cc.noharry.agent.appserver.protocol.ConversationItem
-import cc.noharry.agent.appserver.protocol.ArtifactPreview
 
 /** The newest HTML file the agent wrote in [items], as an inline preview. */
-fun latestHtmlArtifact(
-    items: List<ConversationItem>,
-): ArtifactPreview? =
+@OptIn(ExperimentalAppServerApi::class)
+fun latestHtmlArtifact(items: List<SessionItemDto>): ArtifactPreview? =
     items.asReversed()
         .asSequence()
-        .filterIsInstance<ConversationItem.ToolCallItem>()
         .mapNotNull { it.toHtmlArtifactPreview() }
         .firstOrNull()
 
-/** Inline preview payload for a completed HTML `write_file` row, or null when not previewable. */
-fun ConversationItem.ToolCallItem.toHtmlArtifactPreview(): ArtifactPreview? {
-    if (status != ToolCallStatus.DONE || toolName != WRITE_FILE_TOOL) return null
-    // Public tool results arrive as plain JSON ({"ok":true,"path":...}); the raw hook
-    // wraps the same payload in a `result={...}` line. Accept both shapes.
-    val payload = resultJson?.let(::artifactResultPayload) ?: return null
+/** Inline preview payload for a completed HTML `write_file` tool call item, or null when not previewable. */
+@OptIn(ExperimentalAppServerApi::class)
+fun SessionItemDto.toHtmlArtifactPreview(): ArtifactPreview? {
+    if (kind != "tool_call" || status != "COMPLETED" || tool != WRITE_FILE_TOOL) return null
+    val payload = output?.let(::artifactResultPayload) ?: return null
     if (!payload.stringField("ok").equals("true", ignoreCase = true)) return null
     val path = payload.stringField("path") ?: return null
     if (!path.isHtmlArtifactPath()) return null
-    // Arguments may be replaced by the redacted placeholder or trimmed past JSON
-    // integrity for oversized pages; both simply skip the preview.
     val html = argumentsJson?.parseArtifactArguments()?.stringField("content")
         ?.takeIf { it.isNotBlank() }
         ?: return null
@@ -36,7 +31,7 @@ fun ConversationItem.ToolCallItem.toHtmlArtifactPreview(): ArtifactPreview? {
         path = path,
         html = html,
         bytes = payload.stringField("bytes")?.toLongOrNull() ?: html.encodeToByteArray().size.toLong(),
-        refreshToken = "${path}:${html.hashCode()}",
+        refreshToken = "$path:${html.hashCode()}",
     )
 }
 
@@ -47,7 +42,6 @@ private fun artifactResultPayload(resultJson: String): JsonObject? =
 private fun String.parseArtifactJson(): JsonObject? =
     runCatching { ArtifactPreviewJson.parseToJsonElement(this) as? JsonObject }.getOrNull()
 
-/** Tool rows may carry raw `arguments={...}` prefixed bodies; strip the prefix before parsing. */
 private fun String.parseArtifactArguments(): JsonObject? =
     parseArtifactJson()
         ?: substringAfter("arguments=", "").takeIf { it.startsWith("{") }?.parseArtifactJson()

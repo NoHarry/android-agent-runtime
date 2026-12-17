@@ -3,6 +3,7 @@
 package cc.noharry.agent.spi
 
 import cc.noharry.agent.InputOrigin
+import cc.noharry.agent.session.TurnId
 import cc.noharry.agent.spi.model.ModelImage
 import kotlin.jvm.JvmOverloads
 
@@ -126,15 +127,17 @@ data class ToolDescriptor(
     val outputSchemaJson: String? = null,
     /** Optional MCP-compatible behavioral hints for execution policy resolution. */
     val annotations: ToolAnnotations? = null,
+    /** Optional parameter alias map (alias -> canonical property name) normalized before validation and approval. */
+    val parameterAliases: Map<String, String> = emptyMap(),
 )
 
 /** Runtime context passed to tool calls. */
 data class ToolCallContext(
-    /** Public conversation id ([cc.noharry.agent.AgentThread.id]). */
+    /** Public conversation id ([cc.noharry.agent.session.AgentSession.id]). */
     val sessionId: String,
     /** Unique execution-attempt id; it can change when a public turn is retried after process loss. */
     val runId: String,
-    /** Public turn id ([cc.noharry.agent.TurnResult.turnId]), scoped to [sessionId]. */
+    /** Public turn id ([cc.noharry.agent.session.TurnResult.turnId]), scoped to [sessionId]. */
     val requestId: String,
     /**
      * Stable logical operation id for one logical tool call: identical across transport retries
@@ -144,6 +147,9 @@ data class ToolCallContext(
     /** Transient input origin for the active turn; never persisted or derived from model arguments. */
     @property:ExperimentalAgentRuntimeApi
     val origin: InputOrigin?,
+    /** Executing public turn identifier ([TurnId]) for exact per-turn attribution. */
+    @property:ExperimentalAgentRuntimeApi
+    val turnId: TurnId? = null,
 ) {
     @JvmOverloads
     constructor(
@@ -151,8 +157,44 @@ data class ToolCallContext(
         runId: String,
         requestId: String,
         operationId: String = "",
-    ) : this(sessionId, runId, requestId, operationId, origin = null)
+    ) : this(sessionId, runId, requestId, operationId, origin = null, turnId = null)
+
+    constructor(
+        sessionId: String,
+        runId: String,
+        requestId: String,
+        operationId: String,
+        origin: InputOrigin?,
+    ) : this(sessionId, runId, requestId, operationId, origin, turnId = null)
 }
+
+/**
+ * Authoritative outcome classification reported by a [ToolProvider].
+ * Separates tool/provider availability from domain rejections and indeterminate effects.
+ */
+@ExperimentalAgentRuntimeApi
+enum class ToolOutcomeKind {
+    /** The provider fulfilled its invocation contract (including reporting a non-zero command exit). */
+    COMPLETED,
+
+    /** The provider understood the call and rejected it for a domain or input reason; the tool remains available. */
+    DOMAIN_REJECTED,
+
+    /** The final domain effect cannot be determined (e.g. partial write or incomplete rollback); never auto-retry. */
+    INDETERMINATE,
+
+    /** The tool or its backing service/transport is unavailable; counts toward the availability circuit breaker. */
+    UNAVAILABLE,
+}
+
+/** A provider's receipt for an earlier [ToolCallContext.operationId] in the same run. */
+@ExperimentalAgentRuntimeApi
+data class OperationResolution(
+    val operationId: String,
+    val success: Boolean,
+    val commitStatus: RuntimeCommitStatus,
+    val safeCode: String? = null,
+)
 
 /** Tool-call result returned by providers. */
 data class ToolCallResult(
@@ -171,7 +213,16 @@ data class ToolCallResult(
      * the runtime preserves the unknown commit state and never blindly retries the call.
      */
     @property:ExperimentalAgentRuntimeApi
-    val commitStatus: RuntimeCommitStatus?,
+    val commitStatus: RuntimeCommitStatus? = null,
+    /** Only earlier required operations dispatched to this provider in this run can be reconciled. */
+    @property:ExperimentalAgentRuntimeApi
+    val reconciledOperations: List<OperationResolution> = emptyList(),
+    /**
+     * Optional authoritative outcome classification separating provider availability from domain
+     * rejections and indeterminate effects. Legacy providers may leave this null.
+     */
+    @property:ExperimentalAgentRuntimeApi
+    val outcomeKind: ToolOutcomeKind? = null,
 ) {
     constructor(
         success: Boolean,
@@ -179,7 +230,26 @@ data class ToolCallResult(
         retryable: Boolean = false,
         trace: ToolCallTrace? = null,
         images: List<ModelImage> = emptyList(),
-    ) : this(success, resultJson, retryable, trace, images, commitStatus = null)
+        commitStatus: RuntimeCommitStatus?,
+        reconciledOperations: List<OperationResolution>,
+    ) : this(success, resultJson, retryable, trace, images, commitStatus, reconciledOperations, outcomeKind = null)
+
+    constructor(
+        success: Boolean,
+        resultJson: String,
+        retryable: Boolean = false,
+        trace: ToolCallTrace? = null,
+        images: List<ModelImage> = emptyList(),
+        commitStatus: RuntimeCommitStatus?,
+    ) : this(success, resultJson, retryable, trace, images, commitStatus, emptyList(), outcomeKind = null)
+
+    constructor(
+        success: Boolean,
+        resultJson: String,
+        retryable: Boolean = false,
+        trace: ToolCallTrace? = null,
+        images: List<ModelImage> = emptyList(),
+    ) : this(success, resultJson, retryable, trace, images, commitStatus = null, reconciledOperations = emptyList(), outcomeKind = null)
 }
 
 /** Optional debug trace metadata for fixture and sample providers. */

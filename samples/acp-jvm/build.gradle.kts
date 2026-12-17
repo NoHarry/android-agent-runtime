@@ -17,8 +17,9 @@ application {
 }
 
 dependencies {
+    implementation(project(":agent-api"))
+    implementation(project(":agent-store"))
     implementation(project(":agent-runtime"))
-    implementation(project(":agent-acp"))
-    // storage(dir) keeps conversations in SQLite; a JVM host adds the JDBC driver.
-    runtimeOnly("org.xerial:sqlite-jdbc:$SQLITE_JDBC_VERSION")
+    implementation(project(":agent-models"))
+    implementation(project(":agent-kit"))
 }

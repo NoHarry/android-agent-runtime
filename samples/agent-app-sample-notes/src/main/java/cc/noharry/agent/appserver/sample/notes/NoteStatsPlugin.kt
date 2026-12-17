@@ -2,8 +2,12 @@ package cc.noharry.agent.appserver.sample.notes
 
 // guide:start plugin
 import android.content.Context
-import cc.noharry.agent.appserver.server.AppServerPlugin
-import cc.noharry.agent.appserver.server.PluginContext
+import cc.noharry.agent.appserver.plugin.AppServerPlugin
+import cc.noharry.agent.appserver.plugin.PluginRegistrar
+import cc.noharry.agent.appserver.plugin.PluginRuntimeBridge
+import cc.noharry.agent.session.ContextContribution
+import cc.noharry.agent.session.ContextContributor
+import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.ToolCallContext
 import cc.noharry.agent.spi.ToolCallResult
 import cc.noharry.agent.spi.ToolDescriptor
@@ -11,16 +15,18 @@ import cc.noharry.agent.spi.ToolProvider
 import java.io.File
 import org.json.JSONObject
 
-/**
- * Counting the notes' words, as a plugin: unlike the config's own tools, the person can turn it off and on while the
- * app runs (`plugins/set {"id":"note-stats","enabled":false}`), and everything [apply] added goes with it.
- */
-object NoteStatsPlugin : AppServerPlugin {
-    override val id: String = "note-stats"
+/** Canonical [AppServerPlugin] counting note words and contributing a rule block. */
+class NoteStatsPlugin(private val context: Context) : AppServerPlugin {
+    override val pluginId: String = "note-stats"
 
-    override fun apply(ctx: PluginContext) {
-        ctx.tools { context, _ -> listOf(NoteStats(context)) }
-        ctx.rules(listOf("When asked how much is noted, count the words with the note statistics tool."))
+    override suspend fun register(registrar: PluginRegistrar, runtimeBridge: PluginRuntimeBridge) {
+        registrar.addToolProvider(NoteStats(context))
+        registrar.addContextContributor(
+            ContextContributor {
+                ContextContribution("note-stats", listOf("When asked how much is noted, count words with count_words."))
+            },
+        )
+        registrar.addFeatureFlag("note-stats")
     }
 }
 
@@ -28,6 +34,7 @@ private class NoteStats(context: Context) : ToolProvider {
     private val file = File(context.filesDir, "notes.txt")
 
     override val providerId: String = "note_stats"
+    override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
 
     override suspend fun listTools(): List<ToolDescriptor> = listOf(
         ToolDescriptor("count_words", "Count the words in all saved notes.", """{"type":"object","properties":{}}""", effectKind = "READ_ONLY"),

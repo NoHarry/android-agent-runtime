@@ -27,22 +27,24 @@ if (providers.gradleProperty("samplesFromMavenLocal").orNull.let { it != null &&
 
 rootProject.name = "android-agent-runtime"
 
-// Android-neutral conversation contracts and extension interfaces.
+// Locked 8 published modules (7 KMP libraries + 1 BOM):
+// 1. Android-neutral conversation contracts and extension SPIs.
 include(":agent-api")
-// The multiplatform runtime (JVM, Android, iOS).
+// 2. Standalone multiplatform model adapters + embedded vendor services.json catalog (JVM, Android, iOS).
+include(":agent-models")
+// 3. Storage-neutral KMP SessionStore SPI, reference MemorySessionStore, and pure-Kotlin .flog engine.
+include(":agent-store")
+// 4. Multiplatform Ring-1 agent runtime microkernel (JVM, Android, iOS).
 include(":agent-runtime")
-// Optional modules.
-include(":agent-exec-js")
-include(":agent-android-use")
-include(":agent-a2a")
-include(":agent-acp")
-// One version for all of them.
-include(":agent-bom")
-// The app server (experimental): its protocol, the server with its plugin kernel, and the model services' plugin.
-// agent-android-use carries its screen plugin. Bothy's first-party plugins are source modules of that app.
+// 5. Ring-2 composable pure-KMP capabilities (coding, board, memory, compaction, trajectory, ACP, A2A, Android use, compileOnly Zipline exec-js).
+include(":agent-kit")
+// 6. App server JSON-RPC protocol (experimental, KMP).
 include(":agent-app-protocol")
+// 7. App server host + plugin kernel (experimental, KMP).
 include(":agent-app-server")
-include(":agent-app-models")
+// 8. One BOM version for all 7 libraries.
+include(":agent-bom")
+
 // Samples (not published).
 include(":samples:quickstart-jvm")
 include(":samples:acp-jvm")

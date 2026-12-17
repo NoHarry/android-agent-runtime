@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- AccessibilityService and <queries> stay explicit opt-in in host app manifests so bare hosts using :agent-kit
+         or :agent-app-server never inherit screen-control components or package queries unasked. -->
+    <application>
+        <meta-data
+            android:name="cc.noharry.agent.androiduse.appserver.AndroidUsePlugin"
+            android:value="cc.noharry.agent.appserver.plugin" />
+    </application>
+</manifest>

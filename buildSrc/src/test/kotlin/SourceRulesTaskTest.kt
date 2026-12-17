@@ -257,7 +257,8 @@ class SourceRulesTaskTest {
 
     @Test
     fun legacyLengthLimitBelongsToOneSignatureAndEnclosingTypeOnly() {
-        val path = "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/HostViewGoldenTurnsTest.kt"
+        val path = "agent-runtime/src/jvmTest/kotlin/cc/noharry/agent/runtime/SampleLongTest.kt"
+        val ratchets = mapOf("$path::SampleLongTest::h14_cancel()" to 56)
         fun function(params: String, lines: Int) = buildString {
             appendLine("    @Test fun h14_cancel($params) {")
             repeat(lines - 2) { appendLine("        work()") }
@@ -266,26 +267,30 @@ class SourceRulesTaskTest {
         fun source(owner: String, functions: String) =
             "package cc.noharry.agent.runtime\nclass $owner {\n$functions}\n"
         val original = function("", 56)
-        val overloaded = source("HostViewGoldenTurnsTest", original + function("value: String", 51))
-        val problems = SourceRulesTask.checkSource(path, overloaded + "class Other {\n$original}\n")
+        val overloaded = source("SampleLongTest", original + function("value: String", 51))
+        val cleanOverloaded = SourceSanitizer.withoutAnnotations(SourceSanitizer.sanitize(overloaded + "class Other {\n$original}\n", isKotlin = true))
+        val problems = FunctionLengthChecker.problems(path, cleanOverloaded, isKotlin = true, ratchets = ratchets)
         assertEquals(2, problems.size)
         assertTrue(problems.all { "above 50" in it })
-        val grown = source("HostViewGoldenTurnsTest", function("", 57))
-        assertTrue("ratchet 56" in SourceRulesTask.checkSource(path, grown).single())
+        val grown = source("SampleLongTest", function("", 57))
+        val cleanGrown = SourceSanitizer.withoutAnnotations(SourceSanitizer.sanitize(grown, isKotlin = true))
+        assertTrue("ratchet 56" in FunctionLengthChecker.problems(path, cleanGrown, isKotlin = true, ratchets = ratchets).single())
     }
 
     @Test
     fun existingExpressionRatchetDistinguishesSameArityParameterTypesAndReceivers() {
-        val path = "agent-runtime/src/jvmAndAndroidMain/kotlin/cc/noharry/agent/runtime/probe/ProbeRunArtifacts.kt"
+        val path = "agent-runtime/src/commonMain/kotlin/cc/noharry/agent/runtime/SampleExpr.kt"
+        val ratchets = mapOf("$path::<top>::encodeRunMetaJson(RunMeta)" to 58)
         val code = buildString {
-            appendLine("package cc.noharry.agent.runtime.probe")
+            appendLine("package cc.noharry.agent.runtime")
             for (decl in listOf("encodeRunMetaJson(meta: RunMeta)", "encodeRunMetaJson(meta: Int)", "T.encodeRunMetaJson(meta: RunMeta)")) {
                 appendLine("internal fun $decl: String = buildJsonObject {")
                 repeat(56) { appendLine("    work()") }
                 appendLine("}")
             }
         }
-        val problems = SourceRulesTask.checkSource(path, code)
+        val clean = SourceSanitizer.withoutAnnotations(SourceSanitizer.sanitize(code, isKotlin = true))
+        val problems = FunctionLengthChecker.problems(path, clean, isKotlin = true, ratchets = ratchets)
         assertEquals(2, problems.size)
         assertTrue(problems.all { "encodeRunMetaJson spans 58 lines" in it })
     }

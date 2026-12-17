@@ -1,19 +1,17 @@
 package cc.noharry.agent.appserver.sample.notes
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
-import android.os.Build
 import android.os.IBinder
 import android.util.Log
-import cc.noharry.agent.appserver.protocol.ClientInfo
-import cc.noharry.agent.appserver.protocol.ClientRequests
+import cc.noharry.agent.appserver.AndroidAppServerHost
+import cc.noharry.agent.appserver.android.TurnForegroundController
+import cc.noharry.agent.appserver.protocol.ConnectionCeilingDto
+import cc.noharry.agent.appserver.protocol.InitializeParams
 import cc.noharry.agent.appserver.protocol.ServerNotifications
+import cc.noharry.agent.appserver.protocol.SessionCreateParams
 import cc.noharry.agent.appserver.protocol.TurnStartParams
-import cc.noharry.agent.appserver.protocol.client.ServerClient
-import cc.noharry.agent.appserver.server.AppServer
+import cc.noharry.agent.appserver.protocol.client.AppClient
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
@@ -22,21 +20,17 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // guide:start service
-/**
- * The assistant with no screen: a foreground service that takes one request per start (extra `prompt`) and writes the
- * answer to the log under the tag NotesAgent. It answers no approval itself: a call that asks waits for the screen, if
- * one is open, and is not done when nobody answers within a minute.
- *
- *     adb shell am start-foreground-service -n <package>/.AgentService --es prompt "note that the meeting is at 3"
- */
+/** Headless foreground service running one notes turn per start intent over canonical [AppClient]. */
 class AgentService : Service() {
     private val scope = MainScope()
-    private var client: ServerClient? = null
+    private var client: AppClient? = null
+    private var sessionId: String? = null
+    private val foreground by lazy { TurnForegroundController(this, CHANNEL, getString(R.string.service_channel), NOTIFICATION) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTIFICATION, notification())
+        foreground.promoteService(this, getString(R.string.service_working))
         val prompt = intent?.getStringExtra("prompt")?.trim().orEmpty()
         scope.launch {
             val answer = runCatching { answer(prompt) }.getOrElse { "failed: ${it.message}" }
@@ -48,30 +42,25 @@ class AgentService : Service() {
 
     private suspend fun answer(prompt: String): String {
         if (prompt.isEmpty()) return "no prompt"
-        val client = client ?: ServerClient(AppServer.connect(this), ClientInfo(name = "notes-service", version = "0.1"), scope = scope)
-            .also { it.connect(); client = it }
-        // Listening before the turn starts, so its end cannot pass unseen.
-        val ended = scope.async(start = CoroutineStart.UNDISPATCHED) {
-            client.notifications.first { it.method == ServerNotifications.TURN_COMPLETED.name }
+        val activeClient = client ?: AppClient(AndroidAppServerHost.connect(this), scope = scope).also {
+            it.initialize(InitializeParams("notes-service", "1.0", ceiling = ConnectionCeilingDto(interactive = false)))
+            client = it
         }
-        client.request(ClientRequests.TURN_START, TurnStartParams(prompt))
-        ended.await()
-        return client.state.value.lastAnswer() ?: "no answer"
+        val sid = sessionId ?: activeClient.createSession(SessionCreateParams(title = "Notes service")).sessionId.also {
+            activeClient.subscribe(it)
+            sessionId = it
+        }
+        val ended = scope.async(start = CoroutineStart.UNDISPATCHED) {
+            activeClient.notificationsOf(ServerNotifications.TURN_COMPLETED).first { it.sessionId == sid }
+        }
+        activeClient.startTurn(TurnStartParams(sid, prompt))
+        return ended.await().finalResponse.ifBlank { "no answer" }
     }
 
     override fun onDestroy() {
         client?.close()
         scope.cancel()
         super.onDestroy()
-    }
-
-    private fun notification(): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            manager.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.service_channel), NotificationManager.IMPORTANCE_LOW))
-        }
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL) else Notification.Builder(this)
-        return builder.setContentTitle(getString(R.string.service_working)).setSmallIcon(android.R.drawable.stat_notify_sync).build()
     }
 
     private companion object {

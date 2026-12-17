@@ -64,12 +64,12 @@ data class InteractionFieldSpec(
 
 /**
  * A structured user interaction / MCP elicitation request waiting for the person's input.
- * Separate from [ApprovalRequest] so security approvals and general elicitations evolve independently.
+ * Separate from [ApprovalRequestParams] so security approvals and general elicitations evolve independently.
  */
 @Serializable
 data class InteractionRequest(
     val interactionId: String,
-    val threadId: String,
+    val sessionId: String,
     val turnId: String? = null,
     val mode: InteractionMode = InteractionMode.FORM,
     val message: String,
@@ -121,7 +121,7 @@ data class InteractionRequestedNotification(
 @Serializable
 data class InteractionResolvedNotification(
     val interactionId: String,
-    val threadId: String,
+    val sessionId: String,
     val decision: InteractionDecision,
     val resolvedAtEpochMillis: Long? = null,
     val reason: String? = null,

@@ -131,9 +131,6 @@ data class DataClearParams(
 @Serializable
 data class DataClearResult(val cleared: Boolean)
 
-@Serializable
-data class QuestionAnswerParams(val question: UserQuestion, val text: String)
-
 /** Words for the remote agent in client mode, and where they were typed. */
 @Serializable
 data class A2aClientTextParams(val text: String, val source: A2aInputSource)
@@ -174,7 +171,6 @@ object FeatureRequests {
 object SettingsRequests {
     val MODEL_SELECT = RequestMethod("model/select", ModelSelectParams.serializer(), Empty.serializer())
     val RUN_SET = RequestMethod("run/set", RunSettingsParams.serializer(), Empty.serializer())
-    val CONFIG_RELOAD = RequestMethod("config/reload", Empty.serializer(), Empty.serializer())
     val PROVIDER_SAVE = RequestMethod("provider/save", ProviderSaveParams.serializer(), Empty.serializer())
     val PROVIDER_CREATE = RequestMethod("provider/create", ProviderCreateParams.serializer(), ProviderCreateResult.serializer())
     val PROVIDER_DELETE = RequestMethod("provider/delete", IdParams.serializer(), Empty.serializer())
@@ -198,5 +194,4 @@ object SettingsRequests {
     val TRAJECTORY_LOAD_OLDER = RequestMethod("trajectory/loadOlder", Empty.serializer(), Empty.serializer())
     val TRAJECTORY_LOAD_RUN = RequestMethod("trajectory/loadRun", IdParams.serializer(), Empty.serializer())
     val TRAJECTORY_RAW = RequestMethod("trajectory/raw", TrajectoryRawParams.serializer(), TrajectoryRaw.serializer())
-    val QUESTION_ANSWER = RequestMethod("question/answer", QuestionAnswerParams.serializer(), Empty.serializer())
 }

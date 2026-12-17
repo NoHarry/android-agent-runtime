@@ -3,7 +3,6 @@
 package cc.noharry.agent.samples.bench
 
 import cc.noharry.agent.ApprovalPolicy
-import cc.noharry.agent.runtime.BackendTools
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -20,7 +19,9 @@ internal data class McpServerSpec(
     val id: String,
     val url: String,
     val headers: Map<String, String> = emptyMap(),
-)
+) {
+    override fun toString(): String = "McpServerSpec(id=$id, url=<redacted>, headers=<redacted>)"
+}
 
 internal data class MockToolCallSpec(
     val id: String,
@@ -43,12 +44,12 @@ internal data class BenchSpec(
     val protocol: String = "openai",
     val model: String = "gpt-4o-mini",
     val baseUrl: String? = null,
-    val apiKeyEnv: String = "AGENT_API_KEY",
+    val apiKeyEnv: String? = null,
     val stream: Boolean = true,
     val maxOutputTokens: Int? = null,
     val systemPrompt: String? = null,
     val runContext: String? = null,
-    val backendTools: BackendTools = BackendTools.DIRECT,
+    val backendTools: String = "direct",
     val contextWindowTokens: Long? = null,
     val compactionThresholdRatio: Double = 0.8,
     val maxModelRounds: Int? = null,
@@ -57,7 +58,10 @@ internal data class BenchSpec(
     val mcpServers: List<McpServerSpec> = emptyList(),
     val turns: List<String> = emptyList(),
     val mockScript: List<MockRoundSpec> = emptyList(),
-)
+) {
+    override fun toString(): String =
+        "BenchSpec(protocol=$protocol, model=$model, baseUrl=<redacted>, approvalPolicy=$approvalPolicy, mcpServers=$mcpServers)"
+}
 
 internal fun parseBenchSpec(rawJson: String): BenchSpec {
     val root = Json.parseToJsonElement(rawJson).jsonObject
@@ -67,7 +71,7 @@ internal fun parseBenchSpec(rawJson: String): BenchSpec {
         protocol = root.optString("protocol")?.lowercase() ?: "openai",
         model = root.optString("model") ?: "gpt-4o-mini",
         baseUrl = root.optString("baseUrl"),
-        apiKeyEnv = root.optString("apiKeyEnv") ?: "AGENT_API_KEY",
+        apiKeyEnv = root.optString("apiKeyEnv"),
         stream = root.optBoolean("stream") ?: true,
         maxOutputTokens = root.optInt("maxOutputTokens"),
         systemPrompt = root.optString("systemPrompt"),
@@ -77,24 +81,25 @@ internal fun parseBenchSpec(rawJson: String): BenchSpec {
         compactionThresholdRatio = root.optDouble("compactionThresholdRatio") ?: 0.8,
         maxModelRounds = root.optInt("maxModelRounds"),
         maxToolCallsPerTurn = root.optInt("maxToolCallsPerTurn"),
-        approvalPolicy = parseApprovalPolicy(root.optString("approvalPolicy")),
+        approvalPolicy = root["approvalPolicy"]?.let { parseApprovalPolicy(it.jsonPrimitive.content) } ?: ApprovalPolicy.APPROVE_ALL,
         mcpServers = parseMcpServers(root["mcpServers"]?.jsonArray),
         turns = parseStringList(root["turns"]?.jsonArray),
         mockScript = parseMockScript(root["mockScript"]?.jsonArray),
     )
 }
 
-private fun parseBackendTools(raw: String?): BackendTools = when (raw?.trim()?.lowercase()) {
-    "search" -> BackendTools.SEARCH
-    "native_deferred", "deferred" -> BackendTools.NATIVE_DEFERRED
-    else -> BackendTools.DIRECT
+private fun parseBackendTools(raw: String?): String = when (raw?.trim()?.lowercase()) {
+    "search" -> "search"
+    "native_deferred", "deferred" -> "native_deferred"
+    else -> "direct"
 }
 
-private fun parseApprovalPolicy(raw: String?): ApprovalPolicy = when (raw?.trim()?.lowercase()) {
+private fun parseApprovalPolicy(raw: String): ApprovalPolicy = when (raw.trim().lowercase()) {
     "ask" -> ApprovalPolicy.ASK
     "remember" -> ApprovalPolicy.REMEMBER
     "deny_all", "deny" -> ApprovalPolicy.DENY_ALL
-    else -> ApprovalPolicy.APPROVE_ALL
+    "approve_all" -> ApprovalPolicy.APPROVE_ALL
+    else -> throw IllegalArgumentException("Unknown approvalPolicy. Expected ask, remember, deny_all, deny or approve_all.")
 }
 
 private fun parseMcpServers(array: JsonArray?): List<McpServerSpec> =

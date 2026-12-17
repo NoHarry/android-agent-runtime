@@ -70,6 +70,8 @@ abstract class SourceRulesTask : DefaultTask() {
         private val A2A_VENDORED_PREFIXES = listOf(
             "agent-a2a/src/main/java/org/a2aproject/sdk/",
             "agent-a2a/src/test/java/org/a2aproject/sdk/",
+            "agent-kit/src/jvmAndAndroidMain/java/org/a2aproject/sdk/",
+            "agent-kit/src/jvmTest/java/org/a2aproject/sdk/",
         )
         private val SYSTEM_OUT_PRINTLN = Regex("""\bSystem\s*\.\s*out\s*\.\s*println\b""")
         private val STRICT_SYSTEM_OUT = Regex(

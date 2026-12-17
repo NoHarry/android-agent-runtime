@@ -1,7 +1,6 @@
 package cc.noharry.agent.appserver.protocol.view
 
-import cc.noharry.agent.appserver.protocol.ConversationItem
-import cc.noharry.agent.appserver.protocol.ToolCallStatus
+import cc.noharry.agent.appserver.protocol.SessionItemDto
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -19,9 +18,9 @@ class PagesTest {
         assertNull(call("mcp__pages__show_html", """{"ok":false,"code":"PAGE_INVALID"}""").shownPage())
         assertNull(call("mcp__pages__show_html", """{"ok":true,"page":"drawn-pages/../secrets.html"}""").shownPage())
         assertNull(call("show_card", """{"ok":true,"page":"drawn-pages/a/b.html"}""").shownPage())
-        assertNull(call("show_html", """{"ok":true,"page":"drawn-pages/a/b.html"}""", ToolCallStatus.RUNNING).shownPage())
+        assertNull(call("show_html", """{"ok":true,"page":"drawn-pages/a/b.html"}""", "RUNNING").shownPage())
     }
 
-    private fun call(name: String, result: String, status: ToolCallStatus = ToolCallStatus.DONE) =
-        ConversationItem.ToolCallItem(1, toolName = name, argumentsJson = null, resultJson = result, status = status, startedAt = 0L)
+    private fun call(name: String, result: String, status: String = "COMPLETED") =
+        SessionItemDto(itemId = "1", turnId = "t-1", kind = "tool_call", status = status, tool = name, output = result)
 }

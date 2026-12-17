@@ -57,6 +57,10 @@ kotlin {
     jvmToolchain(17)
     // The app server is experimental: its entry points ask for this opt-in.
     compilerOptions.optIn.add("cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi")
+    // Plugins such as NoteStatsPlugin implement AppServerPlugin (@AppServerPluginApi).
+    compilerOptions.optIn.add("cc.noharry.agent.appserver.AppServerPluginApi")
+    // Customizing AppServerConfig touches experimental Ring-1 SPIs.
+    compilerOptions.optIn.add("cc.noharry.agent.spi.ExperimentalAgentRuntimeApi")
 }
 
 dependencies {
@@ -64,7 +68,7 @@ dependencies {
     implementation(project(":agent-app-protocol"))
     // guide:start models-dependency
     // The model services (DeepSeek, OpenAI, Anthropic and more): loaded by default, named nowhere in the app's code.
-    implementation(project(":agent-app-models"))
+    implementation(project(":agent-models"))
     // guide:end models-dependency
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:$COROUTINES_VERSION")
 }

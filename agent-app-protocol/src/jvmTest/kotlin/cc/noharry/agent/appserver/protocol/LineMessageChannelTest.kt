@@ -1,6 +1,6 @@
 package cc.noharry.agent.appserver.protocol
 
-import cc.noharry.agent.appserver.protocol.client.ServerClient
+import cc.noharry.agent.appserver.protocol.client.AppClient
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcErrorCodes
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcException
 import cc.noharry.agent.appserver.protocol.jsonrpc.JsonRpcPeer
@@ -10,8 +10,10 @@ import cc.noharry.agent.appserver.protocol.transport.LineMessageChannel
 import java.io.PipedInputStream
 import java.io.PipedOutputStream
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -25,8 +27,7 @@ import org.junit.Test
 /** JVM/Android stream framing adapter tests for [LineMessageChannel]. */
 class LineMessageChannelTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val header = ConversationItem.TurnHeader(1, "You", "去世界之窗", "去世界之窗")
-    private val answer = ConversationItem.MessageItem(2, TranscriptRole.ASSISTANT, "路线大约 42 分钟", final = true)
+    private val answer = SessionItemDto(itemId = "2", turnId = "t-1", kind = "agent_message", status = "COMPLETED", text = "路线大约 42 分钟")
 
     @After
     fun tearDown() = scope.cancel()
@@ -40,11 +41,14 @@ class LineMessageChannelTest {
         val serverChannel = LineMessageChannel(serverIn, toClient, scope)
         val clientChannel = LineMessageChannel(clientIn, toServer, scope)
         val serverPeer = JsonRpcPeer(serverChannel, scope, onRequest = ::handle, onNotification = {}).also { it.start() }
-        val client = ServerClient(clientChannel, ClientInfo("test"), scope = scope)
-        client.connect()
-        serverPeer.notify(ServerNotifications.ITEM_STARTED, ItemChanged("t1", answer))
-        val state = withTimeout(TIMEOUT_MS) { client.state.first { it.items.size == 2 } }
-        assertEquals(listOf(header, answer), state.items)
+        val client = AppClient(clientChannel, scope = scope)
+        val init = client.initialize(InitializeParams("test"))
+        assertEquals(PROTOCOL_VERSION, init.protocolVersion)
+        val incoming = scope.async(start = CoroutineStart.UNDISPATCHED) {
+            client.notificationsOf(ServerNotifications.ITEM_STARTED).first()
+        }
+        serverPeer.notify(ServerNotifications.ITEM_STARTED, ItemNotification("s-1", "t-1", 1L, answer))
+        assertEquals(answer, withTimeout(TIMEOUT_MS) { incoming.await().item })
         client.close()
         serverPeer.close()
     }
@@ -67,15 +71,7 @@ class LineMessageChannelTest {
     private fun handle(request: JsonRpcRequest): JsonElement? = when (request.method) {
         ClientRequests.INITIALIZE.name -> resultOf(
             ClientRequests.INITIALIZE,
-            InitializeResult(
-                protocolVersion = PROTOCOL_VERSION,
-                serverInfo = ServerInfo("fake"),
-                snapshot = ServerSnapshot(
-                    listOf(SessionSummary("t1", "t1", updatedAtEpochMillis = 0, turnCount = 1, compactedSummary = "")),
-                    "t1",
-                    ThreadSnapshot("t1", listOf(header)),
-                ),
-            ),
+            InitializeResult(protocolVersion = PROTOCOL_VERSION, serverName = "fake"),
         )
         else -> throw JsonRpcException(JsonRpcErrorCodes.METHOD_NOT_FOUND, request.method)
     }

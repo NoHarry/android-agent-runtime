@@ -23,7 +23,12 @@ internal object FunctionLengthChecker {
 
     private data class FunctionMatch(val start: Int, val openParen: Int, val name: String, val headerText: String)
 
-    fun problems(path: String, code: String, isKotlin: Boolean): List<String> {
+    fun problems(
+        path: String,
+        code: String,
+        isKotlin: Boolean,
+        ratchets: Map<String, Int> = legacySpans,
+    ): List<String> {
         val matches = if (isKotlin) kotlinMatches(code) else javaMatches(code)
         return matches.mapNotNull { match ->
             val close = SourceSanitizer.closingParen(code, match.openParen) ?: return@mapNotNull null
@@ -32,7 +37,7 @@ internal object FunctionLengthChecker {
             val span = code.substring(match.start, end).count { it == '\n' } + 1
             if (span <= LIMIT) return@mapNotNull null
             val key = "$path::${owner(code, match.start)}::${signature(code, match, close)}"
-            val ratchet = legacySpans[key]
+            val ratchet = ratchets[key]
             val line = code.take(match.start).count { it == '\n' } + 1
             when {
                 ratchet == null -> "$path:$line: function ${match.name} spans $span lines, above $LIMIT"

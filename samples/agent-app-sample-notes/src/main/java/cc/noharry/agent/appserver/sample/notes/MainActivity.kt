@@ -11,24 +11,27 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import cc.noharry.agent.appserver.AndroidAppServerHost
 import cc.noharry.agent.appserver.protocol.ApprovalDecision
-import cc.noharry.agent.appserver.protocol.ApprovalRequest
-import cc.noharry.agent.appserver.protocol.ClientCapabilities
-import cc.noharry.agent.appserver.protocol.ClientInfo
-import cc.noharry.agent.appserver.protocol.ClientRequests
+import cc.noharry.agent.appserver.protocol.ApprovalRequestParams
+import cc.noharry.agent.appserver.protocol.ApprovalRespondParams
+import cc.noharry.agent.appserver.protocol.InitializeParams
+import cc.noharry.agent.appserver.protocol.ServerNotifications
+import cc.noharry.agent.appserver.protocol.SessionCreateParams
+import cc.noharry.agent.appserver.protocol.SessionReadParams
 import cc.noharry.agent.appserver.protocol.TurnStartParams
-import cc.noharry.agent.appserver.protocol.client.ServerClient
-import cc.noharry.agent.appserver.server.AppServer
+import cc.noharry.agent.appserver.protocol.client.AppClient
 import kotlin.coroutines.resume
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 
-/** The assistant's screen, a client of the server: talk, answer what asks first, and connect another model. */
+/** The notes assistant's screen: talks to [AndroidAppServerHost], answers approvals, and connects custom models. */
 class MainActivity : Activity() {
     private val scope = MainScope()
-    private lateinit var client: ServerClient
+    private lateinit var client: AppClient
+    private var sessionId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,35 +43,22 @@ class MainActivity : Activity() {
         val status = TextView(this).apply { text = getString(R.string.connecting) }
         val input = field(R.string.input_hint)
         val send = Button(this).apply { text = getString(R.string.send) }
-        setContentView(
-            LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(PADDING, PADDING, PADDING, PADDING)
-                addView(ScrollView(context).apply { addView(transcript) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-                listOf(status, input, send, baseUrl, model, apiKey, useModel).forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
-            },
-        )
+        setContentView(buildLayout(transcript, listOf(status, input, send, baseUrl, model, apiKey, useModel)))
+
         // guide:start client
-        client = ServerClient(
-            AppServer.connect(this),
-            ClientInfo(name = "notes-screen", version = "0.1"),
-            ClientCapabilities(approvals = true),
+        client = AppClient(
+            channel = AndroidAppServerHost.connect(this),
             scope = scope,
+            onApprovalRequest = { req -> askPerson(req) },
         )
-        // A tool that waits for a yes is asked here; the first client to answer decides.
-        client.approvals = { request -> askPerson(request) }
-        scope.launch {
-            client.connect()
-            client.state.collect { state ->
-                transcript.text = state.transcript()
-                status.text = if (state.isRunning) getString(R.string.running) else state.providerLabel
-            }
-        }
+        scope.launch { connectAndListen(transcript, status) }
         send.setOnClickListener {
             val text = input.text.toString().trim()
+            val sid = sessionId ?: return@setOnClickListener
             if (text.isEmpty()) return@setOnClickListener
             input.text.clear()
-            scope.launch { runCatching { client.request(ClientRequests.TURN_START, TurnStartParams(text)) }.onFailure { status.text = it.message } }
+            status.text = getString(R.string.running)
+            scope.launch { runCatching { client.startTurn(TurnStartParams(sid, text)) }.onFailure { status.text = it.message } }
         }
         // guide:end client
         useModel.setOnClickListener {
@@ -77,16 +67,41 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun buildLayout(transcript: TextView, controls: List<android.view.View>) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(PADDING, PADDING, PADDING, PADDING)
+        addView(ScrollView(context).apply { addView(transcript) }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        controls.forEach { addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+    }
+
+    private suspend fun connectAndListen(transcript: TextView, status: TextView) {
+        val init = client.initialize(InitializeParams("notes-screen", "1.0"))
+        val sess = client.createSession(SessionCreateParams(title = "Notes"))
+        sessionId = sess.sessionId
+        client.subscribe(sess.sessionId, focus = true)
+        status.text = init.serverName
+        client.notificationsOf(ServerNotifications.TURN_COMPLETED).collect { done ->
+            if (done.sessionId == sessionId) {
+                transcript.text = formatTranscript(client.readSession(SessionReadParams(done.sessionId)).items)
+                status.text = init.serverName
+            }
+        }
+    }
+
     // guide:start approval
-    /** Asks the person about a tool call that waits for a yes; another client answering first closes the dialog. */
-    private suspend fun askPerson(request: ApprovalRequest): ApprovalDecision = suspendCancellableCoroutine { answer ->
+    /** Asks the user interactively for a pending tool approval request. */
+    private suspend fun askPerson(request: ApprovalRequestParams): ApprovalRespondParams = suspendCancellableCoroutine { cont ->
         val dialog = AlertDialog.Builder(this)
-            .setMessage(getString(R.string.approve_tool, request.toolName.substringAfterLast("__")))
-            .setPositiveButton(R.string.allow) { _, _ -> answer.resume(ApprovalDecision.APPROVE) }
-            .setNegativeButton(R.string.deny) { _, _ -> answer.resume(ApprovalDecision.DENY) }
+            .setMessage(getString(R.string.approve_tool, request.tool.substringAfterLast("__")))
+            .setPositiveButton(R.string.allow) { _, _ ->
+                cont.resume(ApprovalRespondParams(request.sessionId, request.approvalId, ApprovalDecision.APPROVE_ONCE))
+            }
+            .setNegativeButton(R.string.deny) { _, _ ->
+                cont.resume(ApprovalRespondParams(request.sessionId, request.approvalId, ApprovalDecision.DENY))
+            }
             .setCancelable(false)
             .show()
-        answer.invokeOnCancellation { dialog.dismiss() }
+        cont.invokeOnCancellation { dialog.dismiss() }
     }
     // guide:end approval
 

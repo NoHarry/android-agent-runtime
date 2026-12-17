@@ -30,44 +30,44 @@ runs what CI runs:
 - **The session log's record catalogue** (`logCatalogCheck`): the record codecs of `agent-runtime`, and the schema of
   the session log's database, match `agent-runtime/log/log-catalog.txt`. Within a log format a record type only gains optional fields and new types are
   added; after an intended change run `./gradlew logCatalogDump` and commit the file (`AGENTS.md` has the rule).
-- **The app server's layering and module boundaries** (`checkAppServerLayering`): its core names no plugin's package
-  and no model service or its models (`checkCoreServiceNames`), and carries none of the modules only a plugin brings
-  (`agent-a2a`, `agent-android-use`, `agent-app-models`). Only the `agent-android-use` plugin package and its tests name
-  the server; its runtime classpaths exclude the server (`checkNoAppServerDependency`), and its other tests run again
-  without it (`testWithoutAppServer`). The same gate verifies `:agent-runtime` depends on no optional/app-server module
-  and optional modules depend at most on `:agent-api` (plus `compileOnly` server for `:agent-android-use`).
+- **The app server's layering and module boundaries** (`checkAppServerLayering`): its core names no external/retired
+  plugin packages and no model service or its models (`checkCoreServiceNames`). The same gate verifies `:agent-runtime`
+  depends on no models/kit/app-server module, `:agent-store` and `:agent-models` depend at most on `:agent-api`,
+  `:agent-store` carries zero SQLite/AndroidX/cinterop dependencies (`checkStoreExternalHygiene`), and `:agent-kit`
+  depends only on `:agent-api` + `:agent-store` while keeping Zipline/QuickJS and the official A2A SDK `compileOnly`
+  with zero runtime leak (`checkKitNoQuickJsLeak`).
 - **Doc and `.gitleaks.toml` parity** (`checkDocParity`): verifies active docs' relative Markdown links resolve, no
   deleted/retired module paths drift back in, `settings.gradle.kts` stays in sync, and `.gitleaks.toml` path allowlists
   match existing files.
-- **Android API level**: Android `minSdk` is 26. Plain JVM library `agent-a2a` is checked against Android 26's API
-  (`animalsnifferMain`; `animalsnifferOfficialClient` checks the official A2A client against Android 23 with
-  `desugar_jdk_libs_nio` and Android 26), and Android/KMP Android libraries run lint (`lintDebug` / `lintAndroidMain`),
+- **Android API level**: Android `minSdk` is 26. Android/KMP Android libraries run lint (`lintAndroidMain`),
   whose errors (such as `NewApi`) fail.
-- **Unit tests** of every module, the samples' included, and the samples' builds. `agent-a2a`'s but the official
-  client's run again without the official SDK (`testWithoutOfficialSdk`). Some of the app server's tests run
+- **Unit tests** of every module, the samples' included, and the samples' builds. `:agent-kit`'s JVM tests run again
+  without the optional official A2A SDK (`testWithoutOfficialSdk`). Some of the app server's tests run
   `tools/agent-plugin/agentplugin.py` where `python3` and `openssl` are installed.
 
 CI also publishes every artifact to the local Maven repository, then builds, tests and runs `samples/extensions`
 against the published `agent-runtime` and the BOM, and builds the apps on the app server against the published
-`agent-app-server`, `agent-app-protocol`, `agent-app-models` and `agent-exec-js`, including the two apps' offline tests
+`agent-app-server`, `agent-app-protocol`, `agent-models` and `agent-kit`, including the two apps' offline tests
 (`./gradlew publishToMavenLocal`, then the
 same tasks with `-PsamplesFromMavenLocal`), so published dependency metadata that leaves out what a host needs fails
 there.
 
 Device tests (`ANDROID_SERIAL=<serial> ./gradlew :agent-runtime:connectedAndroidDeviceTest`,
-`ANDROID_SERIAL=<serial> ./gradlew :agent-exec-js:connectedDebugAndroidTest`) require an explicit `ANDROID_SERIAL`
-(enforced by a Gradle guard; pass `-PallowImplicitDevice=true` only when intentional). `./gradlew :agent-app-models:realServiceTest` runs the model services themselves, each whose
+`ANDROID_SERIAL=<serial> ./gradlew :agent-kit:connectedAndroidDeviceTest`) require an explicit `ANDROID_SERIAL`
+(enforced by a Gradle guard; pass `-PallowImplicitDevice=true` only when intentional). `./gradlew :agent-app-server:realServiceTest` runs the model services themselves, each whose
 key is in the environment (`AGENT_E2E_<SERVICE>_KEY`; see the host guide's "Model services"); it is never part of
 `ciCheck`.
 
 ## Rules of the codebase
 
-- `agent-api`, `agent-runtime`, `agent-acp`, `agent-app-protocol`, `agent-app-server`, and `agent-app-models` are KMP
-  modules (`jvm`, `android`, `iosArm64`, `iosSimulatorArm64`); `agent-a2a` is a plain JVM module; `agent-exec-js` and
-  `agent-android-use` are Android libraries. Android-specific runtime APIs live in `agent-runtime`'s `androidMain`
-  source set (absorbing the retired `agent-runtime-android` module in `1.0.0`).
-- Optional modules depend at most on `agent-api`. `agent-android-use` compiles its plugin against the server and
-  `agent-a2a` compiles against the official A2A Java SDK via `compileOnly`. The runtime depends on neither module.
+- All 7 library modules (`agent-api`, `agent-models`, `agent-store`, `agent-runtime`, `agent-kit`,
+  `agent-app-protocol`, and `agent-app-server`) are KMP modules (`jvm`, `android`, `iosArm64`, `iosSimulatorArm64`),
+  paired with `agent-bom` (8 published modules total; absorbed retired `agent-runtime-android`, `agent-store-file`,
+  `agent-app-models`, `agent-acp`, `agent-a2a`, `agent-android-use`, and `agent-exec-js`).
+- `:agent-store` and `:agent-models` depend at most on `:agent-api` (zero `:agent-app-server` or `:agent-runtime`
+  edges). `:agent-kit` depends only on `:agent-api` and `:agent-store`, keeping both `app.cash.zipline:zipline`
+  (QuickJS) and the official A2A Java SDK `compileOnly`. `:agent-runtime` depends only on `:agent-api` and
+  `:agent-store`.
 - Every first-party `ToolProvider`, `McpClientProvider`, `ModelClient`, and `ExecEngine` declares its
   `providerConcurrency` explicitly, even where the default would do; `checkSourceRules` enforces it.
 - Messages a host may show its users have English defaults and a way to replace them (see `McpClientMessages`).

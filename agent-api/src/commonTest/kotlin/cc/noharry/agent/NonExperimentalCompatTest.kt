@@ -5,33 +5,25 @@ import cc.noharry.agent.spi.ToolCallContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Verifies existing public constructors compile cleanly without opting into ExperimentalAgentRuntimeApi. */
+/** Verifies stable public constructors compile cleanly without opting into ExperimentalAgentRuntimeApi. */
 class NonExperimentalCompatTest {
     @Test
     fun existingConstructorsCompileWithoutExperimentalOptIn() {
-        val delta = ThreadEvent.ItemDelta("1.1", "hello")
         val input = TurnInput(listOf(InputPart.Text("hi")), answering = "q1", shown = "hi")
-        val steer = SteerOptions(requestId = "r1", answering = "q1", shown = "hi")
+        val options = TurnOptions(turnId = "t-1", approvalPolicy = ApprovalPolicy.REMEMBER)
         val hookContext = HookContext("s1", "run1", "req1", approvedConfirmation = true)
         val toolContext = ToolCallContext("s1", "run1", "req1", operationId = "op1")
-        val approval = object : Approval() {
-            override val id: String = "a1"
-            override val turnId: String = "t1"
-            override val status: ItemStatus = ItemStatus.IN_PROGRESS
-            override val expiresAt: Long? = null
-            override val tool: String = "demo"
-            override val arguments: String = "{}"
-            override val domain: String = "tool:demo"
-            override val reason: String = "confirm"
-            override suspend fun approve(scope: ApprovalScope): RespondResult = RespondResult.ACCEPTED
-            override suspend fun deny(reason: String?): RespondResult = RespondResult.ACCEPTED
-        }
+        val usage = Usage(inputTokens = 10, outputTokens = 5)
+        val error = TurnError(TurnErrorCodes.TURN_FAILED, "failed", recoverable = false)
 
-        assertEquals("hello", delta.text)
         assertEquals("hi", input.shown)
-        assertEquals("r1", steer.requestId)
+        assertEquals("t-1", options.turnId)
+        assertEquals(ApprovalScope.SESSION, ApprovalScope.valueOf("SESSION"))
+        assertEquals(SteerResult.ACCEPTED, SteerResult.valueOf("ACCEPTED"))
+        assertEquals(RespondResult.ACCEPTED, RespondResult.valueOf("ACCEPTED"))
         assertEquals("req1", hookContext.requestId)
         assertEquals("op1", toolContext.operationId)
-        assertEquals("demo", approval.tool)
+        assertEquals(15, usage.inputTokens + usage.outputTokens)
+        assertEquals(TurnErrorCodes.TURN_FAILED, error.code)
     }
 }

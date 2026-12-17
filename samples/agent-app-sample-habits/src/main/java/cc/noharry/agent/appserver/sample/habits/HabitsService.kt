@@ -11,14 +11,8 @@ import android.util.Log
 import kotlinx.coroutines.launch
 
 /**
- * The app's only way in: a foreground service that takes one request per start and writes the answer to the log
- * under the tag HabitsAgent. Extras, all optional: `new_conversation` (true: start a new conversation first),
- * `plugin` (`on` or `off`: turn the habit list plugin on or off first), `text` (the request), `allow_reset` (true:
- * a reset the turn asks for is allowed; any other approval is refused).
- *
- *     adb shell am start-foreground-service -n cc.noharry.agent.appserver.sample.habits/.HabitsService --es text "log running"
- *     adb shell am start-foreground-service -n cc.noharry.agent.appserver.sample.habits/.HabitsService --es text "reset running" --ez allow_reset true
- *     adb shell am start-foreground-service -n cc.noharry.agent.appserver.sample.habits/.HabitsService --es plugin off --es text "list my habits"
+ * Headless foreground service running one habit request per start intent over [HabitsAgent].
+ * Extras: `new_conversation`, `plugin` (`on`/`off`), `text`, `allow_reset`.
  */
 class HabitsService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
@@ -32,7 +26,7 @@ class HabitsService : Service() {
         HabitsAgent.scope.launch {
             val answer = runCatching {
                 if (newConversation) HabitsAgent.newConversation(this@HabitsService)
-                if (plugin != null) HabitsAgent.setPlugin(this@HabitsService, HabitListPlugin.id, plugin == "on")
+                if (plugin != null) HabitsAgent.setPlugin(this@HabitsService, HabitListPlugin.PLUGIN_ID, plugin == "on")
                 if (text.isEmpty()) "no text" else HabitsAgent.ask(this@HabitsService, text, allowReset)
             }.getOrElse { "failed: ${it.message}" }
             Log.i(HabitsAgent.TAG, "answer: $answer")

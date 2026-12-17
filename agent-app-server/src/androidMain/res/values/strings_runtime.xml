@@ -6,6 +6,7 @@
     <string name="runtime_tool_list_dir">Lists the workspace, skill and MCP directories.</string>
     <string name="runtime_tool_read_file">Reads workspace content, skills and tool definitions.</string>
     <string name="runtime_tool_grep">Searches the contents of workspace files.</string>
+    <string name="runtime_tool_glob">Finds workspace files by path pattern.</string>
     <string name="runtime_tool_write_file">Writes workspace files.</string>
     <string name="runtime_tool_edit_file">Edits workspace files.</string>
     <string name="runtime_tool_update_todo">Keeps the steps and progress of the task.</string>

@@ -285,7 +285,10 @@ Redaction never drops a record and never changes its shape.
   second, asked for by an append that finds the values a second old, and at once, on the calling thread, when a
   source is added; removing one recomputes the values from what the others gave last. An append uses the values read
   last and never calls a source, so a slow keystore delays no append. A source that throws keeps the values it gave
-  last; a value under 8 characters is ignored, with one warning per source. Every occurrence of a value, in any string
+  last. Ordinary sources ignore values under 8 characters, with one warning per source. Hosts can opt in to
+  shorter literals with experimental `AgentRuntimeBuilder.redactShortSecrets(vararg values: String)`. This accepts
+  values of at least 3 characters and masks matches across streamed deltas as well as in records. Base64 matching
+  requires at least 8 independent encoded characters to limit incidental matches. Every occurrence of a value, in any string
   of any record, model-visible or not, becomes `[redacted]`, in each form the store computes when it reads the value:
   as given; JSON-escaped (inside raw JSON text such as `arguments` and `schema`); percent-encoded, RFC 3986 and form
   encoding, upper- and lower-case hex; and base64, standard and URL-safe, at each of the three byte alignments without

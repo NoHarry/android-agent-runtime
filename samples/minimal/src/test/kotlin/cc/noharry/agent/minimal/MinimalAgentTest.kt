@@ -1,7 +1,10 @@
+@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+
 package cc.noharry.agent.minimal
 
-import cc.noharry.agent.ThreadEvent
+import cc.noharry.agent.TurnInput
 import cc.noharry.agent.TurnStatus
+import cc.noharry.agent.session.TurnEvent
 import cc.noharry.agent.spi.ProviderConcurrencyDeclaration
 import cc.noharry.agent.spi.model.ModelClient
 import cc.noharry.agent.spi.model.ModelEvent
@@ -18,17 +21,21 @@ class MinimalAgentTest {
         val model = object : ModelClient {
             override val providerConcurrency = ProviderConcurrencyDeclaration.serialized()
             override fun complete(request: ModelRequest) = flowOf(
-                ModelEvent.ToolCall("finish-1", "finish", """{"response":"done"}"""),
+                ModelEvent.TextDelta("done"),
                 ModelEvent.Completed,
             )
         }
-        MinimalAgent.build(model).use { runtime ->
-            val events = runtime.startThread().runStreamed("finish").toList()
-            assertTrue(events.first() is ThreadEvent.TurnStarted)
-            val result = (events.last() as ThreadEvent.TurnCompleted).result
+        val runtime = MinimalAgent.build(model)
+        try {
+            val session = runtime.createSession()
+            val events = session.startTurn(TurnInput.text("finish")).events.toList()
+            assertTrue(events.first() is TurnEvent.TurnStarted)
+            val result = (events.last() as TurnEvent.TurnCompleted).result
             assertEquals(TurnStatus.COMPLETED, result.status)
             assertEquals("done", result.finalResponse)
             assertTrue(result.items.isNotEmpty())
+        } finally {
+            runtime.shutdown()
         }
     }
 }

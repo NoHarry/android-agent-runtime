@@ -1,8 +1,7 @@
 package cc.noharry.agent.spi
 
 /**
- * Dependency-free JSON tree for the `json` fields of a [SessionEvent] (a fact's body, a run's result) and a
- * [LegacySessionEvent]'s payload.
+ * Dependency-free JSON tree for structured extension payloads and records.
  *
  * Number literals keep their original text so integers and decimals round-trip.
  */
