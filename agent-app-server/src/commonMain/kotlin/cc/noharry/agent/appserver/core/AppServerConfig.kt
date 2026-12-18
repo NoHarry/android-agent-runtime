@@ -2,6 +2,7 @@ package cc.noharry.agent.appserver.core
 
 import cc.noharry.agent.appserver.plugin.AppServerPlugin
 import cc.noharry.agent.appserver.plugin.HostTurnLifecycleHook
+import cc.noharry.agent.appserver.protocol.ApprovalMode
 import cc.noharry.agent.appserver.protocol.ConfigSnapshotDto
 import cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi
 import cc.noharry.agent.model.WireModelClientFactory
@@ -27,6 +28,7 @@ class AppServerConfig(
     val serverVersion: String = "1.0.0",
     val profileId: String = "default",
     val profilePolicy: ProfilePermissionPolicy = ProfilePermissionPolicy(),
+    val initialApprovalMode: ApprovalMode? = null,
     val initialProviderId: String = "default",
     val initialBaseUrl: String = "http://127.0.0.1:8080/v1",
     val initialWire: String = "chat_completions",
@@ -56,6 +58,7 @@ class AppServerConfig(
     val enforcedSandboxMode: SandboxMode? = null,
     val providerTrustLevels: Map<String, ToolExecutionTrustLevel> = emptyMap(),
     val requiredProviderIds: Set<String> = emptySet(),
+    val defaultMaxRounds: Int? = null,
     val defaultMaxToolCallsPerTurn: Int? = null,
     val defaultReasoningEffort: String? = null,
     val maxHistoryChars: Int? = null,

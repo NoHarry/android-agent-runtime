@@ -3399,7 +3399,7 @@ final class cc.noharry.agent.appserver.protocol/ConfigSetOptionParams { // cc.no
 }
 
 final class cc.noharry.agent.appserver.protocol/ConfigSnapshotDto { // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto|null[0]
-    constructor <init>(kotlin/Long, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.appserver.protocol/ApprovalMode = ..., cc.noharry.agent.appserver.protocol/SandboxMode = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ...) // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.<init>|<init>(kotlin.Long;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.ApprovalMode;cc.noharry.agent.appserver.protocol.SandboxMode;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.collections.List<kotlin.String>;kotlin.Boolean){}[0]
+    constructor <init>(kotlin/Long, kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.appserver.protocol/ApprovalMode = ..., cc.noharry.agent.appserver.protocol/SandboxMode = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/String? = ...) // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.<init>|<init>(kotlin.Long;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.ApprovalMode;cc.noharry.agent.appserver.protocol.SandboxMode;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.String?){}[0]
 
     final val approvalMode // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.approvalMode|{}approvalMode[0]
         final fun <get-approvalMode>(): cc.noharry.agent.appserver.protocol/ApprovalMode // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.approvalMode.<get-approvalMode>|<get-approvalMode>(){}[0]
@@ -3419,6 +3419,8 @@ final class cc.noharry.agent.appserver.protocol/ConfigSnapshotDto { // cc.noharr
         final fun <get-model>(): kotlin/String // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.model.<get-model>|<get-model>(){}[0]
     final val providerId // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.providerId|{}providerId[0]
         final fun <get-providerId>(): kotlin/String // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.providerId.<get-providerId>|<get-providerId>(){}[0]
+    final val reasoningEffort // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.reasoningEffort|{}reasoningEffort[0]
+        final fun <get-reasoningEffort>(): kotlin/String? // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.reasoningEffort.<get-reasoningEffort>|<get-reasoningEffort>(){}[0]
     final val revision // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.revision|{}revision[0]
         final fun <get-revision>(): kotlin/Long // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.revision.<get-revision>|<get-revision>(){}[0]
     final val sandboxMode // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.sandboxMode|{}sandboxMode[0]
@@ -3433,6 +3435,7 @@ final class cc.noharry.agent.appserver.protocol/ConfigSnapshotDto { // cc.noharr
     final fun component11(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component11|component11(){}[0]
     final fun component12(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component12|component12(){}[0]
     final fun component13(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component13|component13(){}[0]
+    final fun component14(): kotlin/String? // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component14|component14(){}[0]
     final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component2|component2(){}[0]
     final fun component3(): kotlin/String // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component3|component3(){}[0]
     final fun component4(): kotlin/String // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component4|component4(){}[0]
@@ -3441,7 +3444,7 @@ final class cc.noharry.agent.appserver.protocol/ConfigSnapshotDto { // cc.noharr
     final fun component7(): cc.noharry.agent.appserver.protocol/ApprovalMode // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component7|component7(){}[0]
     final fun component8(): cc.noharry.agent.appserver.protocol/SandboxMode // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component8|component8(){}[0]
     final fun component9(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.component9|component9(){}[0]
-    final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.appserver.protocol/ApprovalMode = ..., cc.noharry.agent.appserver.protocol/SandboxMode = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.protocol/ConfigSnapshotDto // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.copy|copy(kotlin.Long;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.ApprovalMode;cc.noharry.agent.appserver.protocol.SandboxMode;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.collections.List<kotlin.String>;kotlin.Boolean){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.appserver.protocol/ApprovalMode = ..., cc.noharry.agent.appserver.protocol/SandboxMode = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/String? = ...): cc.noharry.agent.appserver.protocol/ConfigSnapshotDto // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.copy|copy(kotlin.Long;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.ApprovalMode;cc.noharry.agent.appserver.protocol.SandboxMode;kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.String?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/ConfigSnapshotDto.toString|toString(){}[0]

@@ -22,7 +22,9 @@ class RedirectIsolationTest {
             exchange.close()
         }
         origin.createContext("/") { exchange ->
+            exchange.requestBody.use { it.readBytes() }
             exchange.responseHeaders.add("Location", "http://127.0.0.1:${target.address.port}/elsewhere")
+            exchange.responseHeaders.add("Connection", "close")
             exchange.sendResponseHeaders(exchange.requestURI.path.drop(1).toInt(), -1)
             exchange.close()
         }

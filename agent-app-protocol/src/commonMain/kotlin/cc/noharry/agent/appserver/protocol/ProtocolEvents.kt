@@ -65,6 +65,7 @@ data class ConfigSnapshotDto(
     val hasApiKey: Boolean = false,
     val headerKeys: List<String> = emptyList(),
     val cliPinned: Boolean = false,
+    val reasoningEffort: String? = null,
 )
 
 @ExperimentalAppServerApi

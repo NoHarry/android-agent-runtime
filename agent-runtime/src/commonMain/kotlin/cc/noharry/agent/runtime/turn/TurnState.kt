@@ -22,8 +22,8 @@ internal enum class TurnPhase { READY, RUNNING, WAITING_APPROVAL, WAITING_ANSWER
 
 /** Hard kernel-enforced turn execution bounds. */
 internal data class TurnBudget(
-    val maxRounds: Int = 20,
-    val maxToolCalls: Int = 64,
+    val maxRounds: Int = Int.MAX_VALUE,
+    val maxToolCalls: Int = Int.MAX_VALUE,
     val wallClockTimeoutMillis: Long? = null,
     val maxCompletionChallenges: Int = 2,
 ) {

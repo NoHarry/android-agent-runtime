@@ -64,6 +64,7 @@ internal class TurnEnvironmentFactory(
     private val staticContributors: List<ContextContributor> = emptyList(),
     private val staticCompletionHooks: List<CompletionHook> = emptyList(),
     private val staticCompaction: CompactionStrategy? = null,
+    private val defaultMaxRounds: Int? = null,
     private val defaultMaxToolCallsPerTurn: Int? = null,
     private val defaultReasoningEffort: String? = null,
 ) {
@@ -71,7 +72,7 @@ internal class TurnEnvironmentFactory(
     val fallbackModelClient: ModelClient = object : ModelClient {
         override val providerConcurrency = ProviderConcurrencyDeclaration.threadSafe()
         override fun complete(request: ModelRequest): Flow<ModelEvent> = flow {
-            val effort = request.reasoningEffort ?: defaultReasoningEffort
+            val effort = request.reasoningEffort ?: configStore.snapshot.value.reasoningEffort ?: defaultReasoningEffort
             val resolved = modelResolver.resolve(configStore.snapshot.value, reasoningEffort = effort)
             emitAll(resolved.client.complete(request.copy(modelRef = request.modelRef ?: resolved.modelRef, reasoningEffort = effort)))
         }
@@ -94,7 +95,7 @@ internal class TurnEnvironmentFactory(
     ): TurnEnvironment {
         val snap = configStore.snapshot.value
         val effectivePolicy = PermissionIntersector.intersect(effectiveL1Policy(snap), connectionCeiling, sessionPolicy, turnPolicy)
-        val effectiveEffort = reasoningEffort?.takeIf { it.isNotBlank() } ?: defaultReasoningEffort?.takeIf { it.isNotBlank() }
+        val effectiveEffort = reasoningEffort?.takeIf { it.isNotBlank() } ?: snap.reasoningEffort?.takeIf { it.isNotBlank() }
         val resolved = resolveModelForTurn(snap, sessionModel, effectiveEffort)
         val pluginCaps = pluginKernel.snapshot()
         val baseProviders = staticToolProviders + pluginCaps.toolProviders
@@ -111,7 +112,7 @@ internal class TurnEnvironmentFactory(
             modelClient = resolved.client, modelRef = resolved.modelRef, providerConcurrency = resolved.providerConcurrency.takeIf { it > 0 },
             toolProviders = permittedProviders, providerTrustLevels = trustLevels,
             toolPolicyEvaluator = buildPolicyEvaluator(effectivePolicy),
-            maxRounds = maxRounds, deadlineMillis = deadlineMillis, deadlineEpochMillis = deadlineEpochMillis,
+            maxRounds = maxRounds ?: defaultMaxRounds, deadlineMillis = deadlineMillis, deadlineEpochMillis = deadlineEpochMillis,
             contextContributors = staticContributors + pluginCaps.contextContributors + extraContextContributors,
             completionHookFactory = { staticCompletionHooks + pluginCaps.completionHooks + pluginCaps.completionHookFactories.map { it() } },
             compactionStrategy = pluginCaps.compactionStrategy ?: staticCompaction,

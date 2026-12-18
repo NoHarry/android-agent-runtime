@@ -346,18 +346,19 @@ internal class TurnEffectExecutor(
             proposedResponse = effect.proposedResponse, toolCallCount = state.toolCallCount,
             hasUnresolvedObligations = hasUnresolved, remainingBudgetMillis = remaining,
         )
-        var verdict: CompletionDecision = CompletionDecision.Allow
         for (hook in exec.completionHooks) {
-            val next = try {
+            val next: CompletionDecision = try {
                 hook.check(ctx)
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
                 CompletionDecision.Reject(t.message ?: "CompletionHook failed")
             }
-            if (next !is CompletionDecision.Allow) { verdict = next; break }
+            if (next !is CompletionDecision.Allow) {
+                return TurnCommand.CompletionHookEvaluated(next, hasUnresolved, exec.reconciler.unresolvedCodes(), deadlineExpired)
+            }
         }
-        return TurnCommand.CompletionHookEvaluated(verdict, hasUnresolved, exec.reconciler.unresolvedCodes(), deadlineExpired)
+        return TurnCommand.CompletionHookEvaluated(CompletionDecision.Allow, hasUnresolved, exec.reconciler.unresolvedCodes(), deadlineExpired)
     }
 
     internal suspend fun notifyToolOutcome(exec: TurnExecCtx, event: ToolOutcomeEvent) {

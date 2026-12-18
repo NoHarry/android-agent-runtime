@@ -146,9 +146,8 @@ internal class InteractionRouter {
 
     suspend fun cancelSession(sessionId: SessionId, reason: String = "Session closed"): Int {
         val removed = mutex.withLock {
-            val matching = pending.entries.filter { it.key.sessionId == sessionId }
-            matching.forEach { pending.remove(it.key) }
-            matching.map { it.value }
+            val keys = pending.keys.filter { it.sessionId == sessionId }
+            keys.mapNotNull { pending.remove(it) }
         }
         removed.forEach { it.deferred.cancel(CancellationException(reason)) }
         return removed.size

@@ -13,10 +13,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -89,6 +91,7 @@ internal data class ServerConfigSnapshot(
     val sandboxMode: ProtocolSandboxMode = ProtocolSandboxMode.AUTO,
     val shellEnabled: Boolean = true,
     val fileEditEnabled: Boolean = true,
+    val reasoningEffort: String? = null,
     val cliPin: CliPinSpec? = null,
     val preservedSections: Map<String, JsonElement> = emptyMap(),
 ) {
@@ -108,6 +111,7 @@ internal data class ServerConfigSnapshot(
         hasApiKey = !activeEndpoint.apiKey.isNullOrBlank(),
         headerKeys = activeEndpoint.headers.keys.sorted(),
         cliPinned = cliPin != null,
+        reasoningEffort = reasoningEffort,
     )
 }
 
@@ -139,6 +143,7 @@ internal class ProfileConfigStore(
             "sandboxMode" -> cur.copy(sandboxMode = ProtocolSandboxMode.valueOf(params.value.jsonPrimitive.content))
             "shellEnabled" -> cur.copy(shellEnabled = params.value.jsonPrimitive.booleanOrNull ?: error("Expected boolean."))
             "fileEditEnabled" -> cur.copy(fileEditEnabled = params.value.jsonPrimitive.booleanOrNull ?: error("Expected boolean."))
+            "reasoning", "reasoningEffort" -> cur.copy(reasoningEffort = parseReasoningOption(params.value))
             else -> throw IllegalArgumentException("Unknown config option '${params.key}'.")
         }
         applyPinAndValidate(next.copy(revision = cur.revision + 1L))
@@ -258,6 +263,7 @@ internal class ProfileConfigStore(
         put("sandboxMode", snap.sandboxMode.name)
         put("shellEnabled", snap.shellEnabled)
         put("fileEditEnabled", snap.fileEditEnabled)
+        put("reasoningEffort", snap.reasoningEffort?.let(::JsonPrimitive) ?: JsonNull)
         putJsonObject("providers") {
             snap.providers.forEach { (id, p) ->
                 putJsonObject(id) {
@@ -316,6 +322,7 @@ internal class ProfileConfigStore(
             sandboxMode = obj.str("sandboxMode")?.let(ProtocolSandboxMode::valueOf) ?: fallback.sandboxMode,
             shellEnabled = obj["shellEnabled"]?.jsonPrimitive?.booleanOrNull ?: fallback.shellEnabled,
             fileEditEnabled = obj["fileEditEnabled"]?.jsonPrimitive?.booleanOrNull ?: fallback.fileEditEnabled,
+            reasoningEffort = if ("reasoningEffort" in obj) parseReasoningOption(obj["reasoningEffort"]!!) else fallback.reasoningEffort,
             preservedSections = preserved,
         )
     }
@@ -327,11 +334,29 @@ internal class ProfileConfigStore(
     private fun JsonObject.str(k: String): String? = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
     private fun JsonObject.reqStr(k: String): String = str(k) ?: throw IllegalArgumentException("Missing '$k' in config.")
 
-    private companion object {
+    internal companion object {
         val OWNED_TOP_LEVEL_KEYS: Set<String> = setOf(
             "activeProviderId", "baseUrl", "wire", "model", "apiKey", "headers",
-            "approvalMode", "sandboxMode", "shellEnabled", "fileEditEnabled", "providers",
+            "approvalMode", "sandboxMode", "shellEnabled", "fileEditEnabled", "reasoningEffort", "providers",
         )
+
+        fun parseReasoningOption(value: JsonElement): String? = when (value) {
+            is JsonNull -> null
+            is JsonPrimitive -> normalizeReasoningEffort(value.contentOrNull)
+            else -> throw IllegalArgumentException("Reasoning effort must be a string or null.")
+        }
+
+        fun normalizeReasoningEffort(raw: String?): String? {
+            val norm = raw?.trim()?.lowercase().orEmpty()
+            if (norm.isEmpty() || norm == "default" || norm == "auto") return null
+            return when (norm) {
+                "none", "off", "disabled", "false", "0" -> "none"
+                "minimal", "low", "medium", "high", "xhigh", "max" -> norm
+                else -> throw IllegalArgumentException(
+                    "Unsupported reasoning effort '$raw'. Expected: default, none, minimal, low, medium, high, xhigh, max.",
+                )
+            }
+        }
 
         fun buildOfficialRegistry(
             initial: ServerConfigSnapshot,

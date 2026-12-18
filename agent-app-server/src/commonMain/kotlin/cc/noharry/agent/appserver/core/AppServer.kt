@@ -143,7 +143,7 @@ class AppServer(val config: AppServerConfig) {
         config.toolProviders, config.providerTrustLevels, config.requiredProviderIds,
         config.trustedAutoApproveProviderIds,
         config.contextContributors, config.completionHooks, config.compactionStrategy,
-        config.defaultMaxToolCallsPerTurn, config.defaultReasoningEffort,
+        config.defaultMaxRounds, config.defaultMaxToolCallsPerTurn, config.defaultReasoningEffort,
     )
 
     private val runtimeDeleteLifecycleHook = object : TurnLifecycleHook {
@@ -154,8 +154,10 @@ class AppServer(val config: AppServerConfig) {
         store = leaseAwareStore,
         config = RuntimeConfig(
             modelClient = envFactory.fallbackModelClient, toolProviders = config.toolProviders,
-            systemInstructions = config.systemInstructions, defaultApprovalPolicy = config.profilePolicy.maxApprovalPolicy,
-            maxToolCalls = config.defaultMaxToolCallsPerTurn ?: 64,
+            systemInstructions = config.systemInstructions,
+            defaultApprovalPolicy = config.initialApprovalMode?.let(TurnEnvironmentFactory::toApprovalPolicy) ?: config.profilePolicy.maxApprovalPolicy,
+            maxRounds = config.defaultMaxRounds ?: Int.MAX_VALUE,
+            maxToolCalls = config.defaultMaxToolCallsPerTurn ?: Int.MAX_VALUE,
             maxHistoryChars = config.maxHistoryChars ?: 120_000,
             completionHooks = emptyList(), contextContributors = emptyList(), compactionStrategy = null,
             turnLifecycleHook = runtimeDeleteLifecycleHook, holderHint = config.serverName,
@@ -531,7 +533,8 @@ class AppServer(val config: AppServerConfig) {
 
     private fun createConfigStore(): ProfileConfigStore {
         val p = config.profilePolicy
-        val approvalMode = fromApprovalPolicy(p.maxApprovalPolicy)
+        val ceilingApprovalMode = fromApprovalPolicy(p.maxApprovalPolicy)
+        val initialApprovalMode = config.initialApprovalMode ?: ceilingApprovalMode
         val sandboxMode = fromSandboxMode(p.sandboxMode)
         val specs = config.officialEndpoints.map { OfficialEndpointSpec(it.providerId, it.baseUrl, it.wire) }
         val initialOfficial = OfficialEndpointRegistry(specs).isOfficial(config.initialProviderId, config.initialBaseUrl, config.initialWire) ||
@@ -540,7 +543,11 @@ class AppServer(val config: AppServerConfig) {
             config.initialProviderId, config.initialBaseUrl, config.initialWire, config.initialModel,
             config.initialApiKey, config.initialHeaders, initialOfficial,
         )
-        val initial = ServerConfigSnapshot(1L, unit, approvalMode = approvalMode, sandboxMode = sandboxMode, shellEnabled = p.shellEnabled, fileEditEnabled = p.fileEditEnabled)
+        val initial = ServerConfigSnapshot(
+            1L, unit, approvalMode = initialApprovalMode, sandboxMode = sandboxMode,
+            shellEnabled = p.shellEnabled, fileEditEnabled = p.fileEditEnabled,
+            reasoningEffort = ProfileConfigStore.normalizeReasoningEffort(config.defaultReasoningEffort),
+        )
         val port: ConfigFilePort = if (config.configFileReader != null && config.configFileWriter != null) {
             object : ConfigFilePort {
                 override suspend fun readBytes(): ByteArray? = config.configFileReader.invoke()
@@ -548,7 +555,7 @@ class AppServer(val config: AppServerConfig) {
             }
         } else InMemoryConfigFilePort()
         return ProfileConfigStore(
-            initial, port, ProfileSecurityCeiling(approvalMode, sandboxMode, p.shellEnabled, p.fileEditEnabled),
+            initial, port, ProfileSecurityCeiling(ceilingApprovalMode, sandboxMode, p.shellEnabled, p.fileEditEnabled),
             config.officialProviderIds, specs, { snap -> config.configPublishValidator?.invoke(snap.toProtocolDto()) },
         )
     }

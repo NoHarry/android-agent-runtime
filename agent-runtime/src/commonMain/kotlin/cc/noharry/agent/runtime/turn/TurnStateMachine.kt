@@ -249,13 +249,13 @@ internal object TurnStateMachine {
         } ?: emptyList()
 
     private fun advanceRoundOrFail(state: TurnState, events: List<KernelEvent>, durability: DurabilityMode): TurnDecision {
-        val nextRound = state.round + 1
-        if (nextRound > state.budget.maxRounds) {
+        if (state.round >= state.budget.maxRounds) {
             val err = TurnError(RuntimeErrorCode.MODEL_LOOP_BUDGET_EXCEEDED.wireCode, "Exceeded maxRounds (${state.budget.maxRounds}).", false)
             val finished = finishEvent(state, TurnStatus.FAILED, state.proposedFinalText, err.code, err.message, outcome = RuntimeCompletionOutcome.FAILED)
             val terminal = state.copy(phase = TurnPhase.TERMINAL, activeApproval = null, finalStatus = TurnStatus.FAILED, error = err)
             return TurnDecision(terminal, DurabilityMode.BARRIER_SYNC, events + closeActiveApprovalEvent(state, err.message) + finished, listOf(TurnEffect.Finalize(TurnStatus.FAILED, state.proposedFinalText, err)))
         }
+        val nextRound = state.round + 1
         return TurnDecision(state.copy(phase = TurnPhase.RUNNING, round = nextRound), durability, events, listOf(TurnEffect.RunModelRound(nextRound)))
     }
 
