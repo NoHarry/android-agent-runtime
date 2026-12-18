@@ -245,5 +245,6 @@ internal const val IMAGE_DETAIL_AUTO = "auto"
 internal val ALLOWED_IMAGE_MEDIA_TYPES = setOf("image/png", "image/jpeg", "image/webp")
 internal val ALLOWED_IMAGE_DETAIL_VALUES = setOf("low", "high", IMAGE_DETAIL_AUTO)
 
+@OptIn(cc.noharry.agent.spi.InternalAgentRuntimeApi::class)
 private fun defaultImageSha256(bytes: ByteArray): String =
     if (bytes.size in 1..MAX_MODEL_IMAGE_BYTES) sha256Hex(bytes) else ""

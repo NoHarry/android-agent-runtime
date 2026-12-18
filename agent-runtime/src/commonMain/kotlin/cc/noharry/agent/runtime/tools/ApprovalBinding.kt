@@ -1,4 +1,7 @@
-@file:OptIn(cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class)
+@file:OptIn(
+    cc.noharry.agent.spi.ExperimentalAgentRuntimeApi::class,
+    cc.noharry.agent.spi.InternalAgentRuntimeApi::class,
+)
 
 package cc.noharry.agent.runtime.tools
 
@@ -10,6 +13,7 @@ import cc.noharry.agent.spi.RuntimeEffectKind
 import cc.noharry.agent.spi.ToolExecutionTrustLevel
 import cc.noharry.agent.spi.ToolSource
 import cc.noharry.agent.spi.ToolUse
+import cc.noharry.agent.spi.model.sha256Hex
 import cc.noharry.agent.spi.reliability.RuntimeErrorCode
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -40,14 +44,7 @@ internal data class FrozenExecutionPolicySnapshot(
 )
 
 internal fun EffectiveToolExecutionPolicy.toFrozenSnapshot(): FrozenExecutionPolicySnapshot =
-    FrozenExecutionPolicySnapshot(
-        effectKind = effectKind,
-        trustLevel = trustLevel,
-        requiresApproval = requiresApproval,
-        parallelReadOnlySafe = parallelReadOnlySafe,
-        flushBeforeCall = flushBeforeCall,
-        retryableOnTransportLoss = retryableOnTransportLoss,
-    )
+    FrozenExecutionPolicySnapshot(effectKind, trustLevel, requiresApproval, parallelReadOnlySafe, flushBeforeCall, retryableOnTransportLoss)
 
 /** Cryptographically bound snapshot of the exact tool invocation the user approved. */
 internal data class FrozenApprovedInvocation(
@@ -64,16 +61,8 @@ internal data class FrozenApprovedInvocation(
     val digest: String,
 ) {
     fun verifyIntegrity(): Boolean = digest == frozenInvocationDigest(
-        providerId = providerId,
-        originalToolName = originalToolName,
-        toolName = toolName,
-        backendToolName = backendToolName,
-        source = source,
-        canonicalArgumentsJson = canonicalArgumentsJson,
-        schemaJson = canonicalSchemaJson(schemaJson),
-        executionPolicy = executionPolicy,
-        completionImpact = completionImpact,
-        authScope = authScope,
+        providerId, originalToolName, toolName, backendToolName, source, canonicalArgumentsJson,
+        canonicalSchemaJson(schemaJson), executionPolicy, authScope, completionImpact,
     )
 }
 
@@ -92,29 +81,12 @@ internal fun freezeApprovedInvocation(
     val frozenPolicy = executionPolicy?.toFrozenSnapshot()
     val scope = approvalAuthScope(context, toolUse.toolName, canonicalArgs)
     val digest = frozenInvocationDigest(
-        providerId = providerId,
-        originalToolName = originalToolName,
-        toolName = toolUse.toolName,
-        backendToolName = backendToolName,
-        source = toolUse.source,
-        canonicalArgumentsJson = canonicalArgs,
-        schemaJson = canonicalSchema,
-        executionPolicy = frozenPolicy,
-        completionImpact = completionImpact,
-        authScope = scope,
+        providerId, originalToolName, toolUse.toolName, backendToolName, toolUse.source,
+        canonicalArgs, canonicalSchema, frozenPolicy, scope, completionImpact,
     )
     return FrozenApprovedInvocation(
-        providerId = providerId,
-        originalToolName = originalToolName,
-        toolName = toolUse.toolName,
-        backendToolName = backendToolName,
-        source = toolUse.source,
-        canonicalArgumentsJson = canonicalArgs,
-        schemaJson = canonicalSchema,
-        executionPolicy = frozenPolicy,
-        completionImpact = completionImpact,
-        authScope = scope,
-        digest = digest,
+        providerId, originalToolName, toolUse.toolName, backendToolName, toolUse.source,
+        canonicalArgs, canonicalSchema, frozenPolicy, completionImpact, scope, digest,
     )
 }
 
@@ -136,14 +108,7 @@ internal fun verifyApprovedInvocation(
         return approvalDriftRejectedResult(candidate.toolName, "Confirmed invocation arguments contain duplicate JSON keys; fresh confirmation required.")
     }
     val actual = freezeApprovedInvocation(
-        toolUse = candidate,
-        context = context,
-        backendToolName = backendToolName,
-        providerId = providerId,
-        originalToolName = originalToolName,
-        schemaJson = schemaJson,
-        executionPolicy = executionPolicy,
-        completionImpact = completionImpact,
+        candidate, context, backendToolName, providerId, originalToolName, schemaJson, executionPolicy, completionImpact,
     )
     val policyMatches = approved.executionPolicy == null || actual.executionPolicy == approved.executionPolicy
     if (!policyMatches || actual.canonicalArgumentsJson != approved.canonicalArgumentsJson || actual.digest != approved.digest) {
@@ -172,40 +137,28 @@ internal fun canonicalActionArguments(argumentsJson: String): String {
 
 internal fun canonicalJsonElement(element: JsonElement): String = when (element) {
     is JsonObject -> element.entries.sortedBy { it.key }
-        .joinToString(separator = ",", prefix = "{", postfix = "}") { (k, v) -> "${JsonPrimitive(k)}:${canonicalJsonElement(v)}" }
-    is JsonArray -> element.joinToString(separator = ",", prefix = "[", postfix = "]") { canonicalJsonElement(it) }
+        .joinToString(",", "{", "}") { (k, v) -> "${JsonPrimitive(k)}:${canonicalJsonElement(v)}" }
+    is JsonArray -> element.joinToString(",", "[", "]") { canonicalJsonElement(it) }
     is JsonPrimitive -> element.toString()
 }
 
-internal fun hasDuplicateJsonKeys(rawJson: String): Boolean =
-    cc.noharry.agent.model.hasDuplicateJsonKeys(rawJson)
+internal fun hasDuplicateJsonKeys(rawJson: String): Boolean = cc.noharry.agent.model.hasDuplicateJsonKeys(rawJson)
 
-internal fun approvalDriftRejectedResult(toolName: String, message: String): String = buildJsonObject {
-    put("ok", false)
-    put("code", APPROVAL_DRIFT_REJECTED_CODE)
-    put("tool", toolName)
-    put("message", message)
-    put("commitStatus", RuntimeCommitStatus.NOT_COMMITTED.name)
-    put("retryable", false)
-}.toString()
+internal fun approvalDriftRejectedResult(toolName: String, message: String): String =
+    rejectedToolResult(APPROVAL_DRIFT_REJECTED_CODE, toolName, message)
 
-internal fun duplicateJsonKeysResult(toolName: String): String = buildJsonObject {
-    put("ok", false)
-    put("code", RuntimeErrorCode.SCHEMA_VALIDATION_FAILED.wireCode)
-    put("tool", toolName)
-    put("message", "Tool $toolName arguments must not contain duplicate JSON object keys.")
-    put("commitStatus", RuntimeCommitStatus.NOT_COMMITTED.name)
-    put("retryable", false)
+internal fun duplicateJsonKeysResult(toolName: String): String =
+    rejectedToolResult(RuntimeErrorCode.SCHEMA_VALIDATION_FAILED.wireCode, toolName, "Tool $toolName arguments must not contain duplicate JSON object keys.")
+
+private fun rejectedToolResult(code: String, toolName: String, message: String): String = buildJsonObject {
+    put("ok", false); put("code", code); put("tool", toolName); put("message", message)
+    put("commitStatus", RuntimeCommitStatus.NOT_COMMITTED.name); put("retryable", false)
 }.toString()
 
 private fun canonicalSchemaJson(schemaJson: String?): String? =
     schemaJson?.takeIf { it.isNotBlank() }?.let(::canonicalActionArguments)
 
-private fun approvalAuthScope(
-    context: ApprovalScopeContext,
-    toolName: String,
-    canonicalArgumentsJson: String,
-): String {
+private fun approvalAuthScope(context: ApprovalScopeContext, toolName: String, canonicalArgumentsJson: String): String {
     val domain = resolveApprovalDomain(toolName, canonicalArgumentsJson).orEmpty()
     return "${context.sessionId}\u001f${context.runId}\u001f${context.approvalPolicy.name}\u001f$domain"
 }
@@ -229,12 +182,9 @@ private fun frozenInvocationDigest(
         completionImpact?.let { put("completionImpact", it.name) }
         originalToolName?.let { put("originalToolName", it) }
         executionPolicy?.let { p ->
-            put("policyEffectKind", p.effectKind.name)
-            put("policyFlushBeforeCall", p.flushBeforeCall)
-            put("policyParallelReadOnlySafe", p.parallelReadOnlySafe)
-            put("policyRequiresApproval", p.requiresApproval)
-            put("policyRetryableOnTransportLoss", p.retryableOnTransportLoss)
-            put("policyTrustLevel", p.trustLevel.name)
+            put("policyEffectKind", p.effectKind.name); put("policyFlushBeforeCall", p.flushBeforeCall)
+            put("policyParallelReadOnlySafe", p.parallelReadOnlySafe); put("policyRequiresApproval", p.requiresApproval)
+            put("policyRetryableOnTransportLoss", p.retryableOnTransportLoss); put("policyTrustLevel", p.trustLevel.name)
         }
         providerId?.let { put("providerId", it) }
         schemaJson?.let { put("schemaJson", it) }
@@ -254,16 +204,11 @@ private fun webFetchApprovalHost(argumentsJson: String): String? {
     }
     val authority = afterScheme.substringBefore('/').substringBefore('?').substringBefore('#')
     if (authority.isBlank() || '@' in authority) return null
-    val rawHost = if (authority.startsWith('[')) {
-        authority.substringAfter('[').substringBefore(']', "")
-    } else {
-        authority.substringBefore(':')
-    }
+    val rawHost = if (authority.startsWith('[')) authority.substringAfter('[').substringBefore(']', "") else authority.substringBefore(':')
     val host = rawHost.trimEnd('.').lowercase()
     return host.takeIf { it.isNotBlank() && !isPrivateLiteralHost(it) }
 }
 
 private fun isPrivateLiteralHost(host: String): Boolean =
     host == "localhost" || host == "0.0.0.0" || host == "::1" || host == "::" ||
-        host.startsWith("127.") || host.startsWith("10.") ||
-        host.startsWith("192.168.") || host.startsWith("169.254.")
+        host.startsWith("127.") || host.startsWith("10.") || host.startsWith("192.168.") || host.startsWith("169.254.")

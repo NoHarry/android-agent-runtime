@@ -223,6 +223,16 @@ data class ToolCallResult(
      */
     @property:ExperimentalAgentRuntimeApi
     val outcomeKind: ToolOutcomeKind? = null,
+    /**
+     * When true on a standalone tool call from a [ToolExecutionTrustLevel.TRUSTED_FIRST_PARTY]
+     * provider, proposes completing the active turn cleanly after kernel interruption, deadline,
+     * steer, obligation-reconciliation, and `CompletionHook` checks pass.
+     */
+    @property:ExperimentalAgentRuntimeApi
+    val proposeTurnCompletion: Boolean = false,
+    /** Optional proposed final turn response paired with [proposeTurnCompletion]. */
+    @property:ExperimentalAgentRuntimeApi
+    val proposedCompletionText: String? = null,
 ) {
     constructor(
         success: Boolean,
@@ -232,7 +242,11 @@ data class ToolCallResult(
         images: List<ModelImage> = emptyList(),
         commitStatus: RuntimeCommitStatus?,
         reconciledOperations: List<OperationResolution>,
-    ) : this(success, resultJson, retryable, trace, images, commitStatus, reconciledOperations, outcomeKind = null)
+        outcomeKind: ToolOutcomeKind?,
+    ) : this(
+        success, resultJson, retryable, trace, images, commitStatus, reconciledOperations, outcomeKind,
+        proposeTurnCompletion = false, proposedCompletionText = null,
+    )
 
     constructor(
         success: Boolean,
@@ -241,7 +255,11 @@ data class ToolCallResult(
         trace: ToolCallTrace? = null,
         images: List<ModelImage> = emptyList(),
         commitStatus: RuntimeCommitStatus?,
-    ) : this(success, resultJson, retryable, trace, images, commitStatus, emptyList(), outcomeKind = null)
+        reconciledOperations: List<OperationResolution>,
+    ) : this(
+        success, resultJson, retryable, trace, images, commitStatus, reconciledOperations,
+        outcomeKind = null, proposeTurnCompletion = false, proposedCompletionText = null,
+    )
 
     constructor(
         success: Boolean,
@@ -249,7 +267,22 @@ data class ToolCallResult(
         retryable: Boolean = false,
         trace: ToolCallTrace? = null,
         images: List<ModelImage> = emptyList(),
-    ) : this(success, resultJson, retryable, trace, images, commitStatus = null, reconciledOperations = emptyList(), outcomeKind = null)
+        commitStatus: RuntimeCommitStatus?,
+    ) : this(
+        success, resultJson, retryable, trace, images, commitStatus, emptyList(),
+        outcomeKind = null, proposeTurnCompletion = false, proposedCompletionText = null,
+    )
+
+    constructor(
+        success: Boolean,
+        resultJson: String,
+        retryable: Boolean = false,
+        trace: ToolCallTrace? = null,
+        images: List<ModelImage> = emptyList(),
+    ) : this(
+        success, resultJson, retryable, trace, images, commitStatus = null, reconciledOperations = emptyList(),
+        outcomeKind = null, proposeTurnCompletion = false, proposedCompletionText = null,
+    )
 }
 
 /** Optional debug trace metadata for fixture and sample providers. */

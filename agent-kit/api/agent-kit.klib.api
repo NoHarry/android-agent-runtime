@@ -6,6 +6,29 @@
 // - Show declarations: true
 
 // Library unique name: <cc.noharry:agent-kit>
+final enum class cc.noharry.agent.kit.board/BoardMemberState : kotlin/Enum<cc.noharry.agent.kit.board/BoardMemberState> { // cc.noharry.agent.kit.board/BoardMemberState|null[0]
+    enum entry BLOCKED // cc.noharry.agent.kit.board/BoardMemberState.BLOCKED|null[0]
+    enum entry CLOSED // cc.noharry.agent.kit.board/BoardMemberState.CLOSED|null[0]
+    enum entry CLOSING // cc.noharry.agent.kit.board/BoardMemberState.CLOSING|null[0]
+    enum entry FAILED // cc.noharry.agent.kit.board/BoardMemberState.FAILED|null[0]
+    enum entry PARKED // cc.noharry.agent.kit.board/BoardMemberState.PARKED|null[0]
+    enum entry PARKING // cc.noharry.agent.kit.board/BoardMemberState.PARKING|null[0]
+    enum entry READY // cc.noharry.agent.kit.board/BoardMemberState.READY|null[0]
+    enum entry REGISTERED // cc.noharry.agent.kit.board/BoardMemberState.REGISTERED|null[0]
+    enum entry RUNNING // cc.noharry.agent.kit.board/BoardMemberState.RUNNING|null[0]
+
+    final val entries // cc.noharry.agent.kit.board/BoardMemberState.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.kit.board/BoardMemberState> // cc.noharry.agent.kit.board/BoardMemberState.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.kit.board/BoardMemberState // cc.noharry.agent.kit.board/BoardMemberState.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.kit.board/BoardMemberState> // cc.noharry.agent.kit.board/BoardMemberState.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // cc.noharry.agent.kit.board/BoardMemberState.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.board/BoardMemberState> // cc.noharry.agent.kit.board/BoardMemberState.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // cc.noharry.agent.kit.board/BoardMemberState.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
 final enum class cc.noharry.agent.kit.board/BoardTaskStatus : kotlin/Enum<cc.noharry.agent.kit.board/BoardTaskStatus> { // cc.noharry.agent.kit.board/BoardTaskStatus|null[0]
     enum entry BLOCKED // cc.noharry.agent.kit.board/BoardTaskStatus.BLOCKED|null[0]
     enum entry CANCELLED // cc.noharry.agent.kit.board/BoardTaskStatus.CANCELLED|null[0]
@@ -34,6 +57,43 @@ final enum class cc.noharry.agent.kit.memory/MemorySecretPolicy : kotlin/Enum<cc
 
     final fun valueOf(kotlin/String): cc.noharry.agent.kit.memory/MemorySecretPolicy // cc.noharry.agent.kit.memory/MemorySecretPolicy.valueOf|valueOf#static(kotlin.String){}[0]
     final fun values(): kotlin/Array<cc.noharry.agent.kit.memory/MemorySecretPolicy> // cc.noharry.agent.kit.memory/MemorySecretPolicy.values|values#static(){}[0]
+}
+
+final enum class cc.noharry.agent.kit.subagent/AgentPreset : kotlin/Enum<cc.noharry.agent.kit.subagent/AgentPreset> { // cc.noharry.agent.kit.subagent/AgentPreset|null[0]
+    enum entry EXPLORER // cc.noharry.agent.kit.subagent/AgentPreset.EXPLORER|null[0]
+    enum entry VERIFIER // cc.noharry.agent.kit.subagent/AgentPreset.VERIFIER|null[0]
+    enum entry WORKER // cc.noharry.agent.kit.subagent/AgentPreset.WORKER|null[0]
+
+    final val entries // cc.noharry.agent.kit.subagent/AgentPreset.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.kit.subagent/AgentPreset> // cc.noharry.agent.kit.subagent/AgentPreset.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.subagent/AgentPreset.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.kit.subagent/AgentPreset> // cc.noharry.agent.kit.subagent/AgentPreset.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // cc.noharry.agent.kit.subagent/AgentPreset.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.subagent/AgentPreset> // cc.noharry.agent.kit.subagent/AgentPreset.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // cc.noharry.agent.kit.subagent/AgentPreset.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
+final enum class cc.noharry.agent.kit.subagent/WorkspaceIsolationMode : kotlin/Enum<cc.noharry.agent.kit.subagent/WorkspaceIsolationMode> { // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode|null[0]
+    enum entry INHERIT // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.INHERIT|null[0]
+    enum entry ISOLATED // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.ISOLATED|null[0]
+    enum entry ISOLATED_WHEN_NEEDED // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.ISOLATED_WHEN_NEEDED|null[0]
+    enum entry ISOLATED_WHEN_PARALLEL // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.ISOLATED_WHEN_PARALLEL|null[0]
+
+    final val entries // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.kit.subagent/WorkspaceIsolationMode> // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.entries.<get-entries>|<get-entries>#static(){}[0]
+    final val strictness // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.strictness|{}strictness[0]
+        final fun <get-strictness>(): kotlin/Int // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.strictness.<get-strictness>|<get-strictness>(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.kit.subagent/WorkspaceIsolationMode // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.kit.subagent/WorkspaceIsolationMode> // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.subagent/WorkspaceIsolationMode> // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // cc.noharry.agent.kit.subagent/WorkspaceIsolationMode.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
 }
 
 final enum class cc.noharry.agent.kit.workspace/WorkspacePathOperation : kotlin/Enum<cc.noharry.agent.kit.workspace/WorkspacePathOperation> { // cc.noharry.agent.kit.workspace/WorkspacePathOperation|null[0]
@@ -279,6 +339,18 @@ abstract fun interface cc.noharry.agent.kit.compaction/RemoteCompactionProvider 
     abstract suspend fun compact(cc.noharry.agent.session/CompactionRequest, kotlin/String): cc.noharry.agent.session/CompactionResult? // cc.noharry.agent.kit.compaction/RemoteCompactionProvider.compact|compact(cc.noharry.agent.session.CompactionRequest;kotlin.String){}[0]
 }
 
+abstract fun interface cc.noharry.agent.kit.swarm/BoardStreamObserver { // cc.noharry.agent.kit.swarm/BoardStreamObserver|null[0]
+    abstract fun observe(cc.noharry.agent.store/TreeId, cc.noharry.agent.store/StreamId, kotlin/Long): kotlinx.coroutines.flow/Flow<cc.noharry.agent.store/StoredEvent> // cc.noharry.agent.kit.swarm/BoardStreamObserver.observe|observe(cc.noharry.agent.store.TreeId;cc.noharry.agent.store.StreamId;kotlin.Long){}[0]
+}
+
+abstract fun interface cc.noharry.agent.kit.swarm/SwarmWakeBindingFactory { // cc.noharry.agent.kit.swarm/SwarmWakeBindingFactory|null[0]
+    abstract suspend fun buildWakeBinding(cc.noharry.agent.kit.swarm/SwarmWakeContext): cc.noharry.agent.session/TurnExecutionBinding? // cc.noharry.agent.kit.swarm/SwarmWakeBindingFactory.buildWakeBinding|buildWakeBinding(cc.noharry.agent.kit.swarm.SwarmWakeContext){}[0]
+}
+
+abstract fun interface cc.noharry.agent.kit.swarm/SwarmWorkspaceProvisioner { // cc.noharry.agent.kit.swarm/SwarmWorkspaceProvisioner|null[0]
+    abstract suspend fun resolveWorkspaceId(cc.noharry.agent.store/TreeId, kotlin/String, cc.noharry.agent.kit.subagent/AgentPreset, cc.noharry.agent.kit.subagent/WorkspaceIsolationMode, kotlin/String?, kotlin/Int): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmWorkspaceProvisioner.resolveWorkspaceId|resolveWorkspaceId(cc.noharry.agent.store.TreeId;kotlin.String;cc.noharry.agent.kit.subagent.AgentPreset;cc.noharry.agent.kit.subagent.WorkspaceIsolationMode;kotlin.String?;kotlin.Int){}[0]
+}
+
 abstract fun interface cc.noharry.agent.kit.workspace/WorkspacePathResolver { // cc.noharry.agent.kit.workspace/WorkspacePathResolver|null[0]
     abstract fun resolve(kotlin/String?, cc.noharry.agent.kit.workspace/WorkspacePathOperation): cc.noharry.agent.kit.workspace/WorkspacePathResolution // cc.noharry.agent.kit.workspace/WorkspacePathResolver.resolve|resolve(kotlin.String?;cc.noharry.agent.kit.workspace.WorkspacePathOperation){}[0]
 }
@@ -321,6 +393,12 @@ abstract interface cc.noharry.agent.kit.memory/MemoryPort { // cc.noharry.agent.
     abstract suspend fun readTopic(kotlin/String): cc.noharry.agent.kit.memory/MemoryNote? // cc.noharry.agent.kit.memory/MemoryPort.readTopic|readTopic(kotlin.String){}[0]
     abstract suspend fun search(cc.noharry.agent.kit.memory/MemoryQuery): kotlin.collections/List<cc.noharry.agent.kit.memory/MemoryNote> // cc.noharry.agent.kit.memory/MemoryPort.search|search(cc.noharry.agent.kit.memory.MemoryQuery){}[0]
     abstract suspend fun writeTopic(cc.noharry.agent.kit.memory/MemoryNote): cc.noharry.agent.kit.memory/MemoryWriteResult // cc.noharry.agent.kit.memory/MemoryPort.writeTopic|writeTopic(cc.noharry.agent.kit.memory.MemoryNote){}[0]
+}
+
+abstract interface cc.noharry.agent.kit.swarm/SwarmEventListener { // cc.noharry.agent.kit.swarm/SwarmEventListener|null[0]
+    open suspend fun onBoardUpdated(cc.noharry.agent.store/TreeId, cc.noharry.agent.kit.board/BoardSnapshot) // cc.noharry.agent.kit.swarm/SwarmEventListener.onBoardUpdated|onBoardUpdated(cc.noharry.agent.store.TreeId;cc.noharry.agent.kit.board.BoardSnapshot){}[0]
+    open suspend fun onRosterChanged(cc.noharry.agent.store/TreeId, cc.noharry.agent.kit.swarm/SwarmStatusSnapshot) // cc.noharry.agent.kit.swarm/SwarmEventListener.onRosterChanged|onRosterChanged(cc.noharry.agent.store.TreeId;cc.noharry.agent.kit.swarm.SwarmStatusSnapshot){}[0]
+    open suspend fun onStallDetected(cc.noharry.agent.kit.swarm/SwarmStallReport) // cc.noharry.agent.kit.swarm/SwarmEventListener.onStallDetected|onStallDetected(cc.noharry.agent.kit.swarm.SwarmStallReport){}[0]
 }
 
 abstract interface cc.noharry.agent.kit.web/WebFetchFallback { // cc.noharry.agent.kit.web/WebFetchFallback|null[0]
@@ -609,8 +687,10 @@ sealed interface cc.noharry.agent.kit.board/BoardClaimResult { // cc.noharry.age
 
 sealed interface cc.noharry.agent.kit.board/BoardMutationResult { // cc.noharry.agent.kit.board/BoardMutationResult|null[0]
     final class Applied : cc.noharry.agent.kit.board/BoardMutationResult { // cc.noharry.agent.kit.board/BoardMutationResult.Applied|null[0]
-        constructor <init>(cc.noharry.agent.kit.board/BoardSnapshot, kotlin/Long, kotlin/Boolean = ...) // cc.noharry.agent.kit.board/BoardMutationResult.Applied.<init>|<init>(cc.noharry.agent.kit.board.BoardSnapshot;kotlin.Long;kotlin.Boolean){}[0]
+        constructor <init>(cc.noharry.agent.kit.board/BoardSnapshot, kotlin/Long, kotlin/Boolean = ..., kotlin/Long = ...) // cc.noharry.agent.kit.board/BoardMutationResult.Applied.<init>|<init>(cc.noharry.agent.kit.board.BoardSnapshot;kotlin.Long;kotlin.Boolean;kotlin.Long){}[0]
 
+        final val assignedSeq // cc.noharry.agent.kit.board/BoardMutationResult.Applied.assignedSeq|{}assignedSeq[0]
+            final fun <get-assignedSeq>(): kotlin/Long // cc.noharry.agent.kit.board/BoardMutationResult.Applied.assignedSeq.<get-assignedSeq>|<get-assignedSeq>(){}[0]
         final val duplicate // cc.noharry.agent.kit.board/BoardMutationResult.Applied.duplicate|{}duplicate[0]
             final fun <get-duplicate>(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMutationResult.Applied.duplicate.<get-duplicate>|<get-duplicate>(){}[0]
         final val headSeq // cc.noharry.agent.kit.board/BoardMutationResult.Applied.headSeq|{}headSeq[0]
@@ -621,7 +701,8 @@ sealed interface cc.noharry.agent.kit.board/BoardMutationResult { // cc.noharry.
         final fun component1(): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardMutationResult.Applied.component1|component1(){}[0]
         final fun component2(): kotlin/Long // cc.noharry.agent.kit.board/BoardMutationResult.Applied.component2|component2(){}[0]
         final fun component3(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMutationResult.Applied.component3|component3(){}[0]
-        final fun copy(cc.noharry.agent.kit.board/BoardSnapshot = ..., kotlin/Long = ..., kotlin/Boolean = ...): cc.noharry.agent.kit.board/BoardMutationResult.Applied // cc.noharry.agent.kit.board/BoardMutationResult.Applied.copy|copy(cc.noharry.agent.kit.board.BoardSnapshot;kotlin.Long;kotlin.Boolean){}[0]
+        final fun component4(): kotlin/Long // cc.noharry.agent.kit.board/BoardMutationResult.Applied.component4|component4(){}[0]
+        final fun copy(cc.noharry.agent.kit.board/BoardSnapshot = ..., kotlin/Long = ..., kotlin/Boolean = ..., kotlin/Long = ...): cc.noharry.agent.kit.board/BoardMutationResult.Applied // cc.noharry.agent.kit.board/BoardMutationResult.Applied.copy|copy(cc.noharry.agent.kit.board.BoardSnapshot;kotlin.Long;kotlin.Boolean;kotlin.Long){}[0]
         final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMutationResult.Applied.equals|equals(kotlin.Any?){}[0]
         final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.board/BoardMutationResult.Applied.hashCode|hashCode(){}[0]
         final fun toString(): kotlin/String // cc.noharry.agent.kit.board/BoardMutationResult.Applied.toString|toString(){}[0]
@@ -2281,46 +2362,203 @@ final class cc.noharry.agent.acp/ChannelAcpTransport : cc.noharry.agent.acp/AcpT
     }
 }
 
+final class cc.noharry.agent.kit.board/BoardMemberRecord { // cc.noharry.agent.kit.board/BoardMemberRecord|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., cc.noharry.agent.kit.board/BoardMemberState = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/String? = ...) // cc.noharry.agent.kit.board/BoardMemberRecord.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.kit.board.BoardMemberState;kotlin.Long?;kotlin.Boolean;kotlin.Long;kotlin.String?;kotlin.String?;kotlin.Long;kotlin.String?;kotlin.String?;kotlin.Long;kotlin.String?){}[0]
+
+    final val authorizationJson // cc.noharry.agent.kit.board/BoardMemberRecord.authorizationJson|{}authorizationJson[0]
+        final fun <get-authorizationJson>(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.authorizationJson.<get-authorizationJson>|<get-authorizationJson>(){}[0]
+    final val closeReason // cc.noharry.agent.kit.board/BoardMemberRecord.closeReason|{}closeReason[0]
+        final fun <get-closeReason>(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.closeReason.<get-closeReason>|<get-closeReason>(){}[0]
+    final val deliveredThroughSeq // cc.noharry.agent.kit.board/BoardMemberRecord.deliveredThroughSeq|{}deliveredThroughSeq[0]
+        final fun <get-deliveredThroughSeq>(): kotlin/Long // cc.noharry.agent.kit.board/BoardMemberRecord.deliveredThroughSeq.<get-deliveredThroughSeq>|<get-deliveredThroughSeq>(){}[0]
+    final val generation // cc.noharry.agent.kit.board/BoardMemberRecord.generation|{}generation[0]
+        final fun <get-generation>(): kotlin/Long // cc.noharry.agent.kit.board/BoardMemberRecord.generation.<get-generation>|<get-generation>(){}[0]
+    final val initialPrompt // cc.noharry.agent.kit.board/BoardMemberRecord.initialPrompt|{}initialPrompt[0]
+        final fun <get-initialPrompt>(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.initialPrompt.<get-initialPrompt>|<get-initialPrompt>(){}[0]
+    final val lastActivityEpochMillis // cc.noharry.agent.kit.board/BoardMemberRecord.lastActivityEpochMillis|{}lastActivityEpochMillis[0]
+        final fun <get-lastActivityEpochMillis>(): kotlin/Long // cc.noharry.agent.kit.board/BoardMemberRecord.lastActivityEpochMillis.<get-lastActivityEpochMillis>|<get-lastActivityEpochMillis>(){}[0]
+    final val memberId // cc.noharry.agent.kit.board/BoardMemberRecord.memberId|{}memberId[0]
+        final fun <get-memberId>(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.memberId.<get-memberId>|<get-memberId>(){}[0]
+    final val mentionsOnly // cc.noharry.agent.kit.board/BoardMemberRecord.mentionsOnly|{}mentionsOnly[0]
+        final fun <get-mentionsOnly>(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMemberRecord.mentionsOnly.<get-mentionsOnly>|<get-mentionsOnly>(){}[0]
+    final val name // cc.noharry.agent.kit.board/BoardMemberRecord.name|{}name[0]
+        final fun <get-name>(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.name.<get-name>|<get-name>(){}[0]
+    final val parkedSinceSeq // cc.noharry.agent.kit.board/BoardMemberRecord.parkedSinceSeq|{}parkedSinceSeq[0]
+        final fun <get-parkedSinceSeq>(): kotlin/Long? // cc.noharry.agent.kit.board/BoardMemberRecord.parkedSinceSeq.<get-parkedSinceSeq>|<get-parkedSinceSeq>(){}[0]
+    final val policyJson // cc.noharry.agent.kit.board/BoardMemberRecord.policyJson|{}policyJson[0]
+        final fun <get-policyJson>(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.policyJson.<get-policyJson>|<get-policyJson>(){}[0]
+    final val preset // cc.noharry.agent.kit.board/BoardMemberRecord.preset|{}preset[0]
+        final fun <get-preset>(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.preset.<get-preset>|<get-preset>(){}[0]
+    final val sessionId // cc.noharry.agent.kit.board/BoardMemberRecord.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val state // cc.noharry.agent.kit.board/BoardMemberRecord.state|{}state[0]
+        final fun <get-state>(): cc.noharry.agent.kit.board/BoardMemberState // cc.noharry.agent.kit.board/BoardMemberRecord.state.<get-state>|<get-state>(){}[0]
+    final val turnId // cc.noharry.agent.kit.board/BoardMemberRecord.turnId|{}turnId[0]
+        final fun <get-turnId>(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.turnId.<get-turnId>|<get-turnId>(){}[0]
+    final val workspaceId // cc.noharry.agent.kit.board/BoardMemberRecord.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.component1|component1(){}[0]
+    final fun component10(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.component10|component10(){}[0]
+    final fun component11(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.component11|component11(){}[0]
+    final fun component12(): kotlin/Long // cc.noharry.agent.kit.board/BoardMemberRecord.component12|component12(){}[0]
+    final fun component13(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.component13|component13(){}[0]
+    final fun component14(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.component14|component14(){}[0]
+    final fun component15(): kotlin/Long // cc.noharry.agent.kit.board/BoardMemberRecord.component15|component15(){}[0]
+    final fun component16(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.component16|component16(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.kit.board/BoardMemberRecord.component5|component5(){}[0]
+    final fun component6(): cc.noharry.agent.kit.board/BoardMemberState // cc.noharry.agent.kit.board/BoardMemberRecord.component6|component6(){}[0]
+    final fun component7(): kotlin/Long? // cc.noharry.agent.kit.board/BoardMemberRecord.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMemberRecord.component8|component8(){}[0]
+    final fun component9(): kotlin/Long // cc.noharry.agent.kit.board/BoardMemberRecord.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.kit.board/BoardMemberState = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/String? = ...): cc.noharry.agent.kit.board/BoardMemberRecord // cc.noharry.agent.kit.board/BoardMemberRecord.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.kit.board.BoardMemberState;kotlin.Long?;kotlin.Boolean;kotlin.Long;kotlin.String?;kotlin.String?;kotlin.Long;kotlin.String?;kotlin.String?;kotlin.Long;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMemberRecord.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.board/BoardMemberRecord.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.board/BoardMemberRecord.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.kit.board/BoardMemberRecord> { // cc.noharry.agent.kit.board/BoardMemberRecord.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.kit.board/BoardMemberRecord.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.kit.board/BoardMemberRecord.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.kit.board/BoardMemberRecord.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.kit.board/BoardMemberRecord // cc.noharry.agent.kit.board/BoardMemberRecord.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.kit.board/BoardMemberRecord) // cc.noharry.agent.kit.board/BoardMemberRecord.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.kit.board.BoardMemberRecord){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.kit.board/BoardMemberRecord.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.kit.board/BoardMemberRecord.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.board/BoardMemberRecord> // cc.noharry.agent.kit.board/BoardMemberRecord.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.kit.board/BoardMessage { // cc.noharry.agent.kit.board/BoardMessage|null[0]
+    constructor <init>(kotlin/Long, kotlin/String, kotlin/String, kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/String, kotlin/Long = ...) // cc.noharry.agent.kit.board/BoardMessage.<init>|<init>(kotlin.Long;kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.String?;kotlin.String;kotlin.Long){}[0]
+
+    final val body // cc.noharry.agent.kit.board/BoardMessage.body|{}body[0]
+        final fun <get-body>(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.body.<get-body>|<get-body>(){}[0]
+    final val broadcastAll // cc.noharry.agent.kit.board/BoardMessage.broadcastAll|{}broadcastAll[0]
+        final fun <get-broadcastAll>(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMessage.broadcastAll.<get-broadcastAll>|<get-broadcastAll>(){}[0]
+    final val directedTo // cc.noharry.agent.kit.board/BoardMessage.directedTo|{}directedTo[0]
+        final fun <get-directedTo>(): kotlin/String? // cc.noharry.agent.kit.board/BoardMessage.directedTo.<get-directedTo>|<get-directedTo>(){}[0]
+    final val fromMemberId // cc.noharry.agent.kit.board/BoardMessage.fromMemberId|{}fromMemberId[0]
+        final fun <get-fromMemberId>(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.fromMemberId.<get-fromMemberId>|<get-fromMemberId>(){}[0]
+    final val fromName // cc.noharry.agent.kit.board/BoardMessage.fromName|{}fromName[0]
+        final fun <get-fromName>(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.fromName.<get-fromName>|<get-fromName>(){}[0]
+    final val mentions // cc.noharry.agent.kit.board/BoardMessage.mentions|{}mentions[0]
+        final fun <get-mentions>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.kit.board/BoardMessage.mentions.<get-mentions>|<get-mentions>(){}[0]
+    final val messageId // cc.noharry.agent.kit.board/BoardMessage.messageId|{}messageId[0]
+        final fun <get-messageId>(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.messageId.<get-messageId>|<get-messageId>(){}[0]
+    final val recordedAtEpochMillis // cc.noharry.agent.kit.board/BoardMessage.recordedAtEpochMillis|{}recordedAtEpochMillis[0]
+        final fun <get-recordedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.kit.board/BoardMessage.recordedAtEpochMillis.<get-recordedAtEpochMillis>|<get-recordedAtEpochMillis>(){}[0]
+    final val seq // cc.noharry.agent.kit.board/BoardMessage.seq|{}seq[0]
+        final fun <get-seq>(): kotlin/Long // cc.noharry.agent.kit.board/BoardMessage.seq.<get-seq>|<get-seq>(){}[0]
+
+    final fun component1(): kotlin/Long // cc.noharry.agent.kit.board/BoardMessage.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.kit.board/BoardMessage.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMessage.component6|component6(){}[0]
+    final fun component7(): kotlin/String? // cc.noharry.agent.kit.board/BoardMessage.component7|component7(){}[0]
+    final fun component8(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.component8|component8(){}[0]
+    final fun component9(): kotlin/Long // cc.noharry.agent.kit.board/BoardMessage.component9|component9(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Long = ...): cc.noharry.agent.kit.board/BoardMessage // cc.noharry.agent.kit.board/BoardMessage.copy|copy(kotlin.Long;kotlin.String;kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.String?;kotlin.String;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMessage.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.board/BoardMessage.hashCode|hashCode(){}[0]
+    final fun isVisibleTo(kotlin/String?): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMessage.isVisibleTo|isVisibleTo(kotlin.String?){}[0]
+    final fun matchesWakeupFor(kotlin/String, kotlin/Boolean): kotlin/Boolean // cc.noharry.agent.kit.board/BoardMessage.matchesWakeupFor|matchesWakeupFor(kotlin.String;kotlin.Boolean){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.board/BoardMessage.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.kit.board/BoardMessage> { // cc.noharry.agent.kit.board/BoardMessage.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.kit.board/BoardMessage.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.kit.board/BoardMessage.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.kit.board/BoardMessage.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.kit.board/BoardMessage // cc.noharry.agent.kit.board/BoardMessage.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.kit.board/BoardMessage) // cc.noharry.agent.kit.board/BoardMessage.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.kit.board.BoardMessage){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.kit.board/BoardMessage.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.kit.board/BoardMessage.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.board/BoardMessage.Companion.serializer|serializer(){}[0]
+    }
+}
+
 final class cc.noharry.agent.kit.board/BoardService { // cc.noharry.agent.kit.board/BoardService|null[0]
-    constructor <init>(cc.noharry.agent.store/SessionStore, cc.noharry.agent.kit.board/ExtensionContributionSubmitter, kotlin/String = ..., kotlin/Function0<kotlin/Long> = ...) // cc.noharry.agent.kit.board/BoardService.<init>|<init>(cc.noharry.agent.store.SessionStore;cc.noharry.agent.kit.board.ExtensionContributionSubmitter;kotlin.String;kotlin.Function0<kotlin.Long>){}[0]
+    constructor <init>(cc.noharry.agent.store/SessionStore, cc.noharry.agent.kit.board/ExtensionContributionSubmitter, kotlin/String = ..., kotlin/Function0<kotlin/Long> = ..., kotlin/Int = ...) // cc.noharry.agent.kit.board/BoardService.<init>|<init>(cc.noharry.agent.store.SessionStore;cc.noharry.agent.kit.board.ExtensionContributionSubmitter;kotlin.String;kotlin.Function0<kotlin.Long>;kotlin.Int){}[0]
 
     final val streamId // cc.noharry.agent.kit.board/BoardService.streamId|{}streamId[0]
         final fun <get-streamId>(): kotlin/String // cc.noharry.agent.kit.board/BoardService.streamId.<get-streamId>|<get-streamId>(){}[0]
 
     final suspend fun ackMail(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/String = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.ackMail|ackMail(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.String){}[0]
     final suspend fun claimTask(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/Long, kotlin/String = ...): cc.noharry.agent.kit.board/BoardClaimResult // cc.noharry.agent.kit.board/BoardService.claimTask|claimTask(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.Long;kotlin.String){}[0]
+    final suspend fun closeMember(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String = ..., kotlin/String = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.closeMember|closeMember(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.String){}[0]
+    final suspend fun completeWake(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/Long, kotlin/String? = ..., kotlin/String = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.completeWake|completeWake(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.Long;kotlin.String?;kotlin.String){}[0]
     final suspend fun createTask(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/String = ..., kotlin/String, kotlin/String = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.createTask|createTask(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String){}[0]
+    final suspend fun evictCache(cc.noharry.agent.store/TreeId? = ...): kotlin/Any? // cc.noharry.agent.kit.board/BoardService.evictCache|evictCache(cc.noharry.agent.store.TreeId?){}[0]
+    final suspend fun evictIdleCaches(kotlin/Long) // cc.noharry.agent.kit.board/BoardService.evictIdleCaches|evictIdleCaches(kotlin.Long){}[0]
+    final suspend fun failMember(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/Long, kotlin/String, kotlin/String? = ..., kotlin/Long? = ..., kotlin/String = ..., kotlin/Long? = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.failMember|failMember(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.Long;kotlin.String;kotlin.String?;kotlin.Long?;kotlin.String;kotlin.Long?){}[0]
+    final suspend fun fullReplaySnapshot(cc.noharry.agent.store/TreeId): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardService.fullReplaySnapshot|fullReplaySnapshot(cc.noharry.agent.store.TreeId){}[0]
+    final suspend fun parkMember(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/Long, kotlin/Long, kotlin/Boolean = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Long? = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.parkMember|parkMember(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Boolean;kotlin.String?;kotlin.String;kotlin.Long?){}[0]
     final suspend fun postMail(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.postMail|postMail(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.String?;kotlin.String;kotlin.String;kotlin.String?;kotlin.String){}[0]
+    final suspend fun postMessage(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.postMessage|postMessage(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final suspend fun registerMember(cc.noharry.agent.store/TreeId, cc.noharry.agent.kit.board/BoardMemberRecord, kotlin/String = ..., kotlin/Long? = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.registerMember|registerMember(cc.noharry.agent.store.TreeId;cc.noharry.agent.kit.board.BoardMemberRecord;kotlin.String;kotlin.Long?){}[0]
+    final suspend fun reserveWake(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long, kotlin.collections/List<kotlin/Long>, kotlin/Long, kotlin/String = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.reserveWake|reserveWake(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.collections.List<kotlin.Long>;kotlin.Long;kotlin.String){}[0]
     final suspend fun snapshot(cc.noharry.agent.store/TreeId): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardService.snapshot|snapshot(cc.noharry.agent.store.TreeId){}[0]
     final suspend fun updateTask(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String, kotlin/Long, cc.noharry.agent.kit.board/BoardTaskStatus? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Boolean = ..., kotlin/String = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.board/BoardService.updateTask|updateTask(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String;kotlin.Long;cc.noharry.agent.kit.board.BoardTaskStatus?;kotlin.String?;kotlin.String?;kotlin.Boolean;kotlin.String){}[0]
 
     final object Companion { // cc.noharry.agent.kit.board/BoardService.Companion|null[0]
+        final const val DEFAULT_MAX_CACHED_TREES // cc.noharry.agent.kit.board/BoardService.Companion.DEFAULT_MAX_CACHED_TREES|{}DEFAULT_MAX_CACHED_TREES[0]
+            final fun <get-DEFAULT_MAX_CACHED_TREES>(): kotlin/Int // cc.noharry.agent.kit.board/BoardService.Companion.DEFAULT_MAX_CACHED_TREES.<get-DEFAULT_MAX_CACHED_TREES>|<get-DEFAULT_MAX_CACHED_TREES>(){}[0]
+
         final fun contributionSubmitter(kotlin.coroutines/SuspendFunction2<cc.noharry.agent.store/TreeId, cc.noharry.agent.session/ExtensionContribution, cc.noharry.agent.store/CommitResult>): cc.noharry.agent.kit.board/ExtensionContributionSubmitter // cc.noharry.agent.kit.board/BoardService.Companion.contributionSubmitter|contributionSubmitter(kotlin.coroutines.SuspendFunction2<cc.noharry.agent.store.TreeId,cc.noharry.agent.session.ExtensionContribution,cc.noharry.agent.store.CommitResult>){}[0]
         final fun directStoreSubmitter(cc.noharry.agent.store/SessionStore, kotlin.coroutines/SuspendFunction1<cc.noharry.agent.store/TreeId, cc.noharry.agent.store/WriteAuthority>, kotlin/Function0<kotlin/Long> = ...): cc.noharry.agent.kit.board/ExtensionContributionSubmitter // cc.noharry.agent.kit.board/BoardService.Companion.directStoreSubmitter|directStoreSubmitter(cc.noharry.agent.store.SessionStore;kotlin.coroutines.SuspendFunction1<cc.noharry.agent.store.TreeId,cc.noharry.agent.store.WriteAuthority>;kotlin.Function0<kotlin.Long>){}[0]
     }
 }
 
 final class cc.noharry.agent.kit.board/BoardSnapshot { // cc.noharry.agent.kit.board/BoardSnapshot|null[0]
-    constructor <init>(kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardTask> = ..., kotlin.collections/List<cc.noharry.agent.kit.board/PeerMail> = ..., kotlin/Long = ...) // cc.noharry.agent.kit.board/BoardSnapshot.<init>|<init>(kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardTask>;kotlin.collections.List<cc.noharry.agent.kit.board.PeerMail>;kotlin.Long){}[0]
+    constructor <init>(kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardTask> = ..., kotlin.collections/List<cc.noharry.agent.kit.board/PeerMail> = ..., kotlin/Long = ..., kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> = ..., kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardMemberRecord> = ..., kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardWakeReservation> = ...) // cc.noharry.agent.kit.board/BoardSnapshot.<init>|<init>(kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardTask>;kotlin.collections.List<cc.noharry.agent.kit.board.PeerMail>;kotlin.Long;kotlin.collections.List<cc.noharry.agent.kit.board.BoardMessage>;kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardMemberRecord>;kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardWakeReservation>){}[0]
 
     final val headSeq // cc.noharry.agent.kit.board/BoardSnapshot.headSeq|{}headSeq[0]
         final fun <get-headSeq>(): kotlin/Long // cc.noharry.agent.kit.board/BoardSnapshot.headSeq.<get-headSeq>|<get-headSeq>(){}[0]
     final val mail // cc.noharry.agent.kit.board/BoardSnapshot.mail|{}mail[0]
         final fun <get-mail>(): kotlin.collections/List<cc.noharry.agent.kit.board/PeerMail> // cc.noharry.agent.kit.board/BoardSnapshot.mail.<get-mail>|<get-mail>(){}[0]
+    final val members // cc.noharry.agent.kit.board/BoardSnapshot.members|{}members[0]
+        final fun <get-members>(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardMemberRecord> // cc.noharry.agent.kit.board/BoardSnapshot.members.<get-members>|<get-members>(){}[0]
+    final val messages // cc.noharry.agent.kit.board/BoardSnapshot.messages|{}messages[0]
+        final fun <get-messages>(): kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.board/BoardSnapshot.messages.<get-messages>|<get-messages>(){}[0]
     final val tasks // cc.noharry.agent.kit.board/BoardSnapshot.tasks|{}tasks[0]
         final fun <get-tasks>(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardTask> // cc.noharry.agent.kit.board/BoardSnapshot.tasks.<get-tasks>|<get-tasks>(){}[0]
+    final val wakeReservations // cc.noharry.agent.kit.board/BoardSnapshot.wakeReservations|{}wakeReservations[0]
+        final fun <get-wakeReservations>(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardWakeReservation> // cc.noharry.agent.kit.board/BoardSnapshot.wakeReservations.<get-wakeReservations>|<get-wakeReservations>(){}[0]
 
+    final fun activeMemberByName(kotlin/String): cc.noharry.agent.kit.board/BoardMemberRecord? // cc.noharry.agent.kit.board/BoardSnapshot.activeMemberByName|activeMemberByName(kotlin.String){}[0]
     final fun activeTasks(): kotlin.collections/List<cc.noharry.agent.kit.board/BoardTask> // cc.noharry.agent.kit.board/BoardSnapshot.activeTasks|activeTasks(){}[0]
     final fun component1(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardTask> // cc.noharry.agent.kit.board/BoardSnapshot.component1|component1(){}[0]
     final fun component2(): kotlin.collections/List<cc.noharry.agent.kit.board/PeerMail> // cc.noharry.agent.kit.board/BoardSnapshot.component2|component2(){}[0]
     final fun component3(): kotlin/Long // cc.noharry.agent.kit.board/BoardSnapshot.component3|component3(){}[0]
-    final fun copy(kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardTask> = ..., kotlin.collections/List<cc.noharry.agent.kit.board/PeerMail> = ..., kotlin/Long = ...): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardSnapshot.copy|copy(kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardTask>;kotlin.collections.List<cc.noharry.agent.kit.board.PeerMail>;kotlin.Long){}[0]
+    final fun component4(): kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.board/BoardSnapshot.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardMemberRecord> // cc.noharry.agent.kit.board/BoardSnapshot.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardWakeReservation> // cc.noharry.agent.kit.board/BoardSnapshot.component6|component6(){}[0]
+    final fun copy(kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardTask> = ..., kotlin.collections/List<cc.noharry.agent.kit.board/PeerMail> = ..., kotlin/Long = ..., kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> = ..., kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardMemberRecord> = ..., kotlin.collections/Map<kotlin/String, cc.noharry.agent.kit.board/BoardWakeReservation> = ...): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardSnapshot.copy|copy(kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardTask>;kotlin.collections.List<cc.noharry.agent.kit.board.PeerMail>;kotlin.Long;kotlin.collections.List<cc.noharry.agent.kit.board.BoardMessage>;kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardMemberRecord>;kotlin.collections.Map<kotlin.String,cc.noharry.agent.kit.board.BoardWakeReservation>){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.board/BoardSnapshot.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.board/BoardSnapshot.hashCode|hashCode(){}[0]
+    final fun memberByName(kotlin/String): cc.noharry.agent.kit.board/BoardMemberRecord? // cc.noharry.agent.kit.board/BoardSnapshot.memberByName|memberByName(kotlin.String){}[0]
+    final fun memberBySessionId(kotlin/String): cc.noharry.agent.kit.board/BoardMemberRecord? // cc.noharry.agent.kit.board/BoardSnapshot.memberBySessionId|memberBySessionId(kotlin.String){}[0]
+    final fun messagesBySeqs(kotlin/String? = ..., kotlin.collections/Collection<kotlin/Long>): kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.board/BoardSnapshot.messagesBySeqs|messagesBySeqs(kotlin.String?;kotlin.collections.Collection<kotlin.Long>){}[0]
     final fun openTasks(): kotlin.collections/List<cc.noharry.agent.kit.board/BoardTask> // cc.noharry.agent.kit.board/BoardSnapshot.openTasks|openTasks(){}[0]
+    final fun pendingWakeFor(kotlin/String, kotlin/Long): cc.noharry.agent.kit.board/BoardWakeReservation? // cc.noharry.agent.kit.board/BoardSnapshot.pendingWakeFor|pendingWakeFor(kotlin.String;kotlin.Long){}[0]
+    final fun pendingWakes(): kotlin.collections/List<cc.noharry.agent.kit.board/BoardWakeReservation> // cc.noharry.agent.kit.board/BoardSnapshot.pendingWakes|pendingWakes(){}[0]
     final fun renderPromptSummary(kotlin/Int = ..., kotlin/Int = ..., kotlin/String? = ...): kotlin/String // cc.noharry.agent.kit.board/BoardSnapshot.renderPromptSummary|renderPromptSummary(kotlin.Int;kotlin.Int;kotlin.String?){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.kit.board/BoardSnapshot.toString|toString(){}[0]
     final fun unreadMailFor(kotlin/String): kotlin.collections/List<cc.noharry.agent.kit.board/PeerMail> // cc.noharry.agent.kit.board/BoardSnapshot.unreadMailFor|unreadMailFor(kotlin.String){}[0]
+    final fun unreadWakeMessagesFor(cc.noharry.agent.kit.board/BoardMemberRecord): kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.board/BoardSnapshot.unreadWakeMessagesFor|unreadWakeMessagesFor(cc.noharry.agent.kit.board.BoardMemberRecord){}[0]
+    final fun visibleMessagesFor(kotlin/String? = ..., kotlin/Long = ..., kotlin/Int = ...): kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.board/BoardSnapshot.visibleMessagesFor|visibleMessagesFor(kotlin.String?;kotlin.Long;kotlin.Int){}[0]
 }
 
 final class cc.noharry.agent.kit.board/BoardTask { // cc.noharry.agent.kit.board/BoardTask|null[0]
@@ -2378,6 +2616,61 @@ final class cc.noharry.agent.kit.board/BoardTask { // cc.noharry.agent.kit.board
         final val $childSerializers // cc.noharry.agent.kit.board/BoardTask.Companion.$childSerializers|{}$childSerializers[0]
 
         final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.board/BoardTask> // cc.noharry.agent.kit.board/BoardTask.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.kit.board/BoardWakeReservation { // cc.noharry.agent.kit.board/BoardWakeReservation|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/Long, kotlin/Long, kotlin/Long, kotlin.collections/List<kotlin/Long> = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/Long? = ...) // cc.noharry.agent.kit.board/BoardWakeReservation.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.collections.List<kotlin.Long>;kotlin.Boolean;kotlin.String?;kotlin.Long;kotlin.Long?){}[0]
+
+    final val completed // cc.noharry.agent.kit.board/BoardWakeReservation.completed|{}completed[0]
+        final fun <get-completed>(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardWakeReservation.completed.<get-completed>|<get-completed>(){}[0]
+    final val completedAtEpochMillis // cc.noharry.agent.kit.board/BoardWakeReservation.completedAtEpochMillis|{}completedAtEpochMillis[0]
+        final fun <get-completedAtEpochMillis>(): kotlin/Long? // cc.noharry.agent.kit.board/BoardWakeReservation.completedAtEpochMillis.<get-completedAtEpochMillis>|<get-completedAtEpochMillis>(){}[0]
+    final val fromSeq // cc.noharry.agent.kit.board/BoardWakeReservation.fromSeq|{}fromSeq[0]
+        final fun <get-fromSeq>(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.fromSeq.<get-fromSeq>|<get-fromSeq>(){}[0]
+    final val generation // cc.noharry.agent.kit.board/BoardWakeReservation.generation|{}generation[0]
+        final fun <get-generation>(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.generation.<get-generation>|<get-generation>(){}[0]
+    final val memberId // cc.noharry.agent.kit.board/BoardWakeReservation.memberId|{}memberId[0]
+        final fun <get-memberId>(): kotlin/String // cc.noharry.agent.kit.board/BoardWakeReservation.memberId.<get-memberId>|<get-memberId>(){}[0]
+    final val messageSeqs // cc.noharry.agent.kit.board/BoardWakeReservation.messageSeqs|{}messageSeqs[0]
+        final fun <get-messageSeqs>(): kotlin.collections/List<kotlin/Long> // cc.noharry.agent.kit.board/BoardWakeReservation.messageSeqs.<get-messageSeqs>|<get-messageSeqs>(){}[0]
+    final val reservedAtEpochMillis // cc.noharry.agent.kit.board/BoardWakeReservation.reservedAtEpochMillis|{}reservedAtEpochMillis[0]
+        final fun <get-reservedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.reservedAtEpochMillis.<get-reservedAtEpochMillis>|<get-reservedAtEpochMillis>(){}[0]
+    final val turnId // cc.noharry.agent.kit.board/BoardWakeReservation.turnId|{}turnId[0]
+        final fun <get-turnId>(): kotlin/String? // cc.noharry.agent.kit.board/BoardWakeReservation.turnId.<get-turnId>|<get-turnId>(){}[0]
+    final val upToSeq // cc.noharry.agent.kit.board/BoardWakeReservation.upToSeq|{}upToSeq[0]
+        final fun <get-upToSeq>(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.upToSeq.<get-upToSeq>|<get-upToSeq>(){}[0]
+    final val wakeId // cc.noharry.agent.kit.board/BoardWakeReservation.wakeId|{}wakeId[0]
+        final fun <get-wakeId>(): kotlin/String // cc.noharry.agent.kit.board/BoardWakeReservation.wakeId.<get-wakeId>|<get-wakeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.board/BoardWakeReservation.component1|component1(){}[0]
+    final fun component10(): kotlin/Long? // cc.noharry.agent.kit.board/BoardWakeReservation.component10|component10(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.kit.board/BoardWakeReservation.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.component3|component3(){}[0]
+    final fun component4(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.component4|component4(){}[0]
+    final fun component5(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<kotlin/Long> // cc.noharry.agent.kit.board/BoardWakeReservation.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.kit.board/BoardWakeReservation.component7|component7(){}[0]
+    final fun component8(): kotlin/String? // cc.noharry.agent.kit.board/BoardWakeReservation.component8|component8(){}[0]
+    final fun component9(): kotlin/Long // cc.noharry.agent.kit.board/BoardWakeReservation.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin.collections/List<kotlin/Long> = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/Long = ..., kotlin/Long? = ...): cc.noharry.agent.kit.board/BoardWakeReservation // cc.noharry.agent.kit.board/BoardWakeReservation.copy|copy(kotlin.String;kotlin.String;kotlin.Long;kotlin.Long;kotlin.Long;kotlin.collections.List<kotlin.Long>;kotlin.Boolean;kotlin.String?;kotlin.Long;kotlin.Long?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.board/BoardWakeReservation.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.board/BoardWakeReservation.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.board/BoardWakeReservation.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.kit.board/BoardWakeReservation> { // cc.noharry.agent.kit.board/BoardWakeReservation.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.kit.board/BoardWakeReservation.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.kit.board/BoardWakeReservation.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.kit.board/BoardWakeReservation.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.kit.board/BoardWakeReservation // cc.noharry.agent.kit.board/BoardWakeReservation.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.kit.board/BoardWakeReservation) // cc.noharry.agent.kit.board/BoardWakeReservation.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.kit.board.BoardWakeReservation){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.kit.board/BoardWakeReservation.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.kit.board/BoardWakeReservation.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.board/BoardWakeReservation> // cc.noharry.agent.kit.board/BoardWakeReservation.Companion.serializer|serializer(){}[0]
     }
 }
 
@@ -3041,8 +3334,140 @@ final class cc.noharry.agent.kit.skills/SkillsCatalog { // cc.noharry.agent.kit.
     final fun toString(): kotlin/String // cc.noharry.agent.kit.skills/SkillsCatalog.toString|toString(){}[0]
 }
 
+final class cc.noharry.agent.kit.subagent/AgentHostProfileCeiling { // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling|null[0]
+    constructor <init>(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int = ..., cc.noharry.agent.kit.subagent/WorkspaceIsolationMode = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ...) // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.<init>|<init>(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Int;cc.noharry.agent.kit.subagent.WorkspaceIsolationMode;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>){}[0]
+
+    final val allowShell // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowShell|{}allowShell[0]
+        final fun <get-allowShell>(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowShell.<get-allowShell>|<get-allowShell>(){}[0]
+    final val allowSpawn // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowSpawn|{}allowSpawn[0]
+        final fun <get-allowSpawn>(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowSpawn.<get-allowSpawn>|<get-allowSpawn>(){}[0]
+    final val allowWrite // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowWrite|{}allowWrite[0]
+        final fun <get-allowWrite>(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowWrite.<get-allowWrite>|<get-allowWrite>(){}[0]
+    final val allowedTools // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowedTools|{}allowedTools[0]
+        final fun <get-allowedTools>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.allowedTools.<get-allowedTools>|<get-allowedTools>(){}[0]
+    final val deniedTools // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.deniedTools|{}deniedTools[0]
+        final fun <get-deniedTools>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.deniedTools.<get-deniedTools>|<get-deniedTools>(){}[0]
+    final val maxSpawnDepth // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.maxSpawnDepth|{}maxSpawnDepth[0]
+        final fun <get-maxSpawnDepth>(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.maxSpawnDepth.<get-maxSpawnDepth>|<get-maxSpawnDepth>(){}[0]
+    final val minWorkspaceIsolation // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.minWorkspaceIsolation|{}minWorkspaceIsolation[0]
+        final fun <get-minWorkspaceIsolation>(): cc.noharry.agent.kit.subagent/WorkspaceIsolationMode // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.minWorkspaceIsolation.<get-minWorkspaceIsolation>|<get-minWorkspaceIsolation>(){}[0]
+
+    final fun component1(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.component1|component1(){}[0]
+    final fun component2(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.component2|component2(){}[0]
+    final fun component3(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.component4|component4(){}[0]
+    final fun component5(): cc.noharry.agent.kit.subagent/WorkspaceIsolationMode // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.component6|component6(){}[0]
+    final fun component7(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.component7|component7(){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin/Int = ..., cc.noharry.agent.kit.subagent/WorkspaceIsolationMode = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ...): cc.noharry.agent.kit.subagent/AgentHostProfileCeiling // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.copy|copy(kotlin.Boolean;kotlin.Boolean;kotlin.Boolean;kotlin.Int;cc.noharry.agent.kit.subagent.WorkspaceIsolationMode;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.subagent/AgentHostProfileCeiling.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.kit.subagent/AgentProfileOverride { // cc.noharry.agent.kit.subagent/AgentProfileOverride|null[0]
+    constructor <init>(kotlin/String? = ..., cc.noharry.agent.kit.subagent/AgentPreset? = ..., kotlin/String? = ..., cc.noharry.agent.kit.subagent/WorkspaceIsolationMode? = ..., kotlin/Boolean? = ..., kotlin.collections/Set<kotlin/String>? = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...) // cc.noharry.agent.kit.subagent/AgentProfileOverride.<init>|<init>(kotlin.String?;cc.noharry.agent.kit.subagent.AgentPreset?;kotlin.String?;cc.noharry.agent.kit.subagent.WorkspaceIsolationMode?;kotlin.Boolean?;kotlin.collections.Set<kotlin.String>?;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+
+    final val allowedTools // cc.noharry.agent.kit.subagent/AgentProfileOverride.allowedTools|{}allowedTools[0]
+        final fun <get-allowedTools>(): kotlin.collections/Set<kotlin/String>? // cc.noharry.agent.kit.subagent/AgentProfileOverride.allowedTools.<get-allowedTools>|<get-allowedTools>(){}[0]
+    final val canSpawn // cc.noharry.agent.kit.subagent/AgentProfileOverride.canSpawn|{}canSpawn[0]
+        final fun <get-canSpawn>(): kotlin/Boolean? // cc.noharry.agent.kit.subagent/AgentProfileOverride.canSpawn.<get-canSpawn>|<get-canSpawn>(){}[0]
+    final val deniedTools // cc.noharry.agent.kit.subagent/AgentProfileOverride.deniedTools|{}deniedTools[0]
+        final fun <get-deniedTools>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentProfileOverride.deniedTools.<get-deniedTools>|<get-deniedTools>(){}[0]
+    final val extendsPreset // cc.noharry.agent.kit.subagent/AgentProfileOverride.extendsPreset|{}extendsPreset[0]
+        final fun <get-extendsPreset>(): cc.noharry.agent.kit.subagent/AgentPreset? // cc.noharry.agent.kit.subagent/AgentProfileOverride.extendsPreset.<get-extendsPreset>|<get-extendsPreset>(){}[0]
+    final val instructions // cc.noharry.agent.kit.subagent/AgentProfileOverride.instructions|{}instructions[0]
+        final fun <get-instructions>(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfileOverride.instructions.<get-instructions>|<get-instructions>(){}[0]
+    final val model // cc.noharry.agent.kit.subagent/AgentProfileOverride.model|{}model[0]
+        final fun <get-model>(): kotlin/String? // cc.noharry.agent.kit.subagent/AgentProfileOverride.model.<get-model>|<get-model>(){}[0]
+    final val name // cc.noharry.agent.kit.subagent/AgentProfileOverride.name|{}name[0]
+        final fun <get-name>(): kotlin/String? // cc.noharry.agent.kit.subagent/AgentProfileOverride.name.<get-name>|<get-name>(){}[0]
+    final val workspace // cc.noharry.agent.kit.subagent/AgentProfileOverride.workspace|{}workspace[0]
+        final fun <get-workspace>(): cc.noharry.agent.kit.subagent/WorkspaceIsolationMode? // cc.noharry.agent.kit.subagent/AgentProfileOverride.workspace.<get-workspace>|<get-workspace>(){}[0]
+
+    final fun component1(): kotlin/String? // cc.noharry.agent.kit.subagent/AgentProfileOverride.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.kit.subagent/AgentPreset? // cc.noharry.agent.kit.subagent/AgentProfileOverride.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.kit.subagent/AgentProfileOverride.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.kit.subagent/WorkspaceIsolationMode? // cc.noharry.agent.kit.subagent/AgentProfileOverride.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean? // cc.noharry.agent.kit.subagent/AgentProfileOverride.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/Set<kotlin/String>? // cc.noharry.agent.kit.subagent/AgentProfileOverride.component6|component6(){}[0]
+    final fun component7(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentProfileOverride.component7|component7(){}[0]
+    final fun component8(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfileOverride.component8|component8(){}[0]
+    final fun copy(kotlin/String? = ..., cc.noharry.agent.kit.subagent/AgentPreset? = ..., kotlin/String? = ..., cc.noharry.agent.kit.subagent/WorkspaceIsolationMode? = ..., kotlin/Boolean? = ..., kotlin.collections/Set<kotlin/String>? = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...): cc.noharry.agent.kit.subagent/AgentProfileOverride // cc.noharry.agent.kit.subagent/AgentProfileOverride.copy|copy(kotlin.String?;cc.noharry.agent.kit.subagent.AgentPreset?;kotlin.String?;cc.noharry.agent.kit.subagent.WorkspaceIsolationMode?;kotlin.Boolean?;kotlin.collections.Set<kotlin.String>?;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfileOverride.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentProfileOverride.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfileOverride.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.kit.subagent/AgentProfilePolicy { // cc.noharry.agent.kit.subagent/AgentProfilePolicy|null[0]
+    constructor <init>(kotlin/String, cc.noharry.agent.kit.subagent/AgentPreset, kotlin/String? = ..., cc.noharry.agent.kit.subagent/WorkspaceIsolationMode, kotlin/Boolean, kotlin/Int, kotlin/Boolean, kotlin/Boolean, kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...) // cc.noharry.agent.kit.subagent/AgentProfilePolicy.<init>|<init>(kotlin.String;cc.noharry.agent.kit.subagent.AgentPreset;kotlin.String?;cc.noharry.agent.kit.subagent.WorkspaceIsolationMode;kotlin.Boolean;kotlin.Int;kotlin.Boolean;kotlin.Boolean;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+
+    final val allowShell // cc.noharry.agent.kit.subagent/AgentProfilePolicy.allowShell|{}allowShell[0]
+        final fun <get-allowShell>(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.allowShell.<get-allowShell>|<get-allowShell>(){}[0]
+    final val allowWrite // cc.noharry.agent.kit.subagent/AgentProfilePolicy.allowWrite|{}allowWrite[0]
+        final fun <get-allowWrite>(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.allowWrite.<get-allowWrite>|<get-allowWrite>(){}[0]
+    final val allowedTools // cc.noharry.agent.kit.subagent/AgentProfilePolicy.allowedTools|{}allowedTools[0]
+        final fun <get-allowedTools>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentProfilePolicy.allowedTools.<get-allowedTools>|<get-allowedTools>(){}[0]
+    final val basePreset // cc.noharry.agent.kit.subagent/AgentProfilePolicy.basePreset|{}basePreset[0]
+        final fun <get-basePreset>(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.subagent/AgentProfilePolicy.basePreset.<get-basePreset>|<get-basePreset>(){}[0]
+    final val canSpawn // cc.noharry.agent.kit.subagent/AgentProfilePolicy.canSpawn|{}canSpawn[0]
+        final fun <get-canSpawn>(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.canSpawn.<get-canSpawn>|<get-canSpawn>(){}[0]
+    final val deniedTools // cc.noharry.agent.kit.subagent/AgentProfilePolicy.deniedTools|{}deniedTools[0]
+        final fun <get-deniedTools>(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentProfilePolicy.deniedTools.<get-deniedTools>|<get-deniedTools>(){}[0]
+    final val instructions // cc.noharry.agent.kit.subagent/AgentProfilePolicy.instructions|{}instructions[0]
+        final fun <get-instructions>(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfilePolicy.instructions.<get-instructions>|<get-instructions>(){}[0]
+    final val maxSpawnDepth // cc.noharry.agent.kit.subagent/AgentProfilePolicy.maxSpawnDepth|{}maxSpawnDepth[0]
+        final fun <get-maxSpawnDepth>(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentProfilePolicy.maxSpawnDepth.<get-maxSpawnDepth>|<get-maxSpawnDepth>(){}[0]
+    final val model // cc.noharry.agent.kit.subagent/AgentProfilePolicy.model|{}model[0]
+        final fun <get-model>(): kotlin/String? // cc.noharry.agent.kit.subagent/AgentProfilePolicy.model.<get-model>|<get-model>(){}[0]
+    final val name // cc.noharry.agent.kit.subagent/AgentProfilePolicy.name|{}name[0]
+        final fun <get-name>(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfilePolicy.name.<get-name>|<get-name>(){}[0]
+    final val workspace // cc.noharry.agent.kit.subagent/AgentProfilePolicy.workspace|{}workspace[0]
+        final fun <get-workspace>(): cc.noharry.agent.kit.subagent/WorkspaceIsolationMode // cc.noharry.agent.kit.subagent/AgentProfilePolicy.workspace.<get-workspace>|<get-workspace>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component1|component1(){}[0]
+    final fun component10(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component10|component10(){}[0]
+    final fun component11(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component11|component11(){}[0]
+    final fun component2(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.kit.subagent/WorkspaceIsolationMode // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component5|component5(){}[0]
+    final fun component6(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component8|component8(){}[0]
+    final fun component9(): kotlin.collections/Set<kotlin/String> // cc.noharry.agent.kit.subagent/AgentProfilePolicy.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., cc.noharry.agent.kit.subagent/AgentPreset = ..., kotlin/String? = ..., cc.noharry.agent.kit.subagent/WorkspaceIsolationMode = ..., kotlin/Boolean = ..., kotlin/Int = ..., kotlin/Boolean = ..., kotlin/Boolean = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin.collections/Set<kotlin/String> = ..., kotlin/String = ...): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.subagent/AgentProfilePolicy.copy|copy(kotlin.String;cc.noharry.agent.kit.subagent.AgentPreset;kotlin.String?;cc.noharry.agent.kit.subagent.WorkspaceIsolationMode;kotlin.Boolean;kotlin.Int;kotlin.Boolean;kotlin.Boolean;kotlin.collections.Set<kotlin.String>;kotlin.collections.Set<kotlin.String>;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentProfilePolicy.hashCode|hashCode(){}[0]
+    final fun intersectWith(cc.noharry.agent.kit.subagent/AgentHostProfileCeiling): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.subagent/AgentProfilePolicy.intersectWith|intersectWith(cc.noharry.agent.kit.subagent.AgentHostProfileCeiling){}[0]
+    final fun isToolAllowed(kotlin/String): kotlin/Boolean // cc.noharry.agent.kit.subagent/AgentProfilePolicy.isToolAllowed|isToolAllowed(kotlin.String){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.subagent/AgentProfilePolicy.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.kit.subagent/AgentProfilePolicy> { // cc.noharry.agent.kit.subagent/AgentProfilePolicy.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.kit.subagent/AgentProfilePolicy.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.kit.subagent/AgentProfilePolicy.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.kit.subagent/AgentProfilePolicy.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.subagent/AgentProfilePolicy.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.kit.subagent/AgentProfilePolicy) // cc.noharry.agent.kit.subagent/AgentProfilePolicy.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.kit.subagent.AgentProfilePolicy){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.kit.subagent/AgentProfilePolicy.Companion|null[0]
+        final const val MAX_SPAWN_DEPTH_HARD_CAP // cc.noharry.agent.kit.subagent/AgentProfilePolicy.Companion.MAX_SPAWN_DEPTH_HARD_CAP|{}MAX_SPAWN_DEPTH_HARD_CAP[0]
+            final fun <get-MAX_SPAWN_DEPTH_HARD_CAP>(): kotlin/Int // cc.noharry.agent.kit.subagent/AgentProfilePolicy.Companion.MAX_SPAWN_DEPTH_HARD_CAP.<get-MAX_SPAWN_DEPTH_HARD_CAP>|<get-MAX_SPAWN_DEPTH_HARD_CAP>(){}[0]
+
+        final val $childSerializers // cc.noharry.agent.kit.subagent/AgentProfilePolicy.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.subagent/AgentProfilePolicy> // cc.noharry.agent.kit.subagent/AgentProfilePolicy.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.kit.subagent/ProfileValidationException : kotlin/IllegalArgumentException { // cc.noharry.agent.kit.subagent/ProfileValidationException|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.kit.subagent/ProfileValidationException.<init>|<init>(kotlin.String){}[0]
+}
+
 final class cc.noharry.agent.kit.subagent/SubagentToolProvider : cc.noharry.agent.spi/ToolProvider { // cc.noharry.agent.kit.subagent/SubagentToolProvider|null[0]
-    constructor <init>(cc.noharry.agent.session/SubagentHost, kotlin.coroutines/SuspendFunction4<cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId?, cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId, cc.noharry.agent.session/TurnExecutionBinding?>? = ..., kotlin/String = ...) // cc.noharry.agent.kit.subagent/SubagentToolProvider.<init>|<init>(cc.noharry.agent.session.SubagentHost;kotlin.coroutines.SuspendFunction4<cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId?,cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId,cc.noharry.agent.session.TurnExecutionBinding?>?;kotlin.String){}[0]
+    constructor <init>(cc.noharry.agent.session/SubagentHost, kotlin.coroutines/SuspendFunction4<cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId?, cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId, cc.noharry.agent.session/TurnExecutionBinding?>? = ..., kotlin/String = ..., kotlin/Int? = ..., kotlin/Int? = ..., kotlin.coroutines/SuspendFunction5<cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId?, cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId, cc.noharry.agent.kit.subagent/AgentProfilePolicy, cc.noharry.agent.session/TurnExecutionBinding?>? = ..., cc.noharry.agent.kit.subagent/AgentHostProfileCeiling = ...) // cc.noharry.agent.kit.subagent/SubagentToolProvider.<init>|<init>(cc.noharry.agent.session.SubagentHost;kotlin.coroutines.SuspendFunction4<cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId?,cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId,cc.noharry.agent.session.TurnExecutionBinding?>?;kotlin.String;kotlin.Int?;kotlin.Int?;kotlin.coroutines.SuspendFunction5<cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId?,cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId,cc.noharry.agent.kit.subagent.AgentProfilePolicy,cc.noharry.agent.session.TurnExecutionBinding?>?;cc.noharry.agent.kit.subagent.AgentHostProfileCeiling){}[0]
 
     final val providerConcurrency // cc.noharry.agent.kit.subagent/SubagentToolProvider.providerConcurrency|{}providerConcurrency[0]
         final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.kit.subagent/SubagentToolProvider.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
@@ -3058,9 +3483,376 @@ final class cc.noharry.agent.kit.subagent/SubagentToolProvider : cc.noharry.agen
             final fun <get-DEFAULT_PROVIDER_ID>(): kotlin/String // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.DEFAULT_PROVIDER_ID.<get-DEFAULT_PROVIDER_ID>|<get-DEFAULT_PROVIDER_ID>(){}[0]
         final const val TOOL_AWAIT // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_AWAIT|{}TOOL_AWAIT[0]
             final fun <get-TOOL_AWAIT>(): kotlin/String // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_AWAIT.<get-TOOL_AWAIT>|<get-TOOL_AWAIT>(){}[0]
+        final const val TOOL_CLOSE // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_CLOSE|{}TOOL_CLOSE[0]
+            final fun <get-TOOL_CLOSE>(): kotlin/String // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_CLOSE.<get-TOOL_CLOSE>|<get-TOOL_CLOSE>(){}[0]
+        final const val TOOL_LIST // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_LIST|{}TOOL_LIST[0]
+            final fun <get-TOOL_LIST>(): kotlin/String // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_LIST.<get-TOOL_LIST>|<get-TOOL_LIST>(){}[0]
         final const val TOOL_SPAWN // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_SPAWN|{}TOOL_SPAWN[0]
             final fun <get-TOOL_SPAWN>(): kotlin/String // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_SPAWN.<get-TOOL_SPAWN>|<get-TOOL_SPAWN>(){}[0]
+        final const val TOOL_STEER // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_STEER|{}TOOL_STEER[0]
+            final fun <get-TOOL_STEER>(): kotlin/String // cc.noharry.agent.kit.subagent/SubagentToolProvider.Companion.TOOL_STEER.<get-TOOL_STEER>|<get-TOOL_STEER>(){}[0]
     }
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest { // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest|null[0]
+    constructor <init>(cc.noharry.agent.store/TreeId, cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId? = ..., cc.noharry.agent.kit.subagent/AgentPreset, cc.noharry.agent.kit.subagent/AgentProfilePolicy) // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.<init>|<init>(cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId;cc.noharry.agent.session.TurnId?;cc.noharry.agent.kit.subagent.AgentPreset;cc.noharry.agent.kit.subagent.AgentProfilePolicy){}[0]
+
+    final val callerSessionId // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.callerSessionId|{}callerSessionId[0]
+        final fun <get-callerSessionId>(): cc.noharry.agent.session/SessionId // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.callerSessionId.<get-callerSessionId>|<get-callerSessionId>(){}[0]
+    final val callerTurnId // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.callerTurnId|{}callerTurnId[0]
+        final fun <get-callerTurnId>(): cc.noharry.agent.session/TurnId? // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.callerTurnId.<get-callerTurnId>|<get-callerTurnId>(){}[0]
+    final val preset // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.preset|{}preset[0]
+        final fun <get-preset>(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.preset.<get-preset>|<get-preset>(){}[0]
+    final val resolvedPolicy // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.resolvedPolicy|{}resolvedPolicy[0]
+        final fun <get-resolvedPolicy>(): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.resolvedPolicy.<get-resolvedPolicy>|<get-resolvedPolicy>(){}[0]
+    final val treeId // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.treeId|{}treeId[0]
+        final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/TreeId // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.session/SessionId // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.session/TurnId? // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.component4|component4(){}[0]
+    final fun component5(): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.component5|component5(){}[0]
+    final fun copy(cc.noharry.agent.store/TreeId = ..., cc.noharry.agent.session/SessionId = ..., cc.noharry.agent.session/TurnId? = ..., cc.noharry.agent.kit.subagent/AgentPreset = ..., cc.noharry.agent.kit.subagent/AgentProfilePolicy = ...): cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.copy|copy(cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId;cc.noharry.agent.session.TurnId?;cc.noharry.agent.kit.subagent.AgentPreset;cc.noharry.agent.kit.subagent.AgentProfilePolicy){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmConfig { // cc.noharry.agent.kit.swarm/SwarmConfig|null[0]
+    constructor <init>(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., cc.noharry.agent.kit.subagent/AgentHostProfileCeiling = ...) // cc.noharry.agent.kit.swarm/SwarmConfig.<init>|<init>(kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Int;kotlin.Int;kotlin.Boolean;cc.noharry.agent.kit.subagent.AgentHostProfileCeiling){}[0]
+
+    final val defaultMentionsOnly // cc.noharry.agent.kit.swarm/SwarmConfig.defaultMentionsOnly|{}defaultMentionsOnly[0]
+        final fun <get-defaultMentionsOnly>(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmConfig.defaultMentionsOnly.<get-defaultMentionsOnly>|<get-defaultMentionsOnly>(){}[0]
+    final val hostProfileCeiling // cc.noharry.agent.kit.swarm/SwarmConfig.hostProfileCeiling|{}hostProfileCeiling[0]
+        final fun <get-hostProfileCeiling>(): cc.noharry.agent.kit.subagent/AgentHostProfileCeiling // cc.noharry.agent.kit.swarm/SwarmConfig.hostProfileCeiling.<get-hostProfileCeiling>|<get-hostProfileCeiling>(){}[0]
+    final val maxActiveMembers // cc.noharry.agent.kit.swarm/SwarmConfig.maxActiveMembers|{}maxActiveMembers[0]
+        final fun <get-maxActiveMembers>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.maxActiveMembers.<get-maxActiveMembers>|<get-maxActiveMembers>(){}[0]
+    final val maxDepth // cc.noharry.agent.kit.swarm/SwarmConfig.maxDepth|{}maxDepth[0]
+        final fun <get-maxDepth>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.maxDepth.<get-maxDepth>|<get-maxDepth>(){}[0]
+    final val maxWakeBatchChars // cc.noharry.agent.kit.swarm/SwarmConfig.maxWakeBatchChars|{}maxWakeBatchChars[0]
+        final fun <get-maxWakeBatchChars>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.maxWakeBatchChars.<get-maxWakeBatchChars>|<get-maxWakeBatchChars>(){}[0]
+    final val maxWakeBatchSize // cc.noharry.agent.kit.swarm/SwarmConfig.maxWakeBatchSize|{}maxWakeBatchSize[0]
+        final fun <get-maxWakeBatchSize>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.maxWakeBatchSize.<get-maxWakeBatchSize>|<get-maxWakeBatchSize>(){}[0]
+    final val stallTimeoutMillis // cc.noharry.agent.kit.swarm/SwarmConfig.stallTimeoutMillis|{}stallTimeoutMillis[0]
+        final fun <get-stallTimeoutMillis>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmConfig.stallTimeoutMillis.<get-stallTimeoutMillis>|<get-stallTimeoutMillis>(){}[0]
+
+    final fun component1(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.component1|component1(){}[0]
+    final fun component2(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmConfig.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmConfig.component6|component6(){}[0]
+    final fun component7(): cc.noharry.agent.kit.subagent/AgentHostProfileCeiling // cc.noharry.agent.kit.swarm/SwarmConfig.component7|component7(){}[0]
+    final fun copy(kotlin/Int = ..., kotlin/Int = ..., kotlin/Long = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., cc.noharry.agent.kit.subagent/AgentHostProfileCeiling = ...): cc.noharry.agent.kit.swarm/SwarmConfig // cc.noharry.agent.kit.swarm/SwarmConfig.copy|copy(kotlin.Int;kotlin.Int;kotlin.Long;kotlin.Int;kotlin.Int;kotlin.Boolean;cc.noharry.agent.kit.subagent.AgentHostProfileCeiling){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmConfig.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmConfig.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmConfig.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmCoordinator { // cc.noharry.agent.kit.swarm/SwarmCoordinator|null[0]
+    constructor <init>(cc.noharry.agent/AgentRuntime, cc.noharry.agent.session/SubagentHost, cc.noharry.agent.store/SessionStore, cc.noharry.agent.kit.board/BoardService, kotlinx.coroutines/CoroutineScope, cc.noharry.agent.kit.swarm/BoardStreamObserver? = ..., cc.noharry.agent.kit.swarm/SwarmConfig = ..., cc.noharry.agent.kit.swarm/SwarmWakeBindingFactory? = ..., cc.noharry.agent.kit.swarm/SwarmWorkspaceProvisioner? = ..., cc.noharry.agent.kit.swarm/SwarmEventListener? = ..., kotlin/Function0<kotlin/Long> = ...) // cc.noharry.agent.kit.swarm/SwarmCoordinator.<init>|<init>(cc.noharry.agent.AgentRuntime;cc.noharry.agent.session.SubagentHost;cc.noharry.agent.store.SessionStore;cc.noharry.agent.kit.board.BoardService;kotlinx.coroutines.CoroutineScope;cc.noharry.agent.kit.swarm.BoardStreamObserver?;cc.noharry.agent.kit.swarm.SwarmConfig;cc.noharry.agent.kit.swarm.SwarmWakeBindingFactory?;cc.noharry.agent.kit.swarm.SwarmWorkspaceProvisioner?;cc.noharry.agent.kit.swarm.SwarmEventListener?;kotlin.Function0<kotlin.Long>){}[0]
+
+    final val board // cc.noharry.agent.kit.swarm/SwarmCoordinator.board|{}board[0]
+        final fun <get-board>(): cc.noharry.agent.kit.board/BoardService // cc.noharry.agent.kit.swarm/SwarmCoordinator.board.<get-board>|<get-board>(){}[0]
+    final val config // cc.noharry.agent.kit.swarm/SwarmCoordinator.config|{}config[0]
+        final fun <get-config>(): cc.noharry.agent.kit.swarm/SwarmConfig // cc.noharry.agent.kit.swarm/SwarmCoordinator.config.<get-config>|<get-config>(){}[0]
+
+    final suspend fun addMember(cc.noharry.agent.store/TreeId, cc.noharry.agent.session/SessionId, cc.noharry.agent.kit.swarm/SwarmMemberSpec, kotlin/Int = ...): cc.noharry.agent.kit.swarm/SwarmMemberStatus // cc.noharry.agent.kit.swarm/SwarmCoordinator.addMember|addMember(cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId;cc.noharry.agent.kit.swarm.SwarmMemberSpec;kotlin.Int){}[0]
+    final suspend fun closeMember(cc.noharry.agent.store/TreeId, kotlin/String, kotlin/String = ...): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmCoordinator.closeMember|closeMember(cc.noharry.agent.store.TreeId;kotlin.String;kotlin.String){}[0]
+    final suspend fun detectStall(cc.noharry.agent.store/TreeId): cc.noharry.agent.kit.swarm/SwarmStallReport? // cc.noharry.agent.kit.swarm/SwarmCoordinator.detectStall|detectStall(cc.noharry.agent.store.TreeId){}[0]
+    final suspend fun parkMember(cc.noharry.agent.store/TreeId, cc.noharry.agent.session/SessionId, kotlin/Long? = ..., kotlin/Boolean = ..., cc.noharry.agent.session/TurnId? = ...): cc.noharry.agent.kit.swarm/SwarmParkResult // cc.noharry.agent.kit.swarm/SwarmCoordinator.parkMember|parkMember(cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId;kotlin.Long?;kotlin.Boolean;cc.noharry.agent.session.TurnId?){}[0]
+    final suspend fun postMessage(cc.noharry.agent.store/TreeId, cc.noharry.agent.session/SessionId, kotlin/String, kotlin/String? = ...): cc.noharry.agent.kit.board/BoardMutationResult // cc.noharry.agent.kit.swarm/SwarmCoordinator.postMessage|postMessage(cc.noharry.agent.store.TreeId;cc.noharry.agent.session.SessionId;kotlin.String;kotlin.String?){}[0]
+    final suspend fun reconcileTree(cc.noharry.agent.store/TreeId) // cc.noharry.agent.kit.swarm/SwarmCoordinator.reconcileTree|reconcileTree(cc.noharry.agent.store.TreeId){}[0]
+    final suspend fun recoverTree(cc.noharry.agent.store/TreeId) // cc.noharry.agent.kit.swarm/SwarmCoordinator.recoverTree|recoverTree(cc.noharry.agent.store.TreeId){}[0]
+    final suspend fun resumeAll(kotlin.collections/Collection<cc.noharry.agent.store/TreeId> = ...) // cc.noharry.agent.kit.swarm/SwarmCoordinator.resumeAll|resumeAll(kotlin.collections.Collection<cc.noharry.agent.store.TreeId>){}[0]
+    final suspend fun shutdown() // cc.noharry.agent.kit.swarm/SwarmCoordinator.shutdown|shutdown(){}[0]
+    final suspend fun startStallMonitor(cc.noharry.agent.store/TreeId, kotlin/Long = ...) // cc.noharry.agent.kit.swarm/SwarmCoordinator.startStallMonitor|startStallMonitor(cc.noharry.agent.store.TreeId;kotlin.Long){}[0]
+    final suspend fun status(cc.noharry.agent.store/TreeId): cc.noharry.agent.kit.swarm/SwarmStatusSnapshot // cc.noharry.agent.kit.swarm/SwarmCoordinator.status|status(cc.noharry.agent.store.TreeId){}[0]
+    final suspend fun suspendAll() // cc.noharry.agent.kit.swarm/SwarmCoordinator.suspendAll|suspendAll(){}[0]
+
+    final object Companion // cc.noharry.agent.kit.swarm/SwarmCoordinator.Companion|null[0]
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmMemberSpec { // cc.noharry.agent.kit.swarm/SwarmMemberSpec|null[0]
+    constructor <init>(kotlin/String, cc.noharry.agent.kit.subagent/AgentPreset = ..., kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...) // cc.noharry.agent.kit.swarm/SwarmMemberSpec.<init>|<init>(kotlin.String;cc.noharry.agent.kit.subagent.AgentPreset;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+
+    final val authorizationJson // cc.noharry.agent.kit.swarm/SwarmMemberSpec.authorizationJson|{}authorizationJson[0]
+        final fun <get-authorizationJson>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.authorizationJson.<get-authorizationJson>|<get-authorizationJson>(){}[0]
+    final val brief // cc.noharry.agent.kit.swarm/SwarmMemberSpec.brief|{}brief[0]
+        final fun <get-brief>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberSpec.brief.<get-brief>|<get-brief>(){}[0]
+    final val initialPromptOverride // cc.noharry.agent.kit.swarm/SwarmMemberSpec.initialPromptOverride|{}initialPromptOverride[0]
+        final fun <get-initialPromptOverride>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.initialPromptOverride.<get-initialPromptOverride>|<get-initialPromptOverride>(){}[0]
+    final val name // cc.noharry.agent.kit.swarm/SwarmMemberSpec.name|{}name[0]
+        final fun <get-name>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberSpec.name.<get-name>|<get-name>(){}[0]
+    final val preset // cc.noharry.agent.kit.swarm/SwarmMemberSpec.preset|{}preset[0]
+        final fun <get-preset>(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.swarm/SwarmMemberSpec.preset.<get-preset>|<get-preset>(){}[0]
+    final val projectProfileMarkdown // cc.noharry.agent.kit.swarm/SwarmMemberSpec.projectProfileMarkdown|{}projectProfileMarkdown[0]
+        final fun <get-projectProfileMarkdown>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.projectProfileMarkdown.<get-projectProfileMarkdown>|<get-projectProfileMarkdown>(){}[0]
+    final val userProfileMarkdown // cc.noharry.agent.kit.swarm/SwarmMemberSpec.userProfileMarkdown|{}userProfileMarkdown[0]
+        final fun <get-userProfileMarkdown>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.userProfileMarkdown.<get-userProfileMarkdown>|<get-userProfileMarkdown>(){}[0]
+    final val workspaceId // cc.noharry.agent.kit.swarm/SwarmMemberSpec.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component5|component5(){}[0]
+    final fun component6(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component6|component6(){}[0]
+    final fun component7(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component7|component7(){}[0]
+    final fun component8(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberSpec.component8|component8(){}[0]
+    final fun copy(kotlin/String = ..., cc.noharry.agent.kit.subagent/AgentPreset = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent.kit.swarm/SwarmMemberSpec // cc.noharry.agent.kit.swarm/SwarmMemberSpec.copy|copy(kotlin.String;cc.noharry.agent.kit.subagent.AgentPreset;kotlin.String;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmMemberSpec.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmMemberSpec.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberSpec.toString|toString(){}[0]
+
+    final object Companion // cc.noharry.agent.kit.swarm/SwarmMemberSpec.Companion|null[0]
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmMemberStatus { // cc.noharry.agent.kit.swarm/SwarmMemberStatus|null[0]
+    constructor <init>(kotlin/String, kotlin/String, cc.noharry.agent.kit.subagent/AgentPreset, kotlin/String, kotlin/String? = ..., cc.noharry.agent.kit.board/BoardMemberState, kotlin/Long = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/String? = ..., kotlin/String? = ...) // cc.noharry.agent.kit.swarm/SwarmMemberStatus.<init>|<init>(kotlin.String;kotlin.String;cc.noharry.agent.kit.subagent.AgentPreset;kotlin.String;kotlin.String?;cc.noharry.agent.kit.board.BoardMemberState;kotlin.Long;kotlin.Long?;kotlin.Boolean;kotlin.Long;kotlin.String?;kotlin.String?){}[0]
+
+    final val activeTurnId // cc.noharry.agent.kit.swarm/SwarmMemberStatus.activeTurnId|{}activeTurnId[0]
+        final fun <get-activeTurnId>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.activeTurnId.<get-activeTurnId>|<get-activeTurnId>(){}[0]
+    final val closeReason // cc.noharry.agent.kit.swarm/SwarmMemberStatus.closeReason|{}closeReason[0]
+        final fun <get-closeReason>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.closeReason.<get-closeReason>|<get-closeReason>(){}[0]
+    final val generation // cc.noharry.agent.kit.swarm/SwarmMemberStatus.generation|{}generation[0]
+        final fun <get-generation>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmMemberStatus.generation.<get-generation>|<get-generation>(){}[0]
+    final val lastActivityEpochMillis // cc.noharry.agent.kit.swarm/SwarmMemberStatus.lastActivityEpochMillis|{}lastActivityEpochMillis[0]
+        final fun <get-lastActivityEpochMillis>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmMemberStatus.lastActivityEpochMillis.<get-lastActivityEpochMillis>|<get-lastActivityEpochMillis>(){}[0]
+    final val memberId // cc.noharry.agent.kit.swarm/SwarmMemberStatus.memberId|{}memberId[0]
+        final fun <get-memberId>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberStatus.memberId.<get-memberId>|<get-memberId>(){}[0]
+    final val mentionsOnly // cc.noharry.agent.kit.swarm/SwarmMemberStatus.mentionsOnly|{}mentionsOnly[0]
+        final fun <get-mentionsOnly>(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmMemberStatus.mentionsOnly.<get-mentionsOnly>|<get-mentionsOnly>(){}[0]
+    final val name // cc.noharry.agent.kit.swarm/SwarmMemberStatus.name|{}name[0]
+        final fun <get-name>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberStatus.name.<get-name>|<get-name>(){}[0]
+    final val parkedSinceSeq // cc.noharry.agent.kit.swarm/SwarmMemberStatus.parkedSinceSeq|{}parkedSinceSeq[0]
+        final fun <get-parkedSinceSeq>(): kotlin/Long? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.parkedSinceSeq.<get-parkedSinceSeq>|<get-parkedSinceSeq>(){}[0]
+    final val preset // cc.noharry.agent.kit.swarm/SwarmMemberStatus.preset|{}preset[0]
+        final fun <get-preset>(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.swarm/SwarmMemberStatus.preset.<get-preset>|<get-preset>(){}[0]
+    final val sessionId // cc.noharry.agent.kit.swarm/SwarmMemberStatus.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberStatus.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val state // cc.noharry.agent.kit.swarm/SwarmMemberStatus.state|{}state[0]
+        final fun <get-state>(): cc.noharry.agent.kit.board/BoardMemberState // cc.noharry.agent.kit.swarm/SwarmMemberStatus.state.<get-state>|<get-state>(){}[0]
+    final val workspaceId // cc.noharry.agent.kit.swarm/SwarmMemberStatus.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component1|component1(){}[0]
+    final fun component10(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component10|component10(){}[0]
+    final fun component11(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component11|component11(){}[0]
+    final fun component12(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component12|component12(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.kit.subagent/AgentPreset // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component5|component5(){}[0]
+    final fun component6(): cc.noharry.agent.kit.board/BoardMemberState // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component6|component6(){}[0]
+    final fun component7(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component7|component7(){}[0]
+    final fun component8(): kotlin/Long? // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component8|component8(){}[0]
+    final fun component9(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmMemberStatus.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., cc.noharry.agent.kit.subagent/AgentPreset = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.kit.board/BoardMemberState = ..., kotlin/Long = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent.kit.swarm/SwarmMemberStatus // cc.noharry.agent.kit.swarm/SwarmMemberStatus.copy|copy(kotlin.String;kotlin.String;cc.noharry.agent.kit.subagent.AgentPreset;kotlin.String;kotlin.String?;cc.noharry.agent.kit.board.BoardMemberState;kotlin.Long;kotlin.Long?;kotlin.Boolean;kotlin.Long;kotlin.String?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmMemberStatus.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmMemberStatus.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmMemberStatus.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.kit.swarm/SwarmMemberStatus> { // cc.noharry.agent.kit.swarm/SwarmMemberStatus.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.kit.swarm/SwarmMemberStatus.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.kit.swarm/SwarmMemberStatus.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.kit.swarm/SwarmMemberStatus.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.kit.swarm/SwarmMemberStatus // cc.noharry.agent.kit.swarm/SwarmMemberStatus.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.kit.swarm/SwarmMemberStatus) // cc.noharry.agent.kit.swarm/SwarmMemberStatus.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.kit.swarm.SwarmMemberStatus){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.kit.swarm/SwarmMemberStatus.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.kit.swarm/SwarmMemberStatus.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.swarm/SwarmMemberStatus> // cc.noharry.agent.kit.swarm/SwarmMemberStatus.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmParkResult { // cc.noharry.agent.kit.swarm/SwarmParkResult|null[0]
+    constructor <init>(kotlin/String, kotlin/Long, kotlin/Long, kotlin/Boolean, kotlin/Boolean) // cc.noharry.agent.kit.swarm/SwarmParkResult.<init>|<init>(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Boolean;kotlin.Boolean){}[0]
+
+    final val generation // cc.noharry.agent.kit.swarm/SwarmParkResult.generation|{}generation[0]
+        final fun <get-generation>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmParkResult.generation.<get-generation>|<get-generation>(){}[0]
+    final val hasImmediateUnread // cc.noharry.agent.kit.swarm/SwarmParkResult.hasImmediateUnread|{}hasImmediateUnread[0]
+        final fun <get-hasImmediateUnread>(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmParkResult.hasImmediateUnread.<get-hasImmediateUnread>|<get-hasImmediateUnread>(){}[0]
+    final val memberId // cc.noharry.agent.kit.swarm/SwarmParkResult.memberId|{}memberId[0]
+        final fun <get-memberId>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmParkResult.memberId.<get-memberId>|<get-memberId>(){}[0]
+    final val mentionsOnly // cc.noharry.agent.kit.swarm/SwarmParkResult.mentionsOnly|{}mentionsOnly[0]
+        final fun <get-mentionsOnly>(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmParkResult.mentionsOnly.<get-mentionsOnly>|<get-mentionsOnly>(){}[0]
+    final val parkedSinceSeq // cc.noharry.agent.kit.swarm/SwarmParkResult.parkedSinceSeq|{}parkedSinceSeq[0]
+        final fun <get-parkedSinceSeq>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmParkResult.parkedSinceSeq.<get-parkedSinceSeq>|<get-parkedSinceSeq>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmParkResult.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmParkResult.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmParkResult.component3|component3(){}[0]
+    final fun component4(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmParkResult.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmParkResult.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/Boolean = ..., kotlin/Boolean = ...): cc.noharry.agent.kit.swarm/SwarmParkResult // cc.noharry.agent.kit.swarm/SwarmParkResult.copy|copy(kotlin.String;kotlin.Long;kotlin.Long;kotlin.Boolean;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmParkResult.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmParkResult.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmParkResult.toString|toString(){}[0]
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmStallReport { // cc.noharry.agent.kit.swarm/SwarmStallReport|null[0]
+    constructor <init>(kotlin/String, kotlin/Long, kotlin/Long, kotlin/String, kotlin.collections/List<kotlin/String>, kotlin.collections/List<kotlin/String>) // cc.noharry.agent.kit.swarm/SwarmStallReport.<init>|<init>(kotlin.String;kotlin.Long;kotlin.Long;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+
+    final val detectedAtEpochMillis // cc.noharry.agent.kit.swarm/SwarmStallReport.detectedAtEpochMillis|{}detectedAtEpochMillis[0]
+        final fun <get-detectedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmStallReport.detectedAtEpochMillis.<get-detectedAtEpochMillis>|<get-detectedAtEpochMillis>(){}[0]
+    final val headSeq // cc.noharry.agent.kit.swarm/SwarmStallReport.headSeq|{}headSeq[0]
+        final fun <get-headSeq>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmStallReport.headSeq.<get-headSeq>|<get-headSeq>(){}[0]
+    final val idleMemberIds // cc.noharry.agent.kit.swarm/SwarmStallReport.idleMemberIds|{}idleMemberIds[0]
+        final fun <get-idleMemberIds>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.kit.swarm/SwarmStallReport.idleMemberIds.<get-idleMemberIds>|<get-idleMemberIds>(){}[0]
+    final val openTaskIds // cc.noharry.agent.kit.swarm/SwarmStallReport.openTaskIds|{}openTaskIds[0]
+        final fun <get-openTaskIds>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.kit.swarm/SwarmStallReport.openTaskIds.<get-openTaskIds>|<get-openTaskIds>(){}[0]
+    final val reason // cc.noharry.agent.kit.swarm/SwarmStallReport.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStallReport.reason.<get-reason>|<get-reason>(){}[0]
+    final val treeId // cc.noharry.agent.kit.swarm/SwarmStallReport.treeId|{}treeId[0]
+        final fun <get-treeId>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStallReport.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStallReport.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmStallReport.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmStallReport.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStallReport.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.kit.swarm/SwarmStallReport.component5|component5(){}[0]
+    final fun component6(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.kit.swarm/SwarmStallReport.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Long = ..., kotlin/Long = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin.collections/List<kotlin/String> = ...): cc.noharry.agent.kit.swarm/SwarmStallReport // cc.noharry.agent.kit.swarm/SwarmStallReport.copy|copy(kotlin.String;kotlin.Long;kotlin.Long;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.collections.List<kotlin.String>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmStallReport.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStallReport.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStallReport.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.kit.swarm/SwarmStallReport> { // cc.noharry.agent.kit.swarm/SwarmStallReport.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.kit.swarm/SwarmStallReport.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.kit.swarm/SwarmStallReport.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.kit.swarm/SwarmStallReport.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.kit.swarm/SwarmStallReport // cc.noharry.agent.kit.swarm/SwarmStallReport.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.kit.swarm/SwarmStallReport) // cc.noharry.agent.kit.swarm/SwarmStallReport.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.kit.swarm.SwarmStallReport){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.kit.swarm/SwarmStallReport.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.kit.swarm/SwarmStallReport.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.swarm/SwarmStallReport> // cc.noharry.agent.kit.swarm/SwarmStallReport.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmStatusSnapshot { // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot|null[0]
+    constructor <init>(kotlin/String, kotlin/Long, kotlin.collections/List<cc.noharry.agent.kit.swarm/SwarmMemberStatus>, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Int, kotlin/Boolean = ..., kotlin/String? = ...) // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.<init>|<init>(kotlin.String;kotlin.Long;kotlin.collections.List<cc.noharry.agent.kit.swarm.SwarmMemberStatus>;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Boolean;kotlin.String?){}[0]
+
+    final val activeRunningCount // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.activeRunningCount|{}activeRunningCount[0]
+        final fun <get-activeRunningCount>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.activeRunningCount.<get-activeRunningCount>|<get-activeRunningCount>(){}[0]
+    final val headSeq // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.headSeq|{}headSeq[0]
+        final fun <get-headSeq>(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.headSeq.<get-headSeq>|<get-headSeq>(){}[0]
+    final val members // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.members|{}members[0]
+        final fun <get-members>(): kotlin.collections/List<cc.noharry.agent.kit.swarm/SwarmMemberStatus> // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.members.<get-members>|<get-members>(){}[0]
+    final val openTaskCount // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.openTaskCount|{}openTaskCount[0]
+        final fun <get-openTaskCount>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.openTaskCount.<get-openTaskCount>|<get-openTaskCount>(){}[0]
+    final val parkedCount // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.parkedCount|{}parkedCount[0]
+        final fun <get-parkedCount>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.parkedCount.<get-parkedCount>|<get-parkedCount>(){}[0]
+    final val pendingWakeCount // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.pendingWakeCount|{}pendingWakeCount[0]
+        final fun <get-pendingWakeCount>(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.pendingWakeCount.<get-pendingWakeCount>|<get-pendingWakeCount>(){}[0]
+    final val stallReason // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.stallReason|{}stallReason[0]
+        final fun <get-stallReason>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.stallReason.<get-stallReason>|<get-stallReason>(){}[0]
+    final val stalled // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.stalled|{}stalled[0]
+        final fun <get-stalled>(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.stalled.<get-stalled>|<get-stalled>(){}[0]
+    final val treeId // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.treeId|{}treeId[0]
+        final fun <get-treeId>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component1|component1(){}[0]
+    final fun component2(): kotlin/Long // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component2|component2(){}[0]
+    final fun component3(): kotlin.collections/List<cc.noharry.agent.kit.swarm/SwarmMemberStatus> // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component3|component3(){}[0]
+    final fun component4(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component4|component4(){}[0]
+    final fun component5(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component5|component5(){}[0]
+    final fun component6(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component6|component6(){}[0]
+    final fun component7(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component8|component8(){}[0]
+    final fun component9(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Long = ..., kotlin.collections/List<cc.noharry.agent.kit.swarm/SwarmMemberStatus> = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Int = ..., kotlin/Boolean = ..., kotlin/String? = ...): cc.noharry.agent.kit.swarm/SwarmStatusSnapshot // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.copy|copy(kotlin.String;kotlin.Long;kotlin.collections.List<cc.noharry.agent.kit.swarm.SwarmMemberStatus>;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Int;kotlin.Boolean;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.kit.swarm/SwarmStatusSnapshot> { // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.kit.swarm/SwarmStatusSnapshot // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.kit.swarm/SwarmStatusSnapshot) // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.kit.swarm.SwarmStatusSnapshot){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.kit.swarm/SwarmStatusSnapshot> // cc.noharry.agent.kit.swarm/SwarmStatusSnapshot.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmToolProvider : cc.noharry.agent.spi/ToolProvider { // cc.noharry.agent.kit.swarm/SwarmToolProvider|null[0]
+    constructor <init>(cc.noharry.agent.kit.swarm/SwarmCoordinator, cc.noharry.agent.store/SessionStore, kotlin/String = ..., kotlin.coroutines/SuspendFunction3<cc.noharry.agent.store/TreeId, cc.noharry.agent.session/SessionId, cc.noharry.agent.kit.subagent/AgentPreset, kotlin/String?>? = ..., kotlin.coroutines/SuspendFunction1<cc.noharry.agent.kit.swarm/SwarmAuthorizationRequest, kotlin/String?>? = ...) // cc.noharry.agent.kit.swarm/SwarmToolProvider.<init>|<init>(cc.noharry.agent.kit.swarm.SwarmCoordinator;cc.noharry.agent.store.SessionStore;kotlin.String;kotlin.coroutines.SuspendFunction3<cc.noharry.agent.store.TreeId,cc.noharry.agent.session.SessionId,cc.noharry.agent.kit.subagent.AgentPreset,kotlin.String?>?;kotlin.coroutines.SuspendFunction1<cc.noharry.agent.kit.swarm.SwarmAuthorizationRequest,kotlin.String?>?){}[0]
+
+    final val providerConcurrency // cc.noharry.agent.kit.swarm/SwarmToolProvider.providerConcurrency|{}providerConcurrency[0]
+        final fun <get-providerConcurrency>(): cc.noharry.agent.spi/ProviderConcurrencyDeclaration // cc.noharry.agent.kit.swarm/SwarmToolProvider.providerConcurrency.<get-providerConcurrency>|<get-providerConcurrency>(){}[0]
+    final val providerId // cc.noharry.agent.kit.swarm/SwarmToolProvider.providerId|{}providerId[0]
+        final fun <get-providerId>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.providerId.<get-providerId>|<get-providerId>(){}[0]
+
+    final suspend fun callTool(kotlin/String, kotlin/String, cc.noharry.agent.spi/ToolCallContext): cc.noharry.agent.spi/ToolCallResult // cc.noharry.agent.kit.swarm/SwarmToolProvider.callTool|callTool(kotlin.String;kotlin.String;cc.noharry.agent.spi.ToolCallContext){}[0]
+    final suspend fun initialize(cc.noharry.agent.spi/ToolInitializeContext): cc.noharry.agent.spi/ToolInitializeResult // cc.noharry.agent.kit.swarm/SwarmToolProvider.initialize|initialize(cc.noharry.agent.spi.ToolInitializeContext){}[0]
+    final suspend fun listTools(): kotlin.collections/List<cc.noharry.agent.spi/ToolDescriptor> // cc.noharry.agent.kit.swarm/SwarmToolProvider.listTools|listTools(){}[0]
+
+    final object Companion { // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion|null[0]
+        final const val DEFAULT_PROVIDER_ID // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.DEFAULT_PROVIDER_ID|{}DEFAULT_PROVIDER_ID[0]
+            final fun <get-DEFAULT_PROVIDER_ID>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.DEFAULT_PROVIDER_ID.<get-DEFAULT_PROVIDER_ID>|<get-DEFAULT_PROVIDER_ID>(){}[0]
+        final const val TOOL_POST_MESSAGE // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_POST_MESSAGE|{}TOOL_POST_MESSAGE[0]
+            final fun <get-TOOL_POST_MESSAGE>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_POST_MESSAGE.<get-TOOL_POST_MESSAGE>|<get-TOOL_POST_MESSAGE>(){}[0]
+        final const val TOOL_READ_BOARD // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_READ_BOARD|{}TOOL_READ_BOARD[0]
+            final fun <get-TOOL_READ_BOARD>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_READ_BOARD.<get-TOOL_READ_BOARD>|<get-TOOL_READ_BOARD>(){}[0]
+        final const val TOOL_SWARM_ADD // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_ADD|{}TOOL_SWARM_ADD[0]
+            final fun <get-TOOL_SWARM_ADD>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_ADD.<get-TOOL_SWARM_ADD>|<get-TOOL_SWARM_ADD>(){}[0]
+        final const val TOOL_SWARM_CLOSE // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_CLOSE|{}TOOL_SWARM_CLOSE[0]
+            final fun <get-TOOL_SWARM_CLOSE>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_CLOSE.<get-TOOL_SWARM_CLOSE>|<get-TOOL_SWARM_CLOSE>(){}[0]
+        final const val TOOL_SWARM_STATUS // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_STATUS|{}TOOL_SWARM_STATUS[0]
+            final fun <get-TOOL_SWARM_STATUS>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_STATUS.<get-TOOL_SWARM_STATUS>|<get-TOOL_SWARM_STATUS>(){}[0]
+        final const val TOOL_SWARM_WAIT // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_WAIT|{}TOOL_SWARM_WAIT[0]
+            final fun <get-TOOL_SWARM_WAIT>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_SWARM_WAIT.<get-TOOL_SWARM_WAIT>|<get-TOOL_SWARM_WAIT>(){}[0]
+        final const val TOOL_TASK_CLAIM // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_TASK_CLAIM|{}TOOL_TASK_CLAIM[0]
+            final fun <get-TOOL_TASK_CLAIM>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_TASK_CLAIM.<get-TOOL_TASK_CLAIM>|<get-TOOL_TASK_CLAIM>(){}[0]
+        final const val TOOL_TASK_CREATE // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_TASK_CREATE|{}TOOL_TASK_CREATE[0]
+            final fun <get-TOOL_TASK_CREATE>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_TASK_CREATE.<get-TOOL_TASK_CREATE>|<get-TOOL_TASK_CREATE>(){}[0]
+        final const val TOOL_TASK_UPDATE // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_TASK_UPDATE|{}TOOL_TASK_UPDATE[0]
+            final fun <get-TOOL_TASK_UPDATE>(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmToolProvider.Companion.TOOL_TASK_UPDATE.<get-TOOL_TASK_UPDATE>|<get-TOOL_TASK_UPDATE>(){}[0]
+    }
+}
+
+final class cc.noharry.agent.kit.swarm/SwarmWakeContext { // cc.noharry.agent.kit.swarm/SwarmWakeContext|null[0]
+    constructor <init>(cc.noharry.agent.store/TreeId, cc.noharry.agent.kit.board/BoardMemberRecord, cc.noharry.agent.kit.subagent/AgentProfilePolicy, cc.noharry.agent.kit.board/BoardWakeReservation? = ..., kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> = ..., kotlin/String? = ...) // cc.noharry.agent.kit.swarm/SwarmWakeContext.<init>|<init>(cc.noharry.agent.store.TreeId;cc.noharry.agent.kit.board.BoardMemberRecord;cc.noharry.agent.kit.subagent.AgentProfilePolicy;cc.noharry.agent.kit.board.BoardWakeReservation?;kotlin.collections.List<cc.noharry.agent.kit.board.BoardMessage>;kotlin.String?){}[0]
+
+    final val authorizationJson // cc.noharry.agent.kit.swarm/SwarmWakeContext.authorizationJson|{}authorizationJson[0]
+        final fun <get-authorizationJson>(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmWakeContext.authorizationJson.<get-authorizationJson>|<get-authorizationJson>(){}[0]
+    final val member // cc.noharry.agent.kit.swarm/SwarmWakeContext.member|{}member[0]
+        final fun <get-member>(): cc.noharry.agent.kit.board/BoardMemberRecord // cc.noharry.agent.kit.swarm/SwarmWakeContext.member.<get-member>|<get-member>(){}[0]
+    final val messages // cc.noharry.agent.kit.swarm/SwarmWakeContext.messages|{}messages[0]
+        final fun <get-messages>(): kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.swarm/SwarmWakeContext.messages.<get-messages>|<get-messages>(){}[0]
+    final val policy // cc.noharry.agent.kit.swarm/SwarmWakeContext.policy|{}policy[0]
+        final fun <get-policy>(): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.swarm/SwarmWakeContext.policy.<get-policy>|<get-policy>(){}[0]
+    final val reservation // cc.noharry.agent.kit.swarm/SwarmWakeContext.reservation|{}reservation[0]
+        final fun <get-reservation>(): cc.noharry.agent.kit.board/BoardWakeReservation? // cc.noharry.agent.kit.swarm/SwarmWakeContext.reservation.<get-reservation>|<get-reservation>(){}[0]
+    final val treeId // cc.noharry.agent.kit.swarm/SwarmWakeContext.treeId|{}treeId[0]
+        final fun <get-treeId>(): cc.noharry.agent.store/TreeId // cc.noharry.agent.kit.swarm/SwarmWakeContext.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): cc.noharry.agent.store/TreeId // cc.noharry.agent.kit.swarm/SwarmWakeContext.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.kit.board/BoardMemberRecord // cc.noharry.agent.kit.swarm/SwarmWakeContext.component2|component2(){}[0]
+    final fun component3(): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.swarm/SwarmWakeContext.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.kit.board/BoardWakeReservation? // cc.noharry.agent.kit.swarm/SwarmWakeContext.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> // cc.noharry.agent.kit.swarm/SwarmWakeContext.component5|component5(){}[0]
+    final fun component6(): kotlin/String? // cc.noharry.agent.kit.swarm/SwarmWakeContext.component6|component6(){}[0]
+    final fun copy(cc.noharry.agent.store/TreeId = ..., cc.noharry.agent.kit.board/BoardMemberRecord = ..., cc.noharry.agent.kit.subagent/AgentProfilePolicy = ..., cc.noharry.agent.kit.board/BoardWakeReservation? = ..., kotlin.collections/List<cc.noharry.agent.kit.board/BoardMessage> = ..., kotlin/String? = ...): cc.noharry.agent.kit.swarm/SwarmWakeContext // cc.noharry.agent.kit.swarm/SwarmWakeContext.copy|copy(cc.noharry.agent.store.TreeId;cc.noharry.agent.kit.board.BoardMemberRecord;cc.noharry.agent.kit.subagent.AgentProfilePolicy;cc.noharry.agent.kit.board.BoardWakeReservation?;kotlin.collections.List<cc.noharry.agent.kit.board.BoardMessage>;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.kit.swarm/SwarmWakeContext.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.kit.swarm/SwarmWakeContext.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.kit.swarm/SwarmWakeContext.toString|toString(){}[0]
 }
 
 final class cc.noharry.agent.kit.trajectory/TrajectoryForensicFinding { // cc.noharry.agent.kit.trajectory/TrajectoryForensicFinding|null[0]
@@ -5767,12 +6559,26 @@ final object cc.noharry.agent.kit.board/BoardNamespaces { // cc.noharry.agent.ki
         final fun <get-EVENT_MAIL_ACKED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MAIL_ACKED.<get-EVENT_MAIL_ACKED>|<get-EVENT_MAIL_ACKED>(){}[0]
     final const val EVENT_MAIL_POSTED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MAIL_POSTED|{}EVENT_MAIL_POSTED[0]
         final fun <get-EVENT_MAIL_POSTED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MAIL_POSTED.<get-EVENT_MAIL_POSTED>|<get-EVENT_MAIL_POSTED>(){}[0]
+    final const val EVENT_MEMBER_CLOSED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_CLOSED|{}EVENT_MEMBER_CLOSED[0]
+        final fun <get-EVENT_MEMBER_CLOSED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_CLOSED.<get-EVENT_MEMBER_CLOSED>|<get-EVENT_MEMBER_CLOSED>(){}[0]
+    final const val EVENT_MEMBER_FAILED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_FAILED|{}EVENT_MEMBER_FAILED[0]
+        final fun <get-EVENT_MEMBER_FAILED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_FAILED.<get-EVENT_MEMBER_FAILED>|<get-EVENT_MEMBER_FAILED>(){}[0]
+    final const val EVENT_MEMBER_PARKED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_PARKED|{}EVENT_MEMBER_PARKED[0]
+        final fun <get-EVENT_MEMBER_PARKED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_PARKED.<get-EVENT_MEMBER_PARKED>|<get-EVENT_MEMBER_PARKED>(){}[0]
+    final const val EVENT_MEMBER_REGISTERED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_REGISTERED|{}EVENT_MEMBER_REGISTERED[0]
+        final fun <get-EVENT_MEMBER_REGISTERED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MEMBER_REGISTERED.<get-EVENT_MEMBER_REGISTERED>|<get-EVENT_MEMBER_REGISTERED>(){}[0]
+    final const val EVENT_MESSAGE_POSTED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MESSAGE_POSTED|{}EVENT_MESSAGE_POSTED[0]
+        final fun <get-EVENT_MESSAGE_POSTED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_MESSAGE_POSTED.<get-EVENT_MESSAGE_POSTED>|<get-EVENT_MESSAGE_POSTED>(){}[0]
     final const val EVENT_TASK_CLAIMED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_TASK_CLAIMED|{}EVENT_TASK_CLAIMED[0]
         final fun <get-EVENT_TASK_CLAIMED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_TASK_CLAIMED.<get-EVENT_TASK_CLAIMED>|<get-EVENT_TASK_CLAIMED>(){}[0]
     final const val EVENT_TASK_CREATED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_TASK_CREATED|{}EVENT_TASK_CREATED[0]
         final fun <get-EVENT_TASK_CREATED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_TASK_CREATED.<get-EVENT_TASK_CREATED>|<get-EVENT_TASK_CREATED>(){}[0]
     final const val EVENT_TASK_UPDATED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_TASK_UPDATED|{}EVENT_TASK_UPDATED[0]
         final fun <get-EVENT_TASK_UPDATED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_TASK_UPDATED.<get-EVENT_TASK_UPDATED>|<get-EVENT_TASK_UPDATED>(){}[0]
+    final const val EVENT_WAKE_COMPLETED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_WAKE_COMPLETED|{}EVENT_WAKE_COMPLETED[0]
+        final fun <get-EVENT_WAKE_COMPLETED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_WAKE_COMPLETED.<get-EVENT_WAKE_COMPLETED>|<get-EVENT_WAKE_COMPLETED>(){}[0]
+    final const val EVENT_WAKE_RESERVED // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_WAKE_RESERVED|{}EVENT_WAKE_RESERVED[0]
+        final fun <get-EVENT_WAKE_RESERVED>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.EVENT_WAKE_RESERVED.<get-EVENT_WAKE_RESERVED>|<get-EVENT_WAKE_RESERVED>(){}[0]
     final const val MAILBOX // cc.noharry.agent.kit.board/BoardNamespaces.MAILBOX|{}MAILBOX[0]
         final fun <get-MAILBOX>(): kotlin/String // cc.noharry.agent.kit.board/BoardNamespaces.MAILBOX.<get-MAILBOX>|<get-MAILBOX>(){}[0]
     final const val MAILBOX_WAKEUP_KIND // cc.noharry.agent.kit.board/BoardNamespaces.MAILBOX_WAKEUP_KIND|{}MAILBOX_WAKEUP_KIND[0]
@@ -5780,6 +6586,7 @@ final object cc.noharry.agent.kit.board/BoardNamespaces { // cc.noharry.agent.ki
 }
 
 final object cc.noharry.agent.kit.board/BoardProjection { // cc.noharry.agent.kit.board/BoardProjection|null[0]
+    final fun foldStoredEvents(cc.noharry.agent.kit.board/BoardSnapshot, kotlin.collections/List<cc.noharry.agent.store/StoredEvent>): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardProjection.foldStoredEvents|foldStoredEvents(cc.noharry.agent.kit.board.BoardSnapshot;kotlin.collections.List<cc.noharry.agent.store.StoredEvent>){}[0]
     final fun projectExtensions(kotlin.collections/List<cc.noharry.agent.session/SessionEvent.Extension>): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardProjection.projectExtensions|projectExtensions(kotlin.collections.List<cc.noharry.agent.session.SessionEvent.Extension>){}[0]
     final fun projectStoredEvents(kotlin.collections/List<cc.noharry.agent.store/StoredEvent>): cc.noharry.agent.kit.board/BoardSnapshot // cc.noharry.agent.kit.board/BoardProjection.projectStoredEvents|projectStoredEvents(kotlin.collections.List<cc.noharry.agent.store.StoredEvent>){}[0]
 }
@@ -5794,6 +6601,16 @@ final object cc.noharry.agent.kit.memory/MemorySecretGate { // cc.noharry.agent.
 
     final fun containsSecret(kotlin/String, kotlin.collections/Collection<kotlin/String> = ...): kotlin/Boolean // cc.noharry.agent.kit.memory/MemorySecretGate.containsSecret|containsSecret(kotlin.String;kotlin.collections.Collection<kotlin.String>){}[0]
     final fun redact(kotlin/String, kotlin.collections/Collection<kotlin/String> = ...): kotlin/Pair<kotlin/String, kotlin/Int> // cc.noharry.agent.kit.memory/MemorySecretGate.redact|redact(kotlin.String;kotlin.collections.Collection<kotlin.String>){}[0]
+}
+
+final object cc.noharry.agent.kit.subagent/AgentPresets { // cc.noharry.agent.kit.subagent/AgentPresets|null[0]
+    final fun forPreset(cc.noharry.agent.kit.subagent/AgentPreset): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.subagent/AgentPresets.forPreset|forPreset(cc.noharry.agent.kit.subagent.AgentPreset){}[0]
+    final fun parsePreset(kotlin/String?): cc.noharry.agent.kit.subagent/AgentPreset? // cc.noharry.agent.kit.subagent/AgentPresets.parsePreset|parsePreset(kotlin.String?){}[0]
+}
+
+final object cc.noharry.agent.kit.subagent/AgentProfileLoader { // cc.noharry.agent.kit.subagent/AgentProfileLoader|null[0]
+    final fun parseMarkdown(kotlin/String): cc.noharry.agent.kit.subagent/AgentProfileOverride // cc.noharry.agent.kit.subagent/AgentProfileLoader.parseMarkdown|parseMarkdown(kotlin.String){}[0]
+    final fun resolveProfile(cc.noharry.agent.kit.subagent/AgentPreset, kotlin/String? = ..., kotlin/String? = ..., cc.noharry.agent.kit.subagent/AgentHostProfileCeiling? = ...): cc.noharry.agent.kit.subagent/AgentProfilePolicy // cc.noharry.agent.kit.subagent/AgentProfileLoader.resolveProfile|resolveProfile(cc.noharry.agent.kit.subagent.AgentPreset;kotlin.String?;kotlin.String?;cc.noharry.agent.kit.subagent.AgentHostProfileCeiling?){}[0]
 }
 
 final object cc.noharry.agent.kit.trajectory/MetricsExportV1 { // cc.noharry.agent.kit.trajectory/MetricsExportV1|null[0]

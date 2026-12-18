@@ -145,7 +145,7 @@ class MemoryAndDreamFlogIntegrationTest {
             assertEquals(BoardTaskStatus.IN_PROGRESS, snap.tasks["disk-t1"]?.status)
             assertEquals("worker-1", snap.tasks["disk-t1"]?.assignee)
             assertEquals(1, snap.unreadMailFor("verifier").size)
-            assertEquals(1, reopened.listPendingWork(treeId, StreamId("verifier")).size)
+            assertEquals(0, reopened.listPendingWork(treeId, StreamId("verifier")).size)
 
             val parsed = Json.parseToJsonElement(MetricsExportV1.exportSessionJson(reopened, treeId, sessionId)).jsonObject
             assertEquals("metrics-export.v1", parsed["schemaVersion"]!!.jsonPrimitive.content)

@@ -89,32 +89,47 @@ internal class TurnEnvironmentFactory(
         reasoningEffort: String? = null,
         sessionModel: ModelRef? = null,
         hostLifecycleHooks: List<HostTurnLifecycleHook> = emptyList(),
+        extraToolProviders: List<ToolProvider> = emptyList(),
+        extraContextContributors: List<ContextContributor> = emptyList(),
     ): TurnEnvironment {
         val snap = configStore.snapshot.value
         val effectivePolicy = PermissionIntersector.intersect(effectiveL1Policy(snap), connectionCeiling, sessionPolicy, turnPolicy)
         val effectiveEffort = reasoningEffort?.takeIf { it.isNotBlank() } ?: defaultReasoningEffort?.takeIf { it.isNotBlank() }
         val resolved = resolveModelForTurn(snap, sessionModel, effectiveEffort)
         val pluginCaps = pluginKernel.snapshot()
-        val trustLevels = resolveTrustLevels(pluginCaps)
+        val baseProviders = staticToolProviders + pluginCaps.toolProviders
+        val uniqueExtraProviders = extraToolProviders.filter { extra ->
+            baseProviders.none { it === extra || it.providerId == extra.providerId }
+        }
+        val trustLevels = resolveTrustLevels(pluginCaps, uniqueExtraProviders)
+        val allProviders = baseProviders + uniqueExtraProviders
+        val permittedProviders = allProviders.filter { PermissionIntersector.isProviderPermitted(effectivePolicy, it.providerId) }
+        val effectiveRequired = staticRequiredProviderIds.filterTo(LinkedHashSet()) {
+            PermissionIntersector.isProviderPermitted(effectivePolicy, it)
+        }
         val binding = TurnExecutionBinding(
             modelClient = resolved.client, modelRef = resolved.modelRef, providerConcurrency = resolved.providerConcurrency.takeIf { it > 0 },
-            toolProviders = staticToolProviders + pluginCaps.toolProviders, providerTrustLevels = trustLevels,
+            toolProviders = permittedProviders, providerTrustLevels = trustLevels,
             toolPolicyEvaluator = buildPolicyEvaluator(effectivePolicy),
             maxRounds = maxRounds, deadlineMillis = deadlineMillis, deadlineEpochMillis = deadlineEpochMillis,
-            contextContributors = staticContributors + pluginCaps.contextContributors,
+            contextContributors = staticContributors + pluginCaps.contextContributors + extraContextContributors,
             completionHookFactory = { staticCompletionHooks + pluginCaps.completionHooks + pluginCaps.completionHookFactories.map { it() } },
             compactionStrategy = pluginCaps.compactionStrategy ?: staticCompaction,
             turnLifecycleHook = bridgeTurnLifecycleHooks(hostLifecycleHooks + pluginCaps.turnLifecycleHooks),
             requestId = requestId, maxToolCallsPerTurn = maxToolCallsPerTurn ?: defaultMaxToolCallsPerTurn,
-            reasoningEffort = effectiveEffort, requiredProviderIds = staticRequiredProviderIds,
+            reasoningEffort = effectiveEffort, requiredProviderIds = effectiveRequired,
         )
         val options = TurnOptions(turnId = null, model = resolved.modelRef, approvalPolicy = effectivePolicy.approvalPolicy, userReachable = effectivePolicy.interactive)
         return TurnEnvironment(snap.revision, resolved.canonicalEndpoint, resolved.modelRef, effectivePolicy, options, binding)
     }
 
-    private fun resolveTrustLevels(pluginCaps: cc.noharry.agent.appserver.plugin.ComposedPluginCapabilities): Map<String, ToolExecutionTrustLevel> =
+    private fun resolveTrustLevels(
+        pluginCaps: cc.noharry.agent.appserver.plugin.ComposedPluginCapabilities,
+        extraToolProviders: List<ToolProvider> = emptyList(),
+    ): Map<String, ToolExecutionTrustLevel> =
         LinkedHashMap<String, ToolExecutionTrustLevel>().apply {
             staticToolProviders.forEach { put(it.providerId, ToolExecutionTrustLevel.TRUSTED_FIRST_PARTY) }
+            extraToolProviders.forEach { put(it.providerId, ToolExecutionTrustLevel.TRUSTED_FIRST_PARTY) }
             putAll(pluginCaps.providerTrustLevels)
             putAll(staticProviderTrustLevels)
         }

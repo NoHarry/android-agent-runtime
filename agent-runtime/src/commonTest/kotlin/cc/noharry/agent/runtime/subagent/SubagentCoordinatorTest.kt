@@ -106,7 +106,7 @@ class SubagentCoordinatorTest {
         redactor.register { listOf("registered-secret-777") }
         val coordinator = TreeCoordinator(store, redactor, backgroundScope, nowMillis = { 3000L })
         val dir = SessionDirectory(coordinator)
-        val sub = SubagentCoordinator(coordinator, dir)
+        val sub = SubagentCoordinator(coordinator, dir, maxSubagentDepth = 2)
         val root = dir.createSession(SessionOptions(sessionId = SessionId("s-stall")))
         val treeId = TreeId(root.id.value)
 
@@ -134,7 +134,7 @@ class SubagentCoordinatorTest {
         val store = MemorySessionStore()
         val coordinator = TreeCoordinator(store, RecordRedactor(), backgroundScope, nowMillis = { 4000L })
         val dir = SessionDirectory(coordinator)
-        val sub = SubagentCoordinator(coordinator, dir)
+        val sub = SubagentCoordinator(coordinator, dir, maxSubagentDepth = 2)
         val root = dir.createSession(SessionOptions(sessionId = SessionId("s-anc")))
         val treeId = TreeId(root.id.value)
 

@@ -34,7 +34,6 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
-/** One resolved tool entry registered from a generic [ToolProvider]. */
 internal data class RegisteredTool(
     val exposedName: String,
     val provider: ToolProvider,
@@ -47,7 +46,6 @@ internal data class RegisteredTool(
     val isRequiredOnCall: Boolean get() = effectKind == RuntimeEffectKind.MUTATING && completionImpact == CompletionImpact.REQUIRED_ON_CALL
 }
 
-/** Input passed to [ToolDispatcher.preflight] and [ToolDispatcher.execute]. */
 internal data class ToolDispatchRequest(
     val sessionId: SessionId,
     val turnId: TurnId,
@@ -63,7 +61,6 @@ internal data class ToolDispatchRequest(
     val policyEvaluator: ToolPolicyEvaluator? = null,
 )
 
-/** Result of tool policy, schema/duplicate-key, and cryptographic approval-binding preflight. */
 internal sealed interface ToolPreflight {
     data class Rejected(val errorCode: String, val resultJson: String) : ToolPreflight
     data class NeedsApproval(
@@ -73,15 +70,9 @@ internal sealed interface ToolPreflight {
         val reason: String,
         val alwaysAsk: Boolean = false,
     ) : ToolPreflight
-    data class Ready(
-        val tool: RegisteredTool,
-        val canonicalArgs: String,
-        val operationId: String,
-        val approvedBy: ApprovalSource?,
-    ) : ToolPreflight
+    data class Ready(val tool: RegisteredTool, val canonicalArgs: String, val operationId: String, val approvedBy: ApprovalSource?) : ToolPreflight
 }
 
-/** Result of executing a preflight-verified tool call under [ProviderConcurrencyLimiter]. */
 internal sealed interface ToolExecutionOutcome {
     data class BudgetExpiredBeforeDispatch(val code: String, val message: String) : ToolExecutionOutcome
     data class Completed(
@@ -89,21 +80,16 @@ internal sealed interface ToolExecutionOutcome {
         val status: ItemStatus,
         val errorCode: String? = null,
         val commitStatus: RuntimeCommitStatus? = null,
+        val proposeTurnCompletion: Boolean = false,
+        val proposedCompletionText: String? = null,
     ) : ToolExecutionOutcome
 }
 
-/** Thrown when a required [ToolProvider] fails `initialize()` or `listTools()` during turn startup. */
-internal class RequiredToolProviderException(
-    val providerId: String,
-    message: String,
-    cause: Throwable? = null,
-) : IllegalStateException(message, cause)
+internal class RequiredToolProviderException(val providerId: String, message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
 
-/** Thrown when tool provider initialization/discovery exceeds the active turn's wall-clock deadline. */
-internal class ToolInitTimeoutException(
-    message: String,
-    cause: Throwable? = null,
-) : IllegalStateException(message, cause)
+internal class ToolInitTimeoutException(message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
 
 /**
  * Pure-KMP Ring-1 generic [ToolProvider] dispatcher enforcing approval gating, [FrozenApprovedInvocation]
@@ -123,26 +109,17 @@ internal class ToolDispatcher(
     private val toolsByName = linkedMapOf<String, RegisteredTool>()
     private val exposedList = mutableListOf<RegisteredTool>()
 
-    suspend fun ensureInitialized(
-        sessionId: SessionId,
-        turnId: TurnId,
-        spanId: String,
-        deadlineEpochMillis: Long? = null,
-    ) {
+    suspend fun ensureInitialized(sessionId: SessionId, turnId: TurnId, spanId: String, deadlineEpochMillis: Long? = null) {
         if (initialized) return
         runWithinDeadline(deadlineEpochMillis, "tool provider initialization") {
             initMutex.withLock {
                 if (initialized) return@withLock
                 val configuredIds = providers.mapTo(hashSetOf()) { it.providerId }
                 val missing = requiredProviderIds.firstOrNull { it !in configuredIds }
-                if (missing != null) {
-                    throw RequiredToolProviderException(missing, "Required tool provider '$missing' is not configured.")
-                }
-                val initCtx = ToolInitializeContext(sessionId = sessionId.value, runId = spanId, requestId = turnId.value)
+                if (missing != null) throw RequiredToolProviderException(missing, "Required tool provider '$missing' is not configured.")
+                val initCtx = ToolInitializeContext(sessionId.value, spanId, turnId.value)
                 val allEntries = mutableListOf<Pair<ToolProvider, ToolDescriptor>>()
-                for (provider in providers) {
-                    initializeSingleProvider(provider, initCtx, allEntries, deadlineEpochMillis)
-                }
+                for (provider in providers) initializeSingleProvider(provider, initCtx, allEntries, deadlineEpochMillis)
                 registerEntries(allEntries)
                 initialized = true
             }
@@ -182,9 +159,7 @@ internal class ToolDispatcher(
         if (deadlineEpochMillis == null) return block()
         val remaining = deadlineEpochMillis - nowMillis()
         if (remaining <= 0L) throw ToolInitTimeoutException("Turn deadline expired during $label.")
-        return try {
-            withTimeout(remaining) { block() }
-        } catch (err: TimeoutCancellationException) {
+        return try { withTimeout(remaining) { block() } } catch (err: TimeoutCancellationException) {
             throw ToolInitTimeoutException("Turn deadline expired during $label.", err)
         }
     }
@@ -212,31 +187,22 @@ internal class ToolDispatcher(
             return ToolPreflight.Rejected(RuntimeErrorCode.SCHEMA_VALIDATION_FAILED.wireCode, duplicateJsonKeysResult(tool.exposedName))
         }
         val canonicalArgs = canonicalActionArguments(request.argumentsJson)
-        val ctx = materializerContext(request)
+        val ctx = ApprovalScopeContext(request.sessionId.value, request.spanId, request.turnId.value, request.approvalPolicy)
         val toolUse = ToolUse(toolName = tool.exposedName, argumentsJson = canonicalArgs, source = ToolSource.BACKEND)
         if (request.approvedSnapshot != null) {
             val drift = verifyApprovedInvocation(
-                approved = request.approvedSnapshot, candidate = toolUse, context = ctx,
-                backendToolName = tool.descriptor.name, providerId = tool.provider.providerId,
-                originalToolName = tool.descriptor.name, schemaJson = tool.descriptor.inputSchemaJson,
-                executionPolicy = tool.executionPolicy, completionImpact = tool.completionImpact,
+                request.approvedSnapshot, toolUse, ctx, tool.descriptor.name, tool.provider.providerId,
+                tool.descriptor.name, tool.descriptor.inputSchemaJson, tool.executionPolicy, tool.completionImpact,
             )
             if (drift != null) return ToolPreflight.Rejected("APPROVAL_DRIFT_REJECTED", drift)
             return ToolPreflight.Ready(tool, canonicalArgs, operationId(request), request.approvedBy ?: ApprovalSource.USER)
         }
-        val evaluator = request.policyEvaluator
-        if (evaluator != null) {
-            return evaluateHostPolicy(evaluator, tool, toolUse, canonicalArgs, ctx, request)
-        }
+        request.policyEvaluator?.let { return evaluateHostPolicy(it, tool, toolUse, canonicalArgs, ctx, request) }
         return evaluateApprovalPolicy(tool, toolUse, canonicalArgs, ctx, request)
     }
 
-    suspend fun execute(
-        ready: ToolPreflight.Ready,
-        request: ToolDispatchRequest,
-        reconciler: OperationReconciler,
-    ): ToolExecutionOutcome {
-        val remaining = remainingBudgetMillis(request.deadlineEpochMillis)
+    suspend fun execute(ready: ToolPreflight.Ready, request: ToolDispatchRequest, reconciler: OperationReconciler): ToolExecutionOutcome {
+        val remaining = request.deadlineEpochMillis?.let { it - nowMillis() }
         if (remaining != null && remaining <= 0L) {
             return ToolExecutionOutcome.BudgetExpiredBeforeDispatch(
                 RuntimeErrorCode.MODEL_LOOP_TIMEOUT.wireCode, "Turn budget expired before dispatching '${ready.tool.exposedName}'.",
@@ -247,16 +213,11 @@ internal class ToolDispatcher(
             reconciler.declareRequired(ready.operationId, tool.provider.providerId, tool.exposedName)
             reconciler.recordDispatched(ready.operationId)
         }
-        val callCtx = ToolCallContext(
-            sessionId = request.sessionId.value, runId = request.spanId,
-            requestId = request.turnId.value, operationId = ready.operationId,
-            origin = null, turnId = request.turnId,
-        )
+        val callCtx = ToolCallContext(request.sessionId.value, request.spanId, request.turnId.value, ready.operationId, null, request.turnId)
         return invokeProvider(tool, ready, callCtx, remaining, reconciler)
     }
 
     suspend fun close() { limiter.close() }
-
     internal fun configuredProviders(): List<ToolProvider> = providers
 
     private suspend fun evaluateHostPolicy(
@@ -267,15 +228,13 @@ internal class ToolDispatcher(
         ctx: ApprovalScopeContext,
         request: ToolDispatchRequest,
     ): ToolPreflight = when (
-        val decision = evaluator.evaluate(
-            tool.exposedName, tool.effectKind, tool.executionPolicy.trustLevel, canonicalArgs, tool.provider.providerId,
-        )
+        val d = evaluator.evaluate(tool.exposedName, tool.effectKind, tool.executionPolicy.trustLevel, canonicalArgs, tool.provider.providerId)
     ) {
         ToolPolicyDecision.Allow -> ToolPreflight.Ready(tool, canonicalArgs, operationId(request), approvedBy = null)
-        is ToolPolicyDecision.Deny -> ToolPreflight.Rejected(decision.code, errorJson(decision.code, decision.reason))
+        is ToolPolicyDecision.Deny -> ToolPreflight.Rejected(d.code, errorJson(d.code, d.reason))
         is ToolPolicyDecision.Ask -> {
-            val domain = decision.domain ?: resolveApprovalDomain(tool.exposedName, canonicalArgs) ?: "tool:${tool.exposedName}"
-            needsApproval(tool, toolUse, ctx, domain, reasonOverride = decision.reason, alwaysAsk = decision.alwaysAsk)
+            val domain = d.domain ?: resolveApprovalDomain(tool.exposedName, canonicalArgs) ?: "tool:${tool.exposedName}"
+            needsApproval(tool, toolUse, ctx, domain, d.reason, d.alwaysAsk)
         }
     }
 
@@ -286,21 +245,15 @@ internal class ToolDispatcher(
         ctx: ApprovalScopeContext,
         request: ToolDispatchRequest,
     ): ToolPreflight {
-        if (!tool.executionPolicy.requiresApproval) {
-            return ToolPreflight.Ready(tool, canonicalArgs, operationId(request), approvedBy = null)
-        }
+        if (!tool.executionPolicy.requiresApproval) return ToolPreflight.Ready(tool, canonicalArgs, operationId(request), approvedBy = null)
         val domain = resolveApprovalDomain(tool.exposedName, canonicalArgs) ?: "tool:${tool.exposedName}"
         val alwaysAsk = tool.executionPolicy.trustLevel == ToolExecutionTrustLevel.UNTRUSTED_MCP
         return when (request.approvalPolicy) {
-            ApprovalPolicy.DENY_ALL -> ToolPreflight.Rejected(
-                "APPROVAL_DENIED", errorJson("APPROVAL_DENIED", "Tool '${tool.exposedName}' denied by policy DENY_ALL."),
-            )
+            ApprovalPolicy.DENY_ALL -> ToolPreflight.Rejected("APPROVAL_DENIED", errorJson("APPROVAL_DENIED", "Tool '${tool.exposedName}' denied by policy DENY_ALL."))
             ApprovalPolicy.APPROVE_ALL -> ToolPreflight.Ready(tool, canonicalArgs, operationId(request), ApprovalSource.AUTOMATIC)
             ApprovalPolicy.REMEMBER -> if (!alwaysAsk && domain in request.rememberedDomains) {
                 ToolPreflight.Ready(tool, canonicalArgs, operationId(request), ApprovalSource.REMEMBERED)
-            } else {
-                needsApproval(tool, toolUse, ctx, domain, alwaysAsk = alwaysAsk)
-            }
+            } else needsApproval(tool, toolUse, ctx, domain, alwaysAsk = alwaysAsk)
             ApprovalPolicy.ASK -> needsApproval(tool, toolUse, ctx, domain, alwaysAsk = alwaysAsk)
         }
     }
@@ -314,13 +267,11 @@ internal class ToolDispatcher(
         alwaysAsk: Boolean = false,
     ): ToolPreflight.NeedsApproval {
         val frozen = freezeApprovedInvocation(
-            toolUse = toolUse, context = ctx, backendToolName = tool.descriptor.name,
-            providerId = tool.provider.providerId, originalToolName = tool.descriptor.name,
-            schemaJson = tool.descriptor.inputSchemaJson, executionPolicy = tool.executionPolicy,
-            completionImpact = tool.completionImpact,
+            toolUse, ctx, tool.descriptor.name, tool.provider.providerId, tool.descriptor.name,
+            tool.descriptor.inputSchemaJson, tool.executionPolicy, tool.completionImpact,
         )
         val reason = reasonOverride ?: tool.descriptor.description.ifBlank { "Approve execution of '${tool.exposedName}'" }
-        return ToolPreflight.NeedsApproval(tool = tool, frozen = frozen, domain = domain, reason = reason, alwaysAsk = alwaysAsk)
+        return ToolPreflight.NeedsApproval(tool, frozen, domain, reason, alwaysAsk)
     }
 
     private suspend fun invokeProvider(
@@ -343,14 +294,13 @@ internal class ToolDispatcher(
         } catch (_: TimeoutCancellationException) {
             if (!dispatched) {
                 return ToolExecutionOutcome.BudgetExpiredBeforeDispatch(
-                    RuntimeErrorCode.MODEL_LOOP_TIMEOUT.wireCode,
-                    "Turn budget expired waiting for tool permit on '${tool.exposedName}'.",
+                    RuntimeErrorCode.MODEL_LOOP_TIMEOUT.wireCode, "Turn budget expired waiting for tool permit on '${tool.exposedName}'.",
                 )
             }
             if (tool.isRequiredOnCall) reconciler.recordTimedOutAfterDispatch(ready.operationId, "TOOL_TIMEOUT")
             ToolExecutionOutcome.Completed(
-                output = errorJson("TOOL_TIMEOUT", "Tool '${tool.exposedName}' timed out after dispatch."),
-                status = ItemStatus.FAILED, errorCode = "TOOL_TIMEOUT", commitStatus = RuntimeCommitStatus.UNKNOWN,
+                errorJson("TOOL_TIMEOUT", "Tool '${tool.exposedName}' timed out after dispatch."),
+                ItemStatus.FAILED, "TOOL_TIMEOUT", RuntimeCommitStatus.UNKNOWN,
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -358,8 +308,8 @@ internal class ToolDispatcher(
             val commit = if (tool.isActing) RuntimeCommitStatus.UNKNOWN else RuntimeCommitStatus.NOT_COMMITTED
             if (tool.isRequiredOnCall) reconciler.recordOutcome(ready.operationId, tool.provider.providerId, false, commit, "TOOL_EXCEPTION")
             ToolExecutionOutcome.Completed(
-                output = errorJson("TOOL_EXCEPTION", error.message ?: error::class.simpleName ?: "Tool failed"),
-                status = ItemStatus.FAILED, errorCode = "TOOL_EXCEPTION", commitStatus = commit,
+                errorJson("TOOL_EXCEPTION", error.message ?: error::class.simpleName ?: "Tool failed"),
+                ItemStatus.FAILED, "TOOL_EXCEPTION", commit,
             )
         }
     }
@@ -370,22 +320,20 @@ internal class ToolDispatcher(
         result: ToolCallResult,
         reconciler: OperationReconciler,
     ): ToolExecutionOutcome.Completed {
-        if (result.reconciledOperations.isNotEmpty()) {
-            reconciler.applyResolutions(tool.provider.providerId, result.reconciledOperations)
-        }
+        if (result.reconciledOperations.isNotEmpty()) reconciler.applyResolutions(tool.provider.providerId, result.reconciledOperations)
         val commit = result.commitStatus ?: if (result.success) RuntimeCommitStatus.COMMITTED else RuntimeCommitStatus.NOT_COMMITTED
         if (tool.isRequiredOnCall) {
-            reconciler.recordOutcome(
-                operationId = operationId, providerId = tool.provider.providerId,
-                success = result.success, commitStatus = commit,
-                errorCode = if (result.success) null else "TOOL_CALL_FAILED",
-            )
+            reconciler.recordOutcome(operationId, tool.provider.providerId, result.success, commit, if (result.success) null else "TOOL_CALL_FAILED")
         }
+        val proposeCompletion = result.success && result.proposeTurnCompletion &&
+            tool.executionPolicy.trustLevel == ToolExecutionTrustLevel.TRUSTED_FIRST_PARTY
         return ToolExecutionOutcome.Completed(
             output = result.resultJson,
             status = if (result.success) ItemStatus.COMPLETED else ItemStatus.FAILED,
             errorCode = if (result.success) null else "TOOL_CALL_FAILED",
             commitStatus = commit,
+            proposeTurnCompletion = proposeCompletion,
+            proposedCompletionText = if (proposeCompletion) result.proposedCompletionText else null,
         )
     }
 
@@ -394,25 +342,11 @@ internal class ToolDispatcher(
         val resolved = ToolExecutionPolicyResolver.resolve(desc, trustLevel)
         val impact = runCatching { CompletionImpact.valueOf(desc.completionImpact.uppercase()) }.getOrDefault(CompletionImpact.ADVISORY)
         val acting = resolved.effectKind != RuntimeEffectKind.READ_ONLY || resolved.flushBeforeCall
-        val policy = resolved.copy(requiresApproval = resolved.requiresApproval || acting)
-        return RegisteredTool(exposed, provider, desc, resolved.effectKind, impact, policy)
+        return RegisteredTool(exposed, provider, desc, resolved.effectKind, impact, resolved.copy(requiresApproval = resolved.requiresApproval || acting))
     }
 
-    private fun remainingBudgetMillis(deadlineEpochMillis: Long?): Long? =
-        deadlineEpochMillis?.let { it - nowMillis() }
+    private fun operationId(request: ToolDispatchRequest): String = "${request.spanId}:${request.callId}"
 
-    private fun materializerContext(request: ToolDispatchRequest): ApprovalScopeContext =
-        ApprovalScopeContext(
-            sessionId = request.sessionId.value,
-            runId = request.spanId,
-            requestId = request.turnId.value,
-            approvalPolicy = request.approvalPolicy,
-        )
-
-    private fun operationId(request: ToolDispatchRequest): String =
-        "${request.spanId}:${request.callId}"
-
-    private fun errorJson(code: String, message: String): String = buildJsonObject {
-        put("ok", false); put("code", code); put("message", message)
-    }.toString()
+    private fun errorJson(code: String, message: String): String =
+        buildJsonObject { put("ok", false); put("code", code); put("message", message) }.toString()
 }

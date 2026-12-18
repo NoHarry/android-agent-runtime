@@ -371,7 +371,7 @@ class AppServerWave6BRegressionTest {
             AppServerConfig(
                 MemorySessionStore(), WireModelClientFactory { nestedAfterRootModel() },
                 profilePolicy = ProfilePermissionPolicy(ApprovalPolicy.APPROVE_ALL, allowUnsignedPackages = true),
-                toolProviders = listOf(shell), plugins = listOf(subPlugin),
+                toolProviders = listOf(shell), plugins = listOf(subPlugin), maxSubagentDepth = 2,
             ),
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -446,7 +446,8 @@ class AppServerWave6BRegressionTest {
         val server = AppServer(
             AppServerConfig(
                 MemorySessionStore(), WireModelClientFactory { queuedFollowUpModel(childStarted, followUpQueued, grandchildSleepMs) },
-                profilePolicy = ProfilePermissionPolicy(ApprovalPolicy.APPROVE_ALL, allowUnsignedPackages = true), plugins = listOf(subPlugin),
+                profilePolicy = ProfilePermissionPolicy(ApprovalPolicy.APPROVE_ALL, allowUnsignedPackages = true),
+                plugins = listOf(subPlugin), maxSubagentDepth = 2,
             ),
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

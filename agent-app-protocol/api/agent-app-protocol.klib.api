@@ -932,6 +932,29 @@ final enum class cc.noharry.agent.appserver.protocol/SubscriptionState : kotlin/
     }
 }
 
+final enum class cc.noharry.agent.appserver.protocol/SwarmMemberStateDto : kotlin/Enum<cc.noharry.agent.appserver.protocol/SwarmMemberStateDto> { // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto|null[0]
+    enum entry BLOCKED // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.BLOCKED|null[0]
+    enum entry CLOSED // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.CLOSED|null[0]
+    enum entry CLOSING // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.CLOSING|null[0]
+    enum entry FAILED // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.FAILED|null[0]
+    enum entry PARKED // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.PARKED|null[0]
+    enum entry PARKING // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.PARKING|null[0]
+    enum entry READY // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.READY|null[0]
+    enum entry REGISTERED // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.REGISTERED|null[0]
+    enum entry RUNNING // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.RUNNING|null[0]
+
+    final val entries // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.entries|#static{}entries[0]
+        final fun <get-entries>(): kotlin.enums/EnumEntries<cc.noharry.agent.appserver.protocol/SwarmMemberStateDto> // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.entries.<get-entries>|<get-entries>#static(){}[0]
+
+    final fun valueOf(kotlin/String): cc.noharry.agent.appserver.protocol/SwarmMemberStateDto // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.valueOf|valueOf#static(kotlin.String){}[0]
+    final fun values(): kotlin/Array<cc.noharry.agent.appserver.protocol/SwarmMemberStateDto> // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.values|values#static(){}[0]
+
+    final object Companion : kotlinx.serialization.internal/SerializerFactory { // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmMemberStateDto> // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.Companion.serializer|serializer(){}[0]
+        final fun serializer(kotlin/Array<out kotlinx.serialization/KSerializer<*>>...): kotlinx.serialization/KSerializer<*> // cc.noharry.agent.appserver.protocol/SwarmMemberStateDto.Companion.serializer|serializer(kotlin.Array<out|kotlinx.serialization.KSerializer<*>>...){}[0]
+    }
+}
+
 final enum class cc.noharry.agent.appserver.protocol/TrajectoryKind : kotlin/Enum<cc.noharry.agent.appserver.protocol/TrajectoryKind> { // cc.noharry.agent.appserver.protocol/TrajectoryKind|null[0]
     enum entry COMPACTION // cc.noharry.agent.appserver.protocol/TrajectoryKind.COMPACTION|null[0]
     enum entry CONFIRMATION // cc.noharry.agent.appserver.protocol/TrajectoryKind.CONFIRMATION|null[0]
@@ -1613,6 +1636,10 @@ final class cc.noharry.agent.appserver.protocol.client/AppClient { // cc.noharry
     final suspend fun startTurn(cc.noharry.agent.appserver.protocol/TurnStartParams): cc.noharry.agent.appserver.protocol/TurnStartResult // cc.noharry.agent.appserver.protocol.client/AppClient.startTurn|startTurn(cc.noharry.agent.appserver.protocol.TurnStartParams){}[0]
     final suspend fun steerTurn(cc.noharry.agent.appserver.protocol/TurnSteerParams): cc.noharry.agent.appserver.protocol/TurnSteerResult // cc.noharry.agent.appserver.protocol.client/AppClient.steerTurn|steerTurn(cc.noharry.agent.appserver.protocol.TurnSteerParams){}[0]
     final suspend fun subscribe(kotlin/String, kotlin/Long? = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.protocol/SessionSubscribeResult // cc.noharry.agent.appserver.protocol.client/AppClient.subscribe|subscribe(kotlin.String;kotlin.Long?;kotlin.Boolean){}[0]
+    final suspend fun swarmBoard(cc.noharry.agent.appserver.protocol/SwarmBoardParams): cc.noharry.agent.appserver.protocol/SwarmBoardResult // cc.noharry.agent.appserver.protocol.client/AppClient.swarmBoard|swarmBoard(cc.noharry.agent.appserver.protocol.SwarmBoardParams){}[0]
+    final suspend fun swarmClose(cc.noharry.agent.appserver.protocol/SwarmCloseParams): cc.noharry.agent.appserver.protocol/SwarmCloseResult // cc.noharry.agent.appserver.protocol.client/AppClient.swarmClose|swarmClose(cc.noharry.agent.appserver.protocol.SwarmCloseParams){}[0]
+    final suspend fun swarmPost(cc.noharry.agent.appserver.protocol/SwarmPostParams): cc.noharry.agent.appserver.protocol/SwarmPostResult // cc.noharry.agent.appserver.protocol.client/AppClient.swarmPost|swarmPost(cc.noharry.agent.appserver.protocol.SwarmPostParams){}[0]
+    final suspend fun swarmStatus(kotlin/String): cc.noharry.agent.appserver.protocol/SwarmStatusResult // cc.noharry.agent.appserver.protocol.client/AppClient.swarmStatus|swarmStatus(kotlin.String){}[0]
     final suspend fun unsubscribe(kotlin/String) // cc.noharry.agent.appserver.protocol.client/AppClient.unsubscribe|unsubscribe(kotlin.String){}[0]
     final suspend fun updateMetadata(cc.noharry.agent.appserver.protocol/SessionUpdateMetadataParams): cc.noharry.agent.appserver.protocol/SessionSummaryDto // cc.noharry.agent.appserver.protocol.client/AppClient.updateMetadata|updateMetadata(cc.noharry.agent.appserver.protocol.SessionUpdateMetadataParams){}[0]
 }
@@ -2978,6 +3005,134 @@ final class cc.noharry.agent.appserver.protocol/BasicToolView { // cc.noharry.ag
 
     final object Companion { // cc.noharry.agent.appserver.protocol/BasicToolView.Companion|null[0]
         final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/BasicToolView> // cc.noharry.agent.appserver.protocol/BasicToolView.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/BoardMessageDto { // cc.noharry.agent.appserver.protocol/BoardMessageDto|null[0]
+    constructor <init>(kotlin/Long, kotlin/String, kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/String, kotlin/Long = ...) // cc.noharry.agent.appserver.protocol/BoardMessageDto.<init>|<init>(kotlin.Long;kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.String?;kotlin.String;kotlin.Long){}[0]
+
+    final val body // cc.noharry.agent.appserver.protocol/BoardMessageDto.body|{}body[0]
+        final fun <get-body>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardMessageDto.body.<get-body>|<get-body>(){}[0]
+    final val broadcastAll // cc.noharry.agent.appserver.protocol/BoardMessageDto.broadcastAll|{}broadcastAll[0]
+        final fun <get-broadcastAll>(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/BoardMessageDto.broadcastAll.<get-broadcastAll>|<get-broadcastAll>(){}[0]
+    final val createdAtEpochMillis // cc.noharry.agent.appserver.protocol/BoardMessageDto.createdAtEpochMillis|{}createdAtEpochMillis[0]
+        final fun <get-createdAtEpochMillis>(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardMessageDto.createdAtEpochMillis.<get-createdAtEpochMillis>|<get-createdAtEpochMillis>(){}[0]
+    final val directedTo // cc.noharry.agent.appserver.protocol/BoardMessageDto.directedTo|{}directedTo[0]
+        final fun <get-directedTo>(): kotlin/String? // cc.noharry.agent.appserver.protocol/BoardMessageDto.directedTo.<get-directedTo>|<get-directedTo>(){}[0]
+    final val fromMemberId // cc.noharry.agent.appserver.protocol/BoardMessageDto.fromMemberId|{}fromMemberId[0]
+        final fun <get-fromMemberId>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardMessageDto.fromMemberId.<get-fromMemberId>|<get-fromMemberId>(){}[0]
+    final val fromName // cc.noharry.agent.appserver.protocol/BoardMessageDto.fromName|{}fromName[0]
+        final fun <get-fromName>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardMessageDto.fromName.<get-fromName>|<get-fromName>(){}[0]
+    final val mentions // cc.noharry.agent.appserver.protocol/BoardMessageDto.mentions|{}mentions[0]
+        final fun <get-mentions>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.protocol/BoardMessageDto.mentions.<get-mentions>|<get-mentions>(){}[0]
+    final val seq // cc.noharry.agent.appserver.protocol/BoardMessageDto.seq|{}seq[0]
+        final fun <get-seq>(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardMessageDto.seq.<get-seq>|<get-seq>(){}[0]
+
+    final fun component1(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardMessageDto.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardMessageDto.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardMessageDto.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.protocol/BoardMessageDto.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/BoardMessageDto.component5|component5(){}[0]
+    final fun component6(): kotlin/String? // cc.noharry.agent.appserver.protocol/BoardMessageDto.component6|component6(){}[0]
+    final fun component7(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardMessageDto.component7|component7(){}[0]
+    final fun component8(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardMessageDto.component8|component8(){}[0]
+    final fun copy(kotlin/Long = ..., kotlin/String = ..., kotlin/String = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ..., kotlin/String? = ..., kotlin/String = ..., kotlin/Long = ...): cc.noharry.agent.appserver.protocol/BoardMessageDto // cc.noharry.agent.appserver.protocol/BoardMessageDto.copy|copy(kotlin.Long;kotlin.String;kotlin.String;kotlin.collections.List<kotlin.String>;kotlin.Boolean;kotlin.String?;kotlin.String;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/BoardMessageDto.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/BoardMessageDto.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardMessageDto.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/BoardMessageDto> { // cc.noharry.agent.appserver.protocol/BoardMessageDto.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/BoardMessageDto.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/BoardMessageDto.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/BoardMessageDto.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/BoardMessageDto // cc.noharry.agent.appserver.protocol/BoardMessageDto.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/BoardMessageDto) // cc.noharry.agent.appserver.protocol/BoardMessageDto.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.BoardMessageDto){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/BoardMessageDto.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.appserver.protocol/BoardMessageDto.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/BoardMessageDto> // cc.noharry.agent.appserver.protocol/BoardMessageDto.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/BoardTaskDto { // cc.noharry.agent.appserver.protocol/BoardTaskDto|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., kotlin/String? = ..., kotlin/Long = ...) // cc.noharry.agent.appserver.protocol/BoardTaskDto.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Long){}[0]
+
+    final val ownerMemberId // cc.noharry.agent.appserver.protocol/BoardTaskDto.ownerMemberId|{}ownerMemberId[0]
+        final fun <get-ownerMemberId>(): kotlin/String? // cc.noharry.agent.appserver.protocol/BoardTaskDto.ownerMemberId.<get-ownerMemberId>|<get-ownerMemberId>(){}[0]
+    final val status // cc.noharry.agent.appserver.protocol/BoardTaskDto.status|{}status[0]
+        final fun <get-status>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardTaskDto.status.<get-status>|<get-status>(){}[0]
+    final val summary // cc.noharry.agent.appserver.protocol/BoardTaskDto.summary|{}summary[0]
+        final fun <get-summary>(): kotlin/String? // cc.noharry.agent.appserver.protocol/BoardTaskDto.summary.<get-summary>|<get-summary>(){}[0]
+    final val taskId // cc.noharry.agent.appserver.protocol/BoardTaskDto.taskId|{}taskId[0]
+        final fun <get-taskId>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardTaskDto.taskId.<get-taskId>|<get-taskId>(){}[0]
+    final val title // cc.noharry.agent.appserver.protocol/BoardTaskDto.title|{}title[0]
+        final fun <get-title>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardTaskDto.title.<get-title>|<get-title>(){}[0]
+    final val updatedAtEpochMillis // cc.noharry.agent.appserver.protocol/BoardTaskDto.updatedAtEpochMillis|{}updatedAtEpochMillis[0]
+        final fun <get-updatedAtEpochMillis>(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardTaskDto.updatedAtEpochMillis.<get-updatedAtEpochMillis>|<get-updatedAtEpochMillis>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardTaskDto.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardTaskDto.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardTaskDto.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.appserver.protocol/BoardTaskDto.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.appserver.protocol/BoardTaskDto.component5|component5(){}[0]
+    final fun component6(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardTaskDto.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ..., kotlin/Long = ...): cc.noharry.agent.appserver.protocol/BoardTaskDto // cc.noharry.agent.appserver.protocol/BoardTaskDto.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String?;kotlin.String?;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/BoardTaskDto.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/BoardTaskDto.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardTaskDto.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/BoardTaskDto> { // cc.noharry.agent.appserver.protocol/BoardTaskDto.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/BoardTaskDto.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/BoardTaskDto.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/BoardTaskDto.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/BoardTaskDto // cc.noharry.agent.appserver.protocol/BoardTaskDto.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/BoardTaskDto) // cc.noharry.agent.appserver.protocol/BoardTaskDto.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.BoardTaskDto){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/BoardTaskDto.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/BoardTaskDto> // cc.noharry.agent.appserver.protocol/BoardTaskDto.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/BoardUpdatedNotification { // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/Long, cc.noharry.agent.appserver.protocol/BoardMessageDto? = ..., cc.noharry.agent.appserver.protocol/BoardTaskDto? = ...) // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;cc.noharry.agent.appserver.protocol.BoardMessageDto?;cc.noharry.agent.appserver.protocol.BoardTaskDto?){}[0]
+
+    final val headSeq // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.headSeq|{}headSeq[0]
+        final fun <get-headSeq>(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.headSeq.<get-headSeq>|<get-headSeq>(){}[0]
+    final val message // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.message|{}message[0]
+        final fun <get-message>(): cc.noharry.agent.appserver.protocol/BoardMessageDto? // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.message.<get-message>|<get-message>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val task // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.task|{}task[0]
+        final fun <get-task>(): cc.noharry.agent.appserver.protocol/BoardTaskDto? // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.task.<get-task>|<get-task>(){}[0]
+    final val treeId // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.treeId|{}treeId[0]
+        final fun <get-treeId>(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.appserver.protocol/BoardMessageDto? // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.component4|component4(){}[0]
+    final fun component5(): cc.noharry.agent.appserver.protocol/BoardTaskDto? // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., cc.noharry.agent.appserver.protocol/BoardMessageDto? = ..., cc.noharry.agent.appserver.protocol/BoardTaskDto? = ...): cc.noharry.agent.appserver.protocol/BoardUpdatedNotification // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.copy|copy(kotlin.String;kotlin.String;kotlin.Long;cc.noharry.agent.appserver.protocol.BoardMessageDto?;cc.noharry.agent.appserver.protocol.BoardTaskDto?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/BoardUpdatedNotification> { // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/BoardUpdatedNotification // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/BoardUpdatedNotification) // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.BoardUpdatedNotification){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/BoardUpdatedNotification> // cc.noharry.agent.appserver.protocol/BoardUpdatedNotification.Companion.serializer|serializer(){}[0]
     }
 }
 
@@ -9444,6 +9599,378 @@ final class cc.noharry.agent.appserver.protocol/SubagentsSection : cc.noharry.ag
     }
 }
 
+final class cc.noharry.agent.appserver.protocol/SwarmBoardParams { // cc.noharry.agent.appserver.protocol/SwarmBoardParams|null[0]
+    constructor <init>(kotlin/String, kotlin/Long? = ..., kotlin/Int = ...) // cc.noharry.agent.appserver.protocol/SwarmBoardParams.<init>|<init>(kotlin.String;kotlin.Long?;kotlin.Int){}[0]
+
+    final val afterSeq // cc.noharry.agent.appserver.protocol/SwarmBoardParams.afterSeq|{}afterSeq[0]
+        final fun <get-afterSeq>(): kotlin/Long? // cc.noharry.agent.appserver.protocol/SwarmBoardParams.afterSeq.<get-afterSeq>|<get-afterSeq>(){}[0]
+    final val limit // cc.noharry.agent.appserver.protocol/SwarmBoardParams.limit|{}limit[0]
+        final fun <get-limit>(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmBoardParams.limit.<get-limit>|<get-limit>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmBoardParams.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardParams.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardParams.component1|component1(){}[0]
+    final fun component2(): kotlin/Long? // cc.noharry.agent.appserver.protocol/SwarmBoardParams.component2|component2(){}[0]
+    final fun component3(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmBoardParams.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/Long? = ..., kotlin/Int = ...): cc.noharry.agent.appserver.protocol/SwarmBoardParams // cc.noharry.agent.appserver.protocol/SwarmBoardParams.copy|copy(kotlin.String;kotlin.Long?;kotlin.Int){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmBoardParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmBoardParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmBoardParams> { // cc.noharry.agent.appserver.protocol/SwarmBoardParams.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmBoardParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmBoardParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmBoardParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmBoardParams // cc.noharry.agent.appserver.protocol/SwarmBoardParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmBoardParams) // cc.noharry.agent.appserver.protocol/SwarmBoardParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmBoardParams){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmBoardParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmBoardParams> // cc.noharry.agent.appserver.protocol/SwarmBoardParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmBoardResult { // cc.noharry.agent.appserver.protocol/SwarmBoardResult|null[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., kotlin/Long = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardMessageDto> = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> = ..., kotlin/Boolean = ...) // cc.noharry.agent.appserver.protocol/SwarmBoardResult.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;kotlin.collections.List<cc.noharry.agent.appserver.protocol.BoardMessageDto>;kotlin.collections.List<cc.noharry.agent.appserver.protocol.BoardTaskDto>;kotlin.Boolean){}[0]
+
+    final val hasMore // cc.noharry.agent.appserver.protocol/SwarmBoardResult.hasMore|{}hasMore[0]
+        final fun <get-hasMore>(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmBoardResult.hasMore.<get-hasMore>|<get-hasMore>(){}[0]
+    final val headSeq // cc.noharry.agent.appserver.protocol/SwarmBoardResult.headSeq|{}headSeq[0]
+        final fun <get-headSeq>(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmBoardResult.headSeq.<get-headSeq>|<get-headSeq>(){}[0]
+    final val messages // cc.noharry.agent.appserver.protocol/SwarmBoardResult.messages|{}messages[0]
+        final fun <get-messages>(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardMessageDto> // cc.noharry.agent.appserver.protocol/SwarmBoardResult.messages.<get-messages>|<get-messages>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmBoardResult.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardResult.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val tasks // cc.noharry.agent.appserver.protocol/SwarmBoardResult.tasks|{}tasks[0]
+        final fun <get-tasks>(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> // cc.noharry.agent.appserver.protocol/SwarmBoardResult.tasks.<get-tasks>|<get-tasks>(){}[0]
+    final val treeId // cc.noharry.agent.appserver.protocol/SwarmBoardResult.treeId|{}treeId[0]
+        final fun <get-treeId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardResult.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardResult.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardResult.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmBoardResult.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardMessageDto> // cc.noharry.agent.appserver.protocol/SwarmBoardResult.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> // cc.noharry.agent.appserver.protocol/SwarmBoardResult.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmBoardResult.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardMessageDto> = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.protocol/SwarmBoardResult // cc.noharry.agent.appserver.protocol/SwarmBoardResult.copy|copy(kotlin.String;kotlin.String;kotlin.Long;kotlin.collections.List<cc.noharry.agent.appserver.protocol.BoardMessageDto>;kotlin.collections.List<cc.noharry.agent.appserver.protocol.BoardTaskDto>;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmBoardResult.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmBoardResult.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmBoardResult.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmBoardResult> { // cc.noharry.agent.appserver.protocol/SwarmBoardResult.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmBoardResult.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmBoardResult.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmBoardResult.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmBoardResult // cc.noharry.agent.appserver.protocol/SwarmBoardResult.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmBoardResult) // cc.noharry.agent.appserver.protocol/SwarmBoardResult.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmBoardResult){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmBoardResult.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.appserver.protocol/SwarmBoardResult.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmBoardResult> // cc.noharry.agent.appserver.protocol/SwarmBoardResult.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmCloseParams { // cc.noharry.agent.appserver.protocol/SwarmCloseParams|null[0]
+    constructor <init>(kotlin/String, kotlin/String? = ..., kotlin/String? = ...) // cc.noharry.agent.appserver.protocol/SwarmCloseParams.<init>|<init>(kotlin.String;kotlin.String?;kotlin.String?){}[0]
+
+    final val memberId // cc.noharry.agent.appserver.protocol/SwarmCloseParams.memberId|{}memberId[0]
+        final fun <get-memberId>(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmCloseParams.memberId.<get-memberId>|<get-memberId>(){}[0]
+    final val reason // cc.noharry.agent.appserver.protocol/SwarmCloseParams.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmCloseParams.reason.<get-reason>|<get-reason>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmCloseParams.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmCloseParams.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmCloseParams.component1|component1(){}[0]
+    final fun component2(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmCloseParams.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmCloseParams.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String? = ..., kotlin/String? = ...): cc.noharry.agent.appserver.protocol/SwarmCloseParams // cc.noharry.agent.appserver.protocol/SwarmCloseParams.copy|copy(kotlin.String;kotlin.String?;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmCloseParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmCloseParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmCloseParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmCloseParams> { // cc.noharry.agent.appserver.protocol/SwarmCloseParams.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmCloseParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmCloseParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmCloseParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmCloseParams // cc.noharry.agent.appserver.protocol/SwarmCloseParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmCloseParams) // cc.noharry.agent.appserver.protocol/SwarmCloseParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmCloseParams){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmCloseParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmCloseParams> // cc.noharry.agent.appserver.protocol/SwarmCloseParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmCloseResult { // cc.noharry.agent.appserver.protocol/SwarmCloseResult|null[0]
+    constructor <init>(kotlin/String, kotlin.collections/List<kotlin/String> = ...) // cc.noharry.agent.appserver.protocol/SwarmCloseResult.<init>|<init>(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+
+    final val closedMemberIds // cc.noharry.agent.appserver.protocol/SwarmCloseResult.closedMemberIds|{}closedMemberIds[0]
+        final fun <get-closedMemberIds>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.protocol/SwarmCloseResult.closedMemberIds.<get-closedMemberIds>|<get-closedMemberIds>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmCloseResult.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmCloseResult.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmCloseResult.component1|component1(){}[0]
+    final fun component2(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.protocol/SwarmCloseResult.component2|component2(){}[0]
+    final fun copy(kotlin/String = ..., kotlin.collections/List<kotlin/String> = ...): cc.noharry.agent.appserver.protocol/SwarmCloseResult // cc.noharry.agent.appserver.protocol/SwarmCloseResult.copy|copy(kotlin.String;kotlin.collections.List<kotlin.String>){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmCloseResult.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmCloseResult.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmCloseResult.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmCloseResult> { // cc.noharry.agent.appserver.protocol/SwarmCloseResult.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmCloseResult.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmCloseResult.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmCloseResult.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmCloseResult // cc.noharry.agent.appserver.protocol/SwarmCloseResult.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmCloseResult) // cc.noharry.agent.appserver.protocol/SwarmCloseResult.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmCloseResult){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmCloseResult.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.appserver.protocol/SwarmCloseResult.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmCloseResult> // cc.noharry.agent.appserver.protocol/SwarmCloseResult.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmMemberDto { // cc.noharry.agent.appserver.protocol/SwarmMemberDto|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String, kotlin/String, kotlin/String? = ..., cc.noharry.agent.appserver.protocol/SwarmMemberStateDto = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/String? = ...) // cc.noharry.agent.appserver.protocol/SwarmMemberDto.<init>|<init>(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.SwarmMemberStateDto;kotlin.Long?;kotlin.Boolean;kotlin.Long;kotlin.String?){}[0]
+
+    final val generation // cc.noharry.agent.appserver.protocol/SwarmMemberDto.generation|{}generation[0]
+        final fun <get-generation>(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmMemberDto.generation.<get-generation>|<get-generation>(){}[0]
+    final val lastError // cc.noharry.agent.appserver.protocol/SwarmMemberDto.lastError|{}lastError[0]
+        final fun <get-lastError>(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmMemberDto.lastError.<get-lastError>|<get-lastError>(){}[0]
+    final val memberId // cc.noharry.agent.appserver.protocol/SwarmMemberDto.memberId|{}memberId[0]
+        final fun <get-memberId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.memberId.<get-memberId>|<get-memberId>(){}[0]
+    final val mentionsOnly // cc.noharry.agent.appserver.protocol/SwarmMemberDto.mentionsOnly|{}mentionsOnly[0]
+        final fun <get-mentionsOnly>(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmMemberDto.mentionsOnly.<get-mentionsOnly>|<get-mentionsOnly>(){}[0]
+    final val name // cc.noharry.agent.appserver.protocol/SwarmMemberDto.name|{}name[0]
+        final fun <get-name>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.name.<get-name>|<get-name>(){}[0]
+    final val parkedSinceSeq // cc.noharry.agent.appserver.protocol/SwarmMemberDto.parkedSinceSeq|{}parkedSinceSeq[0]
+        final fun <get-parkedSinceSeq>(): kotlin/Long? // cc.noharry.agent.appserver.protocol/SwarmMemberDto.parkedSinceSeq.<get-parkedSinceSeq>|<get-parkedSinceSeq>(){}[0]
+    final val preset // cc.noharry.agent.appserver.protocol/SwarmMemberDto.preset|{}preset[0]
+        final fun <get-preset>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.preset.<get-preset>|<get-preset>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmMemberDto.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val state // cc.noharry.agent.appserver.protocol/SwarmMemberDto.state|{}state[0]
+        final fun <get-state>(): cc.noharry.agent.appserver.protocol/SwarmMemberStateDto // cc.noharry.agent.appserver.protocol/SwarmMemberDto.state.<get-state>|<get-state>(){}[0]
+    final val workspaceId // cc.noharry.agent.appserver.protocol/SwarmMemberDto.workspaceId|{}workspaceId[0]
+        final fun <get-workspaceId>(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmMemberDto.workspaceId.<get-workspaceId>|<get-workspaceId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component1|component1(){}[0]
+    final fun component10(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component10|component10(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component3|component3(){}[0]
+    final fun component4(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component4|component4(){}[0]
+    final fun component5(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component5|component5(){}[0]
+    final fun component6(): cc.noharry.agent.appserver.protocol/SwarmMemberStateDto // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component6|component6(){}[0]
+    final fun component7(): kotlin/Long? // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component7|component7(){}[0]
+    final fun component8(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component8|component8(){}[0]
+    final fun component9(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmMemberDto.component9|component9(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String = ..., kotlin/String? = ..., cc.noharry.agent.appserver.protocol/SwarmMemberStateDto = ..., kotlin/Long? = ..., kotlin/Boolean = ..., kotlin/Long = ..., kotlin/String? = ...): cc.noharry.agent.appserver.protocol/SwarmMemberDto // cc.noharry.agent.appserver.protocol/SwarmMemberDto.copy|copy(kotlin.String;kotlin.String;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.appserver.protocol.SwarmMemberStateDto;kotlin.Long?;kotlin.Boolean;kotlin.Long;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmMemberDto.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmMemberDto.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmMemberDto.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmMemberDto> { // cc.noharry.agent.appserver.protocol/SwarmMemberDto.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmMemberDto.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmMemberDto.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmMemberDto.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmMemberDto // cc.noharry.agent.appserver.protocol/SwarmMemberDto.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmMemberDto) // cc.noharry.agent.appserver.protocol/SwarmMemberDto.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmMemberDto){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmMemberDto.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.appserver.protocol/SwarmMemberDto.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmMemberDto> // cc.noharry.agent.appserver.protocol/SwarmMemberDto.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmPostParams { // cc.noharry.agent.appserver.protocol/SwarmPostParams|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/String? = ...) // cc.noharry.agent.appserver.protocol/SwarmPostParams.<init>|<init>(kotlin.String;kotlin.String;kotlin.String?){}[0]
+
+    final val body // cc.noharry.agent.appserver.protocol/SwarmPostParams.body|{}body[0]
+        final fun <get-body>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostParams.body.<get-body>|<get-body>(){}[0]
+    final val directedTo // cc.noharry.agent.appserver.protocol/SwarmPostParams.directedTo|{}directedTo[0]
+        final fun <get-directedTo>(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmPostParams.directedTo.<get-directedTo>|<get-directedTo>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmPostParams.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostParams.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostParams.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostParams.component2|component2(){}[0]
+    final fun component3(): kotlin/String? // cc.noharry.agent.appserver.protocol/SwarmPostParams.component3|component3(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/String? = ...): cc.noharry.agent.appserver.protocol/SwarmPostParams // cc.noharry.agent.appserver.protocol/SwarmPostParams.copy|copy(kotlin.String;kotlin.String;kotlin.String?){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmPostParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmPostParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmPostParams> { // cc.noharry.agent.appserver.protocol/SwarmPostParams.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmPostParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmPostParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmPostParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmPostParams // cc.noharry.agent.appserver.protocol/SwarmPostParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmPostParams) // cc.noharry.agent.appserver.protocol/SwarmPostParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmPostParams){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmPostParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmPostParams> // cc.noharry.agent.appserver.protocol/SwarmPostParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmPostResult { // cc.noharry.agent.appserver.protocol/SwarmPostResult|null[0]
+    constructor <init>(kotlin/String, kotlin/String = ..., kotlin/Long, kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ...) // cc.noharry.agent.appserver.protocol/SwarmPostResult.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;kotlin.collections.List<kotlin.String>;kotlin.Boolean){}[0]
+
+    final val broadcastAll // cc.noharry.agent.appserver.protocol/SwarmPostResult.broadcastAll|{}broadcastAll[0]
+        final fun <get-broadcastAll>(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmPostResult.broadcastAll.<get-broadcastAll>|<get-broadcastAll>(){}[0]
+    final val mentions // cc.noharry.agent.appserver.protocol/SwarmPostResult.mentions|{}mentions[0]
+        final fun <get-mentions>(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.protocol/SwarmPostResult.mentions.<get-mentions>|<get-mentions>(){}[0]
+    final val seq // cc.noharry.agent.appserver.protocol/SwarmPostResult.seq|{}seq[0]
+        final fun <get-seq>(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmPostResult.seq.<get-seq>|<get-seq>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmPostResult.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostResult.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val treeId // cc.noharry.agent.appserver.protocol/SwarmPostResult.treeId|{}treeId[0]
+        final fun <get-treeId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostResult.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostResult.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostResult.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmPostResult.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<kotlin/String> // cc.noharry.agent.appserver.protocol/SwarmPostResult.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmPostResult.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin.collections/List<kotlin/String> = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.protocol/SwarmPostResult // cc.noharry.agent.appserver.protocol/SwarmPostResult.copy|copy(kotlin.String;kotlin.String;kotlin.Long;kotlin.collections.List<kotlin.String>;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmPostResult.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmPostResult.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmPostResult.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmPostResult> { // cc.noharry.agent.appserver.protocol/SwarmPostResult.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmPostResult.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmPostResult.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmPostResult.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmPostResult // cc.noharry.agent.appserver.protocol/SwarmPostResult.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmPostResult) // cc.noharry.agent.appserver.protocol/SwarmPostResult.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmPostResult){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmPostResult.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.appserver.protocol/SwarmPostResult.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmPostResult> // cc.noharry.agent.appserver.protocol/SwarmPostResult.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification { // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/Long, cc.noharry.agent.appserver.protocol/SwarmMemberDto, kotlin/String = ...) // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;cc.noharry.agent.appserver.protocol.SwarmMemberDto;kotlin.String){}[0]
+
+    final val headSeq // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.headSeq|{}headSeq[0]
+        final fun <get-headSeq>(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.headSeq.<get-headSeq>|<get-headSeq>(){}[0]
+    final val member // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.member|{}member[0]
+        final fun <get-member>(): cc.noharry.agent.appserver.protocol/SwarmMemberDto // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.member.<get-member>|<get-member>(){}[0]
+    final val reason // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.reason.<get-reason>|<get-reason>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val treeId // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.treeId|{}treeId[0]
+        final fun <get-treeId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.component3|component3(){}[0]
+    final fun component4(): cc.noharry.agent.appserver.protocol/SwarmMemberDto // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.component4|component4(){}[0]
+    final fun component5(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.component5|component5(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., cc.noharry.agent.appserver.protocol/SwarmMemberDto = ..., kotlin/String = ...): cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.copy|copy(kotlin.String;kotlin.String;kotlin.Long;cc.noharry.agent.appserver.protocol.SwarmMemberDto;kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification> { // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification) // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmRosterChangedNotification){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification> // cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmStatusParams { // cc.noharry.agent.appserver.protocol/SwarmStatusParams|null[0]
+    constructor <init>(kotlin/String) // cc.noharry.agent.appserver.protocol/SwarmStatusParams.<init>|<init>(kotlin.String){}[0]
+
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmStatusParams.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusParams.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusParams.component1|component1(){}[0]
+    final fun copy(kotlin/String = ...): cc.noharry.agent.appserver.protocol/SwarmStatusParams // cc.noharry.agent.appserver.protocol/SwarmStatusParams.copy|copy(kotlin.String){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmStatusParams.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmStatusParams.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusParams.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmStatusParams> { // cc.noharry.agent.appserver.protocol/SwarmStatusParams.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmStatusParams.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmStatusParams.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmStatusParams.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmStatusParams // cc.noharry.agent.appserver.protocol/SwarmStatusParams.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmStatusParams) // cc.noharry.agent.appserver.protocol/SwarmStatusParams.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmStatusParams){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmStatusParams.Companion|null[0]
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmStatusParams> // cc.noharry.agent.appserver.protocol/SwarmStatusParams.Companion.serializer|serializer(){}[0]
+    }
+}
+
+final class cc.noharry.agent.appserver.protocol/SwarmStatusResult { // cc.noharry.agent.appserver.protocol/SwarmStatusResult|null[0]
+    constructor <init>(kotlin/String, kotlin/String, kotlin/Long = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/SwarmMemberDto> = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> = ..., kotlin/Boolean = ...) // cc.noharry.agent.appserver.protocol/SwarmStatusResult.<init>|<init>(kotlin.String;kotlin.String;kotlin.Long;kotlin.collections.List<cc.noharry.agent.appserver.protocol.SwarmMemberDto>;kotlin.collections.List<cc.noharry.agent.appserver.protocol.BoardTaskDto>;kotlin.Boolean){}[0]
+
+    final val boardHeadSeq // cc.noharry.agent.appserver.protocol/SwarmStatusResult.boardHeadSeq|{}boardHeadSeq[0]
+        final fun <get-boardHeadSeq>(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmStatusResult.boardHeadSeq.<get-boardHeadSeq>|<get-boardHeadSeq>(){}[0]
+    final val members // cc.noharry.agent.appserver.protocol/SwarmStatusResult.members|{}members[0]
+        final fun <get-members>(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/SwarmMemberDto> // cc.noharry.agent.appserver.protocol/SwarmStatusResult.members.<get-members>|<get-members>(){}[0]
+    final val sessionId // cc.noharry.agent.appserver.protocol/SwarmStatusResult.sessionId|{}sessionId[0]
+        final fun <get-sessionId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusResult.sessionId.<get-sessionId>|<get-sessionId>(){}[0]
+    final val stalled // cc.noharry.agent.appserver.protocol/SwarmStatusResult.stalled|{}stalled[0]
+        final fun <get-stalled>(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmStatusResult.stalled.<get-stalled>|<get-stalled>(){}[0]
+    final val tasks // cc.noharry.agent.appserver.protocol/SwarmStatusResult.tasks|{}tasks[0]
+        final fun <get-tasks>(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> // cc.noharry.agent.appserver.protocol/SwarmStatusResult.tasks.<get-tasks>|<get-tasks>(){}[0]
+    final val treeId // cc.noharry.agent.appserver.protocol/SwarmStatusResult.treeId|{}treeId[0]
+        final fun <get-treeId>(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusResult.treeId.<get-treeId>|<get-treeId>(){}[0]
+
+    final fun component1(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusResult.component1|component1(){}[0]
+    final fun component2(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusResult.component2|component2(){}[0]
+    final fun component3(): kotlin/Long // cc.noharry.agent.appserver.protocol/SwarmStatusResult.component3|component3(){}[0]
+    final fun component4(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/SwarmMemberDto> // cc.noharry.agent.appserver.protocol/SwarmStatusResult.component4|component4(){}[0]
+    final fun component5(): kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> // cc.noharry.agent.appserver.protocol/SwarmStatusResult.component5|component5(){}[0]
+    final fun component6(): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmStatusResult.component6|component6(){}[0]
+    final fun copy(kotlin/String = ..., kotlin/String = ..., kotlin/Long = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/SwarmMemberDto> = ..., kotlin.collections/List<cc.noharry.agent.appserver.protocol/BoardTaskDto> = ..., kotlin/Boolean = ...): cc.noharry.agent.appserver.protocol/SwarmStatusResult // cc.noharry.agent.appserver.protocol/SwarmStatusResult.copy|copy(kotlin.String;kotlin.String;kotlin.Long;kotlin.collections.List<cc.noharry.agent.appserver.protocol.SwarmMemberDto>;kotlin.collections.List<cc.noharry.agent.appserver.protocol.BoardTaskDto>;kotlin.Boolean){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.appserver.protocol/SwarmStatusResult.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.appserver.protocol/SwarmStatusResult.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.appserver.protocol/SwarmStatusResult.toString|toString(){}[0]
+
+    final object $serializer : kotlinx.serialization.internal/GeneratedSerializer<cc.noharry.agent.appserver.protocol/SwarmStatusResult> { // cc.noharry.agent.appserver.protocol/SwarmStatusResult.$serializer|null[0]
+        final val descriptor // cc.noharry.agent.appserver.protocol/SwarmStatusResult.$serializer.descriptor|{}descriptor[0]
+            final fun <get-descriptor>(): kotlinx.serialization.descriptors/SerialDescriptor // cc.noharry.agent.appserver.protocol/SwarmStatusResult.$serializer.descriptor.<get-descriptor>|<get-descriptor>(){}[0]
+
+        final fun childSerializers(): kotlin/Array<kotlinx.serialization/KSerializer<*>> // cc.noharry.agent.appserver.protocol/SwarmStatusResult.$serializer.childSerializers|childSerializers(){}[0]
+        final fun deserialize(kotlinx.serialization.encoding/Decoder): cc.noharry.agent.appserver.protocol/SwarmStatusResult // cc.noharry.agent.appserver.protocol/SwarmStatusResult.$serializer.deserialize|deserialize(kotlinx.serialization.encoding.Decoder){}[0]
+        final fun serialize(kotlinx.serialization.encoding/Encoder, cc.noharry.agent.appserver.protocol/SwarmStatusResult) // cc.noharry.agent.appserver.protocol/SwarmStatusResult.$serializer.serialize|serialize(kotlinx.serialization.encoding.Encoder;cc.noharry.agent.appserver.protocol.SwarmStatusResult){}[0]
+    }
+
+    final object Companion { // cc.noharry.agent.appserver.protocol/SwarmStatusResult.Companion|null[0]
+        final val $childSerializers // cc.noharry.agent.appserver.protocol/SwarmStatusResult.Companion.$childSerializers|{}$childSerializers[0]
+
+        final fun serializer(): kotlinx.serialization/KSerializer<cc.noharry.agent.appserver.protocol/SwarmStatusResult> // cc.noharry.agent.appserver.protocol/SwarmStatusResult.Companion.serializer|serializer(){}[0]
+    }
+}
+
 final class cc.noharry.agent.appserver.protocol/TakenResult { // cc.noharry.agent.appserver.protocol/TakenResult|null[0]
     constructor <init>(kotlin/Boolean) // cc.noharry.agent.appserver.protocol/TakenResult.<init>|<init>(kotlin.Boolean){}[0]
 
@@ -10916,6 +11443,14 @@ final object cc.noharry.agent.appserver.protocol/ClientRequests { // cc.noharry.
         final fun <get-SESSION_UNSUBSCRIBE>(): cc.noharry.agent.appserver.protocol.jsonrpc/RequestMethod<cc.noharry.agent.appserver.protocol/SessionUnsubscribeParams, cc.noharry.agent.appserver.protocol/Empty> // cc.noharry.agent.appserver.protocol/ClientRequests.SESSION_UNSUBSCRIBE.<get-SESSION_UNSUBSCRIBE>|<get-SESSION_UNSUBSCRIBE>(){}[0]
     final val SESSION_UPDATE_METADATA // cc.noharry.agent.appserver.protocol/ClientRequests.SESSION_UPDATE_METADATA|{}SESSION_UPDATE_METADATA[0]
         final fun <get-SESSION_UPDATE_METADATA>(): cc.noharry.agent.appserver.protocol.jsonrpc/RequestMethod<cc.noharry.agent.appserver.protocol/SessionUpdateMetadataParams, cc.noharry.agent.appserver.protocol/SessionSummaryDto> // cc.noharry.agent.appserver.protocol/ClientRequests.SESSION_UPDATE_METADATA.<get-SESSION_UPDATE_METADATA>|<get-SESSION_UPDATE_METADATA>(){}[0]
+    final val SWARM_BOARD // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_BOARD|{}SWARM_BOARD[0]
+        final fun <get-SWARM_BOARD>(): cc.noharry.agent.appserver.protocol.jsonrpc/RequestMethod<cc.noharry.agent.appserver.protocol/SwarmBoardParams, cc.noharry.agent.appserver.protocol/SwarmBoardResult> // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_BOARD.<get-SWARM_BOARD>|<get-SWARM_BOARD>(){}[0]
+    final val SWARM_CLOSE // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_CLOSE|{}SWARM_CLOSE[0]
+        final fun <get-SWARM_CLOSE>(): cc.noharry.agent.appserver.protocol.jsonrpc/RequestMethod<cc.noharry.agent.appserver.protocol/SwarmCloseParams, cc.noharry.agent.appserver.protocol/SwarmCloseResult> // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_CLOSE.<get-SWARM_CLOSE>|<get-SWARM_CLOSE>(){}[0]
+    final val SWARM_POST // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_POST|{}SWARM_POST[0]
+        final fun <get-SWARM_POST>(): cc.noharry.agent.appserver.protocol.jsonrpc/RequestMethod<cc.noharry.agent.appserver.protocol/SwarmPostParams, cc.noharry.agent.appserver.protocol/SwarmPostResult> // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_POST.<get-SWARM_POST>|<get-SWARM_POST>(){}[0]
+    final val SWARM_STATUS // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_STATUS|{}SWARM_STATUS[0]
+        final fun <get-SWARM_STATUS>(): cc.noharry.agent.appserver.protocol.jsonrpc/RequestMethod<cc.noharry.agent.appserver.protocol/SwarmStatusParams, cc.noharry.agent.appserver.protocol/SwarmStatusResult> // cc.noharry.agent.appserver.protocol/ClientRequests.SWARM_STATUS.<get-SWARM_STATUS>|<get-SWARM_STATUS>(){}[0]
     final val TURN_INTERRUPT // cc.noharry.agent.appserver.protocol/ClientRequests.TURN_INTERRUPT|{}TURN_INTERRUPT[0]
         final fun <get-TURN_INTERRUPT>(): cc.noharry.agent.appserver.protocol.jsonrpc/RequestMethod<cc.noharry.agent.appserver.protocol/TurnInterruptParams, cc.noharry.agent.appserver.protocol/TurnInterruptResult> // cc.noharry.agent.appserver.protocol/ClientRequests.TURN_INTERRUPT.<get-TURN_INTERRUPT>|<get-TURN_INTERRUPT>(){}[0]
     final val TURN_START // cc.noharry.agent.appserver.protocol/ClientRequests.TURN_START|{}TURN_START[0]
@@ -11118,6 +11653,8 @@ final object cc.noharry.agent.appserver.protocol/ServerFeatures { // cc.noharry.
 final object cc.noharry.agent.appserver.protocol/ServerNotifications { // cc.noharry.agent.appserver.protocol/ServerNotifications|null[0]
     final val APPROVAL_RESOLVED // cc.noharry.agent.appserver.protocol/ServerNotifications.APPROVAL_RESOLVED|{}APPROVAL_RESOLVED[0]
         final fun <get-APPROVAL_RESOLVED>(): cc.noharry.agent.appserver.protocol.jsonrpc/NotificationMethod<cc.noharry.agent.appserver.protocol/ApprovalResolvedNotification> // cc.noharry.agent.appserver.protocol/ServerNotifications.APPROVAL_RESOLVED.<get-APPROVAL_RESOLVED>|<get-APPROVAL_RESOLVED>(){}[0]
+    final val BOARD_UPDATED // cc.noharry.agent.appserver.protocol/ServerNotifications.BOARD_UPDATED|{}BOARD_UPDATED[0]
+        final fun <get-BOARD_UPDATED>(): cc.noharry.agent.appserver.protocol.jsonrpc/NotificationMethod<cc.noharry.agent.appserver.protocol/BoardUpdatedNotification> // cc.noharry.agent.appserver.protocol/ServerNotifications.BOARD_UPDATED.<get-BOARD_UPDATED>|<get-BOARD_UPDATED>(){}[0]
     final val CONFIG_CHANGED // cc.noharry.agent.appserver.protocol/ServerNotifications.CONFIG_CHANGED|{}CONFIG_CHANGED[0]
         final fun <get-CONFIG_CHANGED>(): cc.noharry.agent.appserver.protocol.jsonrpc/NotificationMethod<cc.noharry.agent.appserver.protocol/ConfigChangedNotification> // cc.noharry.agent.appserver.protocol/ServerNotifications.CONFIG_CHANGED.<get-CONFIG_CHANGED>|<get-CONFIG_CHANGED>(){}[0]
     final val ITEM_COMPLETED // cc.noharry.agent.appserver.protocol/ServerNotifications.ITEM_COMPLETED|{}ITEM_COMPLETED[0]
@@ -11142,6 +11679,8 @@ final object cc.noharry.agent.appserver.protocol/ServerNotifications { // cc.noh
         final fun <get-SESSION_SUBAGENT_EVENT>(): cc.noharry.agent.appserver.protocol.jsonrpc/NotificationMethod<cc.noharry.agent.appserver.protocol/SubagentEventNotification> // cc.noharry.agent.appserver.protocol/ServerNotifications.SESSION_SUBAGENT_EVENT.<get-SESSION_SUBAGENT_EVENT>|<get-SESSION_SUBAGENT_EVENT>(){}[0]
     final val SESSION_SUMMARY_UPDATED // cc.noharry.agent.appserver.protocol/ServerNotifications.SESSION_SUMMARY_UPDATED|{}SESSION_SUMMARY_UPDATED[0]
         final fun <get-SESSION_SUMMARY_UPDATED>(): cc.noharry.agent.appserver.protocol.jsonrpc/NotificationMethod<cc.noharry.agent.appserver.protocol/SessionSummaryUpdatedNotification> // cc.noharry.agent.appserver.protocol/ServerNotifications.SESSION_SUMMARY_UPDATED.<get-SESSION_SUMMARY_UPDATED>|<get-SESSION_SUMMARY_UPDATED>(){}[0]
+    final val SWARM_ROSTER_CHANGED // cc.noharry.agent.appserver.protocol/ServerNotifications.SWARM_ROSTER_CHANGED|{}SWARM_ROSTER_CHANGED[0]
+        final fun <get-SWARM_ROSTER_CHANGED>(): cc.noharry.agent.appserver.protocol.jsonrpc/NotificationMethod<cc.noharry.agent.appserver.protocol/SwarmRosterChangedNotification> // cc.noharry.agent.appserver.protocol/ServerNotifications.SWARM_ROSTER_CHANGED.<get-SWARM_ROSTER_CHANGED>|<get-SWARM_ROSTER_CHANGED>(){}[0]
     final val TURN_COMPLETED // cc.noharry.agent.appserver.protocol/ServerNotifications.TURN_COMPLETED|{}TURN_COMPLETED[0]
         final fun <get-TURN_COMPLETED>(): cc.noharry.agent.appserver.protocol.jsonrpc/NotificationMethod<cc.noharry.agent.appserver.protocol/TurnCompletedNotification> // cc.noharry.agent.appserver.protocol/ServerNotifications.TURN_COMPLETED.<get-TURN_COMPLETED>|<get-TURN_COMPLETED>(){}[0]
     final val TURN_FAILED // cc.noharry.agent.appserver.protocol/ServerNotifications.TURN_FAILED|{}TURN_FAILED[0]

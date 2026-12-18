@@ -1,5 +1,7 @@
 package cc.noharry.agent.spi.model
 
+import cc.noharry.agent.spi.InternalAgentRuntimeApi
+
 private const val HEX_DIGITS = "0123456789abcdef"
 
 private val SHA256_IV = intArrayOf(
@@ -27,7 +29,8 @@ private val SHA256_K = intArrayOf(
 )
 
 /** Computes the FIPS 180-4 SHA-256 digest of [bytes] as a 64-character lowercase hexadecimal string. */
-internal fun sha256Hex(bytes: ByteArray): String {
+@InternalAgentRuntimeApi
+fun sha256Hex(bytes: ByteArray): String {
     val h = SHA256_IV.copyOf()
     val w = IntArray(64)
     var offset = 0

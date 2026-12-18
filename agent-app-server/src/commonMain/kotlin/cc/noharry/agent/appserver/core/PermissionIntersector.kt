@@ -39,7 +39,18 @@ data class SessionPermissionPolicy(
 
 /** Layer 4 (Turn) permission options captured at `turn/start` admission. */
 @ExperimentalAppServerApi
-data class TurnPermissionPolicy(val approvalPolicy: ApprovalPolicy? = null, val interactive: Boolean = true, val isSubagent: Boolean = false)
+data class TurnPermissionPolicy(
+    val approvalPolicy: ApprovalPolicy? = null,
+    val interactive: Boolean = true,
+    val isSubagent: Boolean = false,
+    val shellEnabled: Boolean? = null,
+    val fileEditEnabled: Boolean? = null,
+    val allowedDomains: Set<String>? = null,
+    val allowedTools: Set<String>? = null,
+    val deniedTools: Set<String> = emptySet(),
+    val allowedProviderIds: Set<String>? = null,
+    val deniedProviderIds: Set<String> = emptySet(),
+)
 
 /** Layer 5 (Tool) invocation metadata evaluated against the combined `L1 ∩ L2 ∩ L3 ∩ L4` policy. */
 @ExperimentalAppServerApi
@@ -56,6 +67,10 @@ data class EffectivePermissionPolicy(
     val approvalPolicy: ApprovalPolicy, val interactive: Boolean, val shellEnabled: Boolean,
     val fileEditEnabled: Boolean, val sandboxMode: SandboxMode, val allowedDomains: Set<String>?,
     val workspaceRoot: String?, val allowUnsignedPackages: Boolean,
+    val allowedTools: Set<String>? = null,
+    val deniedTools: Set<String> = emptySet(),
+    val allowedProviderIds: Set<String>? = null,
+    val deniedProviderIds: Set<String> = emptySet(),
 )
 
 /** Deterministic fail-closed decision for one Layer 5 tool execution. */
@@ -79,6 +94,7 @@ object PermissionIntersector {
     const val CODE_SHELL_DISABLED: String = "SHELL_DISABLED"
     const val CODE_FILE_EDIT_DISABLED: String = "FILE_EDIT_DISABLED"
     const val CODE_DOMAIN_NOT_ALLOWED: String = "DOMAIN_NOT_ALLOWED"
+    const val CODE_TOOL_NOT_ALLOWED: String = "TOOL_NOT_ALLOWED"
     const val CODE_CEILING_WIDENING: String = "CEILING_WIDENING_FORBIDDEN"
     const val CODE_INCOMPATIBLE_SANDBOX_MODE: String = "INCOMPATIBLE_SANDBOX_MODE"
 
@@ -112,6 +128,42 @@ object PermissionIntersector {
         else -> a.intersect(b)
     }
 
+    /** Monotonically intersects two optional tool/provider allowlists (`null` = unrestricted, empty = allow none). */
+    fun intersectToolAllowLists(a: Set<String>?, b: Set<String>?): Set<String>? {
+        val na = a?.let(::normalizePatterns)
+        val nb = b?.let(::normalizePatterns)
+        return when {
+            na == null -> nb
+            nb == null -> na
+            else -> buildSet {
+                na.forEach { p -> if (matchesAnyPattern(p, nb)) add(p) }
+                nb.forEach { p -> if (matchesAnyPattern(p, na)) add(p) }
+            }
+        }
+    }
+
+    /** Monotonically unions two tool/provider denylists (inner layers can only add restrictions). */
+    fun unionToolDenyLists(a: Set<String>, b: Set<String>): Set<String> =
+        normalizePatterns(a) + normalizePatterns(b)
+
+    /** Returns whether a whole [ToolProvider] is permitted by [effective] provider allow/deny rules. */
+    fun isProviderPermitted(effective: EffectivePermissionPolicy, providerId: String): Boolean {
+        val normalized = normalizePattern(providerId) ?: return false
+        if (matchesAnyPattern(normalized, effective.deniedProviderIds)) return false
+        val allowed = effective.allowedProviderIds
+        return allowed == null || matchesAnyPattern(normalized, allowed)
+    }
+
+    /** Returns whether [toolName] (optionally qualified by [providerId]) is permitted by [effective] tool/provider filters. */
+    fun isToolPermitted(effective: EffectivePermissionPolicy, toolName: String, providerId: String? = null): Boolean {
+        if (providerId != null && !isProviderPermitted(effective, providerId)) return false
+        val candidates = toolNameCandidates(toolName, providerId)
+        if (candidates.isEmpty()) return false
+        if (candidates.any { matchesAnyPattern(it, effective.deniedTools) }) return false
+        val allowed = effective.allowedTools
+        return allowed == null || candidates.any { matchesAnyPattern(it, allowed) }
+    }
+
     /** Derives a monotonic non-interactive subagent [ConnectionCeiling] that never widens [parent]. */
     fun intersectSubagentCeiling(parent: ConnectionCeiling?): ConnectionCeiling =
         parent?.copy(interactive = false) ?: ConnectionCeiling(interactive = false)
@@ -128,10 +180,14 @@ object PermissionIntersector {
         turn.approvalPolicy?.let { approval = stricterApproval(approval, it) }
 
         val interactive = connection.interactive && turn.interactive && !turn.isSubagent
-        val shell = profile.shellEnabled && connection.shellEnabled && (session.shellEnabled ?: true)
-        val fileEdit = profile.fileEditEnabled && connection.fileEditEnabled && (session.fileEditEnabled ?: true)
+        val shell = profile.shellEnabled && connection.shellEnabled && (session.shellEnabled ?: true) && (turn.shellEnabled ?: true)
+        val fileEdit = profile.fileEditEnabled && connection.fileEditEnabled && (session.fileEditEnabled ?: true) && (turn.fileEditEnabled ?: true)
         val sandbox = stricterSandbox(profile.sandboxMode, connection.sandboxMode)
-        val domains = intersectDomains(connection.allowedDomains, session.allowedDomains)
+        val domains = intersectDomains(intersectDomains(connection.allowedDomains, session.allowedDomains), turn.allowedDomains)
+        val allowedTools = turn.allowedTools?.let(::normalizePatterns)
+        val deniedTools = normalizePatterns(turn.deniedTools)
+        val allowedProviderIds = turn.allowedProviderIds?.let(::normalizePatterns)
+        val deniedProviderIds = normalizePatterns(turn.deniedProviderIds)
 
         return EffectivePermissionPolicy(
             approvalPolicy = approval,
@@ -142,11 +198,18 @@ object PermissionIntersector {
             allowedDomains = domains,
             workspaceRoot = profile.workspaceRoot,
             allowUnsignedPackages = profile.allowUnsignedPackages,
+            allowedTools = allowedTools,
+            deniedTools = deniedTools,
+            allowedProviderIds = allowedProviderIds,
+            deniedProviderIds = deniedProviderIds,
         )
     }
 
     /** Evaluates Layer 5 (Tool) against an intersected [EffectivePermissionPolicy]. */
     fun evaluateTool(effective: EffectivePermissionPolicy, tool: ToolPermissionContext): ToolPermissionDecision {
+        if (!isToolPermitted(effective, tool.toolName, tool.providerId)) {
+            return ToolPermissionDecision.Deny(CODE_TOOL_NOT_ALLOWED, "Tool '${tool.toolName}' is not permitted by effective preset/profile policy.")
+        }
         if (tool.requiresShell && !effective.shellEnabled) return ToolPermissionDecision.Deny(CODE_SHELL_DISABLED, "Shell execution is disabled by effective policy.")
         if (tool.requiresFileEdit && !effective.fileEditEnabled) return ToolPermissionDecision.Deny(CODE_FILE_EDIT_DISABLED, "File edits are disabled by effective policy.")
         val allowed = effective.allowedDomains
@@ -189,4 +252,24 @@ object PermissionIntersector {
     private fun requireInteractiveOrDeny(effective: EffectivePermissionPolicy, alwaysAsk: Boolean, reason: String): ToolPermissionDecision =
         if (effective.interactive) ToolPermissionDecision.RequireApproval(alwaysAsk, reason)
         else ToolPermissionDecision.Deny(CODE_INTERACTION_UNAVAILABLE, "$reason (interactive prompts unavailable)")
+
+    private fun normalizePattern(raw: String): String? = raw.trim().lowercase().takeIf { it.isNotEmpty() }
+
+    private fun normalizePatterns(raw: Set<String>): Set<String> = raw.mapNotNullTo(LinkedHashSet(), ::normalizePattern)
+
+    private fun toolNameCandidates(toolName: String, providerId: String?): List<String> {
+        val full = normalizePattern(toolName) ?: return emptyList()
+        val short = full.substringAfter("__")
+        val pid = providerId?.let(::normalizePattern)
+        return buildList {
+            add(full)
+            if (short != full) add(short)
+            if (pid != null) add("${pid}__$short")
+        }
+    }
+
+    private fun matchesAnyPattern(candidate: String, patterns: Set<String>): Boolean =
+        patterns.any { pattern ->
+            pattern == "*" || pattern == candidate || (pattern.endsWith("*") && candidate.startsWith(pattern.dropLast(1)))
+        }
 }

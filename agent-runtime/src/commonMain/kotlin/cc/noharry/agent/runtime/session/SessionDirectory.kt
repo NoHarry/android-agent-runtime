@@ -129,7 +129,7 @@ internal class SessionDirectory(
         val res = coordinator.commit(rec.treeId, TreeCommitRequest(opId, summaryPatch = patch))
         requireCommitted(res, "updateMetadata(${id.value})")
         val updated = toSummary(resolveSummaryRecord(id), readSessionGenesis(id))
-        coordinator.emitLive(SessionEvent.SummaryUpdated(id, SessionCursor(updated.headSeq), now, updated))
+        coordinator.emitLive(rec.treeId, SessionEvent.SummaryUpdated(id, SessionCursor(updated.headSeq), now, updated))
         return updated
     }
 
@@ -223,6 +223,29 @@ internal class SessionDirectory(
         }
     }
 
+    /** Returns nesting depth of [id]: root = `0`, direct child = `1`, grandchild = `2`. */
+    suspend fun depthOf(id: SessionId): Int {
+        var depth = 0
+        var cur = store.getSummary(id, includeDeleted = true)?.parentSessionId
+        val visited = hashSetOf(id)
+        while (cur != null && visited.add(cur)) {
+            depth++
+            cur = store.getSummary(cur, includeDeleted = true)?.parentSessionId
+        }
+        return depth
+    }
+
+    /** Returns `true` iff [ancestorId] is a strict ancestor of [candidateId]. */
+    suspend fun isDescendantOf(ancestorId: SessionId, candidateId: SessionId): Boolean {
+        var cur = store.getSummary(candidateId, includeDeleted = true)?.parentSessionId
+        val visited = hashSetOf(candidateId)
+        while (cur != null && visited.add(cur)) {
+            if (cur == ancestorId) return true
+            cur = store.getSummary(cur, includeDeleted = true)?.parentSessionId
+        }
+        return false
+    }
+
     suspend fun resolveSummaryRecord(id: SessionId): SessionSummaryRecord {
         requireUserSessionId(id)
         val record = store.getSummary(id, includeDeleted = false)
@@ -233,13 +256,13 @@ internal class SessionDirectory(
         return record
     }
 
-    private fun requireUserSessionId(id: SessionId) {
+    internal fun requireUserSessionId(id: SessionId) {
         if (id.value in RESERVED_SESSION_IDS) {
             throw IllegalArgumentException("Session ID '${id.value}' is reserved for internal host use.")
         }
     }
 
-    private fun requireUserAlias(alias: String) {
+    internal fun requireUserAlias(alias: String) {
         if (alias in RESERVED_SESSION_IDS) {
             throw IllegalArgumentException("Session alias '$alias' is reserved for internal host use.")
         }
@@ -250,7 +273,8 @@ internal class SessionDirectory(
 
     companion object {
         const val HOST_ROOT_SESSION_ID: String = "__host_root__"
-        val RESERVED_SESSION_IDS: Set<String> = setOf(TreeId.HOST.value, HOST_ROOT_SESSION_ID)
+        const val BOARD_STREAM_ID: String = "board"
+        val RESERVED_SESSION_IDS: Set<String> = setOf(TreeId.HOST.value, HOST_ROOT_SESSION_ID, BOARD_STREAM_ID)
     }
 
     suspend fun project(id: SessionId): ProjectedSession {

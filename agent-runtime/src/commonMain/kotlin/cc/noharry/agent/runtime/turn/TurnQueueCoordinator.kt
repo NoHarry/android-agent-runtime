@@ -66,9 +66,14 @@ internal class QueuedTurn(
     val plan: PersistedAdmissionPlan.Admit,
 )
 
-internal class SessionTurnQueue {
+internal class SessionTurnQueue(
+    val treeId: TreeId,
+    val isChild: Boolean = false,
+) {
     var running: ActiveTurn? = null
     val waiting: ArrayDeque<QueuedTurn> = ArrayDeque()
+
+    fun isActive(): Boolean = running != null || waiting.isNotEmpty()
 
     fun activeTurnIds(): Set<TurnId> = buildSet {
         running?.let { add(it.turnId) }

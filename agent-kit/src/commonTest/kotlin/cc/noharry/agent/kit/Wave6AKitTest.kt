@@ -3,6 +3,7 @@
 package cc.noharry.agent.kit
 
 import cc.noharry.agent.ItemStatus
+import cc.noharry.agent.SteerResult
 import cc.noharry.agent.TurnOptions
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.kit.coding.CodingVerificationHook
@@ -11,6 +12,7 @@ import cc.noharry.agent.session.CompletionCheckContext
 import cc.noharry.agent.session.CompletionDecision
 import cc.noharry.agent.session.SessionId
 import cc.noharry.agent.session.SubagentHost
+import cc.noharry.agent.session.SubagentInfo
 import cc.noharry.agent.session.SubagentSpawnOutcome
 import cc.noharry.agent.session.SubagentWaitOutcome
 import cc.noharry.agent.session.ToolOutcomeEvent
@@ -118,43 +120,49 @@ class Wave6AKitTest {
     @Test
     fun subagentToolProviderSpawnsAndAwaitsViaSubagentHost() = runTest {
         val boundTuples = mutableListOf<List<String>>()
-        val host = object : SubagentHost {
-            override suspend fun spawnSubagent(
-                parentSessionId: SessionId,
-                callId: String,
-                prompt: String,
-                label: String?,
-                options: TurnOptions,
-                binding: TurnExecutionBinding?,
-                parentTurnId: TurnId?,
-                bindingFactory: (suspend (SessionId, TurnId?, SessionId, TurnId) -> TurnExecutionBinding?)?,
-            ): SubagentSpawnOutcome {
-                val child = SessionId("${parentSessionId.value}:sub-1")
-                val childTurn = TurnId("t-1-child")
-                bindingFactory?.invoke(parentSessionId, parentTurnId, child, childTurn)
-                return SubagentSpawnOutcome(child, "sub-1")
-            }
-
-            override suspend fun awaitSubagent(
-                parentSessionId: SessionId,
-                childSessionId: SessionId,
-            ): SubagentWaitOutcome = SubagentWaitOutcome(childSessionId, "sub-1", TurnStatus.COMPLETED, "worker-output")
-        }
-        val provider = SubagentToolProvider(host, childBindingFactory = { p, pt, c, ct -> boundTuples += listOf(p.value, pt?.value.orEmpty(), c.value, ct.value); null })
+        val provider = SubagentToolProvider(fakeSubagentHost(), childBindingFactory = { p, pt, c, ct -> boundTuples += listOf(p.value, pt?.value.orEmpty(), c.value, ct.value); null })
         assertEquals(ToolProviderStatus.CONNECTED, provider.initialize(ToolInitializeContext("s1", "r1", "req1")).status)
-        assertEquals(listOf("spawn_subagent", "await_subagent"), provider.listTools().map { it.name })
-
+        assertEquals(
+            listOf("spawn_subagent", "await_subagent", "steer_subagent", "close_subagent", "list_subagents"),
+            provider.listTools().map { it.name },
+        )
         val ctx = ToolCallContext("s-parent", "r1", "t-parent-9", operationId = "op-spawn", origin = null, turnId = TurnId("t-parent-9"))
-        val spawned = provider.callTool("spawn_subagent", """{"prompt":"check tests","label":"qa"}""", ctx)
+        val spawned = provider.callTool("spawn_subagent", """{"prompt":"check tests","label":"qa","preset":"verifier"}""", ctx)
         assertTrue(spawned.success)
-        val childId = Json.parseToJsonElement(spawned.resultJson).jsonObject["child_session_id"]!!.jsonPrimitive.content
+        val spawnObj = Json.parseToJsonElement(spawned.resultJson).jsonObject
+        val childId = spawnObj["child_session_id"]!!.jsonPrimitive.content
         assertEquals("s-parent:sub-1", childId)
+        assertEquals("VERIFIER", spawnObj["preset"]?.jsonPrimitive?.content)
         assertEquals(listOf(listOf("s-parent", "t-parent-9", "s-parent:sub-1", "t-1-child")), boundTuples)
 
         val awaited = provider.callTool("await_subagent", """{"child_session_id":"$childId"}""", ctx)
         assertTrue(awaited.success)
-        val out = Json.parseToJsonElement(awaited.resultJson).jsonObject
-        assertEquals("COMPLETED", out["status"]?.jsonPrimitive?.content)
-        assertEquals("worker-output", out["output"]?.jsonPrimitive?.content)
+        assertEquals("worker-output", Json.parseToJsonElement(awaited.resultJson).jsonObject["output"]?.jsonPrimitive?.content)
+        assertTrue(provider.callTool("steer_subagent", """{"child_session_id":"$childId","message":"focus"}""", ctx).success)
+        assertTrue(provider.callTool("list_subagents", "{}", ctx).resultJson.contains(childId))
+        assertTrue(provider.callTool("close_subagent", """{"child_session_id":"$childId","reason":"done"}""", ctx).success)
+
+        val deepCtx = ToolCallContext("s-parent:sub-1", "r2", "t-2", operationId = "op-deep", origin = null, turnId = TurnId("t-2"))
+        val blocked = provider.callTool("spawn_subagent", """{"prompt":"nested"}""", deepCtx)
+        assertTrue(!blocked.success && blocked.resultJson.contains("MAX_SUBAGENT_DEPTH_EXCEEDED"))
+    }
+
+    private fun fakeSubagentHost(): SubagentHost = object : SubagentHost {
+        override suspend fun spawnSubagent(
+            parentSessionId: SessionId, callId: String, prompt: String, label: String?, options: TurnOptions,
+            binding: TurnExecutionBinding?, parentTurnId: TurnId?,
+            bindingFactory: (suspend (SessionId, TurnId?, SessionId, TurnId) -> TurnExecutionBinding?)?,
+        ): SubagentSpawnOutcome {
+            val child = SessionId("${parentSessionId.value}:sub-1")
+            bindingFactory?.invoke(parentSessionId, parentTurnId, child, TurnId("t-1-child"))
+            return SubagentSpawnOutcome(child, "sub-1")
+        }
+        override suspend fun awaitSubagent(parentSessionId: SessionId, childSessionId: SessionId) =
+            SubagentWaitOutcome(childSessionId, "sub-1", TurnStatus.COMPLETED, "worker-output")
+        override suspend fun steerSubagent(parentSessionId: SessionId, childSessionId: SessionId, message: String) = SteerResult.ACCEPTED
+        override suspend fun closeSubagent(parentSessionId: SessionId, childSessionId: SessionId, reason: String) = true
+        override suspend fun listSubagents(parentSessionId: SessionId) = listOf(
+            SubagentInfo(SessionId("${parentSessionId.value}:sub-1"), parentSessionId, "sub-1", "qa", active = false, status = TurnStatus.COMPLETED),
+        )
     }
 }

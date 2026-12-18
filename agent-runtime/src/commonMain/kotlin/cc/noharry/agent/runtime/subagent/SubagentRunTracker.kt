@@ -5,6 +5,7 @@ package cc.noharry.agent.runtime.subagent
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.session.SessionId
 import cc.noharry.agent.session.TurnHandle
+import cc.noharry.agent.session.TurnResult
 import cc.noharry.agent.store.TreeId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -49,12 +50,8 @@ internal class SubagentRunTracker {
     ): SubagentRunHandle {
         val completion = CompletableDeferred<SubagentReport>()
         val childId = spawn.childSessionId
-        val job = scope.launch {
-            runAndSettle(treeId, parentSessionId, childId, turnHandle, completion, settle)
-        }
-        mutex.withLock {
-            activeByChild[childId] = ActiveChild(treeId, parentSessionId, childId, turnHandle, job, completion)
-        }
+        val job = scope.launch { runAndSettle(treeId, parentSessionId, childId, turnHandle, completion, settle) }
+        mutex.withLock { activeByChild[childId] = ActiveChild(treeId, parentSessionId, childId, turnHandle, job, completion) }
         return SubagentRunHandle(spawn, turnHandle, completion)
     }
 
@@ -64,29 +61,25 @@ internal class SubagentRunTracker {
     suspend fun isActive(childSessionId: SessionId): Boolean =
         mutex.withLock { activeByChild[childSessionId]?.job?.isActive == true }
 
-    /** Interrupts, awaits turn exit, cancels, and joins an active child job before returning (cancellation-safe). */
-    suspend fun cancelAndJoin(childSessionId: SessionId) = withContext(NonCancellable) {
-        val entry = mutex.withLock { activeByChild[childSessionId] } ?: return@withContext
-        runCatching { entry.turnHandle.interrupt() }
-        runCatching { entry.turnHandle.await() }
-        entry.job.cancel()
-        runCatching { entry.job.join() }
+    suspend fun activeChildIdsInTree(treeId: TreeId): Set<SessionId> = mutex.withLock {
+        activeByChild.values.filter { it.treeId == treeId && it.job.isActive }.mapTo(hashSetOf()) { it.childSessionId }
     }
 
-    suspend fun cancelAndJoinChildrenOf(parentSessionId: SessionId) = withContext(NonCancellable) {
-        val entries = mutex.withLock { activeByChild.values.filter { it.parentSessionId == parentSessionId } }
-        entries.forEach { entry -> runCatching { entry.turnHandle.interrupt() } }
-        entries.forEach { entry -> runCatching { entry.turnHandle.await() } }
-        entries.forEach { entry -> entry.job.cancel() }
-        entries.forEach { entry -> runCatching { entry.job.join() } }
-    }
+    suspend fun cancelAndJoin(childSessionId: SessionId) =
+        cancelAndJoinEntries(mutex.withLock { listOfNotNull(activeByChild[childSessionId]) })
 
-    suspend fun cancelAndJoinAll() = withContext(NonCancellable) {
-        val entries = mutex.withLock { activeByChild.values.toList() }
-        entries.forEach { entry -> runCatching { entry.turnHandle.interrupt() } }
-        entries.forEach { entry -> runCatching { entry.turnHandle.await() } }
-        entries.forEach { entry -> entry.job.cancel() }
-        entries.forEach { entry -> runCatching { entry.job.join() } }
+    suspend fun cancelAndJoinChildrenOf(parentSessionId: SessionId) =
+        cancelAndJoinEntries(mutex.withLock { activeByChild.values.filter { it.parentSessionId == parentSessionId } })
+
+    suspend fun cancelAndJoinAll() =
+        cancelAndJoinEntries(mutex.withLock { activeByChild.values.toList() })
+
+    private suspend fun cancelAndJoinEntries(entries: List<ActiveChild>) = withContext(NonCancellable) {
+        if (entries.isEmpty()) return@withContext
+        entries.forEach { runCatching { it.turnHandle.interrupt() } }
+        entries.forEach { runCatching { it.turnHandle.await() } }
+        entries.forEach { it.job.cancel() }
+        entries.forEach { runCatching { it.job.join() } }
     }
 
     private suspend fun runAndSettle(
@@ -98,55 +91,29 @@ internal class SubagentRunTracker {
         settle: suspend (SubagentSettleRequest) -> SubagentReport,
     ) {
         val req = try {
-            val result = turnHandle.await()
-            toSettleRequest(treeId, parentSessionId, childId, result)
+            toSettleRequest(treeId, parentSessionId, childId, turnHandle.await())
         } catch (_: CancellationException) {
-            SubagentSettleRequest(
-                treeId = treeId, parentSessionId = parentSessionId, childSessionId = childId,
-                status = SubagentReportStatus.CANCELLED, rawOutput = "Cancelled", summaryHint = "Cancelled", errorMessage = "Cancelled",
-            )
+            SubagentSettleRequest(treeId, parentSessionId, childId, SubagentReportStatus.CANCELLED, "Cancelled", "Cancelled", errorMessage = "Cancelled")
         } catch (t: Throwable) {
             val msg = t.message ?: t::class.simpleName ?: "Subagent failed"
-            SubagentSettleRequest(
-                treeId = treeId, parentSessionId = parentSessionId, childSessionId = childId,
-                status = SubagentReportStatus.FAILED, rawOutput = msg, summaryHint = msg, errorMessage = msg,
-            )
+            SubagentSettleRequest(treeId, parentSessionId, childId, SubagentReportStatus.FAILED, msg, msg, errorMessage = msg)
         }
         withContext(NonCancellable) {
-            try {
-                val report = settle(req)
-                completion.complete(report)
-            } catch (t: Throwable) {
-                completion.completeExceptionally(t)
-            } finally {
-                mutex.withLock { activeByChild.remove(childId) }
-            }
+            try { completion.complete(settle(req)) } catch (t: Throwable) { completion.completeExceptionally(t) }
+            finally { mutex.withLock { activeByChild.remove(childId) } }
         }
     }
 
-    private fun toSettleRequest(
-        treeId: TreeId,
-        parentSessionId: SessionId,
-        childId: SessionId,
-        result: cc.noharry.agent.session.TurnResult,
-    ): SubagentSettleRequest = when (result.status) {
-        TurnStatus.COMPLETED -> SubagentSettleRequest(
-            treeId, parentSessionId, childId, SubagentReportStatus.COMPLETED,
-            rawOutput = result.finalResponse, usage = result.usage,
-        )
-        TurnStatus.INTERRUPTED -> {
-            val msg = result.error?.message ?: "Interrupted"
-            SubagentSettleRequest(
-                treeId, parentSessionId, childId, SubagentReportStatus.CANCELLED,
-                rawOutput = msg, summaryHint = msg, usage = result.usage, errorMessage = msg,
-            )
+    private fun toSettleRequest(treeId: TreeId, parentId: SessionId, childId: SessionId, result: TurnResult): SubagentSettleRequest =
+        when (result.status) {
+            TurnStatus.COMPLETED -> SubagentSettleRequest(treeId, parentId, childId, SubagentReportStatus.COMPLETED, result.finalResponse, usage = result.usage)
+            TurnStatus.INTERRUPTED -> {
+                val msg = result.error?.message ?: "Interrupted"
+                SubagentSettleRequest(treeId, parentId, childId, SubagentReportStatus.CANCELLED, msg, msg, result.usage, msg)
+            }
+            TurnStatus.FAILED, TurnStatus.WAITING_FOR_ANSWER -> {
+                val msg = listOfNotNull(result.error?.code, result.error?.message).joinToString(": ").ifBlank { result.status.name }
+                SubagentSettleRequest(treeId, parentId, childId, SubagentReportStatus.FAILED, msg, msg, result.usage, msg)
+            }
         }
-        TurnStatus.FAILED, TurnStatus.WAITING_FOR_ANSWER -> {
-            val msg = listOfNotNull(result.error?.code, result.error?.message).joinToString(": ").ifBlank { result.status.name }
-            SubagentSettleRequest(
-                treeId, parentSessionId, childId, SubagentReportStatus.FAILED,
-                rawOutput = msg, summaryHint = msg, usage = result.usage, errorMessage = msg,
-            )
-        }
-    }
 }

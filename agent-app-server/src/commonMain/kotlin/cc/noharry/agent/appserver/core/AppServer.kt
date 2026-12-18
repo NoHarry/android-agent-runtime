@@ -39,6 +39,9 @@ import cc.noharry.agent.appserver.rpc.ExtensionRoute
 import cc.noharry.agent.appserver.rpc.ExtensionRpcRouter
 import cc.noharry.agent.appserver.rpc.RpcErrorMapper
 import cc.noharry.agent.appserver.rpc.SessionRpcRouter
+import cc.noharry.agent.kit.subagent.AgentPreset
+import cc.noharry.agent.kit.subagent.AgentProfilePolicy
+import cc.noharry.agent.kit.swarm.SwarmCoordinator
 import cc.noharry.agent.kit.trajectory.MetricsExportV1
 import cc.noharry.agent.runtime.DefaultAgentRuntime
 import cc.noharry.agent.runtime.RuntimeConfig
@@ -50,6 +53,8 @@ import cc.noharry.agent.session.TurnExecutionBinding
 import cc.noharry.agent.session.TurnHandle
 import cc.noharry.agent.session.TurnId
 import cc.noharry.agent.session.TurnLifecycleHook
+import cc.noharry.agent.spi.ExperimentalAgentRuntimeApi
+import cc.noharry.agent.spi.ToolProvider
 import cc.noharry.agent.spi.model.ModelRef
 import cc.noharry.agent.store.CommitResult
 import cc.noharry.agent.store.DeliveryId
@@ -121,6 +126,13 @@ class AppServer(val config: AppServerConfig) {
             childSessionId: SessionId,
             childTurnId: TurnId,
         ): TurnExecutionBinding = captureSubagentChildBinding(parentSessionId, parentTurnId, childSessionId, childTurnId)
+        override suspend fun subagentChildBindingForPreset(
+            parentSessionId: SessionId,
+            parentTurnId: TurnId?,
+            childSessionId: SessionId,
+            childTurnId: TurnId,
+            policy: AgentProfilePolicy,
+        ): TurnExecutionBinding = captureSubagentChildBinding(parentSessionId, parentTurnId, childSessionId, childTurnId, policy)
     }
 
     internal val pluginKernel = PluginKernel(extensionRouter, pluginRuntimeBridge)
@@ -148,13 +160,35 @@ class AppServer(val config: AppServerConfig) {
             completionHooks = emptyList(), contextContributors = emptyList(), compactionStrategy = null,
             turnLifecycleHook = runtimeDeleteLifecycleHook, holderHint = config.serverName,
             dispatcher = config.dispatcher, nowMillis = config.nowMillis,
+            maxSubagentDepth = config.maxSubagentDepth, maxConcurrentSubagents = config.maxConcurrentSubagents,
         ),
     )
 
+    internal val swarmHost: AppServerSwarmHost = AppServerSwarmHost(this, serverScope)
     private val rpcRouter = SessionRpcRouter(this, streamPump, extensionRouter)
 
     /** Ring-1 [SubagentHost] exposed for first-party plugins and host shells wiring `SubagentToolProvider`. */
     val subagentHost: SubagentHost get() = runtime
+
+    /** Pure-KMP Ring-2 [SwarmCoordinator] wired to this server's runtime, durable board, and Channel A push. */
+    @ExperimentalAgentRuntimeApi
+    val swarmCoordinator: SwarmCoordinator get() = swarmHost.coordinator
+
+    /** Single shared identity-preserving [ToolProvider] exposing Swarm & Board tools for this server. */
+    val swarmToolProvider: ToolProvider get() = swarmHost.toolProvider
+
+    /** Derives a strictly monotonic durable [SwarmAuthorization] for a member spawned by [sessionId]. */
+    @ExperimentalAgentRuntimeApi
+    suspend fun deriveSwarmAuthorization(
+        treeId: TreeId,
+        sessionId: SessionId,
+        preset: AgentPreset,
+        profileConstraint: SwarmProfileConstraint? = null,
+        turnId: TurnId? = null,
+    ): SwarmAuthorization = swarmHost.deriveAuthorizationForCaller(treeId, sessionId, preset, profileConstraint, turnId)
+
+    /** Re-attaches board observers and runs BC-2 crash recovery for a Swarm tree on `.flog`. */
+    suspend fun recoverSwarmTree(treeId: TreeId) = swarmHost.recoverTree(treeId)
 
     suspend fun start() = startMutex.withLock {
         if (started) return@withLock
@@ -216,6 +250,7 @@ class AppServer(val config: AppServerConfig) {
     suspend fun prepareForBackground(timeoutMillis: Long = 5_000L): Boolean {
         acceptingTurns.store(false)
         return withTimeoutOrNull(timeoutMillis.coerceAtLeast(1L)) {
+            swarmHost.suspendAll()
             while (true) {
                 interruptAllActiveTurns()
                 val activeEmpty = connMutex.withLock { activeHandles.isEmpty() }
@@ -226,7 +261,10 @@ class AppServer(val config: AppServerConfig) {
         } ?: false
     }
 
-    fun resumeFromBackground() { acceptingTurns.store(true) }
+    fun resumeFromBackground() {
+        acceptingTurns.store(true)
+        serverScope.launch { swarmHost.resumeAll() }
+    }
 
     suspend fun interruptAllActiveTurns() {
         val handles = connMutex.withLock { activeHandles.values.flatten() }
@@ -236,6 +274,7 @@ class AppServer(val config: AppServerConfig) {
 
     suspend fun shutdown() {
         acceptingTurns.store(false)
+        swarmHost.shutdown()
         withTimeoutOrNull(1_000L) { while (inFlightAdmissions.load() > 0) delay(5L) }
         interruptAllActiveTurns()
         streamPump.shutdown()
@@ -272,6 +311,7 @@ class AppServer(val config: AppServerConfig) {
                 val env = envFactory.capture(
                     ceiling, sessionPolicy, turnPolicy, maxRounds, deadlineMillis, deadlineEpochMillis,
                     requestId, maxToolCallsPerTurn, reasoningEffort, sessionModel, listOf(constraintHook) + config.turnLifecycleHooks,
+                    extraToolProviders = if (config.swarmConfig.enableTools) listOf(swarmHost.toolProvider) else emptyList(),
                 )
                 if (!acceptingTurns.load()) throw RpcErrorMapper.rejected("SERVER_SUSPENDING", "Server is draining for background suspension.")
                 val preHeadSeq = config.store.getSummary(session.id)?.headSeq ?: 0L
@@ -384,11 +424,36 @@ class AppServer(val config: AppServerConfig) {
         return SessionPermissionPolicy(approvalPolicy = summary.approvalPolicy, workspaceId = summary.workspaceId) to summary.model
     }
 
+    internal suspend fun activeConnectionsSnapshot(): List<ServerConnectionSession> =
+        connMutex.withLock { connections.values.toList() }
+
+    internal data class CallerPolicyContext(
+        val ceiling: ConnectionCeiling?,
+        val sessionPolicy: SessionPermissionPolicy,
+        val turnPolicy: TurnPermissionPolicy?,
+    )
+
+    internal suspend fun callerPolicyContextForSession(sessionId: SessionId, turnId: TurnId? = null): CallerPolicyContext {
+        val sessionPolicy = runCatching { resolveDurableSessionPolicy(runtime.openSession(sessionId)).first }
+            .getOrDefault(SessionPermissionPolicy())
+        val active = connMutex.withLock {
+            if (turnId != null) {
+                turnConstraints[sessionId to turnId] ?: inheritedSubagentConstraints[sessionId]
+            } else {
+                activeHandles[sessionId]?.firstOrNull()?.id?.let { turnConstraints[sessionId to it] }
+                    ?: inheritedSubagentConstraints[sessionId]
+            }
+        }
+        return CallerPolicyContext(active?.ceiling, sessionPolicy, active?.turnPolicy)
+    }
+
+    @OptIn(ExperimentalAgentRuntimeApi::class)
     private suspend fun captureSubagentChildBinding(
         parentSessionId: SessionId,
         parentTurnId: TurnId?,
         childSessionId: SessionId,
         childTurnId: TurnId,
+        presetPolicy: AgentProfilePolicy? = null,
     ): TurnExecutionBinding {
         val (policy, model) = runCatching { resolveDurableSessionPolicy(runtime.openSession(parentSessionId)) }
             .getOrDefault(SessionPermissionPolicy() to null)
@@ -397,10 +462,20 @@ class AppServer(val config: AppServerConfig) {
                 ?: inheritedSubagentConstraints[parentSessionId]
         }
         val childCeiling = PermissionIntersector.intersectSubagentCeiling(parent?.ceiling)
+        val parentTurn = parent?.turnPolicy
+        val mergedApproval = intersectOptionalApproval(parentTurn?.approvalPolicy, policy.approvalPolicy)
+        val presetAllow = presetPolicy?.allowedTools?.takeIf { it.isNotEmpty() }
         val childTurnPolicy = TurnPermissionPolicy(
-            approvalPolicy = parent?.turnPolicy?.approvalPolicy,
+            approvalPolicy = mergedApproval,
             interactive = false,
             isSubagent = true,
+            shellEnabled = intersectOptionalBool(parentTurn?.shellEnabled, presetPolicy?.allowShell),
+            fileEditEnabled = intersectOptionalBool(parentTurn?.fileEditEnabled, presetPolicy?.allowWrite),
+            allowedDomains = PermissionIntersector.intersectDomains(parentTurn?.allowedDomains, policy.allowedDomains),
+            allowedTools = PermissionIntersector.intersectToolAllowLists(parentTurn?.allowedTools, presetAllow),
+            deniedTools = PermissionIntersector.unionToolDenyLists(parentTurn?.deniedTools.orEmpty(), presetPolicy?.deniedTools.orEmpty()),
+            allowedProviderIds = parentTurn?.allowedProviderIds,
+            deniedProviderIds = parentTurn?.deniedProviderIds.orEmpty(),
         )
         val childDeadline = parent?.deadlineEpochMillis
         val childConstraints = SubagentConstraints(childCeiling, childTurnPolicy, childDeadline)
@@ -415,6 +490,14 @@ class AppServer(val config: AppServerConfig) {
             deadlineEpochMillis = childDeadline,
             sessionModel = model,
         ).binding
+    }
+
+    private fun intersectOptionalBool(a: Boolean?, b: Boolean?): Boolean? = when {
+        a == null -> b; b == null -> a; else -> a && b
+    }
+
+    private fun intersectOptionalApproval(a: ApprovalPolicy?, b: ApprovalPolicy?): ApprovalPolicy? = when {
+        a == null -> b; b == null -> a; else -> PermissionIntersector.stricterApproval(a, b)
     }
 
     internal suspend fun pluginFeatures(): Set<String> = pluginKernel.snapshot().featureFlags

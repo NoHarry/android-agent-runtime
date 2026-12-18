@@ -60,4 +60,7 @@ class AppServerConfig(
     val defaultReasoningEffort: String? = null,
     val maxHistoryChars: Int? = null,
     val trustedAutoApproveProviderIds: Set<String> = emptySet(),
+    val maxSubagentDepth: Int = 1,
+    val maxConcurrentSubagents: Int = 6,
+    val swarmConfig: SwarmHostConfig = SwarmHostConfig(),
 )

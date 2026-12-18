@@ -8,6 +8,7 @@ import cc.noharry.agent.ItemStatus
 import cc.noharry.agent.TurnError
 import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.Usage
+import cc.noharry.agent.runtime.session.KernelEvent
 import cc.noharry.agent.runtime.tools.FrozenApprovedInvocation
 import cc.noharry.agent.session.CompletionDecision
 import cc.noharry.agent.session.SessionApprovalScope
@@ -15,19 +16,9 @@ import cc.noharry.agent.session.SessionId
 import cc.noharry.agent.session.TurnId
 import cc.noharry.agent.store.DurabilityMode
 import cc.noharry.agent.store.TreeId
-import cc.noharry.agent.runtime.session.KernelEvent
 
 /** Single unified Ring-1 turn lifecycle state machine phases. */
-internal enum class TurnPhase {
-    READY,
-    RUNNING,
-    WAITING_APPROVAL,
-    WAITING_ANSWER,
-    WAITING_SUBAGENT,
-    VERIFYING,
-    FINALIZING,
-    TERMINAL,
-}
+internal enum class TurnPhase { READY, RUNNING, WAITING_APPROVAL, WAITING_ANSWER, VERIFYING, FINALIZING, TERMINAL }
 
 /** Hard kernel-enforced turn execution bounds. */
 internal data class TurnBudget(
@@ -82,6 +73,7 @@ internal data class TurnState(
     val phase: TurnPhase = TurnPhase.READY,
     val round: Int = 0,
     val toolCallCount: Int = 0,
+    val roundToolBatchSize: Int = 0,
     val completionChallenges: Int = 0,
     val approvalPolicy: ApprovalPolicy = ApprovalPolicy.ASK,
     val rememberedDomains: Set<String> = emptySet(),
@@ -89,7 +81,6 @@ internal data class TurnState(
     val pendingToolQueue: List<PendingToolCall> = emptyList(),
     val activeApproval: PendingApproval? = null,
     val activeQuestionId: String? = null,
-    val waitingSubagentId: SessionId? = null,
     val pendingSteers: List<QueuedSteer> = emptyList(),
     val pendingChallengeHints: List<String> = emptyList(),
     val proposedFinalText: String = "",
@@ -132,6 +123,8 @@ internal sealed interface TurnCommand {
         val providerId: String? = null,
         val operationId: String? = null,
         val synthesizedStart: PendingToolCall? = null,
+        val proposeTurnCompletion: Boolean = false,
+        val proposedCompletionText: String? = null,
     ) : TurnCommand
     data class QuestionAsked(
         val questionId: String,
@@ -141,8 +134,6 @@ internal sealed interface TurnCommand {
         val expiresAtEpochMillis: Long? = null,
     ) : TurnCommand
     data class QuestionAnswered(val questionId: String, val answerText: String) : TurnCommand
-    data class SubagentWaitStarted(val callId: String, val childSessionId: SessionId) : TurnCommand
-    data class SubagentWaitCompleted(val childSessionId: SessionId) : TurnCommand
     data class SteerQueued(
         val requestId: String,
         val text: String,
@@ -170,7 +161,6 @@ internal sealed interface TurnEffect {
     ) : TurnEffect
     data class AwaitApproval(val approval: PendingApproval) : TurnEffect
     data class AwaitAnswer(val questionId: String) : TurnEffect
-    data class AwaitSubagent(val callId: String, val childSessionId: SessionId) : TurnEffect
     data class EvaluateCompletionHooks(val proposedResponse: String, val round: Int) : TurnEffect
     data class Finalize(
         val status: TurnStatus,
@@ -189,9 +179,7 @@ internal data class TurnDecision(
 )
 
 internal fun Usage.plusUsage(delta: Usage): Usage = Usage(
-    inputTokens = inputTokens + delta.inputTokens,
-    outputTokens = outputTokens + delta.outputTokens,
-    reasoningTokens = reasoningTokens + delta.reasoningTokens,
-    cacheReadTokens = cacheReadTokens + delta.cacheReadTokens,
-    cacheWriteTokens = cacheWriteTokens + delta.cacheWriteTokens,
+    inputTokens + delta.inputTokens, outputTokens + delta.outputTokens,
+    reasoningTokens + delta.reasoningTokens, cacheReadTokens + delta.cacheReadTokens,
+    cacheWriteTokens + delta.cacheWriteTokens,
 )

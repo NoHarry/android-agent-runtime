@@ -38,6 +38,11 @@ object ClientRequests {
     val APPROVAL_RESPOND = RequestMethod("approval/respond", ApprovalRespondParams.serializer(), ApprovalRespondResult.serializer())
     val QUESTION_ANSWER = RequestMethod("question/answer", QuestionAnswerParams.serializer(), QuestionAnswerResult.serializer())
 
+    val SWARM_STATUS = RequestMethod("swarm/status", SwarmStatusParams.serializer(), SwarmStatusResult.serializer())
+    val SWARM_BOARD = RequestMethod("swarm/board", SwarmBoardParams.serializer(), SwarmBoardResult.serializer())
+    val SWARM_POST = RequestMethod("swarm/post", SwarmPostParams.serializer(), SwarmPostResult.serializer())
+    val SWARM_CLOSE = RequestMethod("swarm/close", SwarmCloseParams.serializer(), SwarmCloseResult.serializer())
+
     val CONFIG_GET = RequestMethod("config/get", Empty.serializer(), ConfigSnapshotDto.serializer())
     val CONFIG_SET_OPTION = RequestMethod("config/setOption", ConfigSetOptionParams.serializer(), ConfigSnapshotDto.serializer())
     val CONFIG_SET_MODEL = RequestMethod("config/setModel", ConfigSetModelParams.serializer(), ConfigSnapshotDto.serializer())
@@ -51,6 +56,7 @@ object ClientRequests {
         SESSION_UPDATE_METADATA, SESSION_SUBSCRIBE, SESSION_UNSUBSCRIBE, SESSION_EXPORT_METRICS,
         TURN_START, TURN_STEER, TURN_INTERRUPT,
         APPROVAL_RESPOND, QUESTION_ANSWER,
+        SWARM_STATUS, SWARM_BOARD, SWARM_POST, SWARM_CLOSE,
         CONFIG_GET, CONFIG_SET_OPTION, CONFIG_SET_MODEL, CONFIG_CONNECT, CONFIG_RELOAD, CONFIG_FETCH_MODELS,
     )
 }
@@ -92,6 +98,8 @@ object ServerNotifications {
     val APPROVAL_RESOLVED = NotificationMethod("approval/resolved", ApprovalResolvedNotification.serializer())
     val QUESTION_ASKED = NotificationMethod("question/asked", QuestionAskedNotification.serializer())
     val CONFIG_CHANGED = NotificationMethod("config/changed", ConfigChangedNotification.serializer())
+    val BOARD_UPDATED = NotificationMethod("board/updated", BoardUpdatedNotification.serializer())
+    val SWARM_ROSTER_CHANGED = NotificationMethod("swarm/rosterChanged", SwarmRosterChangedNotification.serializer())
 
     val all: List<NotificationMethod<*>> = listOf(
         SESSION_LIST_CHANGED, SESSION_SUMMARY_UPDATED, SESSION_EXTENSION_EVENT,
@@ -99,6 +107,7 @@ object ServerNotifications {
         TURN_STARTED, TURN_COMPLETED, TURN_FAILED,
         ITEM_STARTED, ITEM_DELTA, ITEM_UPDATED, ITEM_COMPLETED, ITEM_INVALIDATED,
         USAGE_UPDATED, APPROVAL_RESOLVED, QUESTION_ASKED, CONFIG_CHANGED,
+        BOARD_UPDATED, SWARM_ROSTER_CHANGED,
     )
 }
 

@@ -20,13 +20,14 @@ import cc.noharry.agent.store.DurabilityMode
 import cc.noharry.agent.runtime.session.SessionDirectory
 import cc.noharry.agent.runtime.session.TreeCoordinator
 import cc.noharry.agent.runtime.session.KernelEvent
-import cc.noharry.agent.runtime.subagent.SubagentCoordinator
 import cc.noharry.agent.runtime.tools.ToolDispatchRequest
 import cc.noharry.agent.runtime.tools.ToolExecutionOutcome
 import cc.noharry.agent.runtime.tools.ToolPreflight
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -43,18 +44,16 @@ internal class TurnEffectExecutor(
     private val directory: SessionDirectory,
     private val promptAssembler: PromptAssembler,
     private val modelLimiter: ProviderConcurrencyLimiter,
-    subagents: SubagentCoordinator?,
     private val commitEvents: suspend (TurnState, List<KernelEvent>, DurabilityMode, TurnExecCtx) -> Long,
     private val emitBoth: suspend (SessionId, DefaultTurnHandle, TurnEvent) -> Unit,
 ) {
-    private val waits = TurnWaitCoordinator(coordinator, subagents, emitBoth)
+    private val waits = TurnWaitCoordinator(coordinator, emitBoth)
 
     suspend fun interpret(state: TurnState, effect: TurnEffect, exec: TurnExecCtx): InterpretResult? = when (effect) {
         is TurnEffect.RunModelRound -> InterpretResult(runModelRound(state, effect.round, exec))
         is TurnEffect.DispatchTool -> dispatchTool(state, effect, exec)
         is TurnEffect.AwaitApproval -> InterpretResult(waits.awaitApproval(state, effect.approval, exec))
         is TurnEffect.AwaitAnswer -> InterpretResult(waits.awaitAnswer(state, effect.questionId, exec))
-        is TurnEffect.AwaitSubagent -> InterpretResult(waits.awaitSubagent(state, effect.childSessionId, exec))
         is TurnEffect.EvaluateCompletionHooks -> InterpretResult(evaluateCompletionHooks(state, effect, exec))
         is TurnEffect.Finalize -> null
     }
@@ -166,27 +165,17 @@ internal class TurnEffectExecutor(
         bridge: TurnStreamBridge,
         remaining: Long?,
         exec: TurnExecCtx,
-    ): StreamedRoundResult = coroutineScope {
-        val runner = CompletableDeferred<StreamedRoundResult>()
+    ): StreamedRoundResult = runInterruptible(exec.active.interruptSignal) {
         val client = exec.modelClient
         val concurrency = exec.modelConcurrency ?: client.providerConcurrency
-        val modelJob = launch {
-            try {
-                val invoke: suspend () -> StreamedRoundResult = {
-                    modelLimiter.withPermit(client, concurrency) {
-                        val prepared = client.prepare(request)
-                        client.complete(prepared).collect { ev -> bridge.onModelEvent(ev) }
-                        bridge.finishSuccess()
-                    }
-                }
-                val res = if (remaining != null) withTimeout(remaining) { invoke() } else invoke()
-                runner.complete(res)
-            } catch (t: Throwable) {
-                runner.completeExceptionally(t)
+        val invoke: suspend () -> StreamedRoundResult = {
+            modelLimiter.withPermit(client, concurrency) {
+                val prepared = client.prepare(request)
+                client.complete(prepared).collect { ev -> bridge.onModelEvent(ev) }
+                bridge.finishSuccess()
             }
         }
-        val watch = launch { exec.active.interruptSignal.await(); modelJob.cancel() }
-        try { runner.await() } finally { watch.cancel(); modelJob.cancel() }
+        if (remaining != null) withTimeout(remaining) { invoke() } else invoke()
     }
 
     private suspend fun dispatchTool(state: TurnState, effect: TurnEffect.DispatchTool, exec: TurnExecCtx): InterpretResult {
@@ -308,25 +297,41 @@ internal class TurnEffectExecutor(
                     callId = call.callId, toolName = tool.exposedName, output = outcome.output, status = outcome.status,
                     errorCode = outcome.errorCode, commitStatus = outcome.commitStatus?.name,
                     providerId = tool.provider.providerId, operationId = ready.operationId,
+                    proposeTurnCompletion = outcome.proposeTurnCompletion,
+                    proposedCompletionText = outcome.proposedCompletionText,
                 ),
                 postCommitEvent = TurnEvent.ItemCompleted(doneItem),
             )
         }
     }
 
-    private suspend fun runInterruptibleToolCall(ready: ToolPreflight.Ready, req: ToolDispatchRequest, exec: TurnExecCtx): ToolExecutionOutcome =
-        coroutineScope {
-            val result = CompletableDeferred<ToolExecutionOutcome>()
-            val toolJob = launch {
-                try {
-                    result.complete(exec.toolDispatcher.execute(ready, req, exec.reconciler))
-                } catch (t: Throwable) {
-                    result.completeExceptionally(t)
-                }
+    private suspend fun runInterruptibleToolCall(
+        ready: ToolPreflight.Ready,
+        req: ToolDispatchRequest,
+        exec: TurnExecCtx,
+    ): ToolExecutionOutcome = runInterruptible(exec.active.interruptSignal) {
+        exec.toolDispatcher.execute(ready, req, exec.reconciler)
+    }
+
+    internal companion object {
+        internal suspend fun <T> runInterruptible(
+            interruptSignal: Deferred<String?>,
+            block: suspend () -> T,
+        ): T = coroutineScope {
+            if (interruptSignal.isCompleted) throw CancellationException("Turn interrupted")
+            val work = async { block() }
+            val watch = launch(start = CoroutineStart.UNDISPATCHED) {
+                interruptSignal.await()
+                work.cancel(CancellationException("Turn interrupted"))
             }
-            val watch = launch { exec.active.interruptSignal.await(); toolJob.cancel() }
-            try { result.await() } finally { watch.cancel(); toolJob.cancel() }
+            try {
+                work.await()
+            } finally {
+                watch.cancel()
+                work.cancel()
+            }
         }
+    }
 
     private suspend fun evaluateCompletionHooks(
         state: TurnState,

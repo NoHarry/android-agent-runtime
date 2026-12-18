@@ -1186,18 +1186,144 @@ public final class cc/noharry/agent/kit/board/BoardClaimResult$VersionConflict :
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cc/noharry/agent/kit/board/BoardMemberRecord {
+	public static final field Companion Lcc/noharry/agent/kit/board/BoardMemberRecord$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;Ljava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;JLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;Ljava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;JLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/String;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()J
+	public final fun component13 ()Ljava/lang/String;
+	public final fun component14 ()Ljava/lang/String;
+	public final fun component15 ()J
+	public final fun component16 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcc/noharry/agent/kit/board/BoardMemberState;
+	public final fun component7 ()Ljava/lang/Long;
+	public final fun component8 ()Z
+	public final fun component9 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;Ljava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;JLjava/lang/String;)Lcc/noharry/agent/kit/board/BoardMemberRecord;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/board/BoardMemberRecord;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;Ljava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;JLjava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/kit/board/BoardMemberRecord;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthorizationJson ()Ljava/lang/String;
+	public final fun getCloseReason ()Ljava/lang/String;
+	public final fun getDeliveredThroughSeq ()J
+	public final fun getGeneration ()J
+	public final fun getInitialPrompt ()Ljava/lang/String;
+	public final fun getLastActivityEpochMillis ()J
+	public final fun getMemberId ()Ljava/lang/String;
+	public final fun getMentionsOnly ()Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getParkedSinceSeq ()Ljava/lang/Long;
+	public final fun getPolicyJson ()Ljava/lang/String;
+	public final fun getPreset ()Ljava/lang/String;
+	public final fun getSessionId ()Ljava/lang/String;
+	public final fun getState ()Lcc/noharry/agent/kit/board/BoardMemberState;
+	public final fun getTurnId ()Ljava/lang/String;
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/kit/board/BoardMemberRecord$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/kit/board/BoardMemberRecord$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/kit/board/BoardMemberRecord;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/kit/board/BoardMemberRecord;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/board/BoardMemberRecord$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/board/BoardMemberState : java/lang/Enum {
+	public static final field BLOCKED Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field CLOSED Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field CLOSING Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field Companion Lcc/noharry/agent/kit/board/BoardMemberState$Companion;
+	public static final field FAILED Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field PARKED Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field PARKING Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field READY Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field REGISTERED Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static final field RUNNING Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/kit/board/BoardMemberState;
+	public static fun values ()[Lcc/noharry/agent/kit/board/BoardMemberState;
+}
+
+public final class cc/noharry/agent/kit/board/BoardMemberState$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/board/BoardMessage {
+	public static final field Companion Lcc/noharry/agent/kit/board/BoardMessage$Companion;
+	public fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;J)V
+	public synthetic fun <init> (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()J
+	public final fun copy (JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;J)Lcc/noharry/agent/kit/board/BoardMessage;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/board/BoardMessage;JLjava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ZLjava/lang/String;Ljava/lang/String;JILjava/lang/Object;)Lcc/noharry/agent/kit/board/BoardMessage;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBody ()Ljava/lang/String;
+	public final fun getBroadcastAll ()Z
+	public final fun getDirectedTo ()Ljava/lang/String;
+	public final fun getFromMemberId ()Ljava/lang/String;
+	public final fun getFromName ()Ljava/lang/String;
+	public final fun getMentions ()Ljava/util/List;
+	public final fun getMessageId ()Ljava/lang/String;
+	public final fun getRecordedAtEpochMillis ()J
+	public final fun getSeq ()J
+	public fun hashCode ()I
+	public final fun isVisibleTo (Ljava/lang/String;)Z
+	public final fun matchesWakeupFor (Ljava/lang/String;Z)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/kit/board/BoardMessage$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/kit/board/BoardMessage$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/kit/board/BoardMessage;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/kit/board/BoardMessage;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/board/BoardMessage$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
 public abstract interface class cc/noharry/agent/kit/board/BoardMutationResult {
 }
 
 public final class cc/noharry/agent/kit/board/BoardMutationResult$Applied : cc/noharry/agent/kit/board/BoardMutationResult {
-	public fun <init> (Lcc/noharry/agent/kit/board/BoardSnapshot;JZ)V
-	public synthetic fun <init> (Lcc/noharry/agent/kit/board/BoardSnapshot;JZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Lcc/noharry/agent/kit/board/BoardSnapshot;JZJ)V
+	public synthetic fun <init> (Lcc/noharry/agent/kit/board/BoardSnapshot;JZJILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Lcc/noharry/agent/kit/board/BoardSnapshot;
 	public final fun component2 ()J
 	public final fun component3 ()Z
-	public final fun copy (Lcc/noharry/agent/kit/board/BoardSnapshot;JZ)Lcc/noharry/agent/kit/board/BoardMutationResult$Applied;
-	public static synthetic fun copy$default (Lcc/noharry/agent/kit/board/BoardMutationResult$Applied;Lcc/noharry/agent/kit/board/BoardSnapshot;JZILjava/lang/Object;)Lcc/noharry/agent/kit/board/BoardMutationResult$Applied;
+	public final fun component4 ()J
+	public final fun copy (Lcc/noharry/agent/kit/board/BoardSnapshot;JZJ)Lcc/noharry/agent/kit/board/BoardMutationResult$Applied;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/board/BoardMutationResult$Applied;Lcc/noharry/agent/kit/board/BoardSnapshot;JZJILjava/lang/Object;)Lcc/noharry/agent/kit/board/BoardMutationResult$Applied;
 	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAssignedSeq ()J
 	public final fun getDuplicate ()Z
 	public final fun getHeadSeq ()J
 	public final fun getSnapshot ()Lcc/noharry/agent/kit/board/BoardSnapshot;
@@ -1223,9 +1349,16 @@ public final class cc/noharry/agent/kit/board/BoardNamespaces {
 	public static final field DEFAULT_STREAM Ljava/lang/String;
 	public static final field EVENT_MAIL_ACKED Ljava/lang/String;
 	public static final field EVENT_MAIL_POSTED Ljava/lang/String;
+	public static final field EVENT_MEMBER_CLOSED Ljava/lang/String;
+	public static final field EVENT_MEMBER_FAILED Ljava/lang/String;
+	public static final field EVENT_MEMBER_PARKED Ljava/lang/String;
+	public static final field EVENT_MEMBER_REGISTERED Ljava/lang/String;
+	public static final field EVENT_MESSAGE_POSTED Ljava/lang/String;
 	public static final field EVENT_TASK_CLAIMED Ljava/lang/String;
 	public static final field EVENT_TASK_CREATED Ljava/lang/String;
 	public static final field EVENT_TASK_UPDATED Ljava/lang/String;
+	public static final field EVENT_WAKE_COMPLETED Ljava/lang/String;
+	public static final field EVENT_WAKE_RESERVED Ljava/lang/String;
 	public static final field INSTANCE Lcc/noharry/agent/kit/board/BoardNamespaces;
 	public static final field MAILBOX Ljava/lang/String;
 	public static final field MAILBOX_WAKEUP_KIND Ljava/lang/String;
@@ -1233,23 +1366,43 @@ public final class cc/noharry/agent/kit/board/BoardNamespaces {
 
 public final class cc/noharry/agent/kit/board/BoardProjection {
 	public static final field INSTANCE Lcc/noharry/agent/kit/board/BoardProjection;
+	public final fun foldStoredEvents (Lcc/noharry/agent/kit/board/BoardSnapshot;Ljava/util/List;)Lcc/noharry/agent/kit/board/BoardSnapshot;
 	public final fun projectExtensions (Ljava/util/List;)Lcc/noharry/agent/kit/board/BoardSnapshot;
 	public final fun projectStoredEvents (Ljava/util/List;)Lcc/noharry/agent/kit/board/BoardSnapshot;
 }
 
 public final class cc/noharry/agent/kit/board/BoardService {
 	public static final field Companion Lcc/noharry/agent/kit/board/BoardService$Companion;
-	public fun <init> (Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/kit/board/ExtensionContributionSubmitter;Ljava/lang/String;Lkotlin/jvm/functions/Function0;)V
-	public synthetic fun <init> (Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/kit/board/ExtensionContributionSubmitter;Ljava/lang/String;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field DEFAULT_MAX_CACHED_TREES I
+	public fun <init> (Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/kit/board/ExtensionContributionSubmitter;Ljava/lang/String;Lkotlin/jvm/functions/Function0;I)V
+	public synthetic fun <init> (Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/kit/board/ExtensionContributionSubmitter;Ljava/lang/String;Lkotlin/jvm/functions/Function0;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun ackMail-iJ9eF1E (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun ackMail-iJ9eF1E$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun claimTask-LXdjNFU (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun claimTask-LXdjNFU$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun closeMember-iJ9eF1E (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun closeMember-iJ9eF1E$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun completeWake-irCGx2M (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun completeWake-irCGx2M$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun createTask-irCGx2M (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun createTask-irCGx2M$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun evictCache-LY-7XsU (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun evictCache-LY-7XsU$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun evictIdleCaches (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun failMember-WB80l-I (Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun failMember-WB80l-I$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;JLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Ljava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun fullReplaySnapshot-A5znKQE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun getStreamId ()Ljava/lang/String;
+	public final fun parkMember-WB80l-I (Ljava/lang/String;Ljava/lang/String;JJZLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun parkMember-WB80l-I$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;JJZLjava/lang/String;Ljava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun postMail-WB80l-I (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun postMail-WB80l-I$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun postMessage-rwgf9iM (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun postMessage-rwgf9iM$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun registerMember-iJ9eF1E (Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberRecord;Ljava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun registerMember-iJ9eF1E$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberRecord;Ljava/lang/String;Ljava/lang/Long;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun reserveWake-BJm186g (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJLjava/util/List;JLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun reserveWake-BJm186g$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JJJLjava/util/List;JLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun snapshot-A5znKQE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun updateTask-BJm186g (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLcc/noharry/agent/kit/board/BoardTaskStatus;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun updateTask-BJm186g$default (Lcc/noharry/agent/kit/board/BoardService;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JLcc/noharry/agent/kit/board/BoardTaskStatus;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
@@ -1263,24 +1416,40 @@ public final class cc/noharry/agent/kit/board/BoardService$Companion {
 
 public final class cc/noharry/agent/kit/board/BoardSnapshot {
 	public fun <init> ()V
-	public fun <init> (Ljava/util/Map;Ljava/util/List;J)V
-	public synthetic fun <init> (Ljava/util/Map;Ljava/util/List;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/util/Map;Ljava/util/List;JLjava/util/List;Ljava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/util/Map;Ljava/util/List;JLjava/util/List;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun activeMemberByName (Ljava/lang/String;)Lcc/noharry/agent/kit/board/BoardMemberRecord;
 	public final fun activeTasks ()Ljava/util/List;
 	public final fun component1 ()Ljava/util/Map;
 	public final fun component2 ()Ljava/util/List;
 	public final fun component3 ()J
-	public final fun copy (Ljava/util/Map;Ljava/util/List;J)Lcc/noharry/agent/kit/board/BoardSnapshot;
-	public static synthetic fun copy$default (Lcc/noharry/agent/kit/board/BoardSnapshot;Ljava/util/Map;Ljava/util/List;JILjava/lang/Object;)Lcc/noharry/agent/kit/board/BoardSnapshot;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun copy (Ljava/util/Map;Ljava/util/List;JLjava/util/List;Ljava/util/Map;Ljava/util/Map;)Lcc/noharry/agent/kit/board/BoardSnapshot;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/board/BoardSnapshot;Ljava/util/Map;Ljava/util/List;JLjava/util/List;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Lcc/noharry/agent/kit/board/BoardSnapshot;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getHeadSeq ()J
 	public final fun getMail ()Ljava/util/List;
+	public final fun getMembers ()Ljava/util/Map;
+	public final fun getMessages ()Ljava/util/List;
 	public final fun getTasks ()Ljava/util/Map;
+	public final fun getWakeReservations ()Ljava/util/Map;
 	public fun hashCode ()I
+	public final fun memberByName (Ljava/lang/String;)Lcc/noharry/agent/kit/board/BoardMemberRecord;
+	public final fun memberBySessionId (Ljava/lang/String;)Lcc/noharry/agent/kit/board/BoardMemberRecord;
+	public final fun messagesBySeqs (Ljava/lang/String;Ljava/util/Collection;)Ljava/util/List;
+	public static synthetic fun messagesBySeqs$default (Lcc/noharry/agent/kit/board/BoardSnapshot;Ljava/lang/String;Ljava/util/Collection;ILjava/lang/Object;)Ljava/util/List;
 	public final fun openTasks ()Ljava/util/List;
+	public final fun pendingWakeFor (Ljava/lang/String;J)Lcc/noharry/agent/kit/board/BoardWakeReservation;
+	public final fun pendingWakes ()Ljava/util/List;
 	public final fun renderPromptSummary (IILjava/lang/String;)Ljava/lang/String;
 	public static synthetic fun renderPromptSummary$default (Lcc/noharry/agent/kit/board/BoardSnapshot;IILjava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
 	public fun toString ()Ljava/lang/String;
 	public final fun unreadMailFor (Ljava/lang/String;)Ljava/util/List;
+	public final fun unreadWakeMessagesFor (Lcc/noharry/agent/kit/board/BoardMemberRecord;)Ljava/util/List;
+	public final fun visibleMessagesFor (Ljava/lang/String;JI)Ljava/util/List;
+	public static synthetic fun visibleMessagesFor$default (Lcc/noharry/agent/kit/board/BoardSnapshot;Ljava/lang/String;JIILjava/lang/Object;)Ljava/util/List;
 }
 
 public final class cc/noharry/agent/kit/board/BoardTask {
@@ -1344,6 +1513,52 @@ public final class cc/noharry/agent/kit/board/BoardTaskStatus : java/lang/Enum {
 }
 
 public final class cc/noharry/agent/kit/board/BoardTaskStatus$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/board/BoardWakeReservation {
+	public static final field Companion Lcc/noharry/agent/kit/board/BoardWakeReservation$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;JJJLjava/util/List;ZLjava/lang/String;JLjava/lang/Long;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;JJJLjava/util/List;ZLjava/lang/String;JLjava/lang/Long;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/Long;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()J
+	public final fun component5 ()J
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Z
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()J
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;JJJLjava/util/List;ZLjava/lang/String;JLjava/lang/Long;)Lcc/noharry/agent/kit/board/BoardWakeReservation;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/board/BoardWakeReservation;Ljava/lang/String;Ljava/lang/String;JJJLjava/util/List;ZLjava/lang/String;JLjava/lang/Long;ILjava/lang/Object;)Lcc/noharry/agent/kit/board/BoardWakeReservation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCompleted ()Z
+	public final fun getCompletedAtEpochMillis ()Ljava/lang/Long;
+	public final fun getFromSeq ()J
+	public final fun getGeneration ()J
+	public final fun getMemberId ()Ljava/lang/String;
+	public final fun getMessageSeqs ()Ljava/util/List;
+	public final fun getReservedAtEpochMillis ()J
+	public final fun getTurnId ()Ljava/lang/String;
+	public final fun getUpToSeq ()J
+	public final fun getWakeId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/kit/board/BoardWakeReservation$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/kit/board/BoardWakeReservation$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/kit/board/BoardWakeReservation;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/kit/board/BoardWakeReservation;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/board/BoardWakeReservation$Companion {
 	public final fun serializer ()Lkotlinx/serialization/KSerializer;
 }
 
@@ -2064,13 +2279,150 @@ public final class cc/noharry/agent/kit/skills/SkillsCatalog {
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class cc/noharry/agent/kit/subagent/AgentHostProfileCeiling {
+	public fun <init> ()V
+	public fun <init> (ZZZILcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/util/Set;Ljava/util/Set;)V
+	public synthetic fun <init> (ZZZILcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/util/Set;Ljava/util/Set;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()I
+	public final fun component5 ()Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public final fun component6 ()Ljava/util/Set;
+	public final fun component7 ()Ljava/util/Set;
+	public final fun copy (ZZZILcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/util/Set;Ljava/util/Set;)Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;ZZZILcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/util/Set;Ljava/util/Set;ILjava/lang/Object;)Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowShell ()Z
+	public final fun getAllowSpawn ()Z
+	public final fun getAllowWrite ()Z
+	public final fun getAllowedTools ()Ljava/util/Set;
+	public final fun getDeniedTools ()Ljava/util/Set;
+	public final fun getMaxSpawnDepth ()I
+	public final fun getMinWorkspaceIsolation ()Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/kit/subagent/AgentPreset : java/lang/Enum {
+	public static final field Companion Lcc/noharry/agent/kit/subagent/AgentPreset$Companion;
+	public static final field EXPLORER Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public static final field VERIFIER Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public static final field WORKER Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public static fun values ()[Lcc/noharry/agent/kit/subagent/AgentPreset;
+}
+
+public final class cc/noharry/agent/kit/subagent/AgentPreset$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/subagent/AgentPresets {
+	public static final field INSTANCE Lcc/noharry/agent/kit/subagent/AgentPresets;
+	public final fun forPreset (Lcc/noharry/agent/kit/subagent/AgentPreset;)Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public final fun parsePreset (Ljava/lang/String;)Lcc/noharry/agent/kit/subagent/AgentPreset;
+}
+
+public final class cc/noharry/agent/kit/subagent/AgentProfileLoader {
+	public static final field INSTANCE Lcc/noharry/agent/kit/subagent/AgentProfileLoader;
+	public final fun parseMarkdown (Ljava/lang/String;)Lcc/noharry/agent/kit/subagent/AgentProfileOverride;
+	public final fun resolveProfile (Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;)Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public static synthetic fun resolveProfile$default (Lcc/noharry/agent/kit/subagent/AgentProfileLoader;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;ILjava/lang/Object;)Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+}
+
+public final class cc/noharry/agent/kit/subagent/AgentProfileOverride {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/lang/Boolean;Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/lang/Boolean;Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public final fun component5 ()Ljava/lang/Boolean;
+	public final fun component6 ()Ljava/util/Set;
+	public final fun component7 ()Ljava/util/Set;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/lang/Boolean;Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;)Lcc/noharry/agent/kit/subagent/AgentProfileOverride;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/subagent/AgentProfileOverride;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/lang/Boolean;Ljava/util/Set;Ljava/util/Set;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/kit/subagent/AgentProfileOverride;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowedTools ()Ljava/util/Set;
+	public final fun getCanSpawn ()Ljava/lang/Boolean;
+	public final fun getDeniedTools ()Ljava/util/Set;
+	public final fun getExtendsPreset ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun getInstructions ()Ljava/lang/String;
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getWorkspace ()Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/kit/subagent/AgentProfilePolicy {
+	public static final field Companion Lcc/noharry/agent/kit/subagent/AgentProfilePolicy$Companion;
+	public static final field MAX_SPAWN_DEPTH_HARD_CAP I
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;ZIZZLjava/util/Set;Ljava/util/Set;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;ZIZZLjava/util/Set;Ljava/util/Set;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/Set;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public final fun component5 ()Z
+	public final fun component6 ()I
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun component9 ()Ljava/util/Set;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;ZIZZLjava/util/Set;Ljava/util/Set;Ljava/lang/String;)Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;ZIZZLjava/util/Set;Ljava/util/Set;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllowShell ()Z
+	public final fun getAllowWrite ()Z
+	public final fun getAllowedTools ()Ljava/util/Set;
+	public final fun getBasePreset ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun getCanSpawn ()Z
+	public final fun getDeniedTools ()Ljava/util/Set;
+	public final fun getInstructions ()Ljava/lang/String;
+	public final fun getMaxSpawnDepth ()I
+	public final fun getModel ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getWorkspace ()Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public fun hashCode ()I
+	public final fun intersectWith (Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;)Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public final fun isToolAllowed (Ljava/lang/String;)Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/kit/subagent/AgentProfilePolicy$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/kit/subagent/AgentProfilePolicy$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/subagent/AgentProfilePolicy$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/subagent/ProfileValidationException : java/lang/IllegalArgumentException {
+	public fun <init> (Ljava/lang/String;)V
+}
+
 public final class cc/noharry/agent/kit/subagent/SubagentToolProvider : cc/noharry/agent/spi/ToolProvider {
 	public static final field Companion Lcc/noharry/agent/kit/subagent/SubagentToolProvider$Companion;
 	public static final field DEFAULT_PROVIDER_ID Ljava/lang/String;
 	public static final field TOOL_AWAIT Ljava/lang/String;
+	public static final field TOOL_CLOSE Ljava/lang/String;
+	public static final field TOOL_LIST Ljava/lang/String;
 	public static final field TOOL_SPAWN Ljava/lang/String;
-	public fun <init> (Lcc/noharry/agent/session/SubagentHost;Lkotlin/jvm/functions/Function5;Ljava/lang/String;)V
-	public synthetic fun <init> (Lcc/noharry/agent/session/SubagentHost;Lkotlin/jvm/functions/Function5;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public static final field TOOL_STEER Ljava/lang/String;
+	public fun <init> (Lcc/noharry/agent/session/SubagentHost;Lkotlin/jvm/functions/Function5;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Lkotlin/jvm/functions/Function6;Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;)V
+	public synthetic fun <init> (Lcc/noharry/agent/session/SubagentHost;Lkotlin/jvm/functions/Function5;Ljava/lang/String;Ljava/lang/Integer;Ljava/lang/Integer;Lkotlin/jvm/functions/Function6;Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun callTool (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/ToolCallContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public fun getDisplayName ()Ljava/lang/String;
 	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
@@ -2082,6 +2434,349 @@ public final class cc/noharry/agent/kit/subagent/SubagentToolProvider : cc/nohar
 }
 
 public final class cc/noharry/agent/kit/subagent/SubagentToolProvider$Companion {
+}
+
+public final class cc/noharry/agent/kit/subagent/WorkspaceIsolationMode : java/lang/Enum {
+	public static final field Companion Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode$Companion;
+	public static final field INHERIT Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public static final field ISOLATED Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public static final field ISOLATED_WHEN_NEEDED Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public static final field ISOLATED_WHEN_PARALLEL Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getStrictness ()I
+	public static fun valueOf (Ljava/lang/String;)Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+	public static fun values ()[Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;
+}
+
+public final class cc/noharry/agent/kit/subagent/WorkspaceIsolationMode$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public abstract interface class cc/noharry/agent/kit/swarm/BoardStreamObserver {
+	public abstract fun observe-OagaiD4 (Ljava/lang/String;Ljava/lang/String;J)Lkotlinx/coroutines/flow/Flow;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmAuthorizationRequest {
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-YftmA5o ()Ljava/lang/String;
+	public final fun component2-3QwY-Co ()Ljava/lang/String;
+	public final fun component3-_LOtInc ()Ljava/lang/String;
+	public final fun component4 ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun component5 ()Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public final fun copy-HLaatfQ (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;)Lcc/noharry/agent/kit/swarm/SwarmAuthorizationRequest;
+	public static synthetic fun copy-HLaatfQ$default (Lcc/noharry/agent/kit/swarm/SwarmAuthorizationRequest;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;ILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmAuthorizationRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCallerSessionId-3QwY-Co ()Ljava/lang/String;
+	public final fun getCallerTurnId-_LOtInc ()Ljava/lang/String;
+	public final fun getPreset ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun getResolvedPolicy ()Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmConfig {
+	public fun <init> ()V
+	public fun <init> (IIJIIZLcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;)V
+	public synthetic fun <init> (IIJIIZLcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()J
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()Z
+	public final fun component7 ()Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;
+	public final fun copy (IIJIIZLcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;)Lcc/noharry/agent/kit/swarm/SwarmConfig;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/swarm/SwarmConfig;IIJIIZLcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;ILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDefaultMentionsOnly ()Z
+	public final fun getHostProfileCeiling ()Lcc/noharry/agent/kit/subagent/AgentHostProfileCeiling;
+	public final fun getMaxActiveMembers ()I
+	public final fun getMaxDepth ()I
+	public final fun getMaxWakeBatchChars ()I
+	public final fun getMaxWakeBatchSize ()I
+	public final fun getStallTimeoutMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmCoordinator {
+	public static final field Companion Lcc/noharry/agent/kit/swarm/SwarmCoordinator$Companion;
+	public fun <init> (Lcc/noharry/agent/AgentRuntime;Lcc/noharry/agent/session/SubagentHost;Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/kit/board/BoardService;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/kit/swarm/BoardStreamObserver;Lcc/noharry/agent/kit/swarm/SwarmConfig;Lcc/noharry/agent/kit/swarm/SwarmWakeBindingFactory;Lcc/noharry/agent/kit/swarm/SwarmWorkspaceProvisioner;Lcc/noharry/agent/kit/swarm/SwarmEventListener;Lkotlin/jvm/functions/Function0;)V
+	public synthetic fun <init> (Lcc/noharry/agent/AgentRuntime;Lcc/noharry/agent/session/SubagentHost;Lcc/noharry/agent/store/SessionStore;Lcc/noharry/agent/kit/board/BoardService;Lkotlinx/coroutines/CoroutineScope;Lcc/noharry/agent/kit/swarm/BoardStreamObserver;Lcc/noharry/agent/kit/swarm/SwarmConfig;Lcc/noharry/agent/kit/swarm/SwarmWakeBindingFactory;Lcc/noharry/agent/kit/swarm/SwarmWorkspaceProvisioner;Lcc/noharry/agent/kit/swarm/SwarmEventListener;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun addMember-nedmnA0 (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/swarm/SwarmMemberSpec;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun addMember-nedmnA0$default (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/swarm/SwarmMemberSpec;ILkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun closeMember-_ATOXXM (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun closeMember-_ATOXXM$default (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun detectStall-A5znKQE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun getBoard ()Lcc/noharry/agent/kit/board/BoardService;
+	public final fun getConfig ()Lcc/noharry/agent/kit/swarm/SwarmConfig;
+	public final fun parkMember-ja8tPMU (Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZLjava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun parkMember-ja8tPMU$default (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Long;ZLjava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun postMessage-nedmnA0 (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun postMessage-nedmnA0$default (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun reconcileTree-A5znKQE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun recoverTree-A5znKQE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun resumeAll (Ljava/util/Collection;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun resumeAll$default (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Ljava/util/Collection;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun shutdown (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun startStallMonitor-NVsodgA (Ljava/lang/String;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun startStallMonitor-NVsodgA$default (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Ljava/lang/String;JLkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
+	public final fun status-A5znKQE (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun suspendAll (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmCoordinator$Companion {
+}
+
+public abstract interface class cc/noharry/agent/kit/swarm/SwarmEventListener {
+	public fun onBoardUpdated-NVsodgA (Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardSnapshot;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onRosterChanged-NVsodgA (Ljava/lang/String;Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun onStallDetected (Lcc/noharry/agent/kit/swarm/SwarmStallReport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmEventListener$DefaultImpls {
+	public static fun onBoardUpdated-NVsodgA (Lcc/noharry/agent/kit/swarm/SwarmEventListener;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardSnapshot;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun onRosterChanged-NVsodgA (Lcc/noharry/agent/kit/swarm/SwarmEventListener;Ljava/lang/String;Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static fun onStallDetected (Lcc/noharry/agent/kit/swarm/SwarmEventListener;Lcc/noharry/agent/kit/swarm/SwarmStallReport;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmMemberSpec {
+	public static final field Companion Lcc/noharry/agent/kit/swarm/SwarmMemberSpec$Companion;
+	public fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/kit/swarm/SwarmMemberSpec;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/swarm/SwarmMemberSpec;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmMemberSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthorizationJson ()Ljava/lang/String;
+	public final fun getBrief ()Ljava/lang/String;
+	public final fun getInitialPromptOverride ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPreset ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun getProjectProfileMarkdown ()Ljava/lang/String;
+	public final fun getUserProfileMarkdown ()Ljava/lang/String;
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmMemberSpec$Companion {
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmMemberStatus {
+	public static final field Companion Lcc/noharry/agent/kit/swarm/SwarmMemberStatus$Companion;
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;JLjava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;JLjava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()J
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Lcc/noharry/agent/kit/board/BoardMemberState;
+	public final fun component7 ()J
+	public final fun component8 ()Ljava/lang/Long;
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;JLjava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;)Lcc/noharry/agent/kit/swarm/SwarmMemberStatus;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/swarm/SwarmMemberStatus;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberState;JLjava/lang/Long;ZJLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmMemberStatus;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveTurnId ()Ljava/lang/String;
+	public final fun getCloseReason ()Ljava/lang/String;
+	public final fun getGeneration ()J
+	public final fun getLastActivityEpochMillis ()J
+	public final fun getMemberId ()Ljava/lang/String;
+	public final fun getMentionsOnly ()Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getParkedSinceSeq ()Ljava/lang/Long;
+	public final fun getPreset ()Lcc/noharry/agent/kit/subagent/AgentPreset;
+	public final fun getSessionId ()Ljava/lang/String;
+	public final fun getState ()Lcc/noharry/agent/kit/board/BoardMemberState;
+	public final fun getWorkspaceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/kit/swarm/SwarmMemberStatus$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/kit/swarm/SwarmMemberStatus$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/kit/swarm/SwarmMemberStatus;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/kit/swarm/SwarmMemberStatus;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmMemberStatus$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmParkResult {
+	public fun <init> (Ljava/lang/String;JJZZ)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun copy (Ljava/lang/String;JJZZ)Lcc/noharry/agent/kit/swarm/SwarmParkResult;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/swarm/SwarmParkResult;Ljava/lang/String;JJZZILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmParkResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getGeneration ()J
+	public final fun getHasImmediateUnread ()Z
+	public final fun getMemberId ()Ljava/lang/String;
+	public final fun getMentionsOnly ()Z
+	public final fun getParkedSinceSeq ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmStallReport {
+	public static final field Companion Lcc/noharry/agent/kit/swarm/SwarmStallReport$Companion;
+	public fun <init> (Ljava/lang/String;JJLjava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;JJLjava/lang/String;Ljava/util/List;Ljava/util/List;)Lcc/noharry/agent/kit/swarm/SwarmStallReport;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/swarm/SwarmStallReport;Ljava/lang/String;JJLjava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmStallReport;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDetectedAtEpochMillis ()J
+	public final fun getHeadSeq ()J
+	public final fun getIdleMemberIds ()Ljava/util/List;
+	public final fun getOpenTaskIds ()Ljava/util/List;
+	public final fun getReason ()Ljava/lang/String;
+	public final fun getTreeId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/kit/swarm/SwarmStallReport$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/kit/swarm/SwarmStallReport$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/kit/swarm/SwarmStallReport;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/kit/swarm/SwarmStallReport;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmStallReport$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmStatusSnapshot {
+	public static final field Companion Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot$Companion;
+	public fun <init> (Ljava/lang/String;JLjava/util/List;IIIIZLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;JLjava/util/List;IIIIZLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun component8 ()Z
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;JLjava/util/List;IIIIZLjava/lang/String;)Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot;
+	public static synthetic fun copy$default (Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot;Ljava/lang/String;JLjava/util/List;IIIIZLjava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getActiveRunningCount ()I
+	public final fun getHeadSeq ()J
+	public final fun getMembers ()Ljava/util/List;
+	public final fun getOpenTaskCount ()I
+	public final fun getParkedCount ()I
+	public final fun getPendingWakeCount ()I
+	public final fun getStallReason ()Ljava/lang/String;
+	public final fun getStalled ()Z
+	public final fun getTreeId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final synthetic class cc/noharry/agent/kit/swarm/SwarmStatusSnapshot$$serializer : kotlinx/serialization/internal/GeneratedSerializer {
+	public static final field INSTANCE Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot$$serializer;
+	public final fun childSerializers ()[Lkotlinx/serialization/KSerializer;
+	public final fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot;
+	public synthetic fun deserialize (Lkotlinx/serialization/encoding/Decoder;)Ljava/lang/Object;
+	public final fun getDescriptor ()Lkotlinx/serialization/descriptors/SerialDescriptor;
+	public final fun serialize (Lkotlinx/serialization/encoding/Encoder;Lcc/noharry/agent/kit/swarm/SwarmStatusSnapshot;)V
+	public synthetic fun serialize (Lkotlinx/serialization/encoding/Encoder;Ljava/lang/Object;)V
+	public fun typeParametersSerializers ()[Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmStatusSnapshot$Companion {
+	public final fun serializer ()Lkotlinx/serialization/KSerializer;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmToolProvider : cc/noharry/agent/spi/ToolProvider {
+	public static final field Companion Lcc/noharry/agent/kit/swarm/SwarmToolProvider$Companion;
+	public static final field DEFAULT_PROVIDER_ID Ljava/lang/String;
+	public static final field TOOL_POST_MESSAGE Ljava/lang/String;
+	public static final field TOOL_READ_BOARD Ljava/lang/String;
+	public static final field TOOL_SWARM_ADD Ljava/lang/String;
+	public static final field TOOL_SWARM_CLOSE Ljava/lang/String;
+	public static final field TOOL_SWARM_STATUS Ljava/lang/String;
+	public static final field TOOL_SWARM_WAIT Ljava/lang/String;
+	public static final field TOOL_TASK_CLAIM Ljava/lang/String;
+	public static final field TOOL_TASK_CREATE Ljava/lang/String;
+	public static final field TOOL_TASK_UPDATE Ljava/lang/String;
+	public fun <init> (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function2;)V
+	public synthetic fun <init> (Lcc/noharry/agent/kit/swarm/SwarmCoordinator;Lcc/noharry/agent/store/SessionStore;Ljava/lang/String;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function2;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun callTool (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/spi/ToolCallContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun getDisplayName ()Ljava/lang/String;
+	public fun getProviderConcurrency ()Lcc/noharry/agent/spi/ProviderConcurrencyDeclaration;
+	public fun getProviderId ()Ljava/lang/String;
+	public fun initialize (Lcc/noharry/agent/spi/ToolInitializeContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listPrompts (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listResources (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public fun listTools (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmToolProvider$Companion {
+}
+
+public abstract interface class cc/noharry/agent/kit/swarm/SwarmWakeBindingFactory {
+	public abstract fun buildWakeBinding (Lcc/noharry/agent/kit/swarm/SwarmWakeContext;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class cc/noharry/agent/kit/swarm/SwarmWakeContext {
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberRecord;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;Lcc/noharry/agent/kit/board/BoardWakeReservation;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberRecord;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;Lcc/noharry/agent/kit/board/BoardWakeReservation;Ljava/util/List;Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-YftmA5o ()Ljava/lang/String;
+	public final fun component2 ()Lcc/noharry/agent/kit/board/BoardMemberRecord;
+	public final fun component3 ()Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public final fun component4 ()Lcc/noharry/agent/kit/board/BoardWakeReservation;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy-LXdjNFU (Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberRecord;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;Lcc/noharry/agent/kit/board/BoardWakeReservation;Ljava/util/List;Ljava/lang/String;)Lcc/noharry/agent/kit/swarm/SwarmWakeContext;
+	public static synthetic fun copy-LXdjNFU$default (Lcc/noharry/agent/kit/swarm/SwarmWakeContext;Ljava/lang/String;Lcc/noharry/agent/kit/board/BoardMemberRecord;Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;Lcc/noharry/agent/kit/board/BoardWakeReservation;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcc/noharry/agent/kit/swarm/SwarmWakeContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAuthorizationJson ()Ljava/lang/String;
+	public final fun getMember ()Lcc/noharry/agent/kit/board/BoardMemberRecord;
+	public final fun getMessages ()Ljava/util/List;
+	public final fun getPolicy ()Lcc/noharry/agent/kit/subagent/AgentProfilePolicy;
+	public final fun getReservation ()Lcc/noharry/agent/kit/board/BoardWakeReservation;
+	public final fun getTreeId-YftmA5o ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class cc/noharry/agent/kit/swarm/SwarmWorkspaceProvisioner {
+	public abstract fun resolveWorkspaceId-irCGx2M (Ljava/lang/String;Ljava/lang/String;Lcc/noharry/agent/kit/subagent/AgentPreset;Lcc/noharry/agent/kit/subagent/WorkspaceIsolationMode;Ljava/lang/String;ILkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
 public final class cc/noharry/agent/kit/trajectory/MetricsExportV1 {

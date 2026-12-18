@@ -36,6 +36,14 @@ import cc.noharry.agent.appserver.protocol.SessionSubscribeResult
 import cc.noharry.agent.appserver.protocol.SessionSummaryDto
 import cc.noharry.agent.appserver.protocol.SessionUnsubscribeParams
 import cc.noharry.agent.appserver.protocol.SessionUpdateMetadataParams
+import cc.noharry.agent.appserver.protocol.SwarmBoardParams
+import cc.noharry.agent.appserver.protocol.SwarmBoardResult
+import cc.noharry.agent.appserver.protocol.SwarmCloseParams
+import cc.noharry.agent.appserver.protocol.SwarmCloseResult
+import cc.noharry.agent.appserver.protocol.SwarmPostParams
+import cc.noharry.agent.appserver.protocol.SwarmPostResult
+import cc.noharry.agent.appserver.protocol.SwarmStatusParams
+import cc.noharry.agent.appserver.protocol.SwarmStatusResult
 import cc.noharry.agent.appserver.protocol.TurnInterruptParams
 import cc.noharry.agent.appserver.protocol.TurnInterruptResult
 import cc.noharry.agent.appserver.protocol.TurnStartParams
@@ -216,6 +224,18 @@ class AppClient(
 
     suspend fun answerQuestion(params: QuestionAnswerParams): QuestionAnswerResult =
         request(ClientRequests.QUESTION_ANSWER, params)
+
+    suspend fun swarmStatus(sessionId: String): SwarmStatusResult =
+        request(ClientRequests.SWARM_STATUS, SwarmStatusParams(sessionId))
+
+    suspend fun swarmBoard(params: SwarmBoardParams): SwarmBoardResult =
+        request(ClientRequests.SWARM_BOARD, params)
+
+    suspend fun swarmPost(params: SwarmPostParams): SwarmPostResult =
+        request(ClientRequests.SWARM_POST, params)
+
+    suspend fun swarmClose(params: SwarmCloseParams): SwarmCloseResult =
+        request(ClientRequests.SWARM_CLOSE, params)
 
     suspend fun getConfig(): ConfigSnapshotDto = request(ClientRequests.CONFIG_GET, Empty)
 

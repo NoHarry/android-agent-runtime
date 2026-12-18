@@ -591,8 +591,17 @@ abstract interface cc.noharry.agent.session/AgentSession { // cc.noharry.agent.s
 }
 
 abstract interface cc.noharry.agent.session/SubagentHost { // cc.noharry.agent.session/SubagentHost|null[0]
+    open val maxConcurrentSubagents // cc.noharry.agent.session/SubagentHost.maxConcurrentSubagents|{}maxConcurrentSubagents[0]
+        open fun <get-maxConcurrentSubagents>(): kotlin/Int // cc.noharry.agent.session/SubagentHost.maxConcurrentSubagents.<get-maxConcurrentSubagents>|<get-maxConcurrentSubagents>(){}[0]
+    open val maxSubagentDepth // cc.noharry.agent.session/SubagentHost.maxSubagentDepth|{}maxSubagentDepth[0]
+        open fun <get-maxSubagentDepth>(): kotlin/Int // cc.noharry.agent.session/SubagentHost.maxSubagentDepth.<get-maxSubagentDepth>|<get-maxSubagentDepth>(){}[0]
+
     abstract suspend fun awaitSubagent(cc.noharry.agent.session/SessionId, cc.noharry.agent.session/SessionId): cc.noharry.agent.session/SubagentWaitOutcome? // cc.noharry.agent.session/SubagentHost.awaitSubagent|awaitSubagent(cc.noharry.agent.session.SessionId;cc.noharry.agent.session.SessionId){}[0]
     abstract suspend fun spawnSubagent(cc.noharry.agent.session/SessionId, kotlin/String, kotlin/String, kotlin/String? = ..., cc.noharry.agent/TurnOptions = ..., cc.noharry.agent.session/TurnExecutionBinding? = ..., cc.noharry.agent.session/TurnId? = ..., kotlin.coroutines/SuspendFunction4<cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId?, cc.noharry.agent.session/SessionId, cc.noharry.agent.session/TurnId, cc.noharry.agent.session/TurnExecutionBinding?>? = ...): cc.noharry.agent.session/SubagentSpawnOutcome // cc.noharry.agent.session/SubagentHost.spawnSubagent|spawnSubagent(cc.noharry.agent.session.SessionId;kotlin.String;kotlin.String;kotlin.String?;cc.noharry.agent.TurnOptions;cc.noharry.agent.session.TurnExecutionBinding?;cc.noharry.agent.session.TurnId?;kotlin.coroutines.SuspendFunction4<cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId?,cc.noharry.agent.session.SessionId,cc.noharry.agent.session.TurnId,cc.noharry.agent.session.TurnExecutionBinding?>?){}[0]
+    open suspend fun closeSubagent(cc.noharry.agent.session/SessionId, cc.noharry.agent.session/SessionId, kotlin/String = ...): kotlin/Boolean // cc.noharry.agent.session/SubagentHost.closeSubagent|closeSubagent(cc.noharry.agent.session.SessionId;cc.noharry.agent.session.SessionId;kotlin.String){}[0]
+    open suspend fun createChildSession(cc.noharry.agent.session/SessionId, kotlin/String? = ..., cc.noharry.agent.session/SessionOptions = ...): cc.noharry.agent.session/AgentSession // cc.noharry.agent.session/SubagentHost.createChildSession|createChildSession(cc.noharry.agent.session.SessionId;kotlin.String?;cc.noharry.agent.session.SessionOptions){}[0]
+    open suspend fun listSubagents(cc.noharry.agent.session/SessionId): kotlin.collections/List<cc.noharry.agent.session/SubagentInfo> // cc.noharry.agent.session/SubagentHost.listSubagents|listSubagents(cc.noharry.agent.session.SessionId){}[0]
+    open suspend fun steerSubagent(cc.noharry.agent.session/SessionId, cc.noharry.agent.session/SessionId, kotlin/String): cc.noharry.agent/SteerResult // cc.noharry.agent.session/SubagentHost.steerSubagent|steerSubagent(cc.noharry.agent.session.SessionId;cc.noharry.agent.session.SessionId;kotlin.String){}[0]
 }
 
 abstract interface cc.noharry.agent.session/TurnHandle { // cc.noharry.agent.session/TurnHandle|null[0]
@@ -2216,6 +2225,40 @@ final class cc.noharry.agent.session/SessionSummary { // cc.noharry.agent.sessio
     final fun toString(): kotlin/String // cc.noharry.agent.session/SessionSummary.toString|toString(){}[0]
 }
 
+final class cc.noharry.agent.session/SubagentInfo { // cc.noharry.agent.session/SubagentInfo|null[0]
+    constructor <init>(cc.noharry.agent.session/SessionId, cc.noharry.agent.session/SessionId, kotlin/String, kotlin/String? = ..., kotlin/Boolean, cc.noharry.agent/TurnStatus? = ..., kotlin/Boolean = ..., kotlin/Long = ...) // cc.noharry.agent.session/SubagentInfo.<init>|<init>(cc.noharry.agent.session.SessionId;cc.noharry.agent.session.SessionId;kotlin.String;kotlin.String?;kotlin.Boolean;cc.noharry.agent.TurnStatus?;kotlin.Boolean;kotlin.Long){}[0]
+
+    final val active // cc.noharry.agent.session/SubagentInfo.active|{}active[0]
+        final fun <get-active>(): kotlin/Boolean // cc.noharry.agent.session/SubagentInfo.active.<get-active>|<get-active>(){}[0]
+    final val childSessionId // cc.noharry.agent.session/SubagentInfo.childSessionId|{}childSessionId[0]
+        final fun <get-childSessionId>(): cc.noharry.agent.session/SessionId // cc.noharry.agent.session/SubagentInfo.childSessionId.<get-childSessionId>|<get-childSessionId>(){}[0]
+    final val createdAtEpochMillis // cc.noharry.agent.session/SubagentInfo.createdAtEpochMillis|{}createdAtEpochMillis[0]
+        final fun <get-createdAtEpochMillis>(): kotlin/Long // cc.noharry.agent.session/SubagentInfo.createdAtEpochMillis.<get-createdAtEpochMillis>|<get-createdAtEpochMillis>(){}[0]
+    final val label // cc.noharry.agent.session/SubagentInfo.label|{}label[0]
+        final fun <get-label>(): kotlin/String? // cc.noharry.agent.session/SubagentInfo.label.<get-label>|<get-label>(){}[0]
+    final val localId // cc.noharry.agent.session/SubagentInfo.localId|{}localId[0]
+        final fun <get-localId>(): kotlin/String // cc.noharry.agent.session/SubagentInfo.localId.<get-localId>|<get-localId>(){}[0]
+    final val parentSessionId // cc.noharry.agent.session/SubagentInfo.parentSessionId|{}parentSessionId[0]
+        final fun <get-parentSessionId>(): cc.noharry.agent.session/SessionId // cc.noharry.agent.session/SubagentInfo.parentSessionId.<get-parentSessionId>|<get-parentSessionId>(){}[0]
+    final val persistent // cc.noharry.agent.session/SubagentInfo.persistent|{}persistent[0]
+        final fun <get-persistent>(): kotlin/Boolean // cc.noharry.agent.session/SubagentInfo.persistent.<get-persistent>|<get-persistent>(){}[0]
+    final val status // cc.noharry.agent.session/SubagentInfo.status|{}status[0]
+        final fun <get-status>(): cc.noharry.agent/TurnStatus? // cc.noharry.agent.session/SubagentInfo.status.<get-status>|<get-status>(){}[0]
+
+    final fun component1(): cc.noharry.agent.session/SessionId // cc.noharry.agent.session/SubagentInfo.component1|component1(){}[0]
+    final fun component2(): cc.noharry.agent.session/SessionId // cc.noharry.agent.session/SubagentInfo.component2|component2(){}[0]
+    final fun component3(): kotlin/String // cc.noharry.agent.session/SubagentInfo.component3|component3(){}[0]
+    final fun component4(): kotlin/String? // cc.noharry.agent.session/SubagentInfo.component4|component4(){}[0]
+    final fun component5(): kotlin/Boolean // cc.noharry.agent.session/SubagentInfo.component5|component5(){}[0]
+    final fun component6(): cc.noharry.agent/TurnStatus? // cc.noharry.agent.session/SubagentInfo.component6|component6(){}[0]
+    final fun component7(): kotlin/Boolean // cc.noharry.agent.session/SubagentInfo.component7|component7(){}[0]
+    final fun component8(): kotlin/Long // cc.noharry.agent.session/SubagentInfo.component8|component8(){}[0]
+    final fun copy(cc.noharry.agent.session/SessionId = ..., cc.noharry.agent.session/SessionId = ..., kotlin/String = ..., kotlin/String? = ..., kotlin/Boolean = ..., cc.noharry.agent/TurnStatus? = ..., kotlin/Boolean = ..., kotlin/Long = ...): cc.noharry.agent.session/SubagentInfo // cc.noharry.agent.session/SubagentInfo.copy|copy(cc.noharry.agent.session.SessionId;cc.noharry.agent.session.SessionId;kotlin.String;kotlin.String?;kotlin.Boolean;cc.noharry.agent.TurnStatus?;kotlin.Boolean;kotlin.Long){}[0]
+    final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.session/SubagentInfo.equals|equals(kotlin.Any?){}[0]
+    final fun hashCode(): kotlin/Int // cc.noharry.agent.session/SubagentInfo.hashCode|hashCode(){}[0]
+    final fun toString(): kotlin/String // cc.noharry.agent.session/SubagentInfo.toString|toString(){}[0]
+}
+
 final class cc.noharry.agent.session/SubagentSpawnOutcome { // cc.noharry.agent.session/SubagentSpawnOutcome|null[0]
     constructor <init>(cc.noharry.agent.session/SessionId, kotlin/String) // cc.noharry.agent.session/SubagentSpawnOutcome.<init>|<init>(cc.noharry.agent.session.SessionId;kotlin.String){}[0]
 
@@ -3387,9 +3430,10 @@ final class cc.noharry.agent.spi/ToolCallContext { // cc.noharry.agent.spi/ToolC
 
 final class cc.noharry.agent.spi/ToolCallResult { // cc.noharry.agent.spi/ToolCallResult|null[0]
     constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ...) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>){}[0]
-    constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus? = ..., kotlin.collections/List<cc.noharry.agent.spi/OperationResolution> = ..., cc.noharry.agent.spi/ToolOutcomeKind? = ...) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?;kotlin.collections.List<cc.noharry.agent.spi.OperationResolution>;cc.noharry.agent.spi.ToolOutcomeKind?){}[0]
+    constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus? = ..., kotlin.collections/List<cc.noharry.agent.spi/OperationResolution> = ..., cc.noharry.agent.spi/ToolOutcomeKind? = ..., kotlin/Boolean = ..., kotlin/String? = ...) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?;kotlin.collections.List<cc.noharry.agent.spi.OperationResolution>;cc.noharry.agent.spi.ToolOutcomeKind?;kotlin.Boolean;kotlin.String?){}[0]
     constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus?) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?){}[0]
     constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus?, kotlin.collections/List<cc.noharry.agent.spi/OperationResolution>) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?;kotlin.collections.List<cc.noharry.agent.spi.OperationResolution>){}[0]
+    constructor <init>(kotlin/Boolean, kotlin/String, kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus?, kotlin.collections/List<cc.noharry.agent.spi/OperationResolution>, cc.noharry.agent.spi/ToolOutcomeKind?) // cc.noharry.agent.spi/ToolCallResult.<init>|<init>(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?;kotlin.collections.List<cc.noharry.agent.spi.OperationResolution>;cc.noharry.agent.spi.ToolOutcomeKind?){}[0]
 
     final val commitStatus // cc.noharry.agent.spi/ToolCallResult.commitStatus|{}commitStatus[0]
         final fun <get-commitStatus>(): cc.noharry.agent.spi/RuntimeCommitStatus? // cc.noharry.agent.spi/ToolCallResult.commitStatus.<get-commitStatus>|<get-commitStatus>(){}[0]
@@ -3397,6 +3441,10 @@ final class cc.noharry.agent.spi/ToolCallResult { // cc.noharry.agent.spi/ToolCa
         final fun <get-images>(): kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> // cc.noharry.agent.spi/ToolCallResult.images.<get-images>|<get-images>(){}[0]
     final val outcomeKind // cc.noharry.agent.spi/ToolCallResult.outcomeKind|{}outcomeKind[0]
         final fun <get-outcomeKind>(): cc.noharry.agent.spi/ToolOutcomeKind? // cc.noharry.agent.spi/ToolCallResult.outcomeKind.<get-outcomeKind>|<get-outcomeKind>(){}[0]
+    final val proposeTurnCompletion // cc.noharry.agent.spi/ToolCallResult.proposeTurnCompletion|{}proposeTurnCompletion[0]
+        final fun <get-proposeTurnCompletion>(): kotlin/Boolean // cc.noharry.agent.spi/ToolCallResult.proposeTurnCompletion.<get-proposeTurnCompletion>|<get-proposeTurnCompletion>(){}[0]
+    final val proposedCompletionText // cc.noharry.agent.spi/ToolCallResult.proposedCompletionText|{}proposedCompletionText[0]
+        final fun <get-proposedCompletionText>(): kotlin/String? // cc.noharry.agent.spi/ToolCallResult.proposedCompletionText.<get-proposedCompletionText>|<get-proposedCompletionText>(){}[0]
     final val reconciledOperations // cc.noharry.agent.spi/ToolCallResult.reconciledOperations|{}reconciledOperations[0]
         final fun <get-reconciledOperations>(): kotlin.collections/List<cc.noharry.agent.spi/OperationResolution> // cc.noharry.agent.spi/ToolCallResult.reconciledOperations.<get-reconciledOperations>|<get-reconciledOperations>(){}[0]
     final val resultJson // cc.noharry.agent.spi/ToolCallResult.resultJson|{}resultJson[0]
@@ -3409,6 +3457,7 @@ final class cc.noharry.agent.spi/ToolCallResult { // cc.noharry.agent.spi/ToolCa
         final fun <get-trace>(): cc.noharry.agent.spi/ToolCallTrace? // cc.noharry.agent.spi/ToolCallResult.trace.<get-trace>|<get-trace>(){}[0]
 
     final fun component1(): kotlin/Boolean // cc.noharry.agent.spi/ToolCallResult.component1|component1(){}[0]
+    final fun component10(): kotlin/String? // cc.noharry.agent.spi/ToolCallResult.component10|component10(){}[0]
     final fun component2(): kotlin/String // cc.noharry.agent.spi/ToolCallResult.component2|component2(){}[0]
     final fun component3(): kotlin/Boolean // cc.noharry.agent.spi/ToolCallResult.component3|component3(){}[0]
     final fun component4(): cc.noharry.agent.spi/ToolCallTrace? // cc.noharry.agent.spi/ToolCallResult.component4|component4(){}[0]
@@ -3416,7 +3465,8 @@ final class cc.noharry.agent.spi/ToolCallResult { // cc.noharry.agent.spi/ToolCa
     final fun component6(): cc.noharry.agent.spi/RuntimeCommitStatus? // cc.noharry.agent.spi/ToolCallResult.component6|component6(){}[0]
     final fun component7(): kotlin.collections/List<cc.noharry.agent.spi/OperationResolution> // cc.noharry.agent.spi/ToolCallResult.component7|component7(){}[0]
     final fun component8(): cc.noharry.agent.spi/ToolOutcomeKind? // cc.noharry.agent.spi/ToolCallResult.component8|component8(){}[0]
-    final fun copy(kotlin/Boolean = ..., kotlin/String = ..., kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus? = ..., kotlin.collections/List<cc.noharry.agent.spi/OperationResolution> = ..., cc.noharry.agent.spi/ToolOutcomeKind? = ...): cc.noharry.agent.spi/ToolCallResult // cc.noharry.agent.spi/ToolCallResult.copy|copy(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?;kotlin.collections.List<cc.noharry.agent.spi.OperationResolution>;cc.noharry.agent.spi.ToolOutcomeKind?){}[0]
+    final fun component9(): kotlin/Boolean // cc.noharry.agent.spi/ToolCallResult.component9|component9(){}[0]
+    final fun copy(kotlin/Boolean = ..., kotlin/String = ..., kotlin/Boolean = ..., cc.noharry.agent.spi/ToolCallTrace? = ..., kotlin.collections/List<cc.noharry.agent.spi.model/ModelImage> = ..., cc.noharry.agent.spi/RuntimeCommitStatus? = ..., kotlin.collections/List<cc.noharry.agent.spi/OperationResolution> = ..., cc.noharry.agent.spi/ToolOutcomeKind? = ..., kotlin/Boolean = ..., kotlin/String? = ...): cc.noharry.agent.spi/ToolCallResult // cc.noharry.agent.spi/ToolCallResult.copy|copy(kotlin.Boolean;kotlin.String;kotlin.Boolean;cc.noharry.agent.spi.ToolCallTrace?;kotlin.collections.List<cc.noharry.agent.spi.model.ModelImage>;cc.noharry.agent.spi.RuntimeCommitStatus?;kotlin.collections.List<cc.noharry.agent.spi.OperationResolution>;cc.noharry.agent.spi.ToolOutcomeKind?;kotlin.Boolean;kotlin.String?){}[0]
     final fun equals(kotlin/Any?): kotlin/Boolean // cc.noharry.agent.spi/ToolCallResult.equals|equals(kotlin.Any?){}[0]
     final fun hashCode(): kotlin/Int // cc.noharry.agent.spi/ToolCallResult.hashCode|hashCode(){}[0]
     final fun toString(): kotlin/String // cc.noharry.agent.spi/ToolCallResult.toString|toString(){}[0]

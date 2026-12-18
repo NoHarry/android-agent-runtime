@@ -4,6 +4,7 @@ import cc.noharry.agent.TurnStatus
 import cc.noharry.agent.appserver.AppServerPluginApi
 import cc.noharry.agent.appserver.protocol.ExperimentalAppServerApi
 import cc.noharry.agent.appserver.rpc.ExtensionRoute
+import cc.noharry.agent.kit.subagent.AgentProfilePolicy
 import cc.noharry.agent.session.CompactionStrategy
 import cc.noharry.agent.session.CompletionHook
 import cc.noharry.agent.session.ContextContributor
@@ -57,6 +58,14 @@ interface PluginRuntimeBridge {
         childSessionId: SessionId,
         childTurnId: TurnId,
     ): TurnExecutionBinding? = null
+
+    suspend fun subagentChildBindingForPreset(
+        parentSessionId: SessionId,
+        parentTurnId: TurnId?,
+        childSessionId: SessionId,
+        childTurnId: TurnId,
+        policy: AgentProfilePolicy,
+    ): TurnExecutionBinding? = subagentChildBinding(parentSessionId, parentTurnId, childSessionId, childTurnId)
 }
 
 /** Pure-KMP plugin contract composable across Desktop, Android, and iOS shells. */
